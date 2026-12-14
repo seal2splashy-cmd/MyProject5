@@ -853,7 +853,7 @@ void AEnemy::OnDeath()
 
     // Play the dying animation first if there is one, then ragdoll
     float RagdollDelay = 0.f;
-    if (USkeletalMeshComponent* Skel = GetMesh())
+    if (USkeletalMeshComponent* Skel = GetMesh(); Skel && Skel->GetSkeletalMeshAsset())
     {
         if (UAnimationAsset* Anim = DyingAnim.LoadSynchronous())
         {
@@ -878,6 +878,11 @@ void AEnemy::EnableRagdoll()
 {
     if (USkeletalMeshComponent* Skel = GetMesh())
     {
+        if (!Skel->GetPhysicsAsset())
+        {
+            return;
+        }
+
         Skel->SetCollisionProfileName(TEXT("Ragdoll"));
         Skel->SetAllBodiesSimulatePhysics(true);
         Skel->SetSimulatePhysics(true);

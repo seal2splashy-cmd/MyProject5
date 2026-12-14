@@ -30,6 +30,8 @@
 #include "BodycamTorchComponent.h"
 #include "RealismUtils.h"
 #include "AHInteractable.h"
+#include "FacilityInteractionPoint.h"
+#include "FacilityMissionDirector.h"
 
 AMyFPSPawn::AMyFPSPawn()
 {
@@ -335,6 +337,10 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
 
 void AMyFPSPawn::UpdateFocus()
 {
+    if (BodycamLens && BodycamLens->IsFrameHeld())
+    {
+        return;
+    }
     Focused.Reset();
     if (bIsDead || !CameraComponent)
     {
@@ -342,18 +348,65 @@ void AMyFPSPawn::UpdateFocus()
     }
     // A slightly fat ray so small things (a magazine on the floor) aren't fiddly to pick up
     const FVector From = CameraComponent->GetComponentLocation();
-    const FVector To = From + CameraComponent->GetForwardVector() * 260.f;
+    const FVector To = From + CameraComponent->GetForwardVector() * 380.f;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(InteractTrace), false, this);
     if (CurrentGun) Params.AddIgnoredActor(CurrentGun);
     if (Melee && Melee->GetWeapon()) Params.AddIgnoredActor(Melee->GetWeapon());
 
     FHitResult Hit;
-    if (GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(6.f), Params))
+    const bool bHit = GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(6.f), Params);
+    if (bHit)
     {
         AAHInteractable* Thing = Cast<AAHInteractable>(Hit.GetActor());
         if (Thing && Hit.Distance <= Thing->GetInteractRange())
         {
             Focused = Thing;
+            return;
+        }
+    }
+
+    // Mission consoles/cards can sit right behind a prop collider (console shell, dead operator);
+    // allow F to focus the aimed mission point when the player is looking right at its housing.
+    {
+        const FVector Forward = CameraComponent->GetForwardVector();
+        AFacilityInteractionPoint* BestPoint = nullptr;
+        float BestScore = -1.f;
+        for (TActorIterator<AFacilityInteractionPoint> It(GetWorld()); It; ++It)
+        {
+            AFacilityInteractionPoint* Point = *It;
+            if (!Point || Point->IsCompleted())
+            {
+                continue;
+            }
+            const FVector DevLoc = Point->GetDeviceLocation();
+            const FVector ToDev = DevLoc - From;
+            const float DevDist = static_cast<float>(ToDev.Size());
+            if (DevDist < 1.f || DevDist > Point->GetInteractRange())
+            {
+                continue;
+            }
+            const float Facing = static_cast<float>(FVector::DotProduct(Forward, ToDev / DevDist));
+            if (Facing < 0.65f)
+            {
+                continue;
+            }
+            const bool bClearOrHousing = !bHit
+                || FVector::Dist(Hit.ImpactPoint, DevLoc) <= 125.f
+                || Hit.Distance >= DevDist - 35.f;
+            if (!bClearOrHousing)
+            {
+                continue;
+            }
+            const float Score = Facing * 2.f - DevDist / FMath::Max(Point->GetInteractRange(), 1.f);
+            if (Score > BestScore)
+            {
+                BestScore = Score;
+                BestPoint = Point;
+            }
+        }
+        if (BestPoint)
+        {
+            Focused = BestPoint;
         }
     }
 }
@@ -921,6 +974,14 @@ void AMyFPSPawn::Tick(float DeltaTime)
     }
 
     const float CurrentHH = CapsuleComponent->GetUnscaledCapsuleHalfHeight();
+    if (TargetCapsuleHalfHeight > CurrentHH + 0.1f && !CanStandUp())
+    {
+        bIsCrouching = true;
+        TargetCapsuleHalfHeight = CrouchingHalfHeight;
+        TargetCameraZ = 40.f;
+        bIsRunning = false;
+        DesiredSpeed = CrouchSpeed;
+    }
     const float NewHH = FMath::FInterpTo(CurrentHH, TargetCapsuleHalfHeight, DeltaTime, CrouchInterpSpeed);
     const float DeltaHH = NewHH - CurrentHH;
     if (!FMath::IsNearlyZero(DeltaHH))
@@ -1018,13 +1079,13 @@ void AMyFPSPawn::Tick(float DeltaTime)
     LeanAmount = FMath::FInterpTo(LeanAmount, LeanTarget, DeltaTime, LeanInterpSpeed);
 
     // ---- Camera position, rebuilt every frame: crouch height + footstep bob + jitter + lean
-    //      (lean stops short of walls so you can't see through them)
+    //      (lateral offset stops short of walls so bob/jitter/lean can't poke through the 1cm near plane)
     CameraBaseZ = FMath::FInterpTo(CameraBaseZ, TargetCameraZ, DeltaTime, CameraLerpSpeed);
     {
-        const float LeanY = LeanClearance(LeanAmount * LeanOffset);
-        FVector CamLoc(JitterX, JitterY + LeanY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
+        const float WantedY = LeanAmount * LeanOffset + JitterY + FMath::Sin(HeadBobTimer * 0.5f) * BobAmount * 0.6f;
+        const float SafeY = LeanClearance(WantedY);
+        FVector CamLoc(JitterX, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
         CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount;
-        CamLoc.Y += FMath::Sin(HeadBobTimer * 0.5f) * BobAmount * 0.6f;   // weight shifting foot to foot
         CameraComponent->SetRelativeLocation(CamLoc);
     }
 
@@ -1245,6 +1306,16 @@ void AMyFPSPawn::StartSlide()
 void AMyFPSPawn::StopSlide()
 {
     bIsSliding = false;
+    if (!CanStandUp())
+    {
+        bIsCrouching = true;
+        TargetCapsuleHalfHeight = CrouchingHalfHeight;
+        TargetCameraZ = 40.f;
+        bIsRunning = false;
+        DesiredSpeed = CrouchSpeed;
+        return;
+    }
+
     TargetCapsuleHalfHeight = StandingHalfHeight;
     TargetCameraZ = 60.f;
 
@@ -1279,8 +1350,8 @@ bool AMyFPSPawn::CanStandUp() const
 
     FCollisionQueryParams Params(SCENE_QUERY_STAT(CanStandUp), false, this);
 
-    if (W->OverlapBlockingTestByChannel(EndCenter, FQuat::Identity, ECC_Pawn,
-        FCollisionShape::MakeCapsule(Radius, TargetHH), Params))
+    if (W->OverlapBlockingTestByChannel(EndCenter + FVector(0.f, 0.f, 2.f), FQuat::Identity, ECC_Pawn,
+        FCollisionShape::MakeCapsule(FMath::Max(Radius - 1.f, 1.f), FMath::Max(TargetHH - 2.f, 1.f)), Params))
         return false;
 
     FHitResult Hit;

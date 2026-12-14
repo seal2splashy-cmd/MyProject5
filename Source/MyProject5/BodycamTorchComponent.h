@@ -42,11 +42,11 @@ public:
 
     /** Brightness when fully on (candelas). */
     UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0"))
-    float OnIntensity = 1600.f;
+    float OnIntensity = 950.f;
 
     /** Where the torch sits relative to the camera (X forward, Y right, Z up, cm). */
     UPROPERTY(EditAnywhere, Category = "Torch")
-    FVector MountOffset = FVector(8.f, 12.f, -30.f);
+    FVector MountOffset = FVector(14.f, -22.f, -2.f);
 
     /** The beam aims at the point this far along the view, so it lines up with what you look at. */
     UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "50"))

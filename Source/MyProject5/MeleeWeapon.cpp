@@ -454,7 +454,11 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 
 	const FCollisionShape Sphere = FCollisionShape::MakeSphere(TraceRadius);
 
-	// Tip first: it moves fastest, so it's the most likely to be the "real" hit.
+	// Scan all blade samples so a tip wall graze doesn't swallow a simultaneous flesh hit
+	// on the mid-blade. Prefer the first flesh hit; otherwise apply the first hard hit.
+	bool bHasHardHit = false;
+	FHitResult BestHardHit;
+	FVector BestHardVel = FVector::ZeroVector;
 	for (int32 i = To.Num() - 1; i >= 0; --i)
 	{
 		if (From[i].Equals(To[i], 0.01f))
@@ -465,9 +469,26 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 		FHitResult Hit;
 		if (World->SweepSingleByObjectType(Hit, From[i], To[i], FQuat::Identity, ObjQuery, Sphere, Params))
 		{
-			HandleHit(Hit, (To[i] - From[i]) / StepDt);
-			return true;
+			const FVector SampleVel = (To[i] - From[i]) / StepDt;
+			AActor* HitActor = Hit.GetActor();
+			const bool bFlesh = HitActor && HitActor->CanBeDamaged() && HitActor->IsA<APawn>();
+			if (bFlesh)
+			{
+				HandleHit(Hit, SampleVel);
+				return true;
+			}
+			if (!bHasHardHit)
+			{
+				bHasHardHit = true;
+				BestHardHit = Hit;
+				BestHardVel = SampleVel;
+			}
 		}
+	}
+	if (bHasHardHit)
+	{
+		HandleHit(BestHardHit, BestHardVel);
+		return true;
 	}
 	return false;
 }
@@ -522,7 +543,7 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 		{
 			HandVel -= (1.f + HardSurfaceRestitution) * Into * N;
 		}
-		HandPos += N * 0.5f;
+		HandPos += N * FMath::Max(0.5f, Hit.PenetrationDepth + 0.5f);
 	}
 
 	// Shove physics props and ragdolls (BoneName means you can knock a specific limb).

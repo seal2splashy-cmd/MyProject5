@@ -19,8 +19,8 @@ UBodycamTorchComponent::UBodycamTorchComponent()
     IntensityUnits = ELightUnits::Candelas;
     Intensity = 0.f;
     LightColor = FColor(232, 240, 255);
-    InnerConeAngle = 9.f;
-    OuterConeAngle = 27.f;
+    InnerConeAngle = 11.f;
+    OuterConeAngle = 32.f;
     AttenuationRadius = 3200.f;
     SourceRadius = 1.5f;
     bUseInverseSquaredFalloff = true;
@@ -90,6 +90,23 @@ void UBodycamTorchComponent::UpdateAim(float DeltaTime, bool bSnap)
 
     const FVector CamLoc = Cam->GetComponentLocation();
     const FVector CamFwd = Cam->GetForwardVector();
+    const FTransform CamT = Cam->GetComponentTransform();
+
+    // Keep the chest-mounted spotlight from poking inside a wall when standing close to it.
+    FVector SafeLocal = MountOffset;
+    if (const UWorld* World = GetWorld())
+    {
+        const FVector DesiredWorld = CamT.TransformPosition(MountOffset);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(TorchClearance), false, GetOwner());
+        FHitResult Hit;
+        if (World->LineTraceSingleByChannel(Hit, CamLoc, DesiredWorld, ECC_Visibility, Params))
+        {
+            const FVector PullBack = Hit.ImpactPoint - (DesiredWorld - CamLoc).GetSafeNormal() * 4.f;
+            SafeLocal = CamT.InverseTransformPosition(PullBack);
+        }
+    }
+    SetRelativeLocation(SafeLocal);
+
     const FVector AimPoint = CamLoc + CamFwd * AimDistance;
     const FVector Dir = (AimPoint - GetComponentLocation()).GetSafeNormal(UE_SMALL_NUMBER, CamFwd);
 

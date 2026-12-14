@@ -64,7 +64,7 @@ public:
 
 	/** Where the midpoint between the shoulders sits, camera space (X fwd, Y right, Z up), cm. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms")
-	FVector ShoulderOffset = FVector(-15.f, 0.f, -25.f);
+	FVector ShoulderOffset = FVector(-18.f, 0.f, -34.f);
 
 	/** Direction the RIGHT elbow points, camera space (mirrored for the left). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms")
@@ -145,7 +145,7 @@ public:
 	/** Fraction of full arm length the arms are happy to extend to (1 = dead straight).
 	 *  Lower = more bent, relaxed elbows. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness", meta = (ClampMin = 0.5, ClampMax = 1))
-	float ComfortReach = 0.78f;
+	float ComfortReach = 0.90f;
 
 	// ---------------- Grip shape ----------------
 	/** How far from the wrist to the knuckles the fist centre is (0..1 of palm length). */
@@ -159,6 +159,26 @@ public:
 	/** Bend per finger joint for a full fist (knuckle, middle, tip), degrees. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	FVector JointCurlDegrees = FVector(55.f, 70.f, 45.f);
+
+	/** Index, middle, ring, pinky, thumb gains; runtime clamped to 0..1.5. */
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Grip")
+	TArray<float> FingerCurlGains = { 1.f, 1.f, 0.95f, 0.9f, 1.f };
+
+	/** Per-digit normalized min/max, same order. Applied AFTER squeeze and idle drift. */
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Grip")
+	TArray<FVector2D> FingerCurlLimits = { FVector2D(0.f, 0.85f), FVector2D(0.f, 0.95f),
+		FVector2D(0.f, 0.90f), FVector2D(0.f, 0.85f), FVector2D(0.f, 0.80f) };
+
+	/** FP-03: camera-axis offsets from the current firing-hand grip, cm; never mesh props. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Reload")
+	FVector ReloadMagazineOffset = FVector(-1.f, -3.f, -6.f);
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Reload")
+	FVector ReloadPouchOffset = FVector(-5.f, -10.f, -13.f);
+
+	/** Empty reload hand gesture only: the inseparable weapon mesh is not animated. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Reload")
+	FVector ReloadUpperOffset = FVector(1.f, -3.f, 4.f);
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
 	float ThumbCurlScale = 0.45f;
@@ -187,7 +207,7 @@ public:
 	FVector IdleHandOffset = FVector(30.f, -20.f, -42.f);
 
 	/** Seconds to move a hand to a new grip when you switch weapons. */
-	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.01))
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.15, ClampMax = 0.25))
 	float SwitchBlendTime = 0.2f;
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")

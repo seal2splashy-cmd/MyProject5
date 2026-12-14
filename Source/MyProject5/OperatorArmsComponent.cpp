@@ -47,7 +47,8 @@ bool UOperatorArmsComponent::InitOperatorArms()
 	{
 		MeshAsset = MeshyArmsMesh.LoadSynchronous();
 	}
-	if (!MeshAsset)
+	if (!MeshAsset && !OperatorMesh.IsNull() &&
+		FPackageName::DoesPackageExist(OperatorMesh.ToSoftObjectPath().GetLongPackageName()))
 	{
 		MeshAsset = OperatorMesh.LoadSynchronous();
 	}
@@ -176,6 +177,11 @@ bool UOperatorArmsComponent::CalibrateRig()
 	Right /= ShoulderWidth;
 	FVector Fwd = (Arms[0].W0 - Arms[0].S) + (Arms[1].W0 - Arms[1].S);
 	Fwd = (Fwd - Right * FVector::DotProduct(Fwd, Right)).GetSafeNormal();
+	if (Fwd.IsNearlyZero())
+	{
+		UE_LOG(LogTemp, Error, TEXT("OperatorArms: collapsed forward calibration basis."));
+		return false;
+	}
 	const FVector Up = FVector::CrossProduct(Fwd, Right);   // UE: X(fwd) x Y(right) = Z(up)
 	MeshDown = -Up;
 	MeshBasis = FRotationMatrix::MakeFromXY(Fwd, Right).ToQuat();
@@ -335,6 +341,7 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 		FVector LeanTarget = FVector::ZeroVector;
 		if (bLeanToReach)
 		{
+			int32 LeanCount = 0;
 			for (int32 i = 0; i < 2; ++i)
 			{
 				if (Source[i] <= 0)
@@ -351,8 +358,15 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 				if (Over > 0.f)
 				{
 					LeanTarget += ToGrip.GetSafeNormal() * Over;
+					++LeanCount;
 				}
 			}
+			if (LeanCount > 1)
+			{
+				LeanTarget /= static_cast<float>(LeanCount);
+			}
+			// Keep the shoulders/collar from lunging upward into the lower edge of the bodycam lens
+			LeanTarget.Z = FMath::Min(LeanTarget.Z, 4.f);
 		}
 		Lean = FMath::VInterpTo(Lean, LeanTarget, Dt, 25.f);
 	}
@@ -431,6 +445,46 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 
 			OutTargets[0] = { ToCam(R), AxisCam, 1.f, IndexCurl };
 			OutTargets[1] = { ToCam(L), AxisCam, 1.f, 1.f };
+			if (G->IsReloading())
+			{
+				const float P = G->GetReloadProgress();
+				const FVector Right = ToCam(R);
+				const FVector Left = ToCam(L);
+				// Offsets are camera-axis deltas from the retracted/lowered firing grip.
+				// Keep waypoints inside the comfortable forward reach envelope so the
+				// support arm does not collapse into the shoulder/elbow-pole singularity.
+				const FVector Magazine = Right + ReloadMagazineOffset.GetClampedToMaxSize(15.f);
+				const FVector Pouch = Right + ReloadPouchOffset.GetClampedToMaxSize(22.f);
+				const FVector Settle = Left + FVector(-1.5f, -1.5f, -1.5f);
+				const FVector Upper = G->IsEmptyReload()
+					? Right + ReloadUpperOffset.GetClampedToMaxSize(14.f) : Settle;
+				const float Times[] = { 0.f, 0.15f, 0.40f, 0.55f, 0.70f, 0.80f, 0.90f, 1.f };
+				const FVector Points[] = { Left, Left, Magazine, Pouch, Magazine, Upper, Settle, Left };
+				const float BaseRelax = FMath::Clamp(RelaxedCurl, 0.f, 1.f);
+				const float Curls[] = { 1.f, 1.f, 0.55f, FMath::Max(BaseRelax, 0.35f), 0.85f,
+					G->IsEmptyReload() ? 0.75f : 0.65f, 0.80f, 1.f };
+				for (int32 Segment = 0; Segment < 7; ++Segment)
+				{
+					if (P <= Times[Segment + 1])
+					{
+						const float A = FMath::SmoothStep(Times[Segment], Times[Segment + 1], P);
+						OutTargets[1].Grip = FMath::Lerp(Points[Segment], Points[Segment + 1], A);
+						OutTargets[1].Curl = FMath::Lerp(Curls[Segment], Curls[Segment + 1], A);
+						break;
+					}
+				}
+				const float Released = FMath::SmoothStep(0.15f, 0.35f, P) *
+					(1.f - FMath::SmoothStep(0.85f, 1.f, P));
+				// Tilt the support hand axis gently forward while off the foregrip so the
+				// wrist does not twist sharply against the forearm during lower waypoints.
+				const FVector MagAxis = FVector(0.35f, 0.25f, 0.90f).GetSafeNormal();
+				OutTargets[1].Axis = FQuat::Slerp(FQuat::Identity,
+					FQuat::FindBetweenVectors(AxisCam, MagAxis), Released)
+					.RotateVector(AxisCam).GetSafeNormal(UE_SMALL_NUMBER, AxisCam);
+				OutTargets[1].IndexCurl = FMath::Clamp(OutTargets[1].Curl * 0.92f, 0.f, 1.f);
+				// Right hand remains on the gun; support hand and gun settle exactly at P=1.
+				OutTargets[0].IndexCurl = FMath::Clamp(TriggerFingerCurl, 0.f, 1.f);
+			}
 			OutSources[0] = OutSources[1] = 2;
 		}
 	}
@@ -447,7 +501,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		return;
 	}
 
-	const float Dt = FMath::Min(DeltaTime, 0.1f);
+	const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
 
 	FHandTarget Targets[2];
 	int32 Sources[2];
@@ -469,7 +523,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Blend[i] = 0.f;
 			Source[i] = Sources[i];
 		}
-		Blend[i] = FMath::Min(1.f, Blend[i] + Dt / SwitchBlendTime);
+		Blend[i] = FMath::Min(1.f, Blend[i] + Dt / FMath::Clamp(SwitchBlendTime, 0.15f, 0.25f));
 		if (Blend[i] >= 1.f)
 		{
 			Out[i] = Targets[i];
@@ -478,7 +532,10 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		{
 			const float A = FMath::SmoothStep(0.f, 1.f, Blend[i]);
 			Out[i].Grip = FMath::Lerp(From[i].Grip, Targets[i].Grip, A);
-			Out[i].Axis = FMath::Lerp(From[i].Axis, Targets[i].Axis, A).GetSafeNormal(UE_SMALL_NUMBER, Targets[i].Axis);
+			const FVector FromAxis = From[i].Axis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			const FVector ToAxis = Targets[i].Axis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			Out[i].Axis = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenVectors(FromAxis, ToAxis), A)
+				.RotateVector(FromAxis).GetSafeNormal(UE_SMALL_NUMBER, ToAxis);
 			Out[i].Curl = FMath::Lerp(From[i].Curl, Targets[i].Curl, A);
 			Out[i].IndexCurl = FMath::Lerp(From[i].IndexCurl, Targets[i].IndexCurl, A);
 		}
@@ -489,7 +546,8 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		if (bHasPrevGrip[i] && Dt > KINDA_SMALL_NUMBER)
 		{
-			HandVel[i] = FMath::VInterpTo(HandVel[i], (Out[i].Grip - PrevGrip[i]) / Dt, Dt, 10.f);
+			const FVector Velocity = ((Out[i].Grip - PrevGrip[i]) / Dt).GetClampedToMaxSize(600.f);
+			HandVel[i] = FMath::VInterpTo(HandVel[i], Velocity, Dt, 10.f);
 		}
 		PrevGrip[i] = Out[i].Grip;
 		bHasPrevGrip[i] = true;
@@ -551,7 +609,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	FVector HandFwd = Hint - Axis * FVector::DotProduct(Hint, Axis);
 	if (!HandFwd.Normalize())
 	{
-		HandFwd = MeshFwd;
+		const FVector Fallback = FMath::Abs(FVector::DotProduct(Axis, MeshFwd)) < 0.9f
+			? MeshFwd : MeshBasis.GetAxisY();
+		HandFwd = (Fallback - Axis * FVector::DotProduct(Fallback, Axis)).GetSafeNormal();
 	}
 	const FQuat QHand = FRotationMatrix::MakeFromXY(HandFwd, -Axis).ToQuat() * A.HandBasisRest.Inverse();
 
@@ -563,7 +623,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	const FVector ToWrist = Wrist - S;
 	float Dist = ToWrist.Size();
 	const FVector Dir = (Dist > KINDA_SMALL_NUMBER) ? ToWrist / Dist : MeshFwd;
-	Dist = FMath::Clamp(Dist, FMath::Abs(A.L1 - A.L2) + 0.01f * A.L1, (A.L1 + A.L2) * 0.999f);
+	const float MinReach = FMath::Abs(A.L1 - A.L2) + 0.01f * FMath::Min(A.L1, A.L2);
+	const float MaxReach = FMath::Max(MinReach, (A.L1 + A.L2) * 0.98f);
+	Dist = FMath::Clamp(Dist, MinReach, MaxReach);
 	Wrist = S + Dir * Dist;
 
 	const float Along = (A.L1 * A.L1 - A.L2 * A.L2 + Dist * Dist) / (2.f * Dist);
@@ -580,23 +642,45 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	FVector PoleDir = Pole - Dir * FVector::DotProduct(Pole, Dir);
 	if (!PoleDir.Normalize())
 	{
-		PoleDir = MeshDown;
+		const FVector Fallback = FMath::Abs(FVector::DotProduct(Dir, MeshDown)) < 0.9f
+			? MeshDown : MeshBasis.GetAxisY();
+		PoleDir = (Fallback - Dir * FVector::DotProduct(Fallback, Dir)).GetSafeNormal();
 	}
 	const FVector Elbow = S + Dir * Along + PoleDir * Height;
 
 	const FQuat QUpper = FQuat::FindBetweenVectors(A.E0 - A.S, Elbow - S);
 	const FQuat QFore = FQuat::FindBetweenVectors(A.W0 - A.E0, Wrist - Elbow);
 
-	// Share the hand's roll with the forearm twist bone
+	// Share the hand's roll with the forearm twist bone, and clamp anatomical wrist
+	// swing/twist so deep reload or retraction poses cannot candy-wrapper the forearm mesh.
+	auto ClampQuatAngle = [](const FQuat& Q, float MaxRad) -> FQuat
+	{
+		FQuat N = Q.GetNormalized();
+		if (N.W < 0.f)
+		{
+			N = -N;
+		}
+		FVector RotAxis = FVector::ZeroVector;
+		float Angle = 0.f;
+		N.ToAxisAndAngle(RotAxis, Angle);
+		if (Angle > MaxRad && !RotAxis.IsNearlyZero())
+		{
+			return FQuat(RotAxis, MaxRad);
+		}
+		return N;
+	};
 	FQuat Swing, Twist;
 	(QFore.Inverse() * QHand).ToSwingTwist(A.TwistAxis, Swing, Twist);
-	const FQuat QTwist = QFore * FQuat::Slerp(FQuat::Identity, Twist, TwistShare);
+	const FQuat SafeSwing = ClampQuatAngle(Swing, FMath::DegreesToRadians(60.f));
+	const FQuat SafeTwist = ClampQuatAngle(Twist, FMath::DegreesToRadians(75.f));
+	const FQuat QHandSafe = (QFore * SafeSwing * SafeTwist).GetNormalized();
+	const FQuat QTwist = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, TwistShare)).GetNormalized();
 
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
 	SetBoneRotationCS(A.Twist, QTwist * A.RTwist);
-	SetBoneRotationCS(A.Wrist, QHand * A.RWrist);
-	SetBoneRotationCS(A.Hand, QHand * A.RHand);
+	SetBoneRotationCS(A.Wrist, QHandSafe * A.RWrist);
+	SetBoneRotationCS(A.Hand, QHandSafe * A.RHand);
 
 	// 4. Curl fingers (planar chain about one axis per digit), thumb opposes towards the palm.
 	//    A holding hand relaxes slightly when still and clamps down as it speeds up; every
@@ -610,18 +694,23 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			Curl *= 1.f - Relax;
 		}
 		Curl += FMath::Sin(BreathTime * 1.3f + static_cast<float>(d) * 1.7f + (bRight ? 0.f : 0.9f)) * 0.02f * Looseness;
-		Curl = FMath::Clamp(Curl, 0.f, 1.1f);
-		const float DigitScale = (d == Thumb) ? ThumbCurlScale : 1.f;
+		const float Gain = FingerCurlGains.IsValidIndex(d) ? FMath::Clamp(FingerCurlGains[d], 0.f, 1.5f) : 1.f;
+		const FVector2D Limits = FingerCurlLimits.IsValidIndex(d) ? FingerCurlLimits[d] : FVector2D(0.f, 1.f);
+		const float MinCurl = FMath::Clamp(static_cast<float>(Limits.X), 0.f, 1.f);
+		const float MaxCurl = FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);
+		Curl = FMath::Clamp(Curl * Gain, MinCurl, MaxCurl);
+		const float DigitScale = (d == Thumb) ? FMath::Clamp(ThumbCurlScale, 0.f, 1.f) : 1.f;
 		float Cumulative = 0.f;
 		for (int32 j = 0; j < 3; ++j)
 		{
-			Cumulative += FMath::DegreesToRadians(static_cast<float>(JointCurlDegrees[j])) * Curl * DigitScale;
+			const float JointAngle = FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f);
+			Cumulative += FMath::DegreesToRadians(JointAngle) * Curl * DigitScale;
 			FQuat Q(A.DigitAxis[d], Cumulative);
 			if (d == Thumb)
 			{
-				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(ThumbOppositionDegrees) * Curl) * Q;
+				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f)) * Curl) * Q;
 			}
-			SetBoneRotationCS(A.Digit[d][j], QHand * Q * A.RDigit[d][j]);
+			SetBoneRotationCS(A.Digit[d][j], QHandSafe * Q * A.RDigit[d][j]);
 		}
 	}
 

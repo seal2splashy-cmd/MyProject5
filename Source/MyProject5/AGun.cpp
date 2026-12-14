@@ -14,6 +14,10 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+#include "Engine/HitResult.h"
+#include "GameFramework/Pawn.h"
 
 #define PATH_GUN_STATIC_MESH TEXT("/Game/Fab/GUN_Pistol_Orange/pistolorange.pistolorange")
 
@@ -69,6 +73,7 @@ AGun::AGun()
 
 void AGun::PlayGunSound(const TSoftObjectPtr<USoundBase>& Sound, float Volume, float PitchJitter, float Pitch)
 {
+    if (Sound.IsNull() || !FPackageName::DoesPackageExist(Sound.ToSoftObjectPath().GetLongPackageName())) return;
     if (USoundBase* S = Sound.LoadSynchronous())
     {
         const float FinalPitch = Pitch * (1.f + FMath::FRandRange(-PitchJitter, PitchJitter));
@@ -251,20 +256,26 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
         return false;
     }
 
-    // Fire the chambered round; the slide cycles and chambers the next one if there is one.
-    // If the magazine was empty the slide locks back (shown as 0 / reload from empty).
+    FVector MuzzleWorldLoc;
+    FRotator MuzzleWorldRot;
+    if (!GetMuzzleTransform(MuzzleWorldLoc, MuzzleWorldRot)) return false;
+    const FVector SpawnLoc = MuzzleWorldLoc + EyeRotation.Vector() * 12.f;
+
+    // Fail closed before ammo, FX, noise or recoil. Recheck now, not just last frame's flag.
+    // The eye->muzzle path catches a muzzle already beyond a thin wall; the second sweep
+    // protects the existing 12 cm projectile spawn offset from jumping through geometry.
+    if (bWeaponObstructed || (EquippedCamera && IsPoseObstructed(UnobstructedRelativeTransform)) ||
+        IsClearanceBlocked(EyeLocation, MuzzleWorldLoc, OwningPawn) ||
+        IsClearanceBlocked(MuzzleWorldLoc, SpawnLoc, OwningPawn))
+    {
+        return false;
+    }
+
+    // Preserve chamber/magazine mechanics for an accepted shot.
     bRoundChambered = AmmoInMag > 0;
     AmmoInMag = FMath::Max(0, AmmoInMag - 1);
     LastFireTime = Now;
     PlayGunSound(FireSound, 1.f, 0.04f);
-
-    FVector MuzzleWorldLoc;
-    FRotator MuzzleWorldRot;
-    if (!GetMuzzleTransform(MuzzleWorldLoc, MuzzleWorldRot))
-    {
-        MuzzleWorldLoc = EyeLocation;
-        MuzzleWorldRot = EyeRotation;
-    }
 
     // Everything within ~45 m hears that (half that through walls).
     AEnemy::ReportNoise(this, MuzzleWorldLoc, GunshotNoiseRange, OwningPawn);
@@ -274,9 +285,6 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
         MuzzleLight->SetVisibility(true);
         MuzzleLight->SetIntensity(MuzzleFlashIntensity * FMath::FRandRange(0.8f, 1.1f));
     }
-
-    const float MuzzleForwardOffset = 12.f;
-    const FVector SpawnLoc = MuzzleWorldLoc + EyeRotation.Vector() * MuzzleForwardOffset;
 
     // Crosshair/bullet alignment fix: bullets travel towards the SAME point the
     // crosshair is projected from, so the two can never disagree. Then the accuracy cone.
@@ -326,9 +334,20 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     return true;
 }
 
+float AGun::GetReloadProgress() const
+{
+    const UWorld* World = GetWorld();
+    if (!bReloading || !World) return 0.f;
+    const FTimerManager& Timers = World->GetTimerManager();
+    const float Duration = Timers.GetTimerRate(TimerHandle_Reload);
+    const float Elapsed = Timers.GetTimerElapsed(TimerHandle_Reload);
+    return Duration > UE_SMALL_NUMBER && Elapsed >= 0.f
+        ? FMath::Clamp(Elapsed / Duration, 0.f, 1.f) : 0.f;
+}
+
 void AGun::StartReload()
 {
-    if (bReloading) return;
+    if (bReloading || !GetWorld()) return;
 
     // Anything worth loading? (A mag with more rounds than the one in the gun.)
     int32 Best = INDEX_NONE;
@@ -415,6 +434,10 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
     }
 
     CurrentRelativeTransform = BaseRelativeTransform;
+    UnobstructedRelativeTransform = BaseRelativeTransform;
+    WeaponRetractionAlpha = 0.f;
+    bWeaponObstructed = false;
+    bHasClearanceCamera = false;
     BaseCameraRotation = Camera->GetComponentRotation();
 }
 
@@ -435,6 +458,43 @@ void AGun::UpdateMuzzleFlash(float DeltaTime)
         // fades over its short life
         MuzzleLight->SetIntensity(MuzzleFlashIntensity * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
     }
+}
+
+bool AGun::IsClearanceBlocked(const FVector& Start, const FVector& End, const AActor* ExtraIgnore) const
+{
+    const UWorld* World = GetWorld();
+    if (!World || Start.ContainsNaN() || End.ContainsNaN()) return true;
+    FCollisionQueryParams Params(FName(TEXT("FPWeaponClearance")), true, this);
+    if (GetOwner()) Params.AddIgnoredActor(GetOwner());
+    if (GetInstigator()) Params.AddIgnoredActor(GetInstigator());
+    if (EquippedCamera && EquippedCamera->GetOwner()) Params.AddIgnoredActor(EquippedCamera->GetOwner());
+    if (ExtraIgnore) Params.AddIgnoredActor(ExtraIgnore);
+    FHitResult Hit;
+    return World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility,
+        FCollisionShape::MakeSphere(FMath::Clamp(ClearanceRadius, 4.f, 6.f)), Params);
+}
+
+bool AGun::IsPoseObstructed(const FTransform& CameraLocalPose) const
+{
+    if (!EquippedCamera || !MeshComp) return true;
+    const FTransform& Camera = EquippedCamera->GetComponentTransform();
+    const FVector Start = Camera.GetLocation();
+    const FTransform PoseWorld = CameraLocalPose * Camera;
+    if (IsClearanceBlocked(Start, PoseWorld.TransformPosition(MuzzleOffsetLocal))) return true;
+    if (MeshComp->GetStaticMesh())
+    {
+        FVector Min, Max;
+        MeshComp->GetLocalBounds(Min, Max);
+        // Probe all eight transformed corners, not a hard-coded barrel length. These
+        // padded spokes approximate an envelope; they are not a full mesh collision solve.
+        for (int32 Corner = 0; Corner < 8; ++Corner)
+        {
+            const FVector Local((Corner & 1) ? Max.X : Min.X,
+                (Corner & 2) ? Max.Y : Min.Y, (Corner & 4) ? Max.Z : Min.Z);
+            if (IsClearanceBlocked(Start, PoseWorld.TransformPosition(Local))) return true;
+        }
+    }
+    return false;
 }
 
 void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRotator& CameraLocalRotOffset)
@@ -470,15 +530,35 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
 
     FRotator FinalRot = DesiredRot + CurrentSwayRotation;
 
-    FVector NewLoc = FMath::VInterpTo(CurrentRelativeTransform.GetLocation(), DesiredLoc, DeltaTime, FPInterpSpeed);
-    FQuat CurrQ = CurrentRelativeTransform.GetRotation();
-    FQuat TargetQ = FinalRot.Quaternion();
-    const float Alpha = FMath::Clamp(FPInterpSpeed * DeltaTime, 0.f, 1.f);
-    FQuat NewQ = FQuat::Slerp(CurrQ, TargetQ, Alpha);
+    // Keep smoothing independent of clearance to avoid accumulating retraction every frame.
+    const FVector CameraPos = EquippedCamera->GetComponentLocation();
+    const bool bReset = !bHasClearanceCamera ||
+        FVector::DistSquared(CameraPos, PreviousClearanceCamera) > FMath::Square(300.f);
+    PreviousClearanceCamera = CameraPos;
+    bHasClearanceCamera = true;
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+    const float Alpha = bReset ? 1.f : FMath::Clamp(FPInterpSpeed * Dt, 0.f, 1.f);
+    const FVector NewLoc = FMath::Lerp(UnobstructedRelativeTransform.GetLocation(), DesiredLoc, Alpha);
+    const FQuat NewQ = FQuat::Slerp(UnobstructedRelativeTransform.GetRotation(), FinalRot.Quaternion(), Alpha).GetNormalized();
+    UnobstructedRelativeTransform = FTransform(NewQ, NewLoc, BaseRelativeTransform.GetScale3D());
 
-    CurrentRelativeTransform.SetLocation(NewLoc);
-    CurrentRelativeTransform.SetRotation(NewQ);
-    CurrentRelativeTransform.SetScale3D(BaseRelativeTransform.GetScale3D());
+    const float Progress = GetReloadProgress();
+    const float ReloadPose = bReloading ? FMath::SmoothStep(0.f, 0.15f, Progress) *
+        (1.f - FMath::SmoothStep(0.9f, 1.f, Progress)) : 0.f;
+    FTransform Intended = UnobstructedRelativeTransform;
+    Intended.SetLocation(NewLoc + FVector(-4.f, 0.f, -6.f) * ReloadPose);
+    // Pitch and roll are additive in camera space, not the mesh's correction frame.
+    Intended.SetRotation((FRotator(-12.f * ReloadPose, 0.f, -8.f * ReloadPose).Quaternion() * NewQ).GetNormalized());
+    bWeaponObstructed = IsPoseObstructed(Intended);
+    const float TargetRetraction = bWeaponObstructed ? 1.f : 0.f;
+    const float Step = Dt / (bWeaponObstructed ? 0.10f : 0.20f);
+    WeaponRetractionAlpha = bReset ? TargetRetraction : WeaponRetractionAlpha +
+        FMath::Clamp(TargetRetraction - WeaponRetractionAlpha, -Step, Step);
+    const float Retract = FMath::SmoothStep(0.f, 1.f, WeaponRetractionAlpha);
+    CurrentRelativeTransform = Intended;
+    CurrentRelativeTransform.SetLocation(Intended.GetLocation() + FVector(
+        -FMath::Clamp(MaxRetractionCm, 0.f, 40.f), 0.f, -FMath::Clamp(RetractionLowerCm, 0.f, 16.f)) * Retract);
+    CurrentRelativeTransform.SetRotation((FRotator(-18.f * Retract, 0.f, 0.f).Quaternion() * Intended.GetRotation()).GetNormalized());
 
     if (USceneComponent* Root = GetRootComponent())
     {

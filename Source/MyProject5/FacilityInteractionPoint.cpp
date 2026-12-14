@@ -334,6 +334,7 @@ void AFacilityInteractionPoint::SetDoorOpen(bool bOpen)
         ECollisionEnabled::QueryAndPhysics);
     DoorBlocker->SetCollisionResponseToAllChannels(ECR_Ignore);
     DoorBlocker->SetCollisionResponseToChannel(ECC_Pawn, bOpen ? ECR_Ignore : ECR_Block);
+    DoorBlocker->SetCollisionResponseToChannel(ECC_Visibility, bOpen ? ECR_Ignore : ECR_Block);
     if (bOpen)
     {
         SetCompleted(true);

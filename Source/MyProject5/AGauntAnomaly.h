@@ -121,6 +121,22 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Gaunt|Assets")
     float RunSpeedThreshold = 260.f;
 
+    /** Nominal stride-speed assumptions (cm/s), not measurements of the absent clips. */
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Animation", meta = (ClampMin = 1))
+    float NominalWalkSpeed = 180.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Animation", meta = (ClampMin = 1))
+    float NominalRunSpeed = 400.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Animation", meta = (ClampMin = 0.12, ClampMax = 0.20))
+    float LocomotionBlendSeconds = 0.16f;
+
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Animation", meta = (ClampMin = 0.08, ClampMax = 0.12))
+    float AttackEntrySeconds = 0.10f;
+
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Animation", meta = (ClampMin = 0.12, ClampMax = 0.18))
+    float AttackRecoverySeconds = 0.15f;
+
     // ---- Stand-in motion
 
     /** Forward lean at full speed (degrees). */
@@ -179,6 +195,8 @@ private:
     EAIState PrevAIState = EAIState::Patrol;
 
     bool bRigged = false;
+    // Native-only runtime latch; never serialized or set by construction readiness alone.
+    bool bRiggedPoseReady = false;
 
     UPROPERTY(Transient)
     TObjectPtr<UAnimationAsset> LoadedIdle;
@@ -188,10 +206,14 @@ private:
     TObjectPtr<UAnimationAsset> LoadedRun;
     UPROPERTY(Transient)
     TObjectPtr<UAnimationAsset> LoadedAttack;
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimationAsset> CurrentAnim;
-
     float AttackAnimUntil = 0.f;
+    bool bRestartRiggedAttack = false;
+    bool bWasAnimatingAttack = false;
+    bool bAnimationMoving = false;
+    bool bAnimationRunning = false;
+    FVector PreviousAnimationLocation = FVector::ZeroVector;
+    double PreviousAnimationTime = 0.0;
+    float RiggedSpeed = 0.f;
 
     // stand-in state
     float StridePhase = 0.f;

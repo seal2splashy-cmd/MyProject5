@@ -32,6 +32,11 @@ public:
     bool Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AController* InstigatorController, APawn* OwningPawn);
     void StartReload();
     bool IsReloading() const { return bReloading; }
+    /** Progress is read from the authoritative reload timer, never an animation clock. */
+    float GetReloadProgress() const;
+    bool IsEmptyReload() const { return bReloading && bEmptyReload; }
+    float GetWeaponRetractionAlpha() const { return WeaponRetractionAlpha; }
+    bool IsWeaponObstructed() const { return bWeaponObstructed; }
 
     /** The pawn tells the gun what it's doing every tick (affects spread, recoil and ADS pose). */
     void SetHandling(float InAimAlpha, float InMove01, bool bInAir, float InFatigue01, bool bInCrouched);
@@ -84,6 +89,24 @@ private:
     bool GetMuzzleTransform(FVector& OutLoc, FRotator& OutRot) const;
     void FinishReload();
     void UpdateMuzzleFlash(float DeltaTime);
+    bool IsClearanceBlocked(const FVector& Start, const FVector& End, const AActor* ExtraIgnore = nullptr) const;
+    bool IsPoseObstructed(const FTransform& CameraLocalPose) const;
+
+    // FP-02: authored limits, not measured mesh/contact results. Runtime bounds supply envelope ends.
+    UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 4, ClampMax = 6))
+    float ClearanceRadius = 5.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 0, ClampMax = 40))
+    float MaxRetractionCm = 32.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 0, ClampMax = 16))
+    float RetractionLowerCm = 12.f;
+
+    float WeaponRetractionAlpha = 0.f;
+    bool bWeaponObstructed = false;
+    bool bHasClearanceCamera = false;
+    FVector PreviousClearanceCamera = FVector::ZeroVector;
+    FTransform UnobstructedRelativeTransform;
 
     UPROPERTY(VisibleAnywhere)
     UStaticMeshComponent* MeshComp;

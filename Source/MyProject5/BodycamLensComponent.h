@@ -99,21 +99,21 @@ public:
 
     /** Colour fringing (UE "Chromatic Aberration" intensity). */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "5"))
-    float ChromaticAberration = 1.4f;
+    float ChromaticAberration = 0.55f;
 
     /** How far from the centre fringing starts (0 = everywhere, 1 = only the corners). */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
-    float ChromaticAberrationStart = 0.35f;
+    float ChromaticAberrationStart = 0.55f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
-    float FilmGrain = 0.35f;
+    float FilmGrain = 0.24f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
-    float Vignette = 0.7f;
+    float Vignette = 0.52f;
 
     /** 1 = normal colour. Bodycams are a bit washed out. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
-    float Saturation = 0.8f;
+    float Saturation = 0.85f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
     float Contrast = 1.08f;
@@ -123,7 +123,7 @@ public:
     FLinearColor Tint = FLinearColor(0.96f, 1.0f, 0.97f);
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "8"))
-    float Bloom = 1.3f;
+    float Bloom = 0.55f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
     float MotionBlur = 0.35f;

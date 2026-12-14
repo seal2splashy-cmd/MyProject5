@@ -4,6 +4,8 @@
 #include "MyFPSPawn.h"
 #include "BodycamLensComponent.h"
 #include "Animation/AnimationAsset.h"
+#include "Animation/AnimSequence.h"
+#include "GauntAnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -91,19 +93,87 @@ void AGauntAnomaly::ApplyVisuals()
         Rig = Skel->GetSkeletalMeshAsset();   // a Blueprint child may have assigned its own
     }
 
-    if (Rig && Skel)
+    // Readiness only: clip quality must be approved externally at the authored paths.
+    const auto HasCompatibleSequence = [Rig](const TSoftObjectPtr<UAnimationAsset>& Soft) -> bool
     {
-        Skel->SetSkeletalMeshAsset(Rig);
-        // Mixamo/Blender characters have their origin at the feet.
-        Skel->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -HalfHeight), FRotator(0.f, MeshYaw, 0.f));
-        Skel->SetVisibility(true);
-        StandIn->SetStaticMesh(nullptr);
-        StandIn->SetVisibility(false);
+        UAnimSequence* Sequence = Cast<UAnimSequence>(LoadIfPresent(Soft));
+        return Sequence && Rig && Sequence->GetSkeleton()
+            && Sequence->GetSkeleton() == Rig->GetSkeleton()
+            && !Sequence->IsValidAdditive() && FMath::IsFinite(Sequence->GetPlayLength())
+            && Sequence->GetPlayLength() > KINDA_SMALL_NUMBER;
+    };
+    const bool bCompleteClipSet = Rig && Skel
+        && HasCompatibleSequence(IdleAnim)
+        && HasCompatibleSequence(WalkAnim)
+        && HasCompatibleSequence(RunAnim)
+        && HasCompatibleSequence(AttackAnim)
+        && HasCompatibleSequence(DyingAnim);
+
+    // Construction never warms up animation or reveals an uninitialized rig.
+    const bool bSameRig = Skel && Skel->GetSkeletalMeshAsset() == Rig;
+    UGauntAnimInstance* Anim = Skel ? Cast<UGauntAnimInstance>(Skel->GetAnimInstance()) : nullptr;
+    bRiggedPoseReady = bRiggedPoseReady && bCompleteClipSet && bSameRig
+        && GetWorld() && GetWorld()->IsGameWorld() && Anim && Anim->IsInitialized();
+    if (!bRiggedPoseReady)
+    {
+        if (Skel)
+        {
+            Skel->SetVisibility(false);
+        }
+        if (UStaticMesh* StandInAsset = LoadIfPresent(StandInMesh))
+        {
+            StandIn->SetStaticMesh(StandInAsset);
+            StandIn->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator(0.f, MeshYaw, 0.f));
+        }
+        StandIn->SetVisibility(true);
+    }
+
+    if (bCompleteClipSet)
+    {
+        if (!bSameRig)
+        {
+            Skel->SetSkeletalMeshAsset(Rig);
+        }
+        // Fit imported reference bounds, not animated bounds; never resize the capsule.
+        const double SafeHalfHeight = FMath::IsFinite(HalfHeight) && HalfHeight > 0.f
+            ? static_cast<double>(HalfHeight) : 95.0;
+        const double TargetHeight = 2.0 * SafeHalfHeight;
+        const FBoxSphereBounds ImportedBounds = Rig->GetImportedBounds();
+        const double ImportedHeight = 2.0 * ImportedBounds.BoxExtent.Z;
+        const double ImportedMinZ = ImportedBounds.Origin.Z - ImportedBounds.BoxExtent.Z;
+        double VisualScale = 1.0;
+        double VisualZ = -SafeHalfHeight; // Safe fallback for invalid bounds / foot-origin rigs.
+        if (FMath::IsFinite(ImportedBounds.Origin.Z)
+            && FMath::IsFinite(ImportedBounds.BoxExtent.Z)
+            && FMath::IsFinite(ImportedHeight) && ImportedHeight > KINDA_SMALL_NUMBER
+            && FMath::IsFinite(ImportedMinZ))
+        {
+            const double CandidateScale = TargetHeight / ImportedHeight;
+            if (FMath::IsFinite(CandidateScale))
+            {
+                const double BoundedScale = FMath::Clamp(CandidateScale, 0.25, 4.0);
+                const double CandidateZ = -SafeHalfHeight - ImportedMinZ * BoundedScale;
+                if (FMath::IsFinite(CandidateZ))
+                {
+                    VisualScale = BoundedScale;
+                    VisualZ = FMath::Clamp(CandidateZ, -2.0 * TargetHeight, 2.0 * TargetHeight);
+                }
+            }
+        }
+        Skel->SetRelativeScale3D(FVector(VisualScale));
+        Skel->SetRelativeLocationAndRotation(FVector(0.0, 0.0, VisualZ), FRotator(0.f, MeshYaw, 0.f));
+        Skel->SetVisibility(bRiggedPoseReady);
+        StandIn->SetVisibility(!bRiggedPoseReady);
         bRigged = true;
         return;
     }
 
     bRigged = false;
+    if (Skel)
+    {
+        Skel->SetVisibility(false);
+        Skel->SetSkeletalMeshAsset(nullptr);
+    }
     if (UStaticMesh* StandInAsset = LoadIfPresent(StandInMesh))
     {
         // The Meshy model's origin is the middle of the body = the capsule centre.
@@ -119,17 +189,81 @@ void AGauntAnomaly::BeginPlay()
 
     if (bRigged)
     {
-        LoadedIdle   = LoadIfPresent(IdleAnim);
-        LoadedWalk   = LoadIfPresent(WalkAnim);
-        LoadedRun    = LoadIfPresent(RunAnim);
-        LoadedAttack = LoadIfPresent(AttackAnim);
-        GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+        const auto LoadSequence = [this](const TSoftObjectPtr<UAnimationAsset>& Soft) -> UAnimationAsset*
+        {
+            UAnimationAsset* Asset = LoadIfPresent(Soft);
+            UAnimSequence* Sequence = Cast<UAnimSequence>(Asset);
+            USkeletalMesh* MeshAsset = GetMesh()->GetSkeletalMeshAsset();
+            if (Sequence && MeshAsset && Sequence->GetSkeleton()
+                && Sequence->GetSkeleton() == MeshAsset->GetSkeleton()
+                && !Sequence->IsValidAdditive() && FMath::IsFinite(Sequence->GetPlayLength())
+                && Sequence->GetPlayLength() > KINDA_SMALL_NUMBER)
+            {
+                return Sequence;
+            }
+            if (Asset)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("Gaunt ignores unsupported, additive, empty or mismatched clip: %s"),
+                    *Soft.ToSoftObjectPath().ToString());
+            }
+            return nullptr;
+        };
+        LoadedIdle   = LoadSequence(IdleAnim);
+        LoadedWalk   = LoadSequence(WalkAnim);
+        LoadedRun    = LoadSequence(RunAnim);
+        LoadedAttack = LoadSequence(AttackAnim);
+        USkeletalMeshComponent* Skel = GetMesh();
+        // Only BeginPlay in a game world may warm up the hidden rig, never construction.
+        if (GetWorld() && GetWorld()->IsGameWorld())
+        {
+            Skel->SetAnimInstanceClass(UGauntAnimInstance::StaticClass());
+            UGauntAnimInstance* Anim = Cast<UGauntAnimInstance>(Skel->GetAnimInstance());
+            UAnimSequence* IdleSequence = Cast<UAnimSequence>(LoadedIdle.Get());
+            bool bCanEvaluate = Anim && Anim->IsInitialized() && Anim->IsUpdateAnimationEnabled() && IdleSequence
+                && Skel->IsRegistered() && Skel->bEnableAnimation && !Skel->bForceRefpose
+                && Skel->GetNumComponentSpaceTransforms() > 0;
+#if WITH_EDITOR
+            bCanEvaluate = bCanEvaluate && !Skel->GetSkeletalMeshAsset()->IsCompiling();
+#endif
+            if (bCanEvaluate)
+            {
+                // Drain old work before requesting Idle; the refresh below must evaluate this request.
+                Skel->HandleExistingParallelEvaluationTask(true, true);
+                const auto SavedVisibilityTick = Skel->VisibilityBasedAnimTickOption;
+                const bool bSavedURO = Skel->bEnableUpdateRateOptimizations;
+                const bool bSavedExternalTick = Skel->IsUsingExternalTickRateControl();
+                Skel->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                Skel->bEnableUpdateRateOptimizations = false;
+                Skel->EnableExternalTickRateControl(false);
+                const uint64 IdleRequestSerial = Anim->RequestClip(IdleSequence, true, 1.f, LocomotionBlendSeconds, false);
+                Skel->TickAnimation(0.f, false);
+                Skel->RefreshBoneTransforms(nullptr); // No tick function: synchronous evaluation/finalization.
+                Skel->EnableExternalTickRateControl(bSavedExternalTick);
+                Skel->bEnableUpdateRateOptimizations = bSavedURO;
+                Skel->VisibilityBasedAnimTickOption = SavedVisibilityTick;
+                bRiggedPoseReady = Skel->GetAnimInstance() == Anim && Anim->IsInitialized()
+                    && IdleRequestSerial != 0
+                    && Anim->HasEvaluatedClipRequest(IdleSequence, IdleRequestSerial);
+            }
+        }
+        if (bRiggedPoseReady)
+        {
+            // Do not reassign the mesh or animation class during the reveal.
+            Skel->SetVisibility(true);
+            StandIn->SetVisibility(false);
+            PreviousAnimationLocation = GetActorLocation();
+            PreviousAnimationTime = GetWorld()->GetTimeSeconds();
+            UpdateRiggedAnimation();
+        }
+        else
+        {
+            // Failed initialization stays on the original static body, including its death fallback.
+            bRigged = false;
+            Skel->SetVisibility(false);
+            Skel->SetSkeletalMeshAsset(nullptr);
+            StandIn->SetVisibility(true);
+        }
     }
-    if (!bRigged || !LoadIfPresent(DyingAnim))
-    {
-        DyingAnim.Reset();   // nothing to play; AEnemy goes straight to ragdoll
-    }
-
     Super::BeginPlay();
 
     NextTwitchTime = static_cast<float>(GetWorld()->GetTimeSeconds() + FMath::FRandRange(TwitchInterval.X, TwitchInterval.Y));
@@ -305,7 +439,7 @@ void AGauntAnomaly::PerformAttack()
         if (bRigged && LoadedAttack)
         {
             AttackAnimUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + LoadedAttack->GetPlayLength();
-            CurrentAnim = nullptr;
+            bRestartRiggedAttack = true;
         }
         return;
     }
@@ -316,7 +450,7 @@ void AGauntAnomaly::PerformAttack()
     if (bRigged && LoadedAttack)
     {
         AttackAnimUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + LoadedAttack->GetPlayLength();
-        CurrentAnim = nullptr;   // restart the clip even if it was already playing
+        bRestartRiggedAttack = true;   // blend into a fresh player, retaining the outgoing pose
     }
 }
 
@@ -349,30 +483,74 @@ void AGauntAnomaly::OnDeath()
 
 void AGauntAnomaly::UpdateRiggedAnimation()
 {
-    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
-    const float Speed = static_cast<float>(GetVelocity().Size2D());
-
-    UAnimationAsset* Want = LoadedIdle;
-    bool bLoop = true;
-    if (LoadedAttack && Now < AttackAnimUntil)
+    // Never reclaim the mesh from AEnemy's death single-node player or ragdoll.
+    if (bDead)
     {
-        Want = LoadedAttack;
-        bLoop = false;
+        return;
     }
-    else if (Speed > RunSpeedThreshold && (LoadedRun || LoadedWalk))
+    UGauntAnimInstance* Anim = Cast<UGauntAnimInstance>(GetMesh()->GetAnimInstance());
+    if (!Anim)
     {
-        Want = LoadedRun ? LoadedRun.Get() : LoadedWalk.Get();
-    }
-    else if (Speed > 15.f && LoadedWalk)
-    {
-        Want = LoadedWalk;
+        return;
     }
 
-    if (Want && Want != CurrentAnim)
+    const double Now = GetWorld()->GetTimeSeconds();
+    const double Elapsed = Now - PreviousAnimationTime;
+    const FVector Position = GetActorLocation();
+    const double Distance = FVector::Dist2D(Position, PreviousAnimationLocation);
+    // Includes realized CharacterMovement motion, not just requested velocity/input.
+    // Reject teleports and long sampling gaps instead of interpreting them as strides.
+    const double MaxSpeed = FMath::Max(1.0, static_cast<double>(FMath::Abs(MoveSpeed)) * 1.5);
+    if (Elapsed > KINDA_SMALL_NUMBER && Elapsed <= 0.25 && FMath::IsFinite(Distance)
+        && Distance <= FMath::Max(100.0, MaxSpeed * Elapsed * 3.0))
     {
-        GetMesh()->PlayAnimation(Want, bLoop);
-        CurrentAnim = Want;
+        const float MeasuredSpeed = static_cast<float>(Distance / Elapsed);
+        RiggedSpeed = FMath::FInterpTo(RiggedSpeed, MeasuredSpeed, static_cast<float>(Elapsed), 10.f);
     }
+    else if (Elapsed > KINDA_SMALL_NUMBER)
+    {
+        RiggedSpeed = 0.f;
+    }
+    PreviousAnimationLocation = Position;
+    PreviousAnimationTime = Now;
+
+    // Schmitt thresholds prevent speed noise from constantly restarting transitions.
+    bAnimationMoving = RiggedSpeed > (bAnimationMoving ? 10.f : 20.f);
+    const float RunThreshold = FMath::IsFinite(RunSpeedThreshold) ? FMath::Max(40.f, RunSpeedThreshold) : 260.f;
+    bAnimationRunning = bAnimationMoving
+        && RiggedSpeed > RunThreshold + (bAnimationRunning ? -20.f : 20.f);
+
+    UAnimationAsset* Want = LoadedIdle.Get();
+    const bool bAttack = LoadedAttack && (Now < AttackAnimUntil || bRestartRiggedAttack);
+    if (bAttack)
+    {
+        Want = LoadedAttack.Get();
+    }
+    else if (bAnimationRunning)
+    {
+        Want = LoadedRun ? LoadedRun.Get() : (LoadedWalk ? LoadedWalk.Get() : LoadedIdle.Get());
+    }
+    else if (bAnimationMoving)
+    {
+        Want = LoadedWalk ? LoadedWalk.Get() : (LoadedRun ? LoadedRun.Get() : LoadedIdle.Get());
+    }
+    else if (!Want)
+    {
+        Want = LoadedWalk ? LoadedWalk.Get() : LoadedRun.Get();
+    }
+
+    float Rate = 1.f; // Attack length and authoritative gameplay timers remain unchanged.
+    if (!bAttack && Want && (Want == LoadedWalk.Get() || Want == LoadedRun.Get()))
+    {
+        const float Nominal = Want == LoadedRun.Get() ? NominalRunSpeed : NominalWalkSpeed;
+        Rate = FMath::Clamp(RiggedSpeed / (FMath::IsFinite(Nominal) ? FMath::Max(1.f, Nominal) : 180.f), 0.65f, 1.5f);
+    }
+    const float Blend = bAttack ? FMath::Clamp(AttackEntrySeconds, 0.08f, 0.12f)
+        : (bWasAnimatingAttack ? FMath::Clamp(AttackRecoverySeconds, 0.12f, 0.18f)
+            : FMath::Clamp(LocomotionBlendSeconds, 0.12f, 0.20f));
+    Anim->RequestClip(Cast<UAnimSequence>(Want), !bAttack, Rate, Blend, bAttack && bRestartRiggedAttack);
+    bRestartRiggedAttack = false;
+    bWasAnimatingAttack = bAttack;
 }
 
 // ------------------------------------------------------------------ stand-in
