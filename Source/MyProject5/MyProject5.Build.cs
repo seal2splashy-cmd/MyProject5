@@ -11,6 +11,7 @@ public class MyProject5 : ModuleRules
             "InputCore", "EnhancedInput" });
 
         PrivateDependencyModuleNames.AddRange(new string[] {
-            "Json", "NavigationSystem" });   // NavigationSystem: AEnemy path following
+            "Json", "NavigationSystem",        // NavigationSystem: AEnemy path following
+            "PhysicsCore", "AIModule" });      // PhysicsCore: UPhysicalMaterial; AIModule: nav/perception helpers
     }
 }
