@@ -15,12 +15,13 @@ rem Full build of the EDITOR target. Close Unreal first (the script waits up to 
 set /a N=0
 :waitloop
 tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>nul | find /I "UnrealEditor.exe" >nul
-if not errorlevel 1 (
-  set /a N+=1
-  if %N% GEQ 24 ( echo EDITOR_STILL_OPEN >> "%LOG%" & goto build )
-  timeout /t 5 /nobreak >nul
-  goto waitloop
-)
+if errorlevel 1 goto build
+set /a N+=1
+if %N% GEQ 24 goto stillopen
+timeout /t 5 /nobreak >nul
+goto waitloop
+:stillopen
+echo EDITOR_STILL_OPEN >> "%LOG%"
 :build
 call "%UE_ROOT%\Engine\Build\BatchFiles\Build.bat" MyProject5Editor Win64 Development -Project="%PROJ%\MyProject5.uproject" -WaitMutex -NoHotReloadFromIDE >> "%LOG%" 2>&1
 set BE=%ERRORLEVEL%
