@@ -90,6 +90,7 @@
 - Story: Tools/pose_dead_operators_blender.py (rigged Meshy Tactical Operator -> 3 baked death poses in
   Assets/DeadOperators) + Tools/generate_blood_decals.py (Assets/Textures/Blood) -> Tools/place_story_ue58.py
   (bodies + M_AH_BloodDecal decals; the access card objective moves onto the storage body).
+- Tools/fix_project_ue58.py: one-shot catch-up (Gaunt review clips -> Anims, audio import, retexture + fog, NavMesh, save).
 - Tools/import_audio_ue58.py imports only new Assets/Audio WAVs (+ loops); Tools/setup_packaging.py edits local
   Config inis for a packaged build (cook /Game/Generated etc. - soft-loaded assets aren't referenced).
 - Content/ is not in git: Claude only sees assets pushed under Assets/ (and Saved/AH_AssetInventory.txt if sent).
