@@ -1,0 +1,456 @@
+// AHDoor.cpp
+
+#include "AHDoor.h"
+#include "AEnemy.h"
+#include "MyFPSPawn.h"
+#include "RealismUtils.h"
+#include "AI/NavigationSystemBase.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+    struct FDoorPhysicsState
+    {
+        float AngularVel = 0.f;      // normalized alpha / sec
+        float RattleTime = 0.f;      // remaining locked-rattle shake duration
+        float AutoCloseTimer = -1.f; // >= 0 counts down to gentle auto-close
+        bool bSlamImpact = false;    // play stop-bounce damping when slamming open
+    };
+
+    TMap<TWeakObjectPtr<const AAHDoor>, FDoorPhysicsState>& DoorPhysicsMap()
+    {
+        static TMap<TWeakObjectPtr<const AAHDoor>, FDoorPhysicsState> Map;
+        return Map;
+    }
+
+    FDoorPhysicsState& GetDoorPhysics(const AAHDoor* Door)
+    {
+        auto& Map = DoorPhysicsMap();
+        if (Map.Num() > 64)
+        {
+            for (auto It = Map.CreateIterator(); It; ++It)
+            {
+                if (!It.Key().IsValid())
+                {
+                    It.RemoveCurrent();
+                }
+            }
+        }
+        return Map.FindOrAdd(Door);
+    }
+    UStaticMeshComponent* MakePart(AActor* Owner, const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Cube)
+    {
+        UStaticMeshComponent* Part = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Part->SetupAttachment(Parent);
+        if (Cube)
+        {
+            Part->SetStaticMesh(Cube);
+        }
+        Part->SetCollisionProfileName(TEXT("BlockAll"));
+        Part->SetCanEverAffectNavigation(false);   // the NavMesh runs through doorways (unless locked)
+        Part->SetMobility(EComponentMobility::Movable);
+        return Part;
+    }
+
+    UMaterialInterface* LoadOptional(const TSoftObjectPtr<UMaterialInterface>& Soft)
+    {
+        if (Soft.IsNull())
+        {
+            return nullptr;
+        }
+        const FString Package = Soft.ToSoftObjectPath().GetLongPackageName();
+        return FPackageName::DoesPackageExist(Package) ? Soft.LoadSynchronous() : nullptr;
+    }
+}
+
+AAHDoor::AAHDoor()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;   // only ticks while swinging
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UStaticMesh* Cube = CubeFinder.Succeeded() ? CubeFinder.Object : nullptr;
+
+    Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    RootComponent = Root;
+
+    HingeLeft = CreateDefaultSubobject<USceneComponent>(TEXT("HingeLeft"));
+    HingeLeft->SetupAttachment(Root);
+    HingeRight = CreateDefaultSubobject<USceneComponent>(TEXT("HingeRight"));
+    HingeRight->SetupAttachment(Root);
+
+    LeafLeft = MakePart(this, TEXT("LeafLeft"), HingeLeft, Cube);
+    LeafRight = MakePart(this, TEXT("LeafRight"), HingeRight, Cube);
+    HandleLeft = MakePart(this, TEXT("HandleLeft"), HingeLeft, Cube);
+    HandleRight = MakePart(this, TEXT("HandleRight"), HingeRight, Cube);
+    HandleLeft->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HandleRight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    JambLeft = MakePart(this, TEXT("JambLeft"), Root, Cube);
+    JambRight = MakePart(this, TEXT("JambRight"), Root, Cube);
+    FrameHead = MakePart(this, TEXT("FrameHead"), Root, Cube);
+
+    EnemyTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EnemyTrigger"));
+    EnemyTrigger->SetupAttachment(Root);
+    EnemyTrigger->SetCollisionProfileName(TEXT("Trigger"));
+    EnemyTrigger->SetCanEverAffectNavigation(false);
+
+    // Steel doors to match the facility; anything missing just keeps the engine grey.
+    LeafMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/ForestResearch/Materials/M_FR_Steel.M_FR_Steel")));
+    FrameMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/ForestResearch/Materials/M_FR_Charcoal.M_FR_Charcoal")));
+}
+
+void AAHDoor::OnConstruction(const FTransform& Transform)
+{
+    Super::OnConstruction(Transform);
+    Layout();
+    if (bStartOpen)
+    {
+        OpenAlpha = TargetAlpha = 1.f;
+    }
+    ApplySwing();
+}
+
+void AAHDoor::BeginPlay()
+{
+    Super::BeginPlay();
+    DoorPhysicsMap().Remove(this);
+    Layout();
+    OpenAlpha = TargetAlpha = bStartOpen ? 1.f : 0.f;
+    ApplySwing();
+    EnemyTrigger->OnComponentBeginOverlap.AddDynamic(this, &AAHDoor::OnTriggerBegin);
+}
+
+void AAHDoor::Layout()
+{
+    // Unit cube is 100 cm; parts are scaled boxes. Hinges sit at the doorway edges.
+    const float LeafWidth = bDoubleDoor ? Width * 0.5f - 1.f : Width - 2.f;
+    const float LeafHeight = Height - 1.f;
+    const FVector LeafScale(Thickness / 100.f, LeafWidth / 100.f, LeafHeight / 100.f);
+
+    HingeLeft->SetRelativeLocation(FVector(0.f, -Width * 0.5f, 0.f));
+    HingeRight->SetRelativeLocation(FVector(0.f, Width * 0.5f, 0.f));
+
+    // Left leaf runs +Y from its hinge, right leaf -Y from its hinge
+    LeafLeft->SetRelativeLocation(FVector(0.f, LeafWidth * 0.5f + 1.f, LeafHeight * 0.5f + 0.5f));
+    LeafLeft->SetRelativeScale3D(LeafScale);
+    LeafRight->SetRelativeLocation(FVector(0.f, -(LeafWidth * 0.5f + 1.f), LeafHeight * 0.5f + 0.5f));
+    LeafRight->SetRelativeScale3D(LeafScale);
+
+    // Push-bar style handles across both faces, near the free edge
+    const FVector HandleScale((Thickness + 9.f) / 100.f, 0.035f, 0.035f);
+    HandleLeft->SetRelativeLocation(FVector(0.f, LeafWidth * 0.82f, 105.f));
+    HandleLeft->SetRelativeScale3D(FVector(HandleScale.X, 0.22f, HandleScale.Z));
+    HandleRight->SetRelativeLocation(FVector(0.f, -LeafWidth * 0.82f, 105.f));
+    HandleRight->SetRelativeScale3D(FVector(HandleScale.X, 0.22f, HandleScale.Z));
+
+    const bool bRight = bDoubleDoor;
+    LeafRight->SetVisibility(bRight);
+    HandleRight->SetVisibility(bRight);
+    LeafRight->SetCollisionEnabled(bRight ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+
+    // Frame
+    const float FrameDepth = Thickness + 10.f;
+    JambLeft->SetRelativeLocation(FVector(0.f, -Width * 0.5f - 4.f, Height * 0.5f + 2.f));
+    JambLeft->SetRelativeScale3D(FVector(FrameDepth / 100.f, 0.08f, (Height + 4.f) / 100.f));
+    JambRight->SetRelativeLocation(FVector(0.f, Width * 0.5f + 4.f, Height * 0.5f + 2.f));
+    JambRight->SetRelativeScale3D(FVector(FrameDepth / 100.f, 0.08f, (Height + 4.f) / 100.f));
+    FrameHead->SetRelativeLocation(FVector(0.f, 0.f, Height + 4.f));
+    FrameHead->SetRelativeScale3D(FVector(FrameDepth / 100.f, (Width + 16.f) / 100.f, 0.08f));
+    for (UStaticMeshComponent* Part : { JambLeft, JambRight, FrameHead })
+    {
+        Part->SetVisibility(bShowFrame);
+        Part->SetCollisionEnabled(bShowFrame ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    }
+
+    // Enemies coming through from either side
+    EnemyTrigger->SetBoxExtent(FVector(110.f, Width * 0.5f + 20.f, Height * 0.5f));
+    EnemyTrigger->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.5f));
+
+    // A locked door is a wall as far as the NavMesh is concerned (rebuild navigation after changing it)
+    LeafLeft->SetCanEverAffectNavigation(bLocked);
+    LeafRight->SetCanEverAffectNavigation(bLocked && bDoubleDoor);
+
+    if (UMaterialInterface* Mat = LoadOptional(LeafMaterial))
+    {
+        LeafLeft->SetMaterial(0, Mat);
+        LeafRight->SetMaterial(0, Mat);
+    }
+    if (UMaterialInterface* Mat = LoadOptional(FrameMaterial))
+    {
+        for (UStaticMeshComponent* Part : { JambLeft, JambRight, FrameHead, HandleLeft, HandleRight })
+        {
+            Part->SetMaterial(0, Mat);
+        }
+    }
+}
+
+void AAHDoor::ApplySwing()
+{
+    const FDoorPhysicsState& Phys = GetDoorPhysics(this);
+    float RattleDeg = 0.f;
+    if (Phys.RattleTime > 0.f)
+    {
+        const float Decay = FMath::Clamp(Phys.RattleTime / 0.35f, 0.f, 1.f);
+        RattleDeg = FMath::Sin(Phys.RattleTime * 75.f) * 1.8f * Decay;
+    }
+    const float Angle = OpenAngle * OpenAlpha * SwingSign + RattleDeg;
+    HingeLeft->SetRelativeRotation(FRotator(0.f, Angle, 0.f));
+    HingeRight->SetRelativeRotation(FRotator(0.f, -Angle, 0.f));
+}
+
+void AAHDoor::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    FDoorPhysicsState& Phys = GetDoorPhysics(this);
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+
+    if (Phys.RattleTime > 0.f)
+    {
+        Phys.RattleTime = FMath::Max(0.f, Phys.RattleTime - Dt);
+    }
+
+    auto IsPawnBlockingAngle = [&](float CandidateAlpha) -> bool
+    {
+        UWorld* World = GetWorld();
+        if (!World)
+        {
+            return false;
+        }
+        const float NextAngle = OpenAngle * CandidateAlpha * SwingSign;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorSwingCheck), false, this);
+        FCollisionObjectQueryParams PawnObjects;
+        PawnObjects.AddObjectTypesToQuery(ECC_Pawn);
+        auto TestLeaf = [&](USceneComponent* Hinge, UStaticMeshComponent* Leaf, float YawDeg) -> bool
+        {
+            if (!Hinge || !Leaf || !Leaf->IsVisible())
+            {
+                return false;
+            }
+            const FTransform ActorT = GetActorTransform();
+            const FTransform HingeLocal(FRotator(0.f, YawDeg, 0.f), Hinge->GetRelativeLocation());
+            const FTransform LeafWorld = Leaf->GetRelativeTransform() * HingeLocal * ActorT;
+            const FVector HalfExtent = (LeafWorld.GetScale3D().GetAbs() * 50.f - FVector(1.5f, 4.f, 6.f)).ComponentMax(FVector(1.f));
+            return World->OverlapAnyTestByObjectType(
+                LeafWorld.GetLocation(), LeafWorld.GetRotation(), PawnObjects,
+                FCollisionShape::MakeBox(HalfExtent), Params);
+        };
+        return TestLeaf(HingeLeft, LeafLeft, NextAngle)
+            || (bDoubleDoor && TestLeaf(HingeRight, LeafRight, -NextAngle));
+    };
+
+    // Spring-damper hinge dynamics: heavy steel inertia + stop rebound on slams.
+    const float SpeedScale = FMath::Clamp(SwingSpeed, 0.5f, 6.f);
+    const float Omega = 4.5f * FMath::Sqrt(SpeedScale);
+    const float Stiffness = Omega * Omega;
+    const float Damping = (Phys.bSlamImpact ? 1.55f : 1.95f) * Omega;
+
+    const float Accel = (TargetAlpha - OpenAlpha) * Stiffness - Phys.AngularVel * Damping;
+    float NextVel = Phys.AngularVel + Accel * Dt;
+    float NextAlpha = OpenAlpha + NextVel * Dt;
+
+    // Bounce lightly off the physical door stop (1.0) or latch frame (0.0).
+    if (NextAlpha > 1.f)
+    {
+        NextAlpha = 1.f;
+        NextVel = (Phys.bSlamImpact && NextVel > 0.35f) ? -NextVel * 0.28f : 0.f;
+        Phys.bSlamImpact = false;
+    }
+    else if (NextAlpha < 0.f)
+    {
+        NextAlpha = 0.f;
+        NextVel = (NextVel < -0.5f) ? -NextVel * 0.14f : 0.f;
+    }
+
+    const bool bMoving = FMath::Abs(NextAlpha - OpenAlpha) > KINDA_SMALL_NUMBER;
+    const bool bInitialSwingOpen = (TargetAlpha > 0.5f && OpenAlpha < 0.25f);
+    if (bMoving && !bInitialSwingOpen && IsPawnBlockingAngle(NextAlpha))
+    {
+        // Yield cleanly to any pawn in the swing arc instead of shoving them into a wall.
+        Phys.AngularVel *= 0.2f;
+    }
+    else
+    {
+        OpenAlpha = NextAlpha;
+        Phys.AngularVel = NextVel;
+    }
+
+    ApplySwing();
+
+    // Gentle auto-close for enemy-opened doors once the doorway is clear.
+    if (Phys.AutoCloseTimer >= 0.f && TargetAlpha > 0.5f)
+    {
+        Phys.AutoCloseTimer -= Dt;
+        if (Phys.AutoCloseTimer <= 0.f)
+        {
+            if (IsPawnBlockingAngle(0.5f) || IsPawnBlockingAngle(0.05f))
+            {
+                Phys.AutoCloseTimer = 1.5f;
+            }
+            else
+            {
+                Phys.AutoCloseTimer = -1.f;
+                Close(nullptr);
+            }
+        }
+    }
+
+    const bool bSettled = FMath::IsNearlyEqual(OpenAlpha, TargetAlpha, 0.002f)
+        && FMath::Abs(Phys.AngularVel) < 0.01f
+        && Phys.RattleTime <= 0.f
+        && Phys.AutoCloseTimer < 0.f;
+    if (bSettled)
+    {
+        OpenAlpha = TargetAlpha;
+        Phys.AngularVel = 0.f;
+        ApplySwing();
+        SetActorTickEnabled(false);
+    }
+}
+
+void AAHDoor::DoorSound(const TCHAR* Prefix, int32 Variants, float Volume, float NoiseRange, AActor* NoiseMaker)
+{
+    const FVector Where = GetActorLocation() + FVector(0.f, 0.f, 110.f);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(Prefix, Variants), Where, Volume, FMath::FRandRange(0.94f, 1.06f), 2500.f);
+    AEnemy::ReportNoise(this, Where, NoiseRange, NoiseMaker);
+}
+
+void AAHDoor::OpenAwayFrom(const FVector& From, bool bSlam, AActor* Opener)
+{
+    if (bLocked)
+    {
+        return;
+    }
+    // Which side are they on? Swing the other way.
+    const FVector Local = GetActorTransform().InverseTransformPosition(From);
+    const bool bWasShut = OpenAlpha < 0.05f;
+    if (bWasShut)
+    {
+        SwingSign = Local.X >= 0.f ? 1.f : -1.f;
+    }
+    TargetAlpha = 1.f;
+    SwingSpeed = (bSlam ? 3.f : 1.f) / FMath::Max(SwingTime, 0.05f);
+    FDoorPhysicsState& Phys = GetDoorPhysics(this);
+    Phys.AngularVel = FMath::Max(Phys.AngularVel, (bSlam ? 4.2f : 1.1f) / FMath::Max(SwingTime, 0.1f));
+    Phys.bSlamImpact = bSlam;
+    if (Cast<AEnemy>(Opener))
+    {
+        Phys.AutoCloseTimer = 7.f;
+    }
+    else
+    {
+        Phys.AutoCloseTimer = -1.f;
+    }
+    SetActorTickEnabled(true);
+
+    if (bSlam)
+        DoorSound(TEXT("SW_Door_Slam"), 1, 1.f, SlamNoiseRange, Opener);
+    else
+        DoorSound(TEXT("SW_Door_Open"), 2, 0.8f, OpenNoiseRange, Opener);
+}
+
+void AAHDoor::Close(AActor* Closer)
+{
+    TargetAlpha = 0.f;
+    SwingSpeed = 1.f / FMath::Max(SwingTime, 0.05f);
+    FDoorPhysicsState& Phys = GetDoorPhysics(this);
+    Phys.AngularVel = FMath::Min(Phys.AngularVel, -0.8f / FMath::Max(SwingTime, 0.1f));
+    Phys.bSlamImpact = false;
+    Phys.AutoCloseTimer = -1.f;
+    SetActorTickEnabled(true);
+    DoorSound(TEXT("SW_Door_Close"), 1, 0.9f, CloseNoiseRange, Closer);
+}
+
+void AAHDoor::SetLocked(bool bInLocked)
+{
+    bLocked = bInLocked;
+    LeafLeft->SetCanEverAffectNavigation(bLocked);
+    LeafRight->SetCanEverAffectNavigation(bLocked && bDoubleDoor);
+    FNavigationSystem::UpdateComponentData(*LeafLeft);
+    FNavigationSystem::UpdateComponentData(*LeafRight);
+    if (bLocked && (TargetAlpha > 0.f || OpenAlpha > 0.05f))
+    {
+        Close(nullptr);
+    }
+}
+
+FString AAHDoor::GetPrompt(const AMyFPSPawn* User) const
+{
+    if (bLocked)
+    {
+        return LockedPrompt;
+    }
+    return IsOpen() ? TEXT("Close door") : TEXT("Open door");
+}
+
+void AAHDoor::Interact(AMyFPSPawn* User)
+{
+    if (!User)
+    {
+        return;
+    }
+    if (bLocked)
+    {
+        const float Now = GetWorld()->GetTimeSeconds();
+        if (Now - LastRattleTime > 0.6f)
+        {
+            LastRattleTime = Now;
+            GetDoorPhysics(this).RattleTime = 0.35f;
+            SetActorTickEnabled(true);
+            DoorSound(TEXT("SW_Door_Locked"), 1, 0.9f, RattleNoiseRange, User);
+        }
+        return;
+    }
+    if (IsOpen())
+    {
+        Close(User);
+    }
+    else
+    {
+        // Barging through at a sprint slams it
+        const bool bSlam = User->GetPlanarSpeed() > User->GetWalkSpeed() * 1.4f;
+        OpenAwayFrom(User->GetActorLocation(), bSlam, User);
+    }
+}
+
+void AAHDoor::OnTriggerBegin(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+    int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+    if (bLocked || IsOpen())
+    {
+        return;
+    }
+    if (bEnemiesCanOpen)
+    {
+        if (const AEnemy* Enemy = Cast<AEnemy>(OtherActor))
+        {
+            if (!Enemy->IsDead())
+            {
+                const bool bHunting = Enemy->GetState() == EAIState::Chase || Enemy->GetState() == EAIState::Attack;
+                OpenAwayFrom(Enemy->GetActorLocation(), bHunting, OtherActor);
+                return;
+            }
+        }
+    }
+    // Player sprinting directly into an unlocked door physically barges it open.
+    if (AMyFPSPawn* Player = Cast<AMyFPSPawn>(OtherActor))
+    {
+        if (Player->GetPlanarSpeed() > Player->GetWalkSpeed() * 1.35f)
+        {
+            const FVector LocalPos = GetActorTransform().InverseTransformPosition(Player->GetActorLocation());
+            const FVector ToDoor = (GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D();
+            const FVector PlayerFwd = Player->GetActorForwardVector().GetSafeNormal2D();
+            if (FMath::Abs(LocalPos.Y) < Width * 0.55f && FVector::DotProduct(ToDoor, PlayerFwd) > 0.35f)
+            {
+                OpenAwayFrom(Player->GetActorLocation(), true, Player);
+            }
+        }
+    }
+}
