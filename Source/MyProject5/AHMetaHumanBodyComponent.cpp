@@ -1,0 +1,230 @@
+// AHMetaHumanBodyComponent.cpp
+
+#include "AHMetaHumanBodyComponent.h"
+
+#include "AEnemy.h"
+#include "AHMetaHumanSetup.h"
+#include "ASmartEnemy.h"
+#include "GauntAnimInstance.h"
+
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimationAsset.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "Materials/MaterialInterface.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+
+UAHMetaHumanBodyComponent::UAHMetaHumanBodyComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;   // on once a body is applied
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+
+	DefaultIdle = TSoftObjectPtr<UAnimationAsset>(FSoftObjectPath(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle")));
+	DefaultWalk = TSoftObjectPtr<UAnimationAsset>(FSoftObjectPath(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd")));
+	DefaultRun = TSoftObjectPtr<UAnimationAsset>(FSoftObjectPath(
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd")));
+}
+
+FString UAHMetaHumanBodyComponent::ResolveProfileName() const
+{
+	if (!ProfileName.Equals(TEXT("Auto"), ESearchCase::IgnoreCase))
+	{
+		return ProfileName;
+	}
+	return Cast<ASmartEnemy>(GetOwner()) ? FString(TEXT("RogueOperator")) : FString(TEXT("Husk"));
+}
+
+void UAHMetaHumanBodyComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	ApplyBody();
+}
+
+bool UAHMetaHumanBodyComponent::ApplyBody()
+{
+	if (bApplied)
+	{
+		return true;
+	}
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	USkeletalMeshComponent* Skel = Character ? Character->GetMesh() : nullptr;
+	const UWorld* World = GetWorld();
+	if (!Skel || !World || !World->IsGameWorld())
+	{
+		return false;
+	}
+	if (Skel->GetSkeletalMeshAsset() && !bReplaceExistingMesh)
+	{
+		return false;   // a Blueprint child chose its own body
+	}
+
+	const FString Wanted = ResolveProfileName();
+	FAHMetaHumanProfile Profile;
+	if (!AHMetaHuman::FindProfile(Wanted, Profile))
+	{
+		return false;   // not assembled yet: the enemy keeps whatever it had
+	}
+	USkeletalMesh* Body = AHMetaHuman::LoadSkeletalMesh(Profile.Body);
+	if (!Body)
+	{
+		return false;
+	}
+
+	// The body goes on the Character's own mesh: capsule, hit traces (CharacterMesh profile set by
+	// AEnemy), ragdoll (its physics asset) all keep working. Feet on the capsule bottom.
+	Skel->SetSkeletalMeshAsset(Body);
+	if (UPhysicsAsset* Phys = Cast<UPhysicsAsset>(AHMetaHuman::LoadIfExists(Profile.PhysicsAsset)))
+	{
+		Skel->SetPhysicsAsset(Phys);
+	}
+	const float HalfHeight = Character->GetCapsuleComponent()
+		? Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() : 88.f;
+	Skel->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -HalfHeight), FRotator(0.f, MeshYaw, 0.f));
+	Skel->SetRelativeScale3D(FVector::OneVector);
+	Skel->SetVisibility(true);
+	Skel->SetCastShadow(true);
+	Skel->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+
+	if (UMaterialInterface* Overlay = AHMetaHuman::LoadMaterial(Profile.OverlayMaterial))
+	{
+		Skel->SetOverlayMaterial(Overlay);
+	}
+
+	AHMetaHuman::FFollowerOptions Options;
+	Options.bFace = bShowFace;
+	Options.bClothing = bShowClothing;
+	Options.bGrooms = bShowGrooms;
+	Options.bCastShadow = true;
+	TArray<USceneComponent*> Made;
+	AHMetaHuman::AddFollowers(Character, Skel, Profile, Options, Made);
+	for (USceneComponent* Comp : Made)
+	{
+		Followers.Add(Comp);
+		// blood/grime overlay on the clothes too (not on hair)
+		if (USkeletalMeshComponent* FollowerMesh = Cast<USkeletalMeshComponent>(Comp))
+		{
+			if (UMaterialInterface* Overlay = Skel->GetOverlayMaterial())
+			{
+				FollowerMesh->SetOverlayMaterial(Overlay);
+			}
+		}
+	}
+
+	// Clips: the profile's first, the Mannequin defaults second; each must fit the body's skeleton
+	auto Pick = [Body](const FSoftObjectPath& FromProfile, const TSoftObjectPtr<UAnimationAsset>& Fallback) -> UAnimSequence*
+	{
+		if (UAnimSequence* Clip = AHMetaHuman::LoadCompatibleSequence(FromProfile, Body))
+		{
+			return Clip;
+		}
+		return Fallback.IsNull() ? nullptr : AHMetaHuman::LoadCompatibleSequence(Fallback.ToSoftObjectPath(), Body);
+	};
+	IdleClip = Pick(Profile.IdleAnim, DefaultIdle);
+	WalkClip = Pick(Profile.WalkAnim, DefaultWalk);
+	RunClip = Pick(Profile.RunAnim, DefaultRun);
+	AttackClip = AHMetaHuman::LoadCompatibleSequence(Profile.AttackAnim, Body);
+	DeathClip = AHMetaHuman::LoadCompatibleSequence(Profile.DeathAnim, Body);
+
+	if (IdleClip || WalkClip || RunClip)
+	{
+		Skel->SetAnimInstanceClass(UGauntAnimInstance::StaticClass());
+	}
+
+	BodyMesh = Skel;
+	bApplied = true;
+	CurrentClip = nullptr;
+	SetComponentTickEnabled(true);
+	UpdateLocomotion(0.f);
+
+	UE_LOG(LogTemp, Log, TEXT("[AHMetaHuman] %s wears MetaHuman '%s' (%s, %d followers, clips: idle %s walk %s run %s)"),
+		*GetNameSafe(GetOwner()), *Wanted, *Body->GetName(), Followers.Num(),
+		IdleClip ? TEXT("yes") : TEXT("no"), WalkClip ? TEXT("yes") : TEXT("no"), RunClip ? TEXT("yes") : TEXT("no"));
+	return true;
+}
+
+void UAHMetaHumanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	UpdateLocomotion(DeltaTime);
+}
+
+void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
+{
+	USkeletalMeshComponent* Skel = BodyMesh.Get();
+	const AEnemy* Enemy = Cast<AEnemy>(GetOwner());
+	if (!bApplied || !Skel)
+	{
+		return;
+	}
+	// Once dead, AEnemy owns the mesh (death clip, then ragdoll): never take it back
+	if (Enemy && Enemy->IsDead())
+	{
+		SetComponentTickEnabled(false);
+		return;
+	}
+	UGauntAnimInstance* Anim = Cast<UGauntAnimInstance>(Skel->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+
+	const float Speed = GetOwner() ? static_cast<float>(GetOwner()->GetVelocity().Size2D()) : 0.f;
+	SmoothedSpeed = (DeltaTime > 0.f) ? FMath::FInterpTo(SmoothedSpeed, Speed, DeltaTime, 8.f) : Speed;
+
+	// Schmitt thresholds so speed noise doesn't keep restarting the blend
+	bMoving = SmoothedSpeed > (bMoving ? 12.f : 25.f);
+	const float RunAt = FMath::Max(50.f, RunSpeedThreshold);
+	bRunning = bMoving && SmoothedSpeed > RunAt + (bRunning ? -25.f : 25.f);
+
+	// An attack swing (AEnemy stamps LastAttackTime when it hits out)
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	if (Enemy && AttackClip)
+	{
+		const float Stamp = Enemy->GetLastAttackTime();
+		if (Stamp > LastSeenAttackTime + KINDA_SMALL_NUMBER && Now - Stamp < 0.5f)
+		{
+			AttackUntil = Stamp + AttackClip->GetPlayLength();
+			bRestartAttack = true;
+		}
+		LastSeenAttackTime = Stamp;
+	}
+
+	UAnimSequence* Want = IdleClip;
+	const bool bAttack = AttackClip && Now < AttackUntil;
+	float Rate = 1.f;
+	if (bAttack)
+	{
+		Want = AttackClip;
+	}
+	else if (bRunning && (RunClip || WalkClip))
+	{
+		Want = RunClip ? RunClip.Get() : WalkClip.Get();
+		const float Nominal = (Want == RunClip.Get()) ? NominalRunSpeed : NominalWalkSpeed;
+		Rate = SmoothedSpeed / FMath::Max(1.f, Nominal);
+	}
+	else if (bMoving && (WalkClip || RunClip))
+	{
+		Want = WalkClip ? WalkClip.Get() : RunClip.Get();
+		const float Nominal = (Want == WalkClip.Get()) ? NominalWalkSpeed : NominalRunSpeed;
+		Rate = SmoothedSpeed / FMath::Max(1.f, Nominal);
+	}
+	if (!Want)
+	{
+		Want = WalkClip ? WalkClip.Get() : RunClip.Get();
+		Rate = 0.65f;
+	}
+	if (!Want)
+	{
+		return;
+	}
+
+	Anim->RequestClip(Want, !bAttack, Rate, BlendSeconds, bAttack && bRestartAttack);
+	bRestartAttack = false;
+	CurrentClip = Want;
+}

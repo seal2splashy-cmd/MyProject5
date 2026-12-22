@@ -2,6 +2,10 @@
 // [Rebuilt Oct 2026 from coursework excerpts; senses, hearing, Search and NavMesh added Nov 2026]
 
 #include "AEnemy.h"
+#include "AHMetaHumanBodyComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
+#include "Engine/SkeletalMesh.h"
 #include "Animation/AnimationAsset.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -18,6 +22,7 @@
 #include "MyFPSPawn.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
+#include "Misc/PackageName.h"
 #include "RealismUtils.h"
 #include "TimerManager.h"
 
@@ -49,6 +54,9 @@ AEnemy::AEnemy()
     }
 
     DyingAnim = TSoftObjectPtr<UAnimationAsset>(FSoftObjectPath(TEXT("/Game/Dying.Dying")));
+
+    // Visual only: puts a MetaHuman body on GetMesh() in BeginPlay if one is assembled
+    HumanBody = CreateDefaultSubobject<UAHMetaHumanBodyComponent>(TEXT("HumanBody"));
 }
 
 void AEnemy::BeginPlay()
@@ -855,7 +863,16 @@ void AEnemy::OnDeath()
     float RagdollDelay = 0.f;
     if (USkeletalMeshComponent* Skel = GetMesh(); Skel && Skel->GetSkeletalMeshAsset())
     {
-        if (UAnimationAsset* Anim = DyingAnim.LoadSynchronous())
+        // The MetaHuman body brings its own death clip (or none). Any clip must fit the mesh's
+        // skeleton - a mismatched one would just freeze the pose until the ragdoll.
+        UAnimationAsset* Anim = (HumanBody && HumanBody->IsApplied())
+            ? static_cast<UAnimationAsset*>(HumanBody->GetDeathAnim())
+            : (FPackageName::DoesPackageExist(DyingAnim.ToSoftObjectPath().GetLongPackageName()) ? DyingAnim.LoadSynchronous() : nullptr);
+        const USkeleton* MeshSkeleton = Skel->GetSkeletalMeshAsset()->GetSkeleton();
+        const USkeleton* AnimSkeleton = Anim ? Anim->GetSkeleton() : nullptr;
+        const bool bFits = Anim && MeshSkeleton && AnimSkeleton
+            && (MeshSkeleton == AnimSkeleton || MeshSkeleton->IsCompatibleForRuntime(AnimSkeleton));
+        if (bFits)
         {
             Skel->PlayAnimation(Anim, false);
             RagdollDelay = FMath::Clamp(Anim->GetPlayLength() * 0.8f, 0.1f, 3.f);

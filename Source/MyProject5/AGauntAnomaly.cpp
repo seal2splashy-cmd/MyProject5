@@ -1,6 +1,8 @@
 // AGauntAnomaly.cpp
 
 #include "AGauntAnomaly.h"
+#include "AHMetaHumanBodyComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "MyFPSPawn.h"
 #include "BodycamLensComponent.h"
 #include "Animation/AnimationAsset.h"
@@ -74,12 +76,44 @@ AGauntAnomaly::AGauntAnomaly()
     RunAnim     = GauntAsset<UAnimationAsset>(TEXT("/Anims"), TEXT("A_Gaunt_Run"));
     AttackAnim  = GauntAsset<UAnimationAsset>(TEXT("/Anims"), TEXT("A_Gaunt_Attack"));
     DyingAnim   = GauntAsset<UAnimationAsset>(TEXT("/Anims"), TEXT("A_Gaunt_Death"));
+    SkinMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+        TEXT("/Game/AnomalyHunter/Characters/Materials/MI_AH_GauntSkin.MI_AH_GauntSkin")));
+
+    // The Gaunt is a creature, never a MetaHuman
+    if (HumanBody)
+    {
+        HumanBody->ProfileName = TEXT("None");
+    }
+}
+
+void AGauntAnomaly::ApplySkinMaterial()
+{
+    UMaterialInterface* Skin = LoadIfPresent(SkinMaterial);
+    if (!Skin)
+    {
+        return;
+    }
+    if (StandIn && StandIn->GetStaticMesh())
+    {
+        for (int32 Slot = 0; Slot < StandIn->GetNumMaterials(); ++Slot)
+        {
+            StandIn->SetMaterial(Slot, Skin);
+        }
+    }
+    if (USkeletalMeshComponent* Skel = GetMesh(); Skel && Skel->GetSkeletalMeshAsset())
+    {
+        for (int32 Slot = 0; Slot < Skel->GetNumMaterials(); ++Slot)
+        {
+            Skel->SetMaterial(Slot, Skin);
+        }
+    }
 }
 
 void AGauntAnomaly::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
     ApplyVisuals();   // so it shows up properly when placed in the editor
+    ApplySkinMaterial();
 }
 
 void AGauntAnomaly::ApplyVisuals()
@@ -186,6 +220,7 @@ void AGauntAnomaly::ApplyVisuals()
 void AGauntAnomaly::BeginPlay()
 {
     ApplyVisuals();   // before Super, so AEnemy sees a body and doesn't show the debug capsule
+    ApplySkinMaterial();
 
     if (bRigged)
     {
