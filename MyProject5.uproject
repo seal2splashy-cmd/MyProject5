@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "{317FF1A9-45CE-813C-9189-D7AC4501BB8B}",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "Bodycam FPS horror - physics melee, Q-learning enemy",
 	"Modules": [
