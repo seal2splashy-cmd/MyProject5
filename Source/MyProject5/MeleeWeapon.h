@@ -76,6 +76,9 @@ public:
 		return bRightHand || bTwoHanded;
 	}
 
+	/** Half the handle's thickness where the hands are (cm): the fingers wrap a handle this size. */
+	float GetGripRadius() const { return bUsingModel ? ModelGripRadiusCm : GripRadiusCm; }
+
 	/** Fires on every contact. Hook camera shake, hit-stop, sparks, blood and audio here. */
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FOnMeleeImpact OnMeleeImpact;
@@ -111,6 +114,19 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Hands")
 	float SecondHandOffset = 2.f;
 
+	/** Handle radius under the hands (cm) for the engine-shape look... */
+	UPROPERTY(EditAnywhere, Category = "Melee|Hands", meta = (ClampMin = 0.5, ClampMax = 5))
+	float GripRadiusCm = 2.f;
+
+	/** ...and for the imported model. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Model", meta = (ClampMin = 0.5, ClampMax = 5))
+	float ModelGripRadiusCm = 2.f;
+
+	/** Draw with UE 5.9 first-person rendering while held (scaled towards the eye: no wall clipping;
+	 *  the hit sweeps still use the real, unscaled blade). */
+	UPROPERTY(EditAnywhere, Category = "Melee|Look")
+	bool bFirstPersonRendering = true;
+
 	// ---------- Look ----------
 	UPROPERTY(EditAnywhere, Category = "Melee|Look")
 	FString DisplayName = TEXT("Pipe");
@@ -123,6 +139,17 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Melee|Look")
 	TArray<TSoftObjectPtr<UMaterialInterface>> PartMaterials;
+
+	/** Per part: used when PartMaterials[i] isn't in the project (older generated materials). */
+	UPROPERTY(EditAnywhere, Category = "Melee|Look")
+	TArray<TSoftObjectPtr<UMaterialInterface>> PartFallbackMaterials;
+
+	/** Optional material for the imported model (all slots); empty / missing = the model's own. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Model")
+	TSoftObjectPtr<UMaterialInterface> ModelMaterialOverride;
+
+	/** Sets the fallback material of the part added last (call right after AddPart/SetMainPart). */
+	void SetPartFallback(int32 PartIndex, const TCHAR* MaterialPath);
 
 	// ---------- Imported model (optional) ----------
 	/**

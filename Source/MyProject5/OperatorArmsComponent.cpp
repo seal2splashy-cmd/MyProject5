@@ -3,6 +3,7 @@
 #include "OperatorArmsComponent.h"
 
 #include "AGun.h"
+#include "AHMetaHumanSetup.h"
 #include "MeleeCombatComponent.h"
 #include "MeleeWeapon.h"
 
@@ -11,6 +12,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkinnedAsset.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "ReferenceSkeleton.h"
 
@@ -31,43 +33,84 @@ UOperatorArmsComponent::UOperatorArmsComponent()
 		TEXT("/Game/Generated/Operator/SK_AH_ContainmentOperator_FP.SK_AH_ContainmentOperator_FP")));
 	MeshyArmsMesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(
 		TEXT("/Game/Generated/Operator/SK_AH_OperatorArms_Meshy.SK_AH_OperatorArms_Meshy")));
+	GloveMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+		TEXT("/Game/AnomalyHunter/Characters/Materials/MI_AH_TacticalGlove.MI_AH_TacticalGlove")));
 }
 
 // ------------------------------------------------------------------ setup
 
-bool UOperatorArmsComponent::InitOperatorArms()
+bool UOperatorArmsComponent::SelectMesh(USkeletalMesh*& OutMesh, FAHMetaHumanProfile* OutProfile, bool& bOutMetaHuman)
 {
-	bReady = false;
+	OutMesh = nullptr;
+	bOutMetaHuman = false;
 
-	// The Meshy arms if they're imported (checked first so a missing package doesn't log a load
-	// warning), else the original operator arms. Same skeleton, so everything below is shared.
-	USkeletalMesh* MeshAsset = nullptr;
+	// 1. The MetaHuman Operator body (real hands)
+	if (bPreferMetaHuman && OutProfile && AHMetaHuman::FindProfile(MetaHumanProfile, *OutProfile))
+	{
+		if (USkeletalMesh* Body = AHMetaHuman::LoadSkeletalMesh(OutProfile->Body))
+		{
+			OutMesh = Body;
+			bOutMetaHuman = true;
+			return true;
+		}
+	}
+
+	// 2. The Meshy arms if they're imported (checked first so a missing package doesn't log a load
+	//    warning), else 3. the original operator arms. Same skeleton.
 	if (bPreferMeshyArms && !MeshyArmsMesh.IsNull() &&
 		FPackageName::DoesPackageExist(MeshyArmsMesh.ToSoftObjectPath().GetLongPackageName()))
 	{
-		MeshAsset = MeshyArmsMesh.LoadSynchronous();
+		OutMesh = MeshyArmsMesh.LoadSynchronous();
 	}
-	if (!MeshAsset && !OperatorMesh.IsNull() &&
+	if (!OutMesh && !OperatorMesh.IsNull() &&
 		FPackageName::DoesPackageExist(OperatorMesh.ToSoftObjectPath().GetLongPackageName()))
 	{
-		MeshAsset = OperatorMesh.LoadSynchronous();
+		OutMesh = OperatorMesh.LoadSynchronous();
 	}
-	if (!MeshAsset)
+	return OutMesh != nullptr;
+}
+
+bool UOperatorArmsComponent::InitOperatorArms()
+{
+	bReady = false;
+	ClearMetaHumanExtras();
+
+	FAHMetaHumanProfile Profile;
+	USkeletalMesh* MeshAsset = nullptr;
+	bool bMetaHuman = false;
+	if (!SelectMesh(MeshAsset, &Profile, bMetaHuman))
 	{
-		UE_LOG(LogTemp, Log, TEXT("OperatorArms: %s isn't imported yet - run Tools/ue_setup_project.py. Using the old arms."),
-			*OperatorMesh.ToString());
+		UE_LOG(LogTemp, Log, TEXT("OperatorArms: no MetaHuman '%s' and %s isn't imported - using the old arms."),
+			*MetaHumanProfile, *OperatorMesh.ToString());
 		SetVisibility(false);
 		return false;
 	}
 
 	SetSkinnedAssetAndUpdate(MeshAsset, true);
-	UE_LOG(LogTemp, Log, TEXT("OperatorArms: using %s"), *MeshAsset->GetName());
+	UE_LOG(LogTemp, Log, TEXT("OperatorArms: using %s%s"), *MeshAsset->GetName(),
+		bMetaHuman ? TEXT(" (MetaHuman body, first-person)") : TEXT(""));
 
 	if (!CalibrateRig())
 	{
+		if (bMetaHuman)
+		{
+			// A MetaHuman that doesn't calibrate shouldn't cost the player their arms: fall back.
+			UE_LOG(LogTemp, Warning, TEXT("OperatorArms: MetaHuman body didn't calibrate - trying the old arms."));
+			const bool bSavedPrefer = bPreferMetaHuman;
+			bPreferMetaHuman = false;
+			const bool bOk = InitOperatorArms();
+			bPreferMetaHuman = bSavedPrefer;
+			return bOk;
+		}
 		SetVisibility(false);
 		return false;
 	}
+
+	if (bMetaHuman)
+	{
+		ApplyMetaHumanExtras(Profile);
+	}
+	ApplyFirstPersonRendering();
 
 	bReady = true;
 	Source[0] = Source[1] = -1;
@@ -75,6 +118,93 @@ bool UOperatorArmsComponent::InitOperatorArms()
 	SetVisibility(true);
 	UpdateBody(0.f);
 	return true;
+}
+
+void UOperatorArmsComponent::ClearMetaHumanExtras()
+{
+	TArray<USceneComponent*> Old;
+	for (USceneComponent* Comp : Followers)
+	{
+		Old.Add(Comp);
+	}
+	AHMetaHuman::DestroyComponents(Old);
+	Followers.Reset();
+
+	for (const FName& Bone : HiddenBones)
+	{
+		UnHideBoneByName(Bone);
+	}
+	HiddenBones.Reset();
+	EmptyOverrideMaterials();
+	SetForcedLOD(0);
+}
+
+void UOperatorArmsComponent::ApplyMetaHumanExtras(const FAHMetaHumanProfile& Profile)
+{
+	// Fingers can be stripped from lower LODs: keep LOD0 (it's one mesh, right in front of the eye)
+	SetForcedLOD(1);
+
+	// Nothing above the collar or below the belt: hide those bones (and their children)
+	for (const FName& Bone : FirstPersonHiddenBones)
+	{
+		if (!Bone.IsNone() && GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			HideBoneByName(Bone, PBO_None);
+			HiddenBones.Add(Bone);
+		}
+	}
+
+	// Gloved hands: the skin you can see is the hands (sleeves cover the arms), so the glove
+	// material goes on the body's skin slots.
+	if (bGloveHands)
+	{
+		UMaterialInterface* Glove = AHMetaHuman::LoadMaterial(Profile.BodyMaterialOverride);
+		if (!Glove && !GloveMaterial.IsNull())
+		{
+			Glove = AHMetaHuman::LoadMaterial(GloveMaterial.ToSoftObjectPath());
+		}
+		if (Glove)
+		{
+			for (int32 Slot = 0; Slot < GetNumMaterials(); ++Slot)
+			{
+				SetMaterial(Slot, Glove);
+			}
+		}
+		else
+		{
+			UE_LOG(LogTemp, Log, TEXT("OperatorArms: no glove material yet (run Tools/build_metahuman_gear_materials_ue59.py) - bare hands."));
+		}
+	}
+
+	if (bShowClothing && GetOwner())
+	{
+		AHMetaHuman::FFollowerOptions Options;
+		Options.bFace = false;          // the head is hidden in first person
+		Options.bClothing = true;
+		Options.bGrooms = false;        // grooms aren't supported by first-person rendering
+		Options.bOnlyOwnerSee = true;
+		Options.bCastShadow = false;
+		Options.bFirstPerson = bFirstPersonRendering;
+		Options.ForcedLOD = 1;
+		TArray<USceneComponent*> Made;
+		AHMetaHuman::AddFollowers(GetOwner(), this, Profile, Options, Made);
+		for (USceneComponent* Comp : Made)
+		{
+			Followers.Add(Comp);
+		}
+	}
+}
+
+void UOperatorArmsComponent::ApplyFirstPersonRendering()
+{
+	SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+	for (USceneComponent* Comp : Followers)
+	{
+		if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Comp))
+		{
+			Prim->SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+		}
+	}
 }
 
 void UOperatorArmsComponent::SetSources(AGun* InGun, UMeleeCombatComponent* InMelee)
@@ -101,22 +231,34 @@ bool UOperatorArmsComponent::CalibrateRig()
 		const int32 Parent = Ref.GetParentIndex(i);
 		CS[i] = (Parent == INDEX_NONE) ? Local[i] : Local[i] * CS[Parent];
 	}
+	auto BonePos = [&](FName Bone) -> FVector
+	{
+		const int32 BoneIdx = Ref.FindBoneIndex(Bone);
+		return (BoneIdx == INDEX_NONE) ? FVector::ZeroVector : CS[BoneIdx].GetLocation();
+	};
+
+	// Which skeleton is it? The old FP rigs have a separate wrist bone; the MetaHuman / UE5
+	// full-body skeleton has no wrist bone (hand_X is the wrist) and does have a pelvis + neck.
+	const bool bHasLegacyWrist = Ref.FindBoneIndex(TEXT("wrist_r")) != INDEX_NONE;
+	bFullBody = !bHasLegacyWrist && Ref.FindBoneIndex(TEXT("pelvis")) != INDEX_NONE
+		&& Ref.FindBoneIndex(TEXT("hand_r")) != INDEX_NONE;
 
 	TArray<FString> Missing;
 	auto Find = [&](const FString& Name, FTransform& OutT)
 	{
-		const int32 Index = Ref.FindBoneIndex(FName(*Name));
-		if (Index == INDEX_NONE)
+		const int32 BoneIdx = Ref.FindBoneIndex(FName(*Name));
+		if (BoneIdx == INDEX_NONE)
 		{
 			Missing.Add(Name);
 			OutT = FTransform::Identity;
 			return;
 		}
-		OutT = CS[Index];
+		OutT = CS[BoneIdx];
 	};
 
 	static const TCHAR* DigitNames[NumDigits] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") };
 	FVector DigitHead[2][NumDigits][3];
+	FVector DigitBase[2][NumDigits];   // where each digit's chain starts (metacarpal or hand)
 
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -127,17 +269,43 @@ bool UOperatorArmsComponent::CalibrateRig()
 		A.Clav  = FName(*Name(TEXT("clavicle")));
 		A.Upper = FName(*Name(TEXT("upperarm")));
 		A.Lower = FName(*Name(TEXT("lowerarm")));
-		A.Twist = FName(*Name(TEXT("forearm_twist")));
-		A.Wrist = FName(*Name(TEXT("wrist")));
 		A.Hand  = FName(*Name(TEXT("hand")));
+		A.NumTwists = 0;
 
 		FTransform TC, TU, TL, TT, TW, TH;
 		Find(A.Clav.ToString(), TC);
 		Find(A.Upper.ToString(), TU);
 		Find(A.Lower.ToString(), TL);
-		Find(A.Twist.ToString(), TT);
-		Find(A.Wrist.ToString(), TW);
 		Find(A.Hand.ToString(), TH);
+
+		if (bFullBody)
+		{
+			// No wrist bone: the hand bone sits on the wrist joint. Its twist bones are leaf children of
+			// lowerarm_X, each taking a share of the hand's roll by how far down the forearm it is.
+			A.Wrist = A.Hand;
+			TW = TH;
+			const FName TwistCandidates[] = { FName(*Name(TEXT("lowerarm_twist_01"))), FName(*Name(TEXT("lowerarm_twist_02"))),
+				FName(*Name(TEXT("lowerarm_twist_03"))) };
+			A.Twist = NAME_None;
+			for (const FName& TwistName : TwistCandidates)
+			{
+				const int32 BoneIdx = Ref.FindBoneIndex(TwistName);
+				if (BoneIdx != INDEX_NONE && A.NumTwists < FArmRig::MaxTwists)
+				{
+					A.Twists[A.NumTwists] = TwistName;
+					A.RTwists[A.NumTwists] = CS[BoneIdx].GetRotation();
+					++A.NumTwists;
+				}
+			}
+			TT = TL;   // used only for the twist axis below (forearm direction)
+		}
+		else
+		{
+			A.Twist = FName(*Name(TEXT("forearm_twist")));
+			A.Wrist = FName(*Name(TEXT("wrist")));
+			Find(A.Twist.ToString(), TT);
+			Find(A.Wrist.ToString(), TW);
+		}
 
 		A.C0 = TC.GetLocation();  A.RClav  = TC.GetRotation();
 		A.S  = TU.GetLocation();  A.RUpper = TU.GetRotation();
@@ -157,6 +325,14 @@ bool UOperatorArmsComponent::CalibrateRig()
 				DigitHead[Side][d][j] = TD.GetLocation();
 				A.RDigit[d][j] = TD.GetRotation();
 			}
+			// chain start = the first knuckle's parent (metacarpal on MetaHumans, the hand otherwise)
+			const int32 FirstIndex = Ref.FindBoneIndex(A.Digit[d][0]);
+			const int32 ParentIndex = (FirstIndex == INDEX_NONE) ? INDEX_NONE : Ref.GetParentIndex(FirstIndex);
+			DigitBase[Side][d] = (ParentIndex == INDEX_NONE) ? A.H0 : CS[ParentIndex].GetLocation();
+			if (FVector::DistSquared(DigitBase[Side][d], DigitHead[Side][d][0]) < KINDA_SMALL_NUMBER)
+			{
+				DigitBase[Side][d] = A.H0;
+			}
 		}
 	}
 
@@ -175,61 +351,152 @@ bool UOperatorArmsComponent::CalibrateRig()
 		return false;
 	}
 	Right /= ShoulderWidth;
-	FVector Fwd = (Arms[0].W0 - Arms[0].S) + (Arms[1].W0 - Arms[1].S);
-	Fwd = (Fwd - Right * FVector::DotProduct(Fwd, Right)).GetSafeNormal();
-	if (Fwd.IsNearlyZero())
+
+	FVector Fwd, Up;
+	if (bFullBody)
 	{
-		UE_LOG(LogTemp, Error, TEXT("OperatorArms: collapsed forward calibration basis."));
-		return false;
+		// A full body in an A-pose: the arms hang, so "forward" comes from the spine instead
+		const TArray<FString> NeckCandidates = { TEXT("neck_01"), TEXT("spine_05"), TEXT("spine_04"), TEXT("head") };
+		const FName NeckBone = AHMetaHuman::FindFirstBone(Ref, NeckCandidates);
+		Up = BonePos(NeckBone) - BonePos(TEXT("pelvis"));
+		Up = (Up - Right * FVector::DotProduct(Up, Right)).GetSafeNormal();
+		if (Up.IsNearlyZero())
+		{
+			UE_LOG(LogTemp, Error, TEXT("OperatorArms: can't find the spine direction on the full-body mesh."));
+			return false;
+		}
+		Fwd = FVector::CrossProduct(Right, Up);   // Y x Z = X
 	}
-	const FVector Up = FVector::CrossProduct(Fwd, Right);   // UE: X(fwd) x Y(right) = Z(up)
+	else
+	{
+		Fwd = (Arms[0].W0 - Arms[0].S) + (Arms[1].W0 - Arms[1].S);
+		Fwd = (Fwd - Right * FVector::DotProduct(Fwd, Right)).GetSafeNormal();
+		if (Fwd.IsNearlyZero())
+		{
+			UE_LOG(LogTemp, Error, TEXT("OperatorArms: collapsed forward calibration basis."));
+			return false;
+		}
+		Up = FVector::CrossProduct(Fwd, Right);   // UE: X(fwd) x Y(right) = Z(up)
+	}
 	MeshDown = -Up;
 	MeshBasis = FRotationMatrix::MakeFromXY(Fwd, Right).ToQuat();
 	ShoulderMid = (Arms[0].S + Arms[1].S) * 0.5f;
 	ShoulderHalfWidth = ShoulderWidth * 0.5f;
 
-	// The authored rig has 41 cm between shoulders. If the FBX came in metres (or 100x), fix it.
-	UnitFix = 41.f / ShoulderWidth;
-	if (FMath::Abs(UnitFix - 1.f) > 0.1f)
+	UnitFix = 1.f;
+	if (!bFullBody)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("OperatorArms: shoulder width %.3f units, applying x%.3f unit fix"), ShoulderWidth, UnitFix);
+		// The authored FP rig has 41 cm between shoulders. If the FBX came in metres (or 100x), fix it.
+		UnitFix = 41.f / ShoulderWidth;
+		if (FMath::Abs(UnitFix - 1.f) > 0.1f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("OperatorArms: shoulder width %.3f units, applying x%.3f unit fix"), ShoulderWidth, UnitFix);
+		}
+		else
+		{
+			UnitFix = 1.f;
+		}
 	}
-	else
+	else if (ShoulderWidth < 20.f || ShoulderWidth > 60.f)
 	{
-		UnitFix = 1.f;
+		UE_LOG(LogTemp, Warning, TEXT("OperatorArms: full-body shoulder joints are %.1f units apart - is the MetaHuman in cm?"), ShoulderWidth);
 	}
 
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		FArmRig& A = Arms[Side];
+		const bool bRightSide = (Side == 0);
 		A.L1 = (A.E0 - A.S).Size();
 		A.L2 = (A.W0 - A.E0).Size();
 		A.Mid1 = DigitHead[Side][Middle][0];
 		A.PalmLen = (A.Mid1 - A.H0).Size();
-		A.TwistAxis = (A.W0 - A.M0).GetSafeNormal();
+		if (A.L1 < KINDA_SMALL_NUMBER || A.L2 < KINDA_SMALL_NUMBER || A.PalmLen < KINDA_SMALL_NUMBER)
+		{
+			UE_LOG(LogTemp, Error, TEXT("OperatorArms: degenerate arm chain on side %d"), Side);
+			return false;
+		}
+
+		const FVector ForearmDir = (A.W0 - A.E0).GetSafeNormal();
+		A.TwistAxis = bFullBody ? ForearmDir : (A.W0 - A.M0).GetSafeNormal(UE_SMALL_NUMBER, ForearmDir);
+
 		// rest hand frame: X = wrist->knuckles, Y = index->pinky
-		A.HandBasisRest = FRotationMatrix::MakeFromXY(A.Mid1 - A.H0,
-			DigitHead[Side][Pinky][0] - DigitHead[Side][Index][0]).ToQuat();
+		const FVector KnuckleDir = (A.Mid1 - A.H0).GetSafeNormal();
+		const FVector PinkyDir = (DigitHead[Side][Pinky][0] - DigitHead[Side][Index][0]).GetSafeNormal();
+		A.HandBasisRest = FRotationMatrix::MakeFromXY(A.Mid1 - A.H0, PinkyDir).ToQuat();
+
+		// Palm normal. A right hand's (knuckles x index->pinky) points out of the BACK of the hand
+		// whatever the pose (a left hand's out of the palm). The old FP rigs are authored palm down,
+		// so they keep using the mesh's down exactly as before.
+		const FVector Chiral = FVector::CrossProduct(KnuckleDir, PinkyDir).GetSafeNormal();
+		A.Palmar = bFullBody ? (bRightSide ? -Chiral : Chiral) : MeshDown;
+		if (A.Palmar.IsNearlyZero())
+		{
+			A.Palmar = MeshDown;
+		}
+
+		// Wrist axes, perpendicular to the forearm: +flex turns the knuckles palm-wards, +dev pinky-wards
+		FVector Flex = FVector::CrossProduct(KnuckleDir, A.Palmar);
+		Flex = (Flex - A.TwistAxis * FVector::DotProduct(Flex, A.TwistAxis)).GetSafeNormal();
+		if (Flex.IsNearlyZero())
+		{
+			Flex = FVector::CrossProduct(A.TwistAxis, A.Palmar).GetSafeNormal(UE_SMALL_NUMBER, MeshBasis.GetAxisY());
+		}
+		FVector Dev = FVector::CrossProduct(A.TwistAxis, Flex).GetSafeNormal();
+		if (FVector::DotProduct(Dev, FVector::CrossProduct(KnuckleDir, PinkyDir)) < 0.f)
+		{
+			Dev = -Dev;
+		}
+		A.FlexAxis = Flex;
+		A.DevAxis = Dev;
+
+		// Twist bone shares by position along the forearm (a bone at the wrist takes all the roll)
+		for (int32 t = 0; t < A.NumTwists; ++t)
+		{
+			const int32 BoneIdx = Ref.FindBoneIndex(A.Twists[t]);
+			const FVector P = (BoneIdx == INDEX_NONE) ? A.E0 : CS[BoneIdx].GetLocation();
+			const float Along = FMath::Clamp(static_cast<float>(FVector::DotProduct(P - A.E0, ForearmDir)) / A.L2, 0.f, 1.f);
+			A.TwistShares[t] = FMath::Clamp(Along * 1.1f, 0.f, 1.f);
+		}
 
 		for (int32 d = 0; d < NumDigits; ++d)
 		{
 			const FVector Dir = (DigitHead[Side][d][1] - DigitHead[Side][d][0]).GetSafeNormal();
-			// rotating +angle about (dir x down) swings the finger towards the palm
-			A.DigitAxis[d] = FVector::CrossProduct(Dir, MeshDown).GetSafeNormal();
+			// rotating +angle about (dir x palm) swings the finger towards the palm
+			A.DigitAxis[d] = FVector::CrossProduct(Dir, A.Palmar).GetSafeNormal();
+
+			const FVector Seg0 = DigitHead[Side][d][1] - DigitHead[Side][d][0];
+			const FVector Seg1 = DigitHead[Side][d][2] - DigitHead[Side][d][1];
+			A.DigitLen[d][0] = Seg0.Size();
+			A.DigitLen[d][1] = Seg1.Size();
+			A.DigitLen[d][2] = 0.8f * A.DigitLen[d][1];   // no tip bone: distal phalanx ~0.8 x middle
+
+			// How bent the fingers already are in the reference pose, about the curl axis (MetaHumans
+			// rest with relaxed, slightly curled fingers - subtract it so a wrap doesn't over-close)
+			auto SignedBend = [&A, d](const FVector& From, const FVector& To) -> float
+			{
+				const FVector F = From.GetSafeNormal();
+				const FVector T = To.GetSafeNormal();
+				if (F.IsNearlyZero() || T.IsNearlyZero())
+				{
+					return 0.f;
+				}
+				const double S = FVector::DotProduct(FVector::CrossProduct(F, T), A.DigitAxis[d]);
+				const double C = FVector::DotProduct(F, T);
+				return static_cast<float>(FMath::Atan2(S, C));
+			};
+			const bool bMeasureRest = bFullBody && d != Thumb;
+			A.DigitRestBend[d][0] = bMeasureRest ? SignedBend(DigitHead[Side][d][0] - DigitBase[Side][d], Seg0) : 0.f;
+			A.DigitRestBend[d][1] = bMeasureRest ? SignedBend(Seg0, Seg1) : 0.f;
+			A.DigitRestBend[d][2] = A.DigitRestBend[d][1] * 0.6f;
 		}
 
 		const FVector ThumbDir = (DigitHead[Side][Thumb][1] - DigitHead[Side][Thumb][0]).GetSafeNormal();
 		FVector ToCentre = FMath::Lerp(A.H0, A.Mid1, 0.6f) - DigitHead[Side][Thumb][0];
 		ToCentre -= ThumbDir * FVector::DotProduct(ToCentre, ThumbDir);
 		A.ThumbOppAxis = FVector::CrossProduct(ThumbDir, ToCentre).GetSafeNormal();
-
-		if (A.L1 < KINDA_SMALL_NUMBER || A.L2 < KINDA_SMALL_NUMBER || A.PalmLen < KINDA_SMALL_NUMBER)
-		{
-			UE_LOG(LogTemp, Error, TEXT("OperatorArms: degenerate arm chain on side %d"), Side);
-			return false;
-		}
 	}
 
+	ResetPoseCache();
 	return true;
 }
 
@@ -251,8 +518,9 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 	// The component hangs off the camera. Instead of welding the shoulders to it, the body is a
 	// spring: it trails the camera when you turn or move, bobs, breathes, turns towards the hands
 	// and leans to keep them in reach. The hands are IK'd afterwards, so they stay on the weapon.
-	const float Scale = ArmsScale * UnitFix;
+	const float Scale = ActiveScale();
 	const float L = Looseness;
+	const FVector ShoulderCentre = ActiveShoulderOffset();
 
 	const USceneComponent* Cam = GetAttachParent();
 	if (Cam && Dt > KINDA_SMALL_NUMBER)
@@ -327,7 +595,7 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 		FVector2D TorsoTarget = FVector2D::ZeroVector;
 		if (Count > 0)
 		{
-			const FVector D = Mid / static_cast<float>(Count) - ShoulderOffset;
+			const FVector D = Mid / static_cast<float>(Count) - ShoulderCentre;
 			const float Follow = FMath::Min(TorsoFollow * L, 0.9f);
 			const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Y, FMath::Max(D.X, 1.0))));
 			const float Pitch = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(D.Z, FMath::Max(D.Size2D(), 1.0))));
@@ -349,10 +617,10 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 					continue;
 				}
 				const FArmRig& A = Arms[i];
-				const FVector GripRest = FMath::Lerp(A.H0, A.Mid1, GripAlong) + MeshDown * (GripPalmDepth * A.PalmLen);
+				const FVector GripRest = FMath::Lerp(A.H0, A.Mid1, GripAlong) + A.Palmar * (GripPalmDepth * A.PalmLen);
 				const float HandLen = 0.8f * static_cast<float>((GripRest - A.W0).Size()) * Scale;
 				const float Reach = ComfortReach * (A.L1 + A.L2) * Scale;
-				const FVector ShoulderCam = ShoulderOffset + FVector(0.f, (i == 0 ? 1.f : -1.f) * ShoulderHalfWidth * Scale, 0.f);
+				const FVector ShoulderCam = ShoulderCentre + FVector(0.f, (i == 0 ? 1.f : -1.f) * ShoulderHalfWidth * Scale, 0.f);
 				const FVector ToGrip = Out[i].Grip - ShoulderCam;
 				const float Over = static_cast<float>(ToGrip.Size()) - HandLen - Reach;
 				if (Over > 0.f)
@@ -365,7 +633,7 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 			{
 				LeanTarget /= static_cast<float>(LeanCount);
 			}
-			// Keep the shoulders/collar from lunging upward into the lower edge of the bodycam lens
+			// Keep the shoulders/collar from lunging upward into the bottom of the view
 			LeanTarget.Z = FMath::Min(LeanTarget.Z, 4.f);
 		}
 		Lean = FMath::VInterpTo(Lean, LeanTarget, Dt, 25.f);
@@ -378,10 +646,10 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 	Bob.Z += FMath::Sin(BreathTime * 1.5f) * BreathCm * L;
 	const float BobRoll = FMath::Sin(BobPhase * 0.5f) * BobRollDegrees * BobAmount;
 
-	// Rotate about the point between the shoulders, which sits at ShoulderOffset (+ all the offsets)
+	// Rotate about the point between the shoulders, which sits at the shoulder offset (+ all the offsets)
 	const FQuat BodyQ = FRotator(LagRot.X + Torso.X, LagRot.Y + Torso.Y, LagRot.Z + BobRoll).Quaternion();
 	const FQuat RelRot = BodyQ * MeshBasis.Inverse();
-	const FVector Pivot = ShoulderOffset + LagPos + Bob + Lean;
+	const FVector Pivot = ShoulderCentre + LagPos + Bob + Lean;
 	SetRelativeTransform(FTransform(RelRot, Pivot - RelRot.RotateVector(ShoulderMid * Scale), FVector(Scale)));
 }
 
@@ -403,6 +671,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 		OutTargets[Side].Axis = FVector(0.3f, Side == 0 ? -0.2f : 0.2f, 1.f).GetSafeNormal();
 		OutTargets[Side].Curl = RelaxedCurl;
 		OutTargets[Side].IndexCurl = RelaxedCurl;
+		OutTargets[Side].GripRadius = 0.f;
 		OutSources[Side] = 0;
 	}
 
@@ -419,6 +688,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				OutTargets[Side].Axis = ToCamDir(Axis);
 				OutTargets[Side].Curl = 1.f;
 				OutTargets[Side].IndexCurl = 1.f;
+				OutTargets[Side].GripRadius = Weapon->GetGripRadius();
 				OutSources[Side] = 1;
 			}
 		}
@@ -443,8 +713,16 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				}
 			}
 
-			OutTargets[0] = { ToCam(R), AxisCam, 1.f, IndexCurl };
-			OutTargets[1] = { ToCam(L), AxisCam, 1.f, 1.f };
+			OutTargets[0].Grip = ToCam(R);
+			OutTargets[0].Axis = AxisCam;
+			OutTargets[0].Curl = 1.f;
+			OutTargets[0].IndexCurl = IndexCurl;
+			OutTargets[0].GripRadius = G->GetGripRadius();
+			OutTargets[1].Grip = ToCam(L);
+			OutTargets[1].Axis = AxisCam;
+			OutTargets[1].Curl = 1.f;
+			OutTargets[1].IndexCurl = 1.f;
+			OutTargets[1].GripRadius = G->GetSupportGripRadius();   // the support hand wraps the firing hand
 			if (G->IsReloading())
 			{
 				const float P = G->GetReloadProgress();
@@ -482,6 +760,8 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					FQuat::FindBetweenVectors(AxisCam, MagAxis), Released)
 					.RotateVector(AxisCam).GetSafeNormal(UE_SMALL_NUMBER, AxisCam);
 				OutTargets[1].IndexCurl = FMath::Clamp(OutTargets[1].Curl * 0.92f, 0.f, 1.f);
+				// a magazine is ~1.5 cm thick: hold it, not the support grip, while it's off the gun
+				OutTargets[1].GripRadius = FMath::Lerp(G->GetSupportGripRadius(), 1.5f, Released);
 				// Right hand remains on the gun; support hand and gun settle exactly at P=1.
 				OutTargets[0].IndexCurl = FMath::Clamp(TriggerFingerCurl, 0.f, 1.f);
 			}
@@ -538,6 +818,14 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 				.RotateVector(FromAxis).GetSafeNormal(UE_SMALL_NUMBER, ToAxis);
 			Out[i].Curl = FMath::Lerp(From[i].Curl, Targets[i].Curl, A);
 			Out[i].IndexCurl = FMath::Lerp(From[i].IndexCurl, Targets[i].IndexCurl, A);
+			// an open hand (radius 0) blends into a wrap through the target's radius
+			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
+			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
+			Out[i].GripRadius = FMath::Lerp(FromRadius, ToRadius, A);
+			if (Targets[i].GripRadius <= 0.f && A > 0.5f)
+			{
+				Out[i].GripRadius = 0.f;
+			}
 		}
 	}
 
@@ -568,6 +856,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	UpdateBody(Dt);
 
 	// camera space -> component space, then solve
+	ResetPoseCache();
 	const FTransform Rel = GetRelativeTransform();
 	for (int32 i = 0; i < 2; ++i)
 	{
@@ -580,6 +869,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		SolveArm(Arms[i], i == 0, T, ElbowExtra, Squeeze);
 	}
 
+	MarkRefreshTransformDirty();
 	RefreshBoneTransforms();
 }
 
@@ -588,7 +878,10 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHandTarget& T, const FVector& ElbowExtraCam, float Squeeze)
 {
 	const FVector MeshFwd = MeshBasis.GetAxisX();
-	const FVector Axis = T.Axis.GetSafeNormal(UE_SMALL_NUMBER, -MeshDown);
+	const FVector Axis = T.Axis.GetSafeNormal(UE_SMALL_NUMBER, -A.Palmar);
+	const float Scale = FMath::Max(ActiveScale(), KINDA_SMALL_NUMBER);
+	const float InvScale = 1.f / Scale;
+	const bool bWrap = T.GripRadius > KINDA_SMALL_NUMBER;
 
 	// 0. Shoulder: the clavicle swings so the shoulder follows the hand a little
 	const FVector ClavRest = A.S - A.C0;
@@ -615,44 +908,54 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	}
 	const FQuat QHand = FRotationMatrix::MakeFromXY(HandFwd, -Axis).ToQuat() * A.HandBasisRest.Inverse();
 
-	// 2. Put the wrist wherever makes the fist centre land on the grip
-	const FVector GripRest = FMath::Lerp(A.H0, A.Mid1, GripAlong) + MeshDown * (GripPalmDepth * A.PalmLen);
-	FVector Wrist = T.Grip - QHand.RotateVector(GripRest - A.W0);
-
-	// 3. Two-bone IK from the (moved) shoulder
-	const FVector ToWrist = Wrist - S;
-	float Dist = ToWrist.Size();
-	const FVector Dir = (Dist > KINDA_SMALL_NUMBER) ? ToWrist / Dist : MeshFwd;
-	const float MinReach = FMath::Abs(A.L1 - A.L2) + 0.01f * FMath::Min(A.L1, A.L2);
-	const float MaxReach = FMath::Max(MinReach, (A.L1 + A.L2) * 0.98f);
-	Dist = FMath::Clamp(Dist, MinReach, MaxReach);
-	Wrist = S + Dir * Dist;
-
-	const float Along = (A.L1 * A.L1 - A.L2 * A.L2 + Dist * Dist) / (2.f * Dist);
-	const float Height = FMath::Sqrt(FMath::Max(A.L1 * A.L1 - Along * Along, 0.f));
+	// 2. Where the handle's axis sits in the rest hand: under the knuckles, one palm pad + the
+	//    handle radius out from the bones (so the palm skin touches the handle surface).
+	const FVector GripRest = bWrap
+		? FMath::Lerp(A.H0, A.Mid1, GripAlongWrap) + A.Palmar * ((PalmPadCm + T.GripRadius) * InvScale)
+		: FMath::Lerp(A.H0, A.Mid1, GripAlong) + A.Palmar * (GripPalmDepth * A.PalmLen);
 
 	// Elbow points down-and-out, and drags behind a fast-moving hand
-	FVector PoleCam = ElbowPole.GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f));
+	FVector PoleCam = (bFullBody ? BodyElbowPole : ElbowPole).GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f));
 	if (!bRight)
 	{
 		PoleCam.Y = -PoleCam.Y;
 	}
 	PoleCam += ElbowExtraCam;
 	const FVector Pole = GetRelativeTransform().GetRotation().UnrotateVector(PoleCam.GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f)));
-	FVector PoleDir = Pole - Dir * FVector::DotProduct(Pole, Dir);
-	if (!PoleDir.Normalize())
+
+	// 3. Two-bone IK from the (moved) shoulder to a wrist position
+	FVector Elbow = A.E0;
+	FVector Wrist = A.W0;
+	FQuat QUpper = FQuat::Identity;
+	FQuat QFore = FQuat::Identity;
+	auto SolveChain = [&](const FVector& WristTarget)
 	{
-		const FVector Fallback = FMath::Abs(FVector::DotProduct(Dir, MeshDown)) < 0.9f
-			? MeshDown : MeshBasis.GetAxisY();
-		PoleDir = (Fallback - Dir * FVector::DotProduct(Fallback, Dir)).GetSafeNormal();
-	}
-	const FVector Elbow = S + Dir * Along + PoleDir * Height;
+		const FVector ToWrist = WristTarget - S;
+		float Dist = ToWrist.Size();
+		const FVector Dir = (Dist > KINDA_SMALL_NUMBER) ? ToWrist / Dist : MeshFwd;
+		const float MinReach = FMath::Abs(A.L1 - A.L2) + 0.01f * FMath::Min(A.L1, A.L2);
+		const float MaxReach = FMath::Max(MinReach, (A.L1 + A.L2) * 0.98f);
+		Dist = FMath::Clamp(Dist, MinReach, MaxReach);
+		Wrist = S + Dir * Dist;
 
-	const FQuat QUpper = FQuat::FindBetweenVectors(A.E0 - A.S, Elbow - S);
-	const FQuat QFore = FQuat::FindBetweenVectors(A.W0 - A.E0, Wrist - Elbow);
+		const float Along = (A.L1 * A.L1 - A.L2 * A.L2 + Dist * Dist) / (2.f * Dist);
+		const float Height = FMath::Sqrt(FMath::Max(A.L1 * A.L1 - Along * Along, 0.f));
 
-	// Share the hand's roll with the forearm twist bone, and clamp anatomical wrist
-	// swing/twist so deep reload or retraction poses cannot candy-wrapper the forearm mesh.
+		FVector PoleDir = Pole - Dir * FVector::DotProduct(Pole, Dir);
+		if (!PoleDir.Normalize())
+		{
+			const FVector Fallback = FMath::Abs(FVector::DotProduct(Dir, MeshDown)) < 0.9f
+				? MeshDown : MeshBasis.GetAxisY();
+			PoleDir = (Fallback - Dir * FVector::DotProduct(Fallback, Dir)).GetSafeNormal();
+		}
+		Elbow = S + Dir * Along + PoleDir * Height;
+
+		QUpper = FQuat::FindBetweenVectors(A.E0 - A.S, Elbow - S);
+		QFore = FQuat::FindBetweenVectors(A.W0 - A.E0, Wrist - Elbow);
+	};
+
+	// Human wrist: elliptical flexion/extension + radial/ulnar deviation limits, and a limited
+	// forearm roll. Both are relative to the (rest-aligned) forearm.
 	auto ClampQuatAngle = [](const FQuat& Q, float MaxRad) -> FQuat
 	{
 		FQuat N = Q.GetNormalized();
@@ -669,23 +972,75 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		}
 		return N;
 	};
-	FQuat Swing, Twist;
-	(QFore.Inverse() * QHand).ToSwingTwist(A.TwistAxis, Swing, Twist);
-	const FQuat SafeSwing = ClampQuatAngle(Swing, FMath::DegreesToRadians(60.f));
-	const FQuat SafeTwist = ClampQuatAngle(Twist, FMath::DegreesToRadians(75.f));
-	const FQuat QHandSafe = (QFore * SafeSwing * SafeTwist).GetNormalized();
-	const FQuat QTwist = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, TwistShare)).GetNormalized();
+	auto ClampWrist = [&](const FQuat& Fore, const FQuat& Desired, FQuat& OutTwist) -> FQuat
+	{
+		FQuat Swing, Twist;
+		(Fore.Inverse() * Desired).GetNormalized().ToSwingTwist(A.TwistAxis, Swing, Twist);
+		if (Swing.W < 0.f)
+		{
+			Swing = -Swing;
+		}
+		FVector SwingAxis = FVector::ZeroVector;
+		float SwingAngle = 0.f;
+		Swing.ToAxisAndAngle(SwingAxis, SwingAngle);
+		const FVector V = SwingAxis * SwingAngle;
+		float Flex = static_cast<float>(FVector::DotProduct(V, A.FlexAxis));
+		float Dev = static_cast<float>(FVector::DotProduct(V, A.DevAxis));
+		const float FlexLimit = FMath::DegreesToRadians(Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees);
+		const float DevLimit = FMath::DegreesToRadians(Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees);
+		const float Ellipse = FMath::Square(Flex / FMath::Max(FlexLimit, 0.01f)) + FMath::Square(Dev / FMath::Max(DevLimit, 0.01f));
+		if (Ellipse > 1.f)
+		{
+			const float K = 1.f / FMath::Sqrt(Ellipse);
+			Flex *= K;
+			Dev *= K;
+		}
+		const FVector Clamped = A.FlexAxis * Flex + A.DevAxis * Dev;
+		const float ClampedAngle = static_cast<float>(Clamped.Size());
+		const FQuat SafeSwing = ClampedAngle > KINDA_SMALL_NUMBER ? FQuat(Clamped / ClampedAngle, ClampedAngle) : FQuat::Identity;
+		OutTwist = ClampQuatAngle(Twist, FMath::DegreesToRadians(ForearmTwistDegrees));
+		return (Fore * SafeSwing * OutTwist).GetNormalized();
+	};
+
+	SolveChain(T.Grip - QHand.RotateVector(GripRest - A.W0));
+	FQuat SafeTwist = FQuat::Identity;
+	FQuat QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
+	if (!QHandSafe.Equals(QHand, 1.e-3f))
+	{
+		// The hand can't turn that far: re-place the wrist so the fist still lands on the grip with
+		// the angle it CAN make, re-solve the arm, and clamp again against the new forearm.
+		SolveChain(T.Grip - QHandSafe.RotateVector(GripRest - A.W0));
+		QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
+	}
 
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
-	SetBoneRotationCS(A.Twist, QTwist * A.RTwist);
-	SetBoneRotationCS(A.Wrist, QHandSafe * A.RWrist);
+	if (A.NumTwists > 0)
+	{
+		for (int32 t = 0; t < A.NumTwists; ++t)
+		{
+			const FQuat QT = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, A.TwistShares[t])).GetNormalized();
+			SetBoneRotationCS(A.Twists[t], QT * A.RTwists[t]);
+		}
+	}
+	else if (!A.Twist.IsNone())
+	{
+		const FQuat QTwist = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, TwistShare)).GetNormalized();
+		SetBoneRotationCS(A.Twist, QTwist * A.RTwist);
+	}
+	if (A.Wrist != A.Hand)
+	{
+		SetBoneRotationCS(A.Wrist, QHandSafe * A.RWrist);
+	}
 	SetBoneRotationCS(A.Hand, QHandSafe * A.RHand);
 
 	// 4. Curl fingers (planar chain about one axis per digit), thumb opposes towards the palm.
-	//    A holding hand relaxes slightly when still and clamps down as it speeds up; every
-	//    finger also drifts a touch so the hand never looks frozen.
+	//    Around a handle: each finger's joints are put on a circle of (handle radius + finger pad)
+	//    round the handle axis, so the joint bends are half the arcs either side of them - the
+	//    fingers close until they touch the surface and no further. A holding hand relaxes slightly
+	//    when still and clamps down as it speeds up; every finger also drifts a touch.
 	const float Relax = FMath::Min(GripSqueeze * Looseness, 0.35f) * (1.f - Squeeze);
+	const float WrapR = (T.GripRadius + FingerPadCm) * InvScale;
 	for (int32 d = 0; d < NumDigits; ++d)
 	{
 		float Curl = (d == Index) ? T.IndexCurl : T.Curl;
@@ -700,11 +1055,36 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const float MaxCurl = FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);
 		Curl = FMath::Clamp(Curl * Gain, MinCurl, MaxCurl);
 		const float DigitScale = (d == Thumb) ? FMath::Clamp(ThumbCurlScale, 0.f, 1.f) : 1.f;
+
+		float Bend[3];
+		if (bWrap && d != Thumb && WrapR > KINDA_SMALL_NUMBER)
+		{
+			float Arc[3];
+			for (int32 j = 0; j < 3; ++j)
+			{
+				Arc[j] = 2.f * FMath::Asin(FMath::Clamp(A.DigitLen[d][j] / (2.f * WrapR), 0.f, 1.f));
+			}
+			const float Wrap[3] = { Arc[0] * 0.5f, (Arc[0] + Arc[1]) * 0.5f, (Arc[1] + Arc[2]) * 0.5f };
+			for (int32 j = 0; j < 3; ++j)
+			{
+				const float MaxBend = FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f);
+				const float Target = FMath::Min(Wrap[j], MaxBend) * Curl;
+				Bend[j] = FMath::Clamp(Target - A.DigitRestBend[d][j], -FMath::Abs(A.DigitRestBend[d][j]), MaxBend);
+			}
+		}
+		else
+		{
+			for (int32 j = 0; j < 3; ++j)
+			{
+				const float JointAngle = FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f);
+				Bend[j] = FMath::DegreesToRadians(JointAngle) * Curl * DigitScale;
+			}
+		}
+
 		float Cumulative = 0.f;
 		for (int32 j = 0; j < 3; ++j)
 		{
-			const float JointAngle = FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f);
-			Cumulative += FMath::DegreesToRadians(JointAngle) * Curl * DigitScale;
+			Cumulative += Bend[j];
 			FQuat Q(A.DigitAxis[d], Cumulative);
 			if (d == Thumb)
 			{
@@ -721,17 +1101,65 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		DrawDebugSphere(World, C.TransformPosition(T.Grip), 1.5f, 8, FColor::Green, false, -1.f, SDPG_Foreground);
 		DrawDebugSphere(World, C.TransformPosition(Elbow), 1.5f, 8, FColor::Orange, false, -1.f, SDPG_Foreground);
 		DrawDebugLine(World, C.TransformPosition(T.Grip), C.TransformPosition(T.Grip + Axis * 10.f), FColor::Cyan, false, -1.f, SDPG_Foreground, 0.3f);
+		if (bWrap)
+		{
+			// the handle surface the fingers wrap
+			DrawDebugCircle(World, C.TransformPosition(T.Grip), T.GripRadius, 16, FColor::Yellow, false, -1.f, SDPG_Foreground, 0.2f,
+				C.TransformVectorNoScale(HandFwd), C.TransformVectorNoScale(FVector::CrossProduct(Axis, HandFwd).GetSafeNormal()), false);
+		}
 	}
+}
+
+// ------------------------------------------------------------------ fast pose edits
+
+void UOperatorArmsComponent::ResetPoseCache()
+{
+	const int32 Num = BoneSpaceTransforms.Num();
+	PoseCS.SetNum(Num);
+	PoseCSValid.SetNumZeroed(Num);
+	FMemory::Memzero(PoseCSValid.GetData(), Num);
+}
+
+const FTransform& UOperatorArmsComponent::GetBoneCS(int32 BoneIndex)
+{
+	if (PoseCSValid[BoneIndex] == 0)
+	{
+		const USkinnedAsset* Asset = GetSkinnedAsset();
+		const int32 Parent = Asset ? Asset->GetRefSkeleton().GetParentIndex(BoneIndex) : INDEX_NONE;
+		PoseCS[BoneIndex] = (Parent == INDEX_NONE || !PoseCS.IsValidIndex(Parent))
+			? BoneSpaceTransforms[BoneIndex]
+			: BoneSpaceTransforms[BoneIndex] * GetBoneCS(Parent);
+		PoseCSValid[BoneIndex] = 1;
+	}
+	return PoseCS[BoneIndex];
 }
 
 void UOperatorArmsComponent::SetBoneRotationCS(FName Bone, const FQuat& Q)
 {
-	if (GetBoneIndex(Bone) == INDEX_NONE)
+	const int32 BoneIdx = GetBoneIndex(Bone);
+	if (BoneIdx == INDEX_NONE || !BoneSpaceTransforms.IsValidIndex(BoneIdx))
 	{
 		return;
 	}
+	if (PoseCS.Num() != BoneSpaceTransforms.Num())
+	{
+		ResetPoseCache();
+	}
+
 	// Keep the bone's current (hierarchy-driven) position, replace only its rotation
-	FTransform T = GetBoneTransformByName(Bone, EBoneSpaces::ComponentSpace);
-	T.SetRotation(Q.GetNormalized());
-	SetBoneTransformByName(Bone, T, EBoneSpaces::ComponentSpace);
+	FTransform NewCS = GetBoneCS(BoneIdx);
+	NewCS.SetRotation(Q.GetNormalized());
+
+	const USkinnedAsset* Asset = GetSkinnedAsset();
+	const int32 Parent = Asset ? Asset->GetRefSkeleton().GetParentIndex(BoneIdx) : INDEX_NONE;
+	BoneSpaceTransforms[BoneIdx] = (Parent == INDEX_NONE) ? NewCS : NewCS.GetRelativeTransform(GetBoneCS(Parent));
+
+	// Children always come after their parent in a reference skeleton: anything after this bone
+	// may hang off it, so its cached component-space transform is stale now.
+	PoseCS[BoneIdx] = NewCS;
+	PoseCSValid[BoneIdx] = 1;
+	for (int32 j = BoneIdx + 1; j < PoseCSValid.Num(); ++j)
+	{
+		PoseCSValid[j] = 0;
+	}
 }

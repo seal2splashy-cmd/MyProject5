@@ -531,14 +531,31 @@ void AMyFPSPawn::UpdateFear(float DeltaTime)
 
 // ------------------------------------------------------------------ arms
 
+void AMyFPSPawn::SetupFirstPersonRendering()
+{
+    // Camera side of UE 5.9 first-person rendering (the arms/gun/melee mark themselves FirstPerson).
+    // Camera physics are untouched: this only changes how those primitives are drawn.
+    if (!CameraComponent) return;
+    CameraComponent->SetEnableFirstPersonFieldOfView(false);   // same projection as the world: truthful sights
+    CameraComponent->SetEnableFirstPersonScale(bFirstPersonRendering);
+    CameraComponent->SetFirstPersonScale(FMath::Clamp(FirstPersonScale, 0.1f, 1.f));
+    if (ArmsMesh)
+    {
+        ArmsMesh->SetFirstPersonPrimitiveType(bFirstPersonRendering
+            ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+    }
+}
+
 void AMyFPSPawn::SetupArms()
 {
     // Preferred: the IK-driven Containment Operator arms (grip the gun and the melee weapons)
     if (OperatorArms)
     {
         OperatorArms->SetSources(CurrentGun, Melee);
+        OperatorArms->bFirstPersonRendering = bFirstPersonRendering;
         bUsingOperatorArms = OperatorArms->InitOperatorArms();
     }
+    SetupFirstPersonRendering();
     if (bUsingOperatorArms)
     {
         if (ArmsMesh)

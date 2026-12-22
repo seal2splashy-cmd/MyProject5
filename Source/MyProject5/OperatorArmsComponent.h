@@ -13,9 +13,22 @@
 //
 // The mesh is self-calibrating: forward / right / up and the unit scale are worked out from
 // the bone positions, so it doesn't matter which axis convention the FBX came in with.
-// Expected bones (Tools/OperatorArms/rig_and_export_fbx_fixed.py):
-//   clavicle_X, upperarm_X, lowerarm_X, forearm_twist_X, wrist_X, hand_X,
-//   index/middle/ring/pinky/thumb_01..03_X       (X = r / l)
+//
+// Meshes, first one present wins:
+//   1. The MetaHuman "Operator" body (AHMetaHumanSetup.h, Docs/METAHUMAN_CHARACTERS.md): a real
+//      full body in an A-pose, real centimetres, UE5/MetaHuman skeleton - clavicle_X, upperarm_X,
+//      lowerarm_X, lowerarm_twist_01/02_X, hand_X (no wrist bone: the hand bone IS the wrist),
+//      X_metacarpal_X, index/middle/ring/pinky/thumb_01..03_X. Head/neck and legs are hidden,
+//      clothing follows by leader pose, the bare skin gets the glove material (gloved hands).
+//   2. The Meshy arms, 3. the original operator arms (Tools/OperatorArms/rig_and_export_fbx_fixed.py):
+//      clavicle_X, upperarm_X, lowerarm_X, forearm_twist_X, wrist_X, hand_X,
+//      index/middle/ring/pinky/thumb_01..03_X       (X = r / l)
+//
+// Grips: each weapon reports a handle radius; the fingers are bent so their joints sit on a circle
+// round the handle (they stop at its surface), the fist centre is placed one palm-pad + radius
+// below the knuckles, and the wrist is held inside human flexion/extension/deviation limits (the
+// arm re-solves so the fist still lands on the grip). Rendered with UE 5.9 first-person rendering
+// (EFirstPersonPrimitiveType::FirstPerson + the camera's FirstPersonScale) so it never clips walls.
 
 #pragma once
 
@@ -26,6 +39,9 @@
 class AGun;
 class UMeleeCombatComponent;
 class USkeletalMesh;
+class UMaterialInterface;
+class USceneComponent;
+struct FAHMetaHumanProfile;
 
 UCLASS(ClassGroup = (Rendering), meta = (BlueprintSpawnableComponent))
 class MYPROJECT5_API UOperatorArmsComponent : public UPoseableMeshComponent
@@ -43,6 +59,50 @@ public:
 	bool IsOperatorReady() const { return bReady; }
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	// ---------------- MetaHuman ----------------
+	/** Use the MetaHuman body (profile below) when it's assembled and listed in Config/AHMetaHumans.json. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	bool bPreferMetaHuman = true;
+
+	/** Profile name in Config/AHMetaHumans.json (Tools/create_operator_metahuman_ue59.py writes it). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	FString MetaHumanProfile = TEXT("Operator");
+
+	/** 1 = the MetaHuman's real size. Leave at 1: the body is already in centimetres. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman", meta = (ClampMin = 0.8, ClampMax = 1.2))
+	float MetaHumanArmsScale = 1.f;
+
+	/** Midpoint between the shoulder JOINTS relative to the eye (camera space, cm) for a real body:
+	 *  adult male ~7 cm behind and ~21 cm below the eyes. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	FVector BodyShoulderOffset = FVector(-7.f, 0.f, -21.f);
+
+	/** Elbow direction for the real body (right arm, camera space): down, a little out and back. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	FVector BodyElbowPole = FVector(-0.25f, 0.5f, -1.f);
+
+	/** Put GloveMaterial on the body's skin (the hands are the only skin you see: gloved hands). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	bool bGloveHands = true;
+
+	/** Built by Tools/build_metahuman_gear_materials_ue59.py. The profile's body_material_override wins. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	TSoftObjectPtr<UMaterialInterface> GloveMaterial;
+
+	/** Hidden on the first-person body (with everything below them): head/neck and legs. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	TArray<FName> FirstPersonHiddenBones = { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") };
+
+	/** Show the face/clothing/hair? Clothing yes (sleeves), the rest is hidden anyway. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	bool bShowClothing = true;
+
+	// ---------------- Rendering ----------------
+	/** UE 5.9 first-person rendering: drawn scaled towards the eye (camera FirstPersonScale), so arms
+	 *  and weapon never go through walls. Same projection, so the sights stay truthful. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Rendering")
+	bool bFirstPersonRendering = true;
 
 	// ---------------- Setup ----------------
 	/** Imported by Tools/ue_setup_project.py. */
@@ -180,6 +240,34 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Reload")
 	FVector ReloadUpperOffset = FVector(1.f, -3.f, 4.f);
 
+	/** Wrapped grip (weapons report a handle radius): knuckles-to-fist-centre fraction of the palm. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.5, ClampMax = 1.1))
+	float GripAlongWrap = 0.92f;
+
+	/** Bone-to-skin thickness of the palm and of a finger (cm) - the handle surface sits that far out. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.3, ClampMax = 3))
+	float PalmPadCm = 1.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.3, ClampMax = 2))
+	float FingerPadCm = 0.9f;
+
+	/** Human wrist range relative to the forearm (degrees). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 10, ClampMax = 90))
+	float WristFlexDegrees = 70.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 10, ClampMax = 90))
+	float WristExtendDegrees = 60.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 5, ClampMax = 60))
+	float WristUlnarDegrees = 35.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 5, ClampMax = 60))
+	float WristRadialDegrees = 20.f;
+
+	/** Pronation/supination the forearm can take (degrees each way). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 30, ClampMax = 100))
+	float ForearmTwistDegrees = 80.f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
 	float ThumbCurlScale = 0.45f;
 
@@ -221,6 +309,13 @@ private:
 		FName Clav, Upper, Lower, Twist, Wrist, Hand;
 		FName Digit[NumDigits][3];
 
+		// Extra forearm twist bones (MetaHuman: lowerarm_twist_01/02), each taking a share of the roll
+		static constexpr int32 MaxTwists = 3;
+		FName Twists[MaxTwists];
+		FQuat RTwists[MaxTwists];
+		float TwistShares[MaxTwists] = { 0.f, 0.f, 0.f };
+		int32 NumTwists = 0;
+
 		// Reference pose, component space
 		FVector C0, S, E0, M0, W0, H0, Mid1;
 		FQuat RClav, RUpper, RLower, RTwist, RWrist, RHand;
@@ -229,6 +324,11 @@ private:
 		FVector ThumbOppAxis;
 		FQuat HandBasisRest;
 		FVector TwistAxis;
+		FVector Palmar = -FVector::UpVector;          // rest-pose palm normal (towards what the hand grips)
+		FVector FlexAxis = FVector::RightVector;      // +rotation = wrist flexion (palm-wards)
+		FVector DevAxis = FVector::UpVector;          // +rotation = ulnar deviation (pinky-wards)
+		float DigitLen[NumDigits][3];
+		float DigitRestBend[NumDigits][3];
 		float L1 = 0.f, L2 = 0.f;
 		float PalmLen = 0.f;
 	};
@@ -239,6 +339,7 @@ private:
 		FVector Axis = FVector::UpVector;
 		float Curl = 0.f;
 		float IndexCurl = 0.f;
+		float GripRadius = 0.f;   // cm; 0 = not wrapped round a handle (relaxed / idle hand)
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left
@@ -252,6 +353,28 @@ private:
 	float ShoulderHalfWidth = 20.f;      // mesh units
 	float UnitFix = 1.f;
 	bool bReady = false;
+	bool bFullBody = false;          // MetaHuman / UE5 full-body skeleton (A-pose, real cm)
+
+	float ActiveScale() const { return bFullBody ? MetaHumanArmsScale : ArmsScale * UnitFix; }
+	FVector ActiveShoulderOffset() const { return bFullBody ? BodyShoulderOffset : ShoulderOffset; }
+
+	/** Face/clothing followers made for the MetaHuman body. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USceneComponent>> Followers;
+
+	TArray<FName> HiddenBones;
+
+	// Component-space pose cache for fast bone edits (UPoseableMeshComponent's own setters rebuild the
+	// whole pose on every call, which is slow on a 200+ bone MetaHuman body).
+	TArray<FTransform> PoseCS;
+	TArray<uint8> PoseCSValid;
+	void ResetPoseCache();
+	const FTransform& GetBoneCS(int32 BoneIndex);
+
+	bool SelectMesh(USkeletalMesh*& OutMesh, FAHMetaHumanProfile* OutProfile, bool& bOutMetaHuman);
+	void ClearMetaHumanExtras();
+	void ApplyMetaHumanExtras(const FAHMetaHumanProfile& Profile);
+	void ApplyFirstPersonRendering();
 
 	// ---- body dynamics (camera space; cm and degrees) ----
 	FVector LagPos = FVector::ZeroVector, LagPosVel = FVector::ZeroVector;

@@ -151,6 +151,19 @@ private:
 
     int32 ArmsAnimState = -1; // 0 idle, 1 walk
 
+    /** UE 5.9 first-person rendering for the arms + weapons: they're drawn scaled towards the eye
+     *  by FirstPersonScale, so they never poke through walls. Only the scale is used (not a separate
+     *  first-person FOV), so the projection - and where the sights point - is unchanged. */
+    UPROPERTY(EditAnywhere, Category = "Arms|First Person")
+    bool bFirstPersonRendering = true;
+
+    /** 0.35 = arms/weapon drawn at 35% of their distance from the eye (the 65 cm reach becomes
+     *  ~23 cm, inside the capsule). Too small and they cross the 1 cm near clip plane. */
+    UPROPERTY(EditAnywhere, Category = "Arms|First Person", meta = (ClampMin = 0.1, ClampMax = 1.0))
+    float FirstPersonScale = 0.35f;
+
+    void SetupFirstPersonRendering();
+
     // Melee (key 2) / gun (key 1)
     void EquipGun();
     void EquipMelee();

@@ -7,6 +7,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -48,7 +49,9 @@ AMeleeWeapon::AMeleeWeapon()
 	ModelComp->CastShadow = false;
 	ModelComp->SetVisibility(false);
 	PartColours.Add(FLinearColor(0.35f, 0.33f, 0.30f));
-	PartMaterials.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Generated/Materials/M_RustMetal.M_RustMetal"))));
+	PartMaterials.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+		TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_RustSteel.MI_AH_RustSteel"))));
+	PartFallbackMaterials.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Generated/Materials/M_RustMetal.M_RustMetal"))));
 
 	// Default look: a 90 cm rusty pipe. Cylinder long axis is local Z, pitch -90 points it along +X.
 	if (CylinderShape) Mesh->SetStaticMesh(CylinderShape);
@@ -101,6 +104,7 @@ UStaticMeshComponent* AMeleeWeapon::AddPart(FName Name, bool bCube, const FVecto
 	PartMaterials.Add(MaterialPath
 		? TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MaterialPath))
 		: TSoftObjectPtr<UMaterialInterface>());
+	PartFallbackMaterials.Add(TSoftObjectPtr<UMaterialInterface>());
 	return Part;
 }
 
@@ -118,6 +122,20 @@ void AMeleeWeapon::SetMainPart(bool bCube, const FVector& Loc, const FRotator& R
 	PartMaterials[0] = MaterialPath
 		? TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MaterialPath))
 		: TSoftObjectPtr<UMaterialInterface>();
+}
+
+void AMeleeWeapon::SetPartFallback(int32 PartIndex, const TCHAR* MaterialPath)
+{
+	if (PartFallbackMaterials.Num() < Parts.Num())
+	{
+		PartFallbackMaterials.SetNum(Parts.Num());
+	}
+	if (PartFallbackMaterials.IsValidIndex(PartIndex))
+	{
+		PartFallbackMaterials[PartIndex] = MaterialPath
+			? TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(MaterialPath))
+			: TSoftObjectPtr<UMaterialInterface>();
+	}
 }
 
 void AMeleeWeapon::SetBladePoints(const FVector& Base, const FVector& Tip)
@@ -154,6 +172,17 @@ void AMeleeWeapon::ApplyModel()
 	ModelComp->SetStaticMesh(Model);
 	ModelComp->SetRelativeTransform(FTransform::Identity);
 	ModelComp->SetVisibility(true);
+	if (!ModelMaterialOverride.IsNull()
+		&& FPackageName::DoesPackageExist(ModelMaterialOverride.ToSoftObjectPath().GetLongPackageName()))
+	{
+		if (UMaterialInterface* Override = ModelMaterialOverride.LoadSynchronous())
+		{
+			for (int32 Slot = 0; Slot < ModelComp->GetNumMaterials(); ++Slot)
+			{
+				ModelComp->SetMaterial(Slot, Override);
+			}
+		}
+	}
 	for (UStaticMeshComponent* Part : Parts)
 	{
 		if (Part)
@@ -170,6 +199,18 @@ void AMeleeWeapon::ApplyModel()
 
 void AMeleeWeapon::ApplyLook()
 {
+	// Material per part, best first: the PBR weapon set (Tools/build_metahuman_gear_materials_ue59.py:
+	// dark/blade/rusty steel, red paint, wood, rubber, tape), then the older generated material, then
+	// the engine's tintable basic-shape material in the part's colour. Package checks first, so a
+	// missing asset never logs a load warning.
+	auto LoadIfPresent = [](const TSoftObjectPtr<UMaterialInterface>& Soft) -> UMaterialInterface*
+	{
+		if (Soft.IsNull() || !FPackageName::DoesPackageExist(Soft.ToSoftObjectPath().GetLongPackageName()))
+		{
+			return nullptr;
+		}
+		return Soft.LoadSynchronous();
+	};
 	UMaterialInterface* BasicShapeMat = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
@@ -178,8 +219,11 @@ void AMeleeWeapon::ApplyLook()
 		UStaticMeshComponent* Part = Parts[i];
 		if (!Part) continue;
 
-		// Textured generated material if it's been imported, otherwise a flat tinted colour
-		UMaterialInterface* Textured = PartMaterials.IsValidIndex(i) ? PartMaterials[i].LoadSynchronous() : nullptr;
+		UMaterialInterface* Textured = PartMaterials.IsValidIndex(i) ? LoadIfPresent(PartMaterials[i]) : nullptr;
+		if (!Textured && PartFallbackMaterials.IsValidIndex(i))
+		{
+			Textured = LoadIfPresent(PartFallbackMaterials[i]);
+		}
 		if (Textured)
 		{
 			Part->SetMaterial(0, Textured);
@@ -222,6 +266,14 @@ void AMeleeWeapon::InitialiseFor(UCameraComponent* InCamera)
 	if (AActor* OwnerActor = GetOwner())
 	{
 		AddTickPrerequisiteActor(OwnerActor);
+	}
+
+	// Held in first person: every visible part is drawn as first person (see bFirstPersonRendering)
+	TInlineComponentArray<UPrimitiveComponent*> Prims(this);
+	for (UPrimitiveComponent* Prim : Prims)
+	{
+		Prim->SetFirstPersonPrimitiveType(bFirstPersonRendering
+			? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
 	}
 
 	CacheBladeLocals();
