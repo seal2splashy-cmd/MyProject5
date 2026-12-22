@@ -79,7 +79,7 @@ Double-click `MHC_AH_<Name>`:
   grip asks for more, the hand stops at the limit and the arm re-solves so the fist still lands on the grip.
 - **No wall clipping**: UE 5.9 first-person rendering. Arms, clothing, pistol and melee parts are
   `EFirstPersonPrimitiveType::FirstPerson`; the pawn turns on the camera's `FirstPersonScale`
-  (`AMyFPSPawn::FirstPersonScale` = 0.35) but **not** a separate first-person FOV, so the projection is the same as
+  (`AMyFPSPawn::FirstPersonScale` = 0.5) but **not** a separate first-person FOV, so the projection is the same as
   the world's: sights, crosshair and bullets still agree (bullets leave the real muzzle). The editor viewport shows
   them unscaled; check in PIE. First-person primitives cast no shadows (they didn't before either).
 - Fallback: if the MetaHuman doesn't calibrate, it logs and uses the old arms.
@@ -112,7 +112,7 @@ Hand-editable. Packaged builds: add `Config/AHMetaHumans.json` to *Additional No
 
 | Where | Property | Default | What |
 |---|---|---|---|
-| Pawn | `FirstPersonScale` / `bFirstPersonRendering` | 0.35 / on | how far towards the eye FP geometry is drawn |
+| Pawn | `FirstPersonScale` / `bFirstPersonRendering` | 0.5 / on | how far towards the eye FP geometry is drawn (lower = less clipping, but the chest torch lights the hands as if that close) |
 | Arms | `BodyShoulderOffset`, `BodyElbowPole` | (-7,0,-21), (-0.25,0.5,-1) | real-body shoulder position, elbow direction |
 | Arms | `PalmPadCm`, `FingerPadCm`, `GripAlongWrap` | 1.2, 0.9, 0.92 | how the fist sits on a handle |
 | Arms | `Wrist*Degrees`, `ForearmTwistDegrees` | 70/60/35/20, 80 | human wrist range |

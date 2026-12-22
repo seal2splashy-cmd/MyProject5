@@ -157,10 +157,11 @@ private:
     UPROPERTY(EditAnywhere, Category = "Arms|First Person")
     bool bFirstPersonRendering = true;
 
-    /** 0.35 = arms/weapon drawn at 35% of their distance from the eye (the 65 cm reach becomes
-     *  ~23 cm, inside the capsule). Too small and they cross the 1 cm near clip plane. */
+    /** 0.5 = arms/weapon drawn at half their distance from the eye (the ~65 cm reach becomes ~32 cm,
+     *  inside the 44 cm capsule, so they can't reach a wall). Lower clips less but lights near the
+     *  camera (torch) light them as if that close; too small and they cross the 1 cm near clip plane. */
     UPROPERTY(EditAnywhere, Category = "Arms|First Person", meta = (ClampMin = 0.1, ClampMax = 1.0))
-    float FirstPersonScale = 0.35f;
+    float FirstPersonScale = 0.5f;
 
     void SetupFirstPersonRendering();
 

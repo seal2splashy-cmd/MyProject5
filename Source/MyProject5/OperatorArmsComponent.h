@@ -310,7 +310,7 @@ private:
 		FName Digit[NumDigits][3];
 
 		// Extra forearm twist bones (MetaHuman: lowerarm_twist_01/02), each taking a share of the roll
-		static constexpr int32 MaxTwists = 3;
+		enum { MaxTwists = 3 };
 		FName Twists[MaxTwists];
 		FQuat RTwists[MaxTwists];
 		float TwistShares[MaxTwists] = { 0.f, 0.f, 0.f };

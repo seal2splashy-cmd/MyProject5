@@ -121,7 +121,7 @@ namespace
 		{
 			for (const TSharedPtr<FJsonValue>& V : *Grooms)
 			{
-				const TSharedPtr<FJsonObject> G = V.IsValid() ? V->AsObject() : nullptr;
+				const TSharedPtr<FJsonObject> G = V.IsValid() ? V->AsObject() : TSharedPtr<FJsonObject>();
 				if (!G.IsValid())
 				{
 					continue;
