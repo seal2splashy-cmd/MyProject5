@@ -124,6 +124,18 @@ MODULE_MESHES = ("/A07Kit/SM_A07K_WallPanel", "/A07Kit/SM_A07K_Catwalk", "/Meshy
                  "/MeshyProps/SM_FR_BiohazardSign", "/MeshyProps/SM_FR_LabDoor", "/MeshyExpansion/DeconChamber/",
                  "/MeshyExpansion/ControlConsole/", "/MeshyExpansion/ContainmentVessel/")
 
+# The mission route the player walks (through every door, to every objective). The dress pass keeps a
+# 120 cm clear path along it; plan_photoreal_a07.py checks nothing with collision is on it.
+ROUTE = [
+    (-300, 0), (300, 0), (720, 0), (720, -420), (1000, -600),                  # entrance -> storage (card)
+    (720, -420), (720, 0), (3360, 0), (3360, -420), (3250, -760),              # -> generator (breaker)
+    (3360, -420), (3360, 0), (4400, 0), (5000, 0), (5600, 120), (6200, 0),     # rear -> link -> airlock -> spine
+    (6700, 0), (6700, 700), (6950, 1150), (6700, 700), (6700, 0),              # observation + back
+    (7700, 0), (8300, -720), (10100, -720), (10450, -250),                     # chamber, round the vessel
+    (10500, -760), (11500, -900), (13500, -900), (14850, -900),                # console -> maintenance -> tunnel
+]
+ROUTE_HALF_WIDTH = 60.0
+
 # Catwalks: the deck / rail / stair collision from build_a07_kit_level_ue58.py stays; these match it
 CW_DECK_W = 104.0
 CW_RAIL_H = 109.0

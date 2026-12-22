@@ -570,16 +570,8 @@ def tags(a):
 
 
 # ============================================================================ the mission route (walk path)
-ROUTE = [
-    # (x, y) waypoints the player walks, through every door, to every objective
-    (-300, 0), (300, 0), (720, 0), (720, -420), (1000, -600),                  # entrance -> storage (card)
-    (720, -420), (720, 0), (3360, 0), (3360, -420), (3250, -760),              # -> generator (breaker)
-    (3360, -420), (3360, 0), (4400, 0), (5000, 0), (5600, 120), (6200, 0),     # rear -> link -> airlock -> spine
-    (6700, 0), (6700, 700), (6950, 1150), (6700, 700), (6700, 0),              # observation + back
-    (7700, 0), (8300, -720), (10100, -720), (10450, -250),                     # chamber, round the vessel
-    (10500, -760), (11500, -900), (13500, -900), (14850, -900),                # console -> maintenance -> tunnel
-]
 PATH_HALF_WIDTH = 60.0
+ROUTE = []          # filled from build_photoreal_a07_ue59.ROUTE in main()
 
 
 def seg_dist(px, py, ax, ay, bx, by):
@@ -765,10 +757,12 @@ def run_checks(stub, plan, B):
 
 
 # ============================================================================ drawing
-def draw(stub, plan, B, out, fails, notes, blocked):
+def draw(stub, plan, B, out, fails, notes, blocked, crop=None):
     from PIL import Image, ImageDraw, ImageFont
     X0, X1, Y0, Y1 = -500.0, 15700.0, -2050.0, 2050.0
     S = 0.2                                     # 2 px per 10 cm
+    if crop:
+        X0, X1, Y0, Y1, S = crop
     legend_h = 150
     W, H = int((X1 - X0) * S), int((Y1 - Y0) * S) + legend_h
     img = Image.new("RGB", (W, H), (250, 250, 247))
@@ -829,7 +823,7 @@ def draw(stub, plan, B, out, fails, notes, blocked):
         if a.static_mesh_component.collision == "NO_COLLISION":
             poly(fp, outline=(150, 150, 170))
         elif not a.static_mesh_component.is_visible():
-            poly(fp, outline=(220, 0, 220))
+            pass                                  # hidden lit-tube twins etc.
         else:
             poly(fp, fill=(120, 120, 140, 150), outline=(70, 70, 90))
     # shell
@@ -950,6 +944,7 @@ def main():
     ap.add_argument("--refs", default="/home/claude/refs/inventory")
     ap.add_argument("--out", default=os.path.join(ROOT, "Docs", "Preview", "photoreal_a07_plan.png"))
     ap.add_argument("--no-dress", action="store_true")
+    ap.add_argument("--crop", help="x0,x1,y0,y1,px_per_cm - a zoomed view (written next to --out)")
     args = ap.parse_args()
     dump = json.load(open(os.path.join(args.refs, "AH_ForestResearch_A07_Expanded_actors.json")))
     inv = json.load(open(os.path.join(args.refs, "inventory.json")))
@@ -965,6 +960,7 @@ def main():
     for a in stub.actors:                          # invisible collision helpers are hidden in the source map
         if a.label.endswith("_Collision") or a.label.endswith("_Steel") or "_Collision_" in a.label:
             a.set_actor_hidden_in_game(True)
+    ROUTE[:] = B.ROUTE
     plan = B.main()
     if plan is None:
         print("build failed")
@@ -974,6 +970,9 @@ def main():
         D.main()
     fails, notes, blocked = run_checks(stub, plan, B)
     out = draw(stub, plan, B, args.out, fails, notes, blocked)
+    if args.crop:
+        c = [float(v) for v in args.crop.split(",")]
+        print("crop -> " + draw(stub, plan, B, args.out.replace(".png", "_crop.png"), fails, notes, blocked, c))
     print("\n".join(notes))
     print("deleted %d old actors, %d now in the level, warnings %d, errors %d"
           % (len(stub.destroyed), len(stub.actors), len(stub.warnings), len(stub.errors)))
