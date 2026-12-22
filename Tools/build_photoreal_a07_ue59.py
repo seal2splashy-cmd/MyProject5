@@ -901,6 +901,12 @@ def ensure_map():
             if not unreal.EditorLoadingAndSavingUtils.save_map(src_world, DST_MAP):
                 unreal.log_error("%s couldn't save the copy %s" % (TAG, DST_MAP))
                 return None
+    # duplicate_asset leaves the copy unsaved in memory, and load_level refuses unsaved levels:
+    # write the copy to disk first (only the new map is ever saved here).
+    try:
+        eal.save_asset(DST_MAP, only_if_is_dirty=True)
+    except Exception as exc:
+        warn("couldn't save the new map copy first (%s)" % exc)
     if not level_sub.load_level(DST_MAP):
         unreal.log_error("%s couldn't open %s" % (TAG, DST_MAP))
         return None
