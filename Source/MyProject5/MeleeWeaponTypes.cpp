@@ -100,6 +100,15 @@ AMeleeCrowbar::AMeleeCrowbar()
 	SecondHandOffset = 2.f;
 	GripRadiusCm = 1.6f;       // 3.2 cm rubber wrap
 
+	// Optional scanned/real model (e.g. a Megascans or Fab crowbar prepared like the pipe: real size, pivot
+	// at the butt, shaft along +X, hook towards +Z). Used automatically once it's in the project.
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Crowbar.SM_AH_Crowbar")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelSecondHandOffset = SecondHandOffset;
+	ModelBladeBase = FVector(18.f, 0.f, 0.f);
+	ModelBladeTip = FVector(84.f, 0.f, 11.f);
+	ModelGripRadiusCm = 1.6f;
+
 	MassKg = 1.4f;
 	Stiffness = 850.f;
 	DampingRatio = 0.5f;
@@ -129,6 +138,13 @@ AMeleeMachete::AMeleeMachete()
 	bTwoHanded = false;        // one-handed: the left hand stays free
 	MainHandOffset = 7.f;
 	GripRadiusCm = 1.6f;
+
+	// Optional scanned/real model: real size, pivot at the pommel, blade along +X, edge towards +Z
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Machete.SM_AH_Machete")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelBladeBase = FVector(17.f, 0.f, 3.f);
+	ModelBladeTip = FVector(67.f, 0.f, 3.f);
+	ModelGripRadiusCm = 1.6f;
 
 	MassKg = 0.9f;
 	Stiffness = 700.f;
@@ -160,6 +176,14 @@ AMeleeFireAxe::AMeleeFireAxe()
 	MainHandOffset = 20.f;     // dominant hand choked up, other hand near the end of the haft
 	SecondHandOffset = 4.f;
 	GripRadiusCm = 1.8f;       // 3.6 cm hickory haft
+
+	// Optional scanned/real model: real size, pivot at the end of the haft, haft along +X, blade towards +Z
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_FireAxe.SM_AH_FireAxe")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelSecondHandOffset = SecondHandOffset;
+	ModelBladeBase = FVector(60.f, 0.f, 4.f);
+	ModelBladeTip = FVector(82.f, 0.f, 14.f);
+	ModelGripRadiusCm = 1.8f;
 
 	MassKg = 2.8f;
 	Stiffness = 1300.f;
