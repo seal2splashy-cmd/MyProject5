@@ -5,12 +5,19 @@
 #include "BodycamTorchComponent.generated.h"
 
 class USoundBase;
+class UTextureLightProfile;
 
 /**
- * Chest-mounted torch. Attach it to the camera: it rides with the camera's position but
- * turns with a little lag, aims where you're looking (converging at AimDistance), shimmers
- * slightly, and runs on a battery that drains while on and recharges while off.
- * Below LowBatteryLevel it dims and starts to stutter; at empty it cuts out.
+ * Chest-mounted tactical LED torch, photometrically like a real 1000 lm weapon/chest light
+ * (SureFire X300U / Streamlight TLR-1 HL class: ~1000 lm, 10-13 kcd peak):
+ *  - 12,000 cd peak (OnIntensity, candelas), 6000 K, a 1.2 cm emitter for slightly soft shadows
+ *  - the beam shape comes from a real IES (LM-63) reflector profile, Assets/IES/IES_AH_TacticalTorch.ies,
+ *    imported by Tools/setup_realistic_lighting_ue59.py: hot spot (~9 deg), reflector rim, dim spill to ~30 deg.
+ *    Without it the component falls back to a plain cone at a matching brightness.
+ *  - shadowed through MegaLights (or VSM / shadow maps when MegaLights is off), lights volumetric fog (beam)
+ * Attach it to the camera: it rides with the camera's position but turns with a little lag, aims where
+ * you're looking (converging at AimDistance), shimmers slightly, and runs on a battery that drains while on
+ * and recharges while off. Below LowBatteryLevel it dims and starts to stutter; at empty it cuts out.
  */
 UCLASS(ClassGroup = (Lights), meta = (BlueprintSpawnableComponent))
 class MYPROJECT5_API UBodycamTorchComponent : public USpotLightComponent
@@ -40,9 +47,24 @@ public:
     UPROPERTY(EditAnywhere, Category = "Torch")
     bool bStartOn = true;
 
-    /** Brightness when fully on (candelas). */
+    /** Peak beam intensity when fully on (candelas, at the centre of the hot spot). */
     UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0"))
-    float OnIntensity = 950.f;
+    float OnIntensity = 12000.f;
+
+    /** Real reflector beam profile (TextureLightProfile imported from Assets/IES). Missing = plain cone. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam")
+    TSoftObjectPtr<UTextureLightProfile> BeamProfile;
+
+    /**
+     * Without the IES profile the cone is lit evenly out to the inner angle, so the same peak would put out
+     * several times the light: this scales it back to about the same lumens (~700 lm out of the front).
+     */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam", meta = (ClampMin = "0", ClampMax = "1"))
+    float NoProfileIntensityScale = 0.15f;
+
+    /** LED colour temperature (K). Cool-white tactical LEDs are 5700-6500 K. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam", meta = (ClampMin = "1700", ClampMax = "12000"))
+    float BeamTemperature = 6000.f;
 
     /** Where the torch sits relative to the camera (X forward, Y right, Z up, cm). */
     UPROPERTY(EditAnywhere, Category = "Torch")
@@ -86,6 +108,7 @@ public:
     float ClickVolume = 0.7f;
 
 private:
+    void ApplyBeamProfile();
     void UpdateAim(float DeltaTime, bool bSnap);
     float ComputeBrightness(float DeltaTime);
 
@@ -96,4 +119,5 @@ private:
     float StutterTimer = 0.f;     // >0 while a low-battery dropout is happening
     float StutterLevel = 1.f;
     FQuat AimRotation = FQuat::Identity;
+    float IntensityScale = 1.f;   // NoProfileIntensityScale when the IES profile is missing
 };

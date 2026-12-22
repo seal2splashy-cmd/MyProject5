@@ -6,7 +6,9 @@
 //  Pause   Esc (or P - Esc stops Play-In-Editor): RESUME / SETTINGS / RELOAD CHECKPOINT /
 //          QUIT TO TITLE / QUIT GAME.
 //  Settings  mouse sensitivity, invert Y, field of view, master volume, brightness, bodycam effects
-//          (full / reduced / off), motion blur. Saved at once (UAHSettingsSave), applied live.
+//          (off = realistic camera, default / reduced / full bodycam look), motion blur, crosshair (off by
+//          default), graphics quality (scalability preset, saved by the engine in GameUserSettings.ini),
+//          render scale (AUTO or 50-100 %, TSR upscales). Saved at once (UAHSettingsSave), applied live.
 //
 // Mouse: hover + click (click the left/right half of a setting to change it). Keyboard: Up/Down or
 // W/S, Left/Right or A/D, Enter/Space, Esc/P = back. `ah.SkipTitle 1` skips the title screen.
@@ -51,6 +53,8 @@ public:
     /** The HUD tells us where it drew each line (screen pixels), for the mouse. */
     void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
     bool HasCheckpoint() const;
+    /** The player's CROSSHAIR setting (off by default: weapons are aimed with the sights). */
+    bool ShowCrosshair() const;
 
     void ApplySettings();
 

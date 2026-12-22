@@ -8,10 +8,11 @@ class AFacilityMissionDirector;
 class AAHPlayerController;
 
 /**
- * Minimal bodycam HUD:
- *  - the body camera's own burn-in, top right: blinking REC, date/time, unit number
- *  - dynamic crosshair that follows the gun muzzle's projected aim point (screen centre fallback),
- *    opening up with the gun's current spread and fading out when you aim down the sights
+ * Minimal HUD:
+ *  - bodycam look only (Settings > BODYCAM EFFECTS reduced/full): the body camera's own burn-in, top right:
+ *    blinking REC, date/time, unit number
+ *  - optional (Settings > CROSSHAIR, off by default) dynamic crosshair that follows the gun muzzle's projected
+ *    aim point (screen centre fallback), opening up with the gun's current spread and fading out when you aim
  *  - health bar (green > 60%, amber 30-60%, red < 30%) and stamina bar, bottom left
  *  - ammo readout (rounds ready / in spare mags), death screen
  *  - A-07 mission (AFacilityMissionDirector in the level): objective top left, mission messages,
@@ -53,6 +54,10 @@ private:
     /** The timestamp / REC overlay real body cameras burn into their footage. */
     UPROPERTY(EditAnywhere, Category = "Bodycam")
     bool bShowBodycamOverlay = true;
+
+    /** Crosshair when there's no AAHPlayerController to ask (other game modes / tests). */
+    UPROPERTY(EditAnywhere, Category = "Crosshair")
+    bool bCrosshairWithoutController = false;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam")
     FString CameraUnitId = TEXT("AH-BC 0417");

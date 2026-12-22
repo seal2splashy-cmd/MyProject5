@@ -1,6 +1,8 @@
 #include "BodycamTorchComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Engine/TextureLightProfile.h"
+#include "Misc/PackageName.h"
 
 UBodycamTorchComponent::UBodycamTorchComponent()
 {
@@ -15,17 +17,30 @@ UBodycamTorchComponent::UBodycamTorchComponent()
     SetUsingAbsoluteRotation(true);
     SetRelativeLocation(MountOffset);
 
-    // A cold LED tactical light: tight hot centre, wider spill.
+    // A cool-white LED tactical light. Candelas = peak luminous intensity, physically based with
+    // inverse-square falloff. The beam shape (hot spot + spill) comes from the IES profile; the cone only
+    // cuts it off at 32 deg (which is also what the AI uses for "the torch is on me", see IsTorchShiningAt).
     IntensityUnits = ELightUnits::Candelas;
     Intensity = 0.f;
-    LightColor = FColor(232, 240, 255);
-    InnerConeAngle = 11.f;
+    LightColor = FColor::White;
+    bUseTemperature = true;
+    Temperature = BeamTemperature;
+    InnerConeAngle = 26.f;
     OuterConeAngle = 32.f;
-    AttenuationRadius = 3200.f;
-    SourceRadius = 1.5f;
+    AttenuationRadius = 4000.f;        // 12 kcd is still ~7.5 lux at 40 m
+    SourceRadius = 1.2f;               // the LED die behind a 32 mm reflector: slightly soft shadow edges
+    SoftSourceRadius = 0.f;
+    SourceLength = 0.f;
     bUseInverseSquaredFalloff = true;
     CastShadows = true;
-    VolumetricScatteringIntensity = 2.f;   // shows as a beam once the map has volumetric fog
+    bAllowMegaLights = true;           // MegaLights shadows it (ray traced) when the project uses MegaLights
+    MegaLightsShadowMethod = EMegaLightsShadowMethod::Default;
+    VolumetricScatteringIntensity = 1.f;   // physical: the beam shows in volumetric fog / dust
+    bUseIESBrightness = false;         // the IES is the shape; OnIntensity is the brightness
+    IESBrightnessScale = 1.f;
+
+    BeamProfile = TSoftObjectPtr<UTextureLightProfile>(
+        FSoftObjectPath(TEXT("/Game/Generated/Lighting/IES_AH_TacticalTorch.IES_AH_TacticalTorch")));
 
     ClickSound = TSoftObjectPtr<USoundBase>(
         FSoftObjectPath(TEXT("/Game/Generated/Audio/SW_Torch_Click.SW_Torch_Click")));
@@ -35,10 +50,45 @@ void UBodycamTorchComponent::BeginPlay()
 {
     Super::BeginPlay();
 
+    ApplyBeamProfile();
     SetRelativeLocation(MountOffset);
     UpdateAim(0.f, /*bSnap*/ true);
     SetTorchOn(bStartOn, /*bPlayClick*/ false);
     PowerAlpha = bTorchOn ? 1.f : 0.f;
+}
+
+void UBodycamTorchComponent::ApplyBeamProfile()
+{
+    SetUseTemperature(true);
+    SetTemperature(BeamTemperature);
+
+    UTextureLightProfile* Profile = nullptr;
+    if (!BeamProfile.IsNull())
+    {
+        Profile = BeamProfile.Get();
+        const FString Package = BeamProfile.ToSoftObjectPath().GetLongPackageName();
+        if (!Profile && !Package.IsEmpty() && FPackageName::DoesPackageExist(Package))
+        {
+            Profile = BeamProfile.LoadSynchronous();
+        }
+    }
+
+    if (Profile)
+    {
+        SetIESTexture(Profile);
+        IntensityScale = 1.f;
+        // the profile already rolls off to nothing by ~31 deg; the cone edge just tidies the cut
+        SetInnerConeAngle(26.f);
+    }
+    else
+    {
+        // Plain cone: a hot centre out to 10 deg fading to the 32 deg edge, at about the same lumens.
+        SetIESTexture(nullptr);
+        IntensityScale = NoProfileIntensityScale;
+        SetInnerConeAngle(10.f);
+        UE_LOG(LogTemp, Log, TEXT("Torch: no beam profile at %s (run Tools/setup_realistic_lighting_ue59.py), using a plain cone"),
+            *BeamProfile.ToString());
+    }
 }
 
 bool UBodycamTorchComponent::AddBattery(float Amount)
@@ -165,7 +215,7 @@ float UBodycamTorchComponent::ComputeBrightness(float DeltaTime)
         StutterTimer = 0.f;
     }
 
-    return OnIntensity * Level * PowerAlpha;
+    return OnIntensity * IntensityScale * Level * PowerAlpha;
 }
 
 void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,

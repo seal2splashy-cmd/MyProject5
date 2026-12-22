@@ -2,9 +2,39 @@
 #include "Camera/CameraComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/Texture.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/PackageName.h"
 #include "RealismUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "MyFPSPawn.h"
+#include "AGun.h"
+
+namespace
+{
+    // Loads a soft reference only if its package is really there (no load warnings for missing assets).
+    template <typename T>
+    T* LensLoadIfPresent(const TSoftObjectPtr<T>& Ref)
+    {
+        if (Ref.IsNull())
+        {
+            return nullptr;
+        }
+        if (T* Already = Ref.Get())
+        {
+            return Already;
+        }
+        const FString Package = Ref.ToSoftObjectPath().GetLongPackageName();
+        if (Package.IsEmpty() || !FPackageName::DoesPackageExist(Package))
+        {
+            return nullptr;
+        }
+        return Ref.LoadSynchronous();
+    }
+}
 
 UBodycamLensComponent::UBodycamLensComponent()
 {
@@ -14,6 +44,8 @@ UBodycamLensComponent::UBodycamLensComponent()
 
     LensMaterial = TSoftObjectPtr<UMaterialInterface>(
         FSoftObjectPath(TEXT("/Game/Generated/PostProcess/M_BodycamLens.M_BodycamLens")));
+    MeterMask = TSoftObjectPtr<UTexture>(
+        FSoftObjectPath(TEXT("/Game/Generated/Rendering/T_AH_MeterMask_CenterWeighted.T_AH_MeterMask_CenterWeighted")));
 }
 
 void UBodycamLensComponent::InitLens(UCameraComponent* InCamera)
@@ -26,21 +58,78 @@ void UBodycamLensComponent::InitLens(UCameraComponent* InCamera)
 
     Camera->PostProcessBlendWeight = 1.f;
 
-    if (UMaterialInterface* Mat = LensMaterial.LoadSynchronous())
+    if (UMaterialInterface* Mat = LensLoadIfPresent(LensMaterial))
     {
         LensMID = UMaterialInstanceDynamic::Create(Mat, this);
         if (LensMID)
         {
-            Camera->PostProcessSettings.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, LensMID));
+            // Weight 0 = no effect; SetLensMaterialWeight turns it on only for the bodycam look.
+            Camera->PostProcessSettings.WeightedBlendables.Array.Add(FWeightedBlendable(0.f, LensMID));
         }
     }
     else
     {
-        UE_LOG(LogTemp, Log, TEXT("BodycamLens: %s not built yet, no barrel distortion (run Tools/build_bodycam_fx_ue58.py)"),
+        UE_LOG(LogTemp, Log, TEXT("BodycamLens: %s not built, the bodycam look has no barrel distortion (Tools/build_bodycam_fx_ue58.py)"),
             *LensMaterial.ToString());
     }
 
+    LoadedMeterMask = LensLoadIfPresent(MeterMask);
+    FindLevelExposure();
     ApplySettings();
+}
+
+void UBodycamLensComponent::FindLevelExposure()
+{
+    bLevelOwnsExposure = false;
+    LevelExposureBias = 0.f;
+    UWorld* W = GetWorld();
+    if (!W)
+    {
+        return;
+    }
+    // The strongest unbound volume that sets an exposure range is the map's own tuning.
+    float BestPriority = -FLT_MAX;
+    for (TActorIterator<APostProcessVolume> It(W); It; ++It)
+    {
+        const APostProcessVolume* Volume = *It;
+        if (!Volume || !Volume->bEnabled || !Volume->bUnbound || Volume->BlendWeight <= 0.f)
+        {
+            continue;
+        }
+        const FPostProcessSettings& VS = Volume->Settings;
+        if (!VS.bOverride_AutoExposureMinBrightness && !VS.bOverride_AutoExposureMaxBrightness)
+        {
+            continue;
+        }
+        if (Volume->Priority >= BestPriority)
+        {
+            BestPriority = Volume->Priority;
+            bLevelOwnsExposure = true;
+            LevelExposureBias = VS.bOverride_AutoExposureBias ? VS.AutoExposureBias : 0.f;
+        }
+    }
+    if (bLevelOwnsExposure)
+    {
+        UE_LOG(LogTemp, Log, TEXT("BodycamLens: the level's post-process volume sets the exposure range; the camera adds only brightness/flicker"));
+    }
+}
+
+void UBodycamLensComponent::SetBodycamLook(bool bOn)
+{
+    if (bBodycamLook == bOn)
+    {
+        return;
+    }
+    bBodycamLook = bOn;
+    if (!bOn)
+    {
+        // nothing of the footage look may linger
+        HoldTimeLeft = 0.f;
+        Blocks = 0.f;
+        Tear = 0.f;
+        Flash = 0.f;
+        TurnBlur = 0.f;
+    }
 }
 
 void UBodycamLensComponent::SetInterference(float Amount01)
@@ -63,6 +152,10 @@ void UBodycamLensComponent::SetCameraMotion(float AngularSpeedDegPerSec)
 
 void UBodycamLensComponent::OnGunshot()
 {
+    if (!IsBodycamLook())
+    {
+        return;     // realistic look: the gun's muzzle-flash light does this physically
+    }
     Flash = 1.f;
     Glitch = FMath::Max(Glitch, 0.25f);   // a little sensor tearing from the shock
     GlitchPhase = FMath::FRandRange(0.f, 2.f * UE_PI);
@@ -75,7 +168,28 @@ void UBodycamLensComponent::ForceGlitch(float Strength01, bool bAllowFrameDrop)
 
 void UBodycamLensComponent::StartGlitch(float Strength, bool bAllowFrameDrop)
 {
-    if (EffectsScale <= 0.01f || Strength <= 0.f)
+    if (Strength <= 0.f)
+    {
+        return;
+    }
+
+    if (!IsBodycamLook())
+    {
+        // Realistic look: no picture break-up, just a dip in the light (ApplyExposure) and, for strong
+        // ones, a quiet crackle - something is wrong with the air, not with a camera.
+        Glitch = FMath::Max(Glitch, Strength * 0.6f);
+        GlitchPhase = FMath::FRandRange(0.f, 2.f * UE_PI);
+        if (Strength > 0.5f)
+        {
+            if (USoundBase* Crackle = AHRealism::RandomVariant(TEXT("SW_Bodycam_Crackle"), 3))
+            {
+                UGameplayStatics::PlaySound2D(this, Crackle, 0.12f + 0.25f * Strength, FMath::FRandRange(0.85f, 1.0f));
+            }
+        }
+        return;
+    }
+
+    if (EffectsScale <= 0.01f)
     {
         return;
     }
@@ -151,8 +265,10 @@ void UBodycamLensComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
     UpdateRollingShutter(DeltaTime);
 
+    const bool bBodycam = IsBodycamLook();
     // Random glitch bursts, more often the stronger the interference.
-    if (Interference > 0.01f && FMath::FRand() < Interference * GlitchRate * DeltaTime * EffectsScale)
+    const float Rate = bBodycam ? GlitchRate * EffectsScale : GlitchRate * 0.5f;
+    if (Interference > 0.01f && FMath::FRand() < Interference * Rate * DeltaTime)
     {
         StartGlitch(FMath::FRandRange(0.6f, 1.f) * FMath::Max(Interference, 0.4f), Interference > 0.35f);
     }
@@ -161,43 +277,182 @@ void UBodycamLensComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     Tear = FMath::FInterpTo(Tear, 0.f, DeltaTime, 10.f);
     UpdateFrameHold(DeltaTime);
     GlitchPhase += DeltaTime * 45.f;
+    FlickerTime += DeltaTime;
     Flash = FMath::FInterpTo(Flash, 0.f, DeltaTime, 18.f);
 
     ApplySettings();
+    if (bEnableLens)
+    {
+        ApplyAimDepthOfField(Camera->PostProcessSettings, DeltaTime);
+    }
+}
+
+// ------------------------------------------------------------------ post-process
+
+void UBodycamLensComponent::SetLensMaterialWeight(float Weight)
+{
+    if (!LensMID || !Camera)
+    {
+        return;
+    }
+    for (FWeightedBlendable& B : Camera->PostProcessSettings.WeightedBlendables.Array)
+    {
+        if (B.Object == LensMID)
+        {
+            B.Weight = Weight;
+        }
+    }
 }
 
 void UBodycamLensComponent::ApplySettings()
 {
     FPostProcessSettings& S = Camera->PostProcessSettings;
 
-    // Turning the lens off hands every setting back to the map's post-process volume / defaults.
-    const bool bOn = bEnableLens;
-    S.bOverride_SceneFringeIntensity = bOn;
-    S.bOverride_ChromaticAberrationStartOffset = bOn;
-    S.bOverride_FilmGrainIntensity = bOn;
-    S.bOverride_VignetteIntensity = bOn;
-    S.bOverride_ColorSaturation = bOn;
-    S.bOverride_ColorContrast = bOn;
-    S.bOverride_SceneColorTint = bOn;
-    S.bOverride_BloomIntensity = bOn;
-    S.bOverride_MotionBlurAmount = bOn;
-    S.bOverride_AutoExposureSpeedUp = bOn;
-    S.bOverride_AutoExposureSpeedDown = bOn;
-    S.bOverride_ColorGain = bOn;
-    S.bOverride_AutoExposureBias = bOn;
-
-    if (!bOn)
+    if (!bEnableLens)
     {
+        // Hand every setting back to the map's post-process volume / project defaults.
+        S.bOverride_SceneFringeIntensity = false;
+        S.bOverride_ChromaticAberrationStartOffset = false;
+        S.bOverride_FilmGrainIntensity = false;
+        S.bOverride_VignetteIntensity = false;
+        S.bOverride_ColorSaturation = false;
+        S.bOverride_ColorContrast = false;
+        S.bOverride_SceneColorTint = false;
+        S.bOverride_BloomIntensity = false;
+        S.bOverride_MotionBlurAmount = false;
+        S.bOverride_MotionBlurTargetFPS = false;
+        S.bOverride_MotionBlurMax = false;
+        S.bOverride_AutoExposureSpeedUp = false;
+        S.bOverride_AutoExposureSpeedDown = false;
+        S.bOverride_ColorGain = false;
+        S.bOverride_AutoExposureBias = false;
+        S.bOverride_AutoExposureMethod = false;
+        S.bOverride_AutoExposureMinBrightness = false;
+        S.bOverride_AutoExposureMaxBrightness = false;
+        S.bOverride_AutoExposureLowPercent = false;
+        S.bOverride_AutoExposureHighPercent = false;
+        S.bOverride_AutoExposureMeterMask = false;
+        S.bOverride_LocalExposureHighlightContrastScale = false;
+        S.bOverride_LocalExposureShadowContrastScale = false;
+        S.bOverride_LensFlareIntensity = false;
+        S.bOverride_DepthOfFieldEnabled = false;
+        S.bOverride_DepthOfFieldFstop = false;
+        S.bOverride_DepthOfFieldFocalDistance = false;
         CurrentDistortion = 0.f;
-        if (LensMID)
-        {
-            LensMID->SetScalarParameterValue(TEXT("Distortion"), 0.f);
-        }
+        SetLensMaterialWeight(0.f);
         return;
     }
 
+    const bool bBodycam = IsBodycamLook();
+    ApplyExposure(S, bBodycam);
+    if (bBodycam)
+    {
+        ApplyBodycamLens(S);
+    }
+    else
+    {
+        ApplyRealisticLens(S);
+    }
+}
+
+void UBodycamLensComponent::ApplyExposure(FPostProcessSettings& S, bool bBodycam)
+{
+    // Range / metering / adaptation: ours unless the level's volume owns them.
+    const bool bOurs = bApplyRealisticExposure && !bLevelOwnsExposure;
+    S.bOverride_AutoExposureMethod = bOurs;
+    S.bOverride_AutoExposureMinBrightness = bOurs;
+    S.bOverride_AutoExposureMaxBrightness = bOurs;
+    S.bOverride_AutoExposureLowPercent = bOurs;
+    S.bOverride_AutoExposureHighPercent = bOurs;
+    S.bOverride_LocalExposureHighlightContrastScale = bOurs;
+    S.bOverride_LocalExposureShadowContrastScale = bOurs;
+    if (bOurs)
+    {
+        S.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+        S.AutoExposureMinBrightness = FMath::Min(MinEV100, MaxEV100);
+        S.AutoExposureMaxBrightness = FMath::Max(MinEV100, MaxEV100);
+        S.AutoExposureLowPercent = FMath::Min(MeterLowPercent, MeterHighPercent);
+        S.AutoExposureHighPercent = FMath::Max(MeterLowPercent, MeterHighPercent);
+        S.LocalExposureHighlightContrastScale = LocalHighlightContrast;
+        S.LocalExposureShadowContrastScale = LocalShadowContrast;
+        if (LoadedMeterMask)
+        {
+            S.bOverride_AutoExposureMeterMask = true;
+            S.AutoExposureMeterMask = LoadedMeterMask;
+        }
+    }
+    else
+    {
+        S.bOverride_AutoExposureMeterMask = false;
+    }
+
+    // Adaptation speed: the bodycam's slow sensor, or the eye. Always ours (it's part of the look).
+    S.bOverride_AutoExposureSpeedUp = bBodycam || bOurs;
+    S.bOverride_AutoExposureSpeedDown = bBodycam || bOurs;
+    S.AutoExposureSpeedUp = bBodycam ? ExposureSpeedUp : AdaptSpeedUp;
+    S.AutoExposureSpeedDown = bBodycam ? ExposureSpeedDown : AdaptSpeedDown;
+
+    // Compensation: the map's bias + the Brightness setting (+ the Gaunt's flicker in the realistic look).
+    float Bias = LevelExposureBias + BrightnessEV;
+    if (!bBodycam)
+    {
+        // Slow wavering plus sharp dips with each "glitch", like failing power - never a brightening.
+        const float Waver = 0.5f + 0.5f * FMath::PerlinNoise1D(FlickerTime * 11.f);
+        Bias -= InterferenceFlickerEV * (Interference * Waver + 0.8f * Glitch * FMath::Abs(FMath::Sin(GlitchPhase)));
+    }
+    S.bOverride_AutoExposureBias = true;
+    S.AutoExposureBias = Bias;
+}
+
+void UBodycamLensComponent::ApplyRealisticLens(FPostProcessSettings& S)
+{
+    // Only what a real lens/eye does; colour grading is left to the level's post-process volume.
+    S.bOverride_SceneFringeIntensity = true;
+    S.SceneFringeIntensity = 0.f;
+    S.bOverride_ChromaticAberrationStartOffset = false;
+    S.bOverride_FilmGrainIntensity = true;
+    S.FilmGrainIntensity = 0.f;
+    S.bOverride_VignetteIntensity = true;
+    S.VignetteIntensity = FMath::Clamp(NaturalVignette + StressVignette * Stress, 0.f, 1.f);
+    S.bOverride_LensFlareIntensity = true;
+    S.LensFlareIntensity = 0.f;
+    S.bOverride_BloomIntensity = true;
+    S.BloomIntensity = NaturalBloom;
+
+    S.bOverride_ColorSaturation = false;
+    S.bOverride_ColorContrast = false;
+    S.bOverride_SceneColorTint = false;
+    S.bOverride_ColorGain = false;
+
+    S.bOverride_MotionBlurAmount = true;
+    S.MotionBlurAmount = bMotionBlurOn ? NaturalMotionBlur : 0.f;
+    S.bOverride_MotionBlurTargetFPS = true;
+    S.MotionBlurTargetFPS = MotionBlurTargetFPS;
+    S.bOverride_MotionBlurMax = true;
+    S.MotionBlurMax = MotionBlurMaxPercent;
+
+    CurrentDistortion = 0.f;
+    SetLensMaterialWeight(0.f);
+}
+
+void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
+{
     const float I = Interference * EffectsScale;
     const float G = Glitch * EffectsScale;
+
+    S.bOverride_SceneFringeIntensity = true;
+    S.bOverride_ChromaticAberrationStartOffset = true;
+    S.bOverride_FilmGrainIntensity = true;
+    S.bOverride_VignetteIntensity = true;
+    S.bOverride_ColorSaturation = true;
+    S.bOverride_ColorContrast = true;
+    S.bOverride_SceneColorTint = true;
+    S.bOverride_BloomIntensity = true;
+    S.bOverride_MotionBlurAmount = true;
+    S.bOverride_MotionBlurTargetFPS = false;
+    S.bOverride_MotionBlurMax = false;
+    S.bOverride_ColorGain = true;
+    S.bOverride_LensFlareIntensity = false;
 
     S.SceneFringeIntensity = ChromaticAberration * (1.f + 2.f * I) + 4.f * G;
     S.ChromaticAberrationStartOffset = FMath::Lerp(ChromaticAberrationStart, 0.f, FMath::Max(I, G));
@@ -210,15 +465,13 @@ void UBodycamLensComponent::ApplySettings()
     S.SceneColorTint = Tint;
     S.BloomIntensity = Bloom * (1.f + 2.f * Flash);
     S.MotionBlurAmount = bMotionBlurOn ? FMath::Clamp(MotionBlur + TurnMotionBlur * TurnBlur, 0.f, 1.f) : 0.f;
-    S.AutoExposureBias = BrightnessEV;
     // gunshot: the cheap sensor whites out for a couple of frames
     const float Gain = 1.f + GunshotFlash * Flash;
     S.ColorGain = FVector4(Gain, Gain * 0.97f, Gain * 0.9f, 1.f);
-    S.AutoExposureSpeedUp = ExposureSpeedUp;
-    S.AutoExposureSpeedDown = ExposureSpeedDown;
 
     if (LensMID)
     {
+        SetLensMaterialWeight(1.f);
         // During a glitch the lens "breathes": distortion wobbles quickly about its normal value.
         CurrentDistortion = FMath::Max(BarrelDistortion + 0.12f * G * FMath::Sin(GlitchPhase) + 0.04f * I, 0.f);
         LensMID->SetScalarParameterValue(TEXT("Distortion"), CurrentDistortion);
@@ -238,6 +491,79 @@ void UBodycamLensComponent::ApplySettings()
     {
         CurrentDistortion = 0.f;
     }
+}
+
+// ------------------------------------------------------------------ aim depth of field
+
+float UBodycamLensComponent::GetAimAlphaFromOwner() const
+{
+    const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+    if (!Pawn || Pawn->IsDead() || Pawn->IsMeleeEquipped())
+    {
+        return 0.f;
+    }
+    const AGun* Gun = Pawn->GetCurrentGun();
+    return Gun ? FMath::Clamp(Gun->GetAimAlpha(), 0.f, 1.f) : 0.f;
+}
+
+float UBodycamLensComponent::TraceFocusDistance() const
+{
+    const UWorld* W = GetWorld();
+    if (!W || !Camera)
+    {
+        return FocusDistance;
+    }
+    const FVector From = Camera->GetComponentLocation();
+    const FVector To = From + Camera->GetForwardVector() * 20000.f;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(LensFocus), false, GetOwner());
+    if (const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner()))
+    {
+        if (AGun* Gun = Pawn->GetCurrentGun())
+        {
+            Params.AddIgnoredActor(Gun);
+        }
+    }
+    FHitResult Hit;
+    if (W->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
+    {
+        return FMath::Clamp(static_cast<float>(Hit.Distance), 60.f, 20000.f);
+    }
+    return 20000.f;
+}
+
+void UBodycamLensComponent::ApplyAimDepthOfField(FPostProcessSettings& S, float DeltaTime)
+{
+    const float Aim = (bAimDepthOfField && !IsBodycamLook()) ? GetAimAlphaFromOwner() : 0.f;
+    DofAlpha = FMath::FInterpTo(DofAlpha, Aim, DeltaTime, 6.f);
+
+    if (DofAlpha <= 0.02f)
+    {
+        S.bOverride_DepthOfFieldEnabled = true;
+        S.DepthOfFieldEnabled = false;
+        S.bOverride_DepthOfFieldFstop = false;
+        S.bOverride_DepthOfFieldFocalDistance = false;
+        return;
+    }
+
+    // a few focus checks per second are plenty; the pull itself is smoothed
+    FocusTraceTimer -= DeltaTime;
+    if (FocusTraceTimer <= 0.f)
+    {
+        FocusTraceTimer = 0.08f;
+        TracedFocus = TraceFocusDistance();
+    }
+    // focus pulls in log space (a jump from 2 m to 40 m takes as long as 1 m to 20 m)
+    const float LogNow = FMath::Loge(FMath::Max(FocusDistance, 1.f));
+    const float LogTarget = FMath::Loge(FMath::Max(TracedFocus, 1.f));
+    FocusDistance = FMath::Exp(FMath::FInterpTo(LogNow, LogTarget, DeltaTime, FocusSpeed));
+
+    S.bOverride_DepthOfFieldEnabled = true;
+    S.DepthOfFieldEnabled = true;
+    S.bOverride_DepthOfFieldFocalDistance = true;
+    S.DepthOfFieldFocalDistance = FocusDistance;
+    // f/22 at the start of the raise (no visible blur) down to AimFstop at full ADS
+    S.bOverride_DepthOfFieldFstop = true;
+    S.DepthOfFieldFstop = FMath::Lerp(22.f, FMath::Clamp(AimFstop, 1.f, 32.f), DofAlpha);
 }
 
 FVector2D UBodycamLensComponent::DistortScreenPoint(const FVector2D& ScreenPos, const FVector2D& ViewportSize) const

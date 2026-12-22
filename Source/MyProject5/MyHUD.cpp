@@ -24,9 +24,16 @@ void AMyHUD::DrawHUD()
     CrosshairGapPx = 0.f;
     CrosshairAlpha = 1.f;
 
+    // The REC / timestamp burn-in belongs to the bodycam footage look only (Settings > BODYCAM EFFECTS)
     if (bShowBodycamOverlay)
     {
-        DrawBodycamOverlay();
+        const APlayerController* OverlayPC = GetOwningPlayerController();
+        const AMyFPSPawn* OverlayPawn = OverlayPC ? Cast<AMyFPSPawn>(OverlayPC->GetPawn()) : nullptr;
+        const UBodycamLensComponent* OverlayLens = OverlayPawn ? OverlayPawn->GetBodycamLens() : nullptr;
+        if (OverlayLens && OverlayLens->IsBodycamLook())
+        {
+            DrawBodycamOverlay();
+        }
     }
 
     // Title / pause / settings take over the screen (the game is paused behind them)
@@ -52,8 +59,9 @@ void AMyHUD::DrawHUD()
 
             // No crosshair with melee - you aim with your body, like real life
             bDrawCrosshair = !FPSPawn->IsMeleeEquipped();
+            const bool bMeleeOut = !bDrawCrosshair;
 
-            if (!bDrawCrosshair)
+            if (bMeleeOut)
             {
                 const FString Label = FPSPawn->GetMeleeWeaponName().ToUpper() + TEXT("   [2] swap");
                 DrawText(Label, FLinearColor(1.f, 1.f, 1.f, 0.7f),
@@ -62,7 +70,7 @@ void AMyHUD::DrawHUD()
 
             if (AGun* Gun = FPSPawn->GetCurrentGun())
             {
-                if (bDrawCrosshair)
+                if (!bMeleeOut)
                 {
                     const FVector AimWorldPoint = Gun->GetMuzzleAimPoint(AimProjectionDistance);
 
@@ -106,7 +114,10 @@ void AMyHUD::DrawHUD()
         }
     }
 
-    if (bDrawCrosshair && CrosshairAlpha > 0.01f)
+    // Off by default (weapons are aimed with the sights); Settings > CROSSHAIR turns it on
+    const AAHPlayerController* SettingsPC = Cast<AAHPlayerController>(GetOwningPlayerController());
+    const bool bCrosshairWanted = SettingsPC ? SettingsPC->ShowCrosshair() : bCrosshairWithoutController;
+    if (bCrosshairWanted && bDrawCrosshair && CrosshairAlpha > 0.01f)
     {
         DrawCrosshairAt(ScreenX, ScreenY);
     }

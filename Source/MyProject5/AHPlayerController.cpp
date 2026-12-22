@@ -8,6 +8,7 @@
 #include "AudioDevice.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,8 +23,39 @@ namespace
     {
         Continue, NewGame, Settings, Quit,                      // title
         Resume, Reload, QuitToTitle,                            // pause (+ Settings, Quit)
-        Sensitivity, InvertY, FOV, Volume, Brightness, Effects, MotionBlur, Back   // settings
+        Sensitivity, InvertY, FOV, Volume, Brightness, Effects, MotionBlur,     // settings
+        Crosshair, Graphics, RenderScale, Back
     };
+
+    // RENDER SCALE steps (percent of the window, TSR upscales). 0 = AUTO: the engine's display-based default.
+    const int32 RenderScaleSteps[] = { 0, 50, 59, 67, 75, 85, 100 };
+    constexpr int32 NumRenderScaleSteps = UE_ARRAY_COUNT(RenderScaleSteps);
+
+    int32 RenderScaleIndex(int32 Percent)
+    {
+        int32 Best = 0;
+        for (int32 i = 0; i < NumRenderScaleSteps; ++i)
+        {
+            if (FMath::Abs(RenderScaleSteps[i] - Percent) < FMath::Abs(RenderScaleSteps[Best] - Percent))
+            {
+                Best = i;
+            }
+        }
+        return Best;
+    }
+
+    const TCHAR* QualityName(int32 Level)
+    {
+        switch (Level)
+        {
+        case 0: return TEXT("LOW");
+        case 1: return TEXT("MEDIUM");
+        case 2: return TEXT("HIGH");
+        case 3: return TEXT("EPIC");
+        case 4: return TEXT("CINEMATIC");
+        default: return TEXT("CUSTOM");
+        }
+    }
 
     void BuildMenu(EAHMenu Menu, bool bCheckpoint, TArray<EAct>& Out)
     {
@@ -42,7 +74,8 @@ namespace
             break;
         case EAHMenu::Settings:
             Out.Append({ EAct::Sensitivity, EAct::InvertY, EAct::FOV, EAct::Volume, EAct::Brightness,
-                         EAct::Effects, EAct::MotionBlur, EAct::Back });
+                         EAct::Effects, EAct::MotionBlur, EAct::Crosshair, EAct::Graphics, EAct::RenderScale,
+                         EAct::Back });
             break;
         default:
             break;
@@ -107,6 +140,11 @@ bool AAHPlayerController::HasCheckpoint() const
     return P && P->GetCheckpoint(UGameplayStatics::GetCurrentLevelName(this), Stage, Where, Yaw, Elapsed) && Stage > 0;
 }
 
+bool AAHPlayerController::ShowCrosshair() const
+{
+    return Settings && Settings->bShowCrosshair;
+}
+
 void AAHPlayerController::ApplySettings()
 {
     if (!Settings)
@@ -120,9 +158,20 @@ void AAHPlayerController::ApplySettings()
         P->SetBaseFOV(Settings->FieldOfView);
         if (UBodycamLensComponent* Lens = P->GetBodycamLens())
         {
+            // OFF = the clean realistic camera; REDUCED / FULL = the bodycam footage look
+            Lens->SetBodycamLook(Settings->BodycamEffects > 0);
             Lens->SetEffectsScale(Settings->BodycamEffects >= 2 ? 1.f : (Settings->BodycamEffects == 1 ? 0.45f : 0.f));
             Lens->SetMotionBlurEnabled(Settings->bMotionBlur);
             Lens->SetBrightness(Settings->Brightness);
+        }
+    }
+    // Render resolution (TSR upscales to the window). Game-setting priority beats scalability; 0 = AUTO.
+    if (IConsoleVariable* ScreenPct = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+    {
+        const float Wanted = static_cast<float>(FMath::Clamp(Settings->RenderScale, 0, 100));
+        if (!FMath::IsNearlyEqual(ScreenPct->GetFloat(), Wanted) || Wanted <= 0.f)
+        {
+            ScreenPct->Set(Wanted, ECVF_SetByGameSetting);
         }
     }
     if (UWorld* W = GetWorld())
@@ -223,6 +272,21 @@ void AAHPlayerController::GetMenuLines(TArray<FAHMenuLine>& Out) const
             L.Label = TEXT("MOTION BLUR");
             L.Value = (S && S->bMotionBlur) ? TEXT("ON") : TEXT("OFF");
             break;
+        case EAct::Crosshair:
+            L.Label = TEXT("CROSSHAIR");
+            L.Value = (S && S->bShowCrosshair) ? TEXT("ON") : TEXT("OFF");
+            break;
+        case EAct::Graphics:
+        {
+            L.Label = TEXT("GRAPHICS QUALITY");
+            const UGameUserSettings* GUS = UGameUserSettings::GetGameUserSettings();
+            L.Value = GUS ? QualityName(GUS->GetOverallScalabilityLevel()) : TEXT("-");
+            break;
+        }
+        case EAct::RenderScale:
+            L.Label = TEXT("RENDER SCALE");
+            L.Value = !S ? TEXT("-") : (S->RenderScale <= 0 ? FString(TEXT("AUTO")) : FString::Printf(TEXT("%d%%"), S->RenderScale));
+            break;
         }
         Out.Add(L);
     }
@@ -247,6 +311,28 @@ void AAHPlayerController::Adjust(int32 Index, int32 Direction)
     case EAct::Brightness:  S->Brightness = FMath::Clamp(S->Brightness + 0.5f * D, -2.f, 2.f); break;
     case EAct::Effects:     S->BodycamEffects = (S->BodycamEffects + (Direction > 0 ? 1 : 2)) % 3; break;
     case EAct::MotionBlur:  S->bMotionBlur = !S->bMotionBlur; break;
+    case EAct::Crosshair:   S->bShowCrosshair = !S->bShowCrosshair; break;
+    case EAct::RenderScale:
+    {
+        const int32 Step = (RenderScaleIndex(S->RenderScale) + (Direction > 0 ? 1 : NumRenderScaleSteps - 1)) % NumRenderScaleSteps;
+        S->RenderScale = RenderScaleSteps[Step];
+        break;
+    }
+    case EAct::Graphics:
+    {
+        // Lives in GameUserSettings.ini (the engine's own scalability save), not in our slot.
+        if (UGameUserSettings* GUS = UGameUserSettings::GetGameUserSettings())
+        {
+            const int32 Current = GUS->GetOverallScalabilityLevel();
+            const int32 From = Current < 0 ? 3 : Current;
+            const int32 Level = (From + (Direction > 0 ? 1 : 4)) % 5;
+            GUS->SetOverallScalabilityLevel(Level);
+            GUS->ApplyNonResolutionSettings();
+            GUS->SaveSettings();
+        }
+        ApplySettings();    // re-assert our render scale over the preset's resolution quality
+        return;
+    }
     default: return;        // buttons don't adjust
     }
     S->Save();
