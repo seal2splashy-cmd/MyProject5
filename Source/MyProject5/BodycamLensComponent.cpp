@@ -331,6 +331,7 @@ void UBodycamLensComponent::ApplySettings()
         S.bOverride_AutoExposureMaxBrightness = false;
         S.bOverride_AutoExposureLowPercent = false;
         S.bOverride_AutoExposureHighPercent = false;
+        S.bOverride_AutoExposureMeterMask = false;
         S.bOverride_LocalExposureHighlightContrastScale = false;
         S.bOverride_LocalExposureShadowContrastScale = false;
         S.bOverride_LensFlareIntensity = false;
