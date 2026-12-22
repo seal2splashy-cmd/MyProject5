@@ -966,6 +966,12 @@ def has_simple_collision(name, mesh):
         return _SIMPLE[name]
     ok = None
     try:
+        flag = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).get_collision_complexity(mesh)
+        if "COMPLEX_AS_SIMPLE" in str(flag).upper():
+            ok = True
+    except Exception:
+        pass
+    try:
         body = mesh.get_editor_property("body_setup")
         if body is not None and "COMPLEX_AS_SIMPLE" in str(body.get_editor_property("collision_trace_flag")).upper():
             ok = True

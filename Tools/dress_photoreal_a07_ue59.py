@@ -981,11 +981,32 @@ class Dress(object):
         x, y = self.face_point(f, t, 22.0)
         self.moves.append((r["label"], (x, y, z), (0.0, 0.0, 0.0), "emergency"))
 
+    def chamber_girders(self):
+        """Rusty I-beam roof girders across the chamber where the blockout's steel girders were."""
+        ch = B.zone_named("Chamber")
+        beam = "SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A"
+        z = B.LAYER_TOP + B.STOREY - 16.0 - 13.0            # just under the slab
+        xs = sorted(set(round((r["lo"][0] + r["hi"][0]) * 0.5) for r in self.records
+                        if r["label"].startswith("A07_CeilingGirder")))
+        if not xs:
+            xs = [7700 + 550 * k for k in range(7)]
+        span = (ch[4] - 20.0) - (ch[3] + 20.0)
+        n = max(1, int(round(span / 300.0)))
+        seg = span / n
+        for x in xs:
+            for k in range(n):
+                y = ch[3] + 20.0 + (k + 0.5) * seg
+                loc = B.place_centred(beam, (x, y, z), 90.0, ((seg + 1.0) / 307.0, 1.0, 1.0))
+                if loc:
+                    self.add(ch, "Girder", beam, loc, (0.0, 0.0, 90.0), ((seg + 1.0) / 307.0, 1.0, 1.0),
+                             [MAT["beam_rust"]], collide=False)
+
     # -------------------------------------------------------------- all
     def build(self):
         self.build_keepouts()
         self.build_faces()
         self.lights()
+        self.chamber_girders()
         self.rooms()
         self.furniture()
         self.services()
@@ -1022,7 +1043,11 @@ def configure(a, p):
     if "decal_material" in ex:
         mat = B.load_material(ex["decal_material"])
         if mat is not None:
-            a.set_decal_material(mat)
+            comp = a.get_component_by_class(unreal.DecalComponent)
+            if comp is not None:
+                comp.set_decal_material(mat)      # DecalActor.set_decal_material is deprecated in 5.x
+            else:
+                a.set_decal_material(mat)
         else:
             warn("missing decal material %s" % ex["decal_material"])
     L = ex.get("light")
