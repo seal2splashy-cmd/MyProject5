@@ -301,6 +301,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
+protected:
+	/** Clothing followers are attached children: hide/show them with the arms (death, swaps). */
+	virtual void OnVisibilityChanged() override;
+
 private:
 	enum EDigit { Index = 0, Middle, Ring, Pinky, Thumb, NumDigits };
 

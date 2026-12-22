@@ -207,6 +207,19 @@ void UOperatorArmsComponent::ApplyFirstPersonRendering()
 	}
 }
 
+void UOperatorArmsComponent::OnVisibilityChanged()
+{
+	Super::OnVisibilityChanged();
+	const bool bShow = GetVisibleFlag();
+	for (USceneComponent* Comp : Followers)
+	{
+		if (IsValid(Comp))
+		{
+			Comp->SetVisibility(bShow);
+		}
+	}
+}
+
 void UOperatorArmsComponent::SetSources(AGun* InGun, UMeleeCombatComponent* InMelee)
 {
 	Gun = InGun;
