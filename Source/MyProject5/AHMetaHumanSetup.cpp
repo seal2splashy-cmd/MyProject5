@@ -80,7 +80,7 @@ namespace
 		TSharedPtr<FJsonObject> P;
 		for (const auto& Pair : (*Profiles)->Values)
 		{
-			if (Pair.Key.Equals(ProfileName, ESearchCase::IgnoreCase) && Pair.Value.IsValid())
+			if (FString(Pair.Key.ToView()).Equals(ProfileName, ESearchCase::IgnoreCase) && Pair.Value.IsValid())
 			{
 				P = Pair.Value->AsObject();
 				break;
@@ -207,6 +207,31 @@ namespace
 
 namespace AHMetaHuman
 {
+	bool SkeletonsCompatible(const USkeleton* A, const USkeleton* B)
+	{
+		if (!A || !B)
+		{
+			return false;
+		}
+		if (A == B)
+		{
+			return true;
+		}
+		const auto Lists = [](const USkeleton* Owner, const USkeleton* Other)
+		{
+			const FSoftObjectPath OtherPath(Other);
+			for (const TSoftObjectPtr<USkeleton>& Entry : Owner->GetCompatibleSkeletons())
+			{
+				if (Entry.ToSoftObjectPath() == OtherPath)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		return Lists(A, B) || Lists(B, A);
+	}
+
 	FString ManifestPath()
 	{
 		return FPaths::Combine(FPaths::ProjectConfigDir(), TEXT("AHMetaHumans.json"));
@@ -266,7 +291,7 @@ namespace AHMetaHuman
 		const USkeleton* MeshSkeleton = Mesh->GetSkeleton();
 		const USkeleton* AnimSkeleton = Sequence->GetSkeleton();
 		const bool bCompatible = MeshSkeleton && AnimSkeleton
-			&& (MeshSkeleton == AnimSkeleton || MeshSkeleton->IsCompatibleForRuntime(AnimSkeleton));
+			&& (AHMetaHuman::SkeletonsCompatible(MeshSkeleton, AnimSkeleton));
 		if (!bCompatible || Sequence->IsValidAdditive() || !FMath::IsFinite(Sequence->GetPlayLength())
 			|| Sequence->GetPlayLength() <= KINDA_SMALL_NUMBER)
 		{

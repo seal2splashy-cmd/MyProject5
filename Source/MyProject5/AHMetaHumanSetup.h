@@ -27,6 +27,7 @@ class USkinnedMeshComponent;
 class USkeletalMeshComponent;
 class UMaterialInterface;
 class UAnimSequence;
+class USkeleton;
 struct FReferenceSkeleton;
 
 /** One groom (hair, eyebrows, eyelashes, beard...) and the binding that fits it to the face/body. */
@@ -69,6 +70,12 @@ namespace AHMetaHuman
 
 	MYPROJECT5_API USkeletalMesh* LoadSkeletalMesh(const FSoftObjectPath& Path);
 	MYPROJECT5_API UMaterialInterface* LoadMaterial(const FSoftObjectPath& Path);
+
+	/**
+	 * Runtime-safe skeleton compatibility (USkeleton::IsCompatibleForRuntime is editor-only in 5.9):
+	 * the same skeleton, or either one lists the other in its Compatible Skeletons.
+	 */
+	MYPROJECT5_API bool SkeletonsCompatible(const USkeleton* A, const USkeleton* B);
 
 	/** A loaded, non-additive sequence whose skeleton is (runtime-)compatible with Mesh's, else null. */
 	MYPROJECT5_API UAnimSequence* LoadCompatibleSequence(const FSoftObjectPath& Path, const USkeletalMesh* Mesh);

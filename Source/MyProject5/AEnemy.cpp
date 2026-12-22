@@ -3,6 +3,7 @@
 
 #include "AEnemy.h"
 #include "AHMetaHumanBodyComponent.h"
+#include "AHMetaHumanSetup.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
@@ -871,7 +872,7 @@ void AEnemy::OnDeath()
         const USkeleton* MeshSkeleton = Skel->GetSkeletalMeshAsset()->GetSkeleton();
         const USkeleton* AnimSkeleton = Anim ? Anim->GetSkeleton() : nullptr;
         const bool bFits = Anim && MeshSkeleton && AnimSkeleton
-            && (MeshSkeleton == AnimSkeleton || MeshSkeleton->IsCompatibleForRuntime(AnimSkeleton));
+            && AHMetaHuman::SkeletonsCompatible(MeshSkeleton, AnimSkeleton);
         if (bFits)
         {
             Skel->PlayAnimation(Anim, false);
