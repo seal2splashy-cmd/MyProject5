@@ -1,4 +1,5 @@
 #include "AGun.h"
+#include "Materials/MaterialInterface.h"
 #include "ABullet.h"
 #include "AEnemy.h"
 #include "Components/PointLightComponent.h"
@@ -108,7 +109,9 @@ void AGun::BeginPlay()
 
         GripOffset = FVector(-3.f, 0.f, -7.f);
         GripAxis = FVector(0.35f, 0.f, 0.94f);
-        SupportHandOffset = FVector(1.f, -3.f, -1.f);
+        // support fist wraps the firing hand's fingers (~4.5 cm left of the grip centre), not the grip
+        SupportHandOffset = FVector(1.f, -4.5f, -1.5f);
+        GripRadiusCm = 1.6f;
         MuzzleOffsetLocal = FVector(11.86f, 0.f, -0.84f);
         AimLocation = FVector(30.f, 0.f, -2.6f);   // bore 0.84 below the pivot, sights ~2.4 above the bore
 
@@ -128,7 +131,8 @@ void AGun::BeginPlay()
 
         GripOffset = FVector(-3.f, 0.f, -7.f);           // centre of the grip
         GripAxis = FVector(0.33f, 0.f, 0.94f);           // up the raked grip towards the slide
-        SupportHandOffset = FVector(1.f, -3.f, -1.f);    // support hand wraps the firing hand
+        SupportHandOffset = FVector(1.f, -4.5f, -1.5f);  // support hand wraps the firing hand
+        GripRadiusCm = 1.6f;
         MuzzleOffsetLocal = FVector(14.42f, 0.f, 0.3f);  // bore exit
         AimLocation = FVector(30.f, 0.f, -3.6f);
 
@@ -152,12 +156,27 @@ void AGun::BeginPlay()
         GripOffset = FVector(-5.f, 0.f, -10.f);
         SupportHandOffset = FVector(21.f, -9.f, 1.f);
         GripAxis = FVector::UpVector;
+        GripRadiusCm = 1.8f;
+        SupportGripRadiusCm = 1.8f;                      // its support hand holds a separate foregrip
         MuzzleOffsetLocal = FVector(42.6f, 0.f, 1.f);    // its barrel tip
         AimLocation = FVector(24.f, 0.f, -4.f);
 
         UE_LOG(LogTemp, Log, TEXT("AGun: optional operator sidearm visual loaded."));
     }
     // 4. Otherwise: the old Fab pistol from the constructor, if it's in the project.
+
+    // Optional material override (only when that asset exists - no load warnings otherwise)
+    if (MeshComp && !PistolMaterialOverride.IsNull()
+        && FPackageName::DoesPackageExist(PistolMaterialOverride.ToSoftObjectPath().GetLongPackageName()))
+    {
+        if (UMaterialInterface* Override = PistolMaterialOverride.LoadSynchronous())
+        {
+            for (int32 Slot = 0; Slot < MeshComp->GetNumMaterials(); ++Slot)
+            {
+                MeshComp->SetMaterial(Slot, Override);
+            }
+        }
+    }
 
     // Flash sits just in front of whichever muzzle we ended up with
     if (MuzzleLight && MeshComp)
@@ -408,6 +427,13 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
 
     EquippedCamera = Camera;
     AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
+
+    // Held by a first-person camera: render it as first person (scaled towards the eye, no wall clipping)
+    if (MeshComp)
+    {
+        MeshComp->SetFirstPersonPrimitiveType(bFirstPersonRendering
+            ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+    }
 
     if (RelativeTransform.Equals(FTransform::Identity))
     {

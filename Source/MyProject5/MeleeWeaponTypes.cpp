@@ -5,6 +5,16 @@
 
 namespace MeleeLook
 {
+	// PBR weapon set built by Tools/build_metahuman_gear_materials_ue59.py (Megascans textures when
+	// they're in the project, measured flat PBR values otherwise)...
+	const TCHAR* RustSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_RustSteel.MI_AH_RustSteel");
+	const TCHAR* DarkSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_DarkSteel.MI_AH_DarkSteel");
+	const TCHAR* BladeSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_BladeSteel.MI_AH_BladeSteel");
+	const TCHAR* RedPaintMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_RedPaintSteel.MI_AH_RedPaintSteel");
+	const TCHAR* HandleWoodMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_HandleWood.MI_AH_HandleWood");
+	const TCHAR* RubberMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_RubberGrip.MI_AH_RubberGrip");
+	const TCHAR* TapeMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_ClothTape.MI_AH_ClothTape");
+	// ...and the older generated materials as fallbacks
 	const TCHAR* RustMat = TEXT("/Game/Generated/Materials/M_RustMetal.M_RustMetal");
 	const TCHAR* WoodMat = TEXT("/Game/Generated/Materials/M_Wood.M_Wood");
 
@@ -37,14 +47,17 @@ AMeleePipe::AMeleePipe()
 
 	DisplayName = TEXT("Pipe");
 
-	SetMainPart(false, FVector(45.f, 0.f, 0.f), AlongX, Rod(90.f, 4.f), Rust, RustMat);
-	AddPart(TEXT("Tape"), false, FVector(9.f, 0.f, 0.f), AlongX, Rod(18.f, 4.4f), Rubber);
-	AddPart(TEXT("Elbow"), false, FVector(90.f, 0.f, 0.f), AlongX, Rod(4.f, 5.4f), DarkSteel);
+	SetMainPart(false, FVector(45.f, 0.f, 0.f), AlongX, Rod(90.f, 4.f), Rust, RustSteelMat);
+	SetPartFallback(0, RustMat);
+	AddPart(TEXT("Tape"), false, FVector(9.f, 0.f, 0.f), AlongX, Rod(18.f, 4.4f), Rubber, TapeMat);
+	AddPart(TEXT("Elbow"), false, FVector(90.f, 0.f, 0.f), AlongX, Rod(4.f, 5.4f), DarkSteel, DarkSteelMat);
+	SetPartFallback(2, RustMat);
 
 	SetBladePoints(FVector(25.f, 0.f, 0.f), FVector(92.f, 0.f, 0.f));
 
 	MainHandOffset = 12.f;     // both hands on the taped end
 	SecondHandOffset = 2.f;
+	GripRadiusCm = 2.2f;       // 4.4 cm over the tape
 
 	// Meshy model (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py):
 	// 92 cm, taped 11.5-34.5 cm from the butt. Used automatically once imported.
@@ -53,6 +66,7 @@ AMeleePipe::AMeleePipe()
 	ModelSecondHandOffset = 17.f;
 	ModelBladeBase = FVector(37.5f, 0.f, 0.f);
 	ModelBladeTip = FVector(91.f, 0.f, 0.f);
+	ModelGripRadiusCm = 2.1f;
 
 	MassKg = 1.8f;
 	Stiffness = 950.f;
@@ -70,18 +84,30 @@ AMeleeCrowbar::AMeleeCrowbar()
 
 	DisplayName = TEXT("Crowbar");
 
-	SetMainPart(false, FVector(37.5f, 0.f, 0.f), AlongX, Rod(75.f, 2.6f), DarkSteel, RustMat);
-	AddPart(TEXT("GripWrap"), false, FVector(8.f, 0.f, 0.f), AlongX, Rod(16.f, 3.2f), Rubber);
+	SetMainPart(false, FVector(37.5f, 0.f, 0.f), AlongX, Rod(75.f, 2.6f), DarkSteel, DarkSteelMat);
+	SetPartFallback(0, RustMat);
+	AddPart(TEXT("GripWrap"), false, FVector(8.f, 0.f, 0.f), AlongX, Rod(16.f, 3.2f), Rubber, RubberMat);
 	// Hook: 14 cm, angled 60 degrees up from the shaft towards +Z
 	// (cylinder axis = (-sin p, 0, cos p); p = -30 gives (0.5, 0, 0.87))
-	AddPart(TEXT("Hook"), false, FVector(78.5f, 0.f, 6.f), FRotator(-30.f, 0.f, 0.f), Rod(14.f, 2.6f), DarkSteel, RustMat);
+	AddPart(TEXT("Hook"), false, FVector(78.5f, 0.f, 6.f), FRotator(-30.f, 0.f, 0.f), Rod(14.f, 2.6f), DarkSteel, DarkSteelMat);
+	SetPartFallback(2, RustMat);
 	// Flattened claw at the other end
-	AddPart(TEXT("Claw"), true, FVector(-1.5f, 0.f, -1.f), FRotator(20.f, 0.f, 0.f), Box(5.f, 3.2f, 1.f), DarkSteel);
+	AddPart(TEXT("Claw"), true, FVector(-1.5f, 0.f, -1.f), FRotator(20.f, 0.f, 0.f), Box(5.f, 3.2f, 1.f), DarkSteel, DarkSteelMat);
 
 	SetBladePoints(FVector(18.f, 0.f, 0.f), FVector(84.f, 0.f, 11.f));
 
 	MainHandOffset = 11.f;
 	SecondHandOffset = 2.f;
+	GripRadiusCm = 1.6f;       // 3.2 cm rubber wrap
+
+	// Optional scanned/real model (e.g. a Megascans or Fab crowbar prepared like the pipe: real size, pivot
+	// at the butt, shaft along +X, hook towards +Z). Used automatically once it's in the project.
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Crowbar.SM_AH_Crowbar")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelSecondHandOffset = SecondHandOffset;
+	ModelBladeBase = FVector(18.f, 0.f, 0.f);
+	ModelBladeTip = FVector(84.f, 0.f, 11.f);
+	ModelGripRadiusCm = 1.6f;
 
 	MassKg = 1.4f;
 	Stiffness = 850.f;
@@ -100,16 +126,25 @@ AMeleeMachete::AMeleeMachete()
 	DisplayName = TEXT("Machete");
 
 	// Handle is the main part, blade is a thin box with its edge facing +Z
-	SetMainPart(false, FVector(7.f, 0.f, 0.f), AlongX, Rod(14.f, 3.2f), Wood, WoodMat);
-	AddPart(TEXT("Guard"), true, FVector(14.5f, 0.f, 0.5f), FRotator::ZeroRotator, Box(1.2f, 3.6f, 6.5f), DarkSteel);
-	AddPart(TEXT("Blade"), true, FVector(40.f, 0.f, 1.f), FRotator::ZeroRotator, Box(50.f, 0.35f, 6.f), Steel);
+	SetMainPart(false, FVector(7.f, 0.f, 0.f), AlongX, Rod(14.f, 3.2f), Wood, HandleWoodMat);
+	SetPartFallback(0, WoodMat);
+	AddPart(TEXT("Guard"), true, FVector(14.5f, 0.f, 0.5f), FRotator::ZeroRotator, Box(1.2f, 3.6f, 6.5f), DarkSteel, DarkSteelMat);
+	AddPart(TEXT("Blade"), true, FVector(40.f, 0.f, 1.f), FRotator::ZeroRotator, Box(50.f, 0.35f, 6.f), Steel, BladeSteelMat);
 	// Clipped tip: a small box rotated 45 degrees to fake the curve
-	AddPart(TEXT("Tip"), true, FVector(65.f, 0.f, 2.f), FRotator(45.f, 0.f, 0.f), Box(4.2f, 0.35f, 4.2f), Steel);
+	AddPart(TEXT("Tip"), true, FVector(65.f, 0.f, 2.f), FRotator(45.f, 0.f, 0.f), Box(4.2f, 0.35f, 4.2f), Steel, BladeSteelMat);
 
 	SetBladePoints(FVector(17.f, 0.f, 3.f), FVector(67.f, 0.f, 3.f));
 
 	bTwoHanded = false;        // one-handed: the left hand stays free
 	MainHandOffset = 7.f;
+	GripRadiusCm = 1.6f;
+
+	// Optional scanned/real model: real size, pivot at the pommel, blade along +X, edge towards +Z
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Machete.SM_AH_Machete")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelBladeBase = FVector(17.f, 0.f, 3.f);
+	ModelBladeTip = FVector(67.f, 0.f, 3.f);
+	ModelGripRadiusCm = 1.6f;
 
 	MassKg = 0.9f;
 	Stiffness = 700.f;
@@ -129,16 +164,26 @@ AMeleeFireAxe::AMeleeFireAxe()
 
 	DisplayName = TEXT("Fire Axe");
 
-	SetMainPart(false, FVector(42.5f, 0.f, 0.f), AlongX, Rod(85.f, 3.6f), Wood, WoodMat);
+	SetMainPart(false, FVector(42.5f, 0.f, 0.f), AlongX, Rod(85.f, 3.6f), Wood, HandleWoodMat);
+	SetPartFallback(0, WoodMat);
 	// Head straddles the shaft end; the blade side points +Z, the spike points -Z
-	AddPart(TEXT("Head"), true, FVector(80.f, 0.f, 3.f), FRotator::ZeroRotator, Box(7.f, 3.2f, 14.f), FireRed);
-	AddPart(TEXT("Edge"), true, FVector(80.f, 0.f, 12.f), FRotator::ZeroRotator, Box(9.5f, 1.2f, 4.f), Steel);
-	AddPart(TEXT("Spike"), true, FVector(80.f, 0.f, -7.f), FRotator(0.f, 0.f, 0.f), Box(3.f, 2.2f, 7.f), FireRed);
+	AddPart(TEXT("Head"), true, FVector(80.f, 0.f, 3.f), FRotator::ZeroRotator, Box(7.f, 3.2f, 14.f), FireRed, RedPaintMat);
+	AddPart(TEXT("Edge"), true, FVector(80.f, 0.f, 12.f), FRotator::ZeroRotator, Box(9.5f, 1.2f, 4.f), Steel, BladeSteelMat);
+	AddPart(TEXT("Spike"), true, FVector(80.f, 0.f, -7.f), FRotator(0.f, 0.f, 0.f), Box(3.f, 2.2f, 7.f), FireRed, RedPaintMat);
 
 	SetBladePoints(FVector(60.f, 0.f, 4.f), FVector(82.f, 0.f, 14.f));
 
 	MainHandOffset = 20.f;     // dominant hand choked up, other hand near the end of the haft
 	SecondHandOffset = 4.f;
+	GripRadiusCm = 1.8f;       // 3.6 cm hickory haft
+
+	// Optional scanned/real model: real size, pivot at the end of the haft, haft along +X, blade towards +Z
+	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_FireAxe.SM_AH_FireAxe")));
+	ModelMainHandOffset = MainHandOffset;
+	ModelSecondHandOffset = SecondHandOffset;
+	ModelBladeBase = FVector(60.f, 0.f, 4.f);
+	ModelBladeTip = FVector(82.f, 0.f, 14.f);
+	ModelGripRadiusCm = 1.8f;
 
 	MassKg = 2.8f;
 	Stiffness = 1300.f;

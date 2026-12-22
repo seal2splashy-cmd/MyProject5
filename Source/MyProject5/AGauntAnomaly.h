@@ -31,6 +31,7 @@ class UStaticMesh;
 class USkeletalMesh;
 class UAnimationAsset;
 class UAudioComponent;
+class UMaterialInterface;
 
 UCLASS()
 class MYPROJECT5_API AGauntAnomaly : public ASmartEnemy
@@ -100,6 +101,13 @@ protected:
 
     UPROPERTY(EditAnywhere, Category = "Gaunt|Assets")
     TSoftObjectPtr<USkeletalMesh> RiggedMesh;
+
+    /** Wet, translucent skin (subsurface + wetness) built from the Gaunt's own textures by
+     *  Tools/build_metahuman_gear_materials_ue59.py. Applied to every slot when it exists. */
+    UPROPERTY(EditAnywhere, Category = "Gaunt|Assets")
+    TSoftObjectPtr<UMaterialInterface> SkinMaterial;
+
+    void ApplySkinMaterial();
 
     UPROPERTY(EditAnywhere, Category = "Gaunt|Assets")
     TSoftObjectPtr<UAnimationAsset> IdleAnim;

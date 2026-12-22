@@ -13,6 +13,7 @@
 #include "AEnemy.generated.h"
 
 class UAnimationAsset;
+class UAHMetaHumanBodyComponent;
 
 UENUM(BlueprintType)
 enum class EAIState : uint8
@@ -39,6 +40,8 @@ public:
         class AController* EventInstigator, AActor* DamageCauser) override;
 
     bool IsDead() const { return bDead; }
+    /** World time of the last attack swing (the MetaHuman body plays its attack clip from it). */
+    float GetLastAttackTime() const { return LastAttackTime; }
     EAIState GetState() const { return State; }
     /** 0 = hasn't noticed anything, 1 = knows exactly where you are. */
     float GetAwareness() const { return Awareness; }
@@ -251,6 +254,10 @@ protected:
     /** Optional death animation (played before ragdoll takes over). */
     UPROPERTY(EditAnywhere, Category = "Enemy|Animation")
     TSoftObjectPtr<UAnimationAsset> DyingAnim;
+
+    /** MetaHuman body (Husk / Rogue Operator) when one is assembled - visual only (AHMetaHumanBodyComponent.h). */
+    UPROPERTY(VisibleAnywhere, Category = "Enemy|Visual")
+    TObjectPtr<UAHMetaHumanBodyComponent> HumanBody;
 
     // ---- Runtime ----
     UPROPERTY()
