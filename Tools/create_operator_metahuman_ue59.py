@@ -57,8 +57,9 @@ PROFILES = {
         # "heavy soldier": thick-armed operator who lifts - ~42 cm arms, near the top of the creator's
         # muscularity range, a little body fat so it reads as real strength, not stage-lean
         # (cm; muscularity/fat are the creator's parametric sliders)
-        "body": {"height": 181.0, "chest": 114.0, "waist": 88.0, "bicep": 42.0, "forearm": 34.0,
-                 "wrist": 19.0, "hand_circumference": 23.0, "muscularity": 2.1, "fat": -0.3},
+        # (Dec 23: "thicker bulkier forearms like a lot more") -> powerlifter forearms
+        "body": {"height": 181.0, "chest": 118.0, "waist": 90.0, "bicep": 46.0, "forearm": 41.0,
+                 "wrist": 20.5, "hand_circumference": 24.0, "muscularity": 2.32, "fat": -0.2},
         # olive / Mediterranean, sun-weathered: tone UV on the creator's chart, older body texture
         # (more creases), rougher less dewy skin, sun spots via freckles, no undershirt
         "skin": {"u": 0.46, "v": 0.62, "body_texture_index": 5, "roughness": 1.12,

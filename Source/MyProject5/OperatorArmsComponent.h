@@ -293,6 +293,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	FVector SupportKnuckleHint = FVector(1.f, 0.15f, -0.35f);
 
+	/** Pistol thumbs point here (camera space): forward along the frame, a touch down. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
+	FVector PistolThumbAim = FVector(1.f, 0.f, -0.08f);
+
+	/** How far the thumb may swing at its base joint to reach that aim (CMC range is roughly 45-60 deg). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 90))
+	float ThumbAimMaxDegrees = 55.f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	float ThumbOppositionDegrees = 35.f;
 
@@ -348,6 +356,7 @@ private:
 		FQuat RDigit[NumDigits][3];
 		FVector DigitAxis[NumDigits];      // curl axis per digit
 		FVector ThumbOppAxis;
+		FVector ThumbRestDir = FVector::ZeroVector;   // rest direction of the thumb's middle bone
 		FQuat HandBasisRest;
 		FVector TwistAxis;
 		FVector Palmar = -FVector::UpVector;          // rest-pose palm normal (towards what the hand grips)
@@ -371,6 +380,7 @@ private:
 		float ThumbCurl = -1.f;   // 0..1 override (pistols: thumbs lie forward along the frame); <0 = default
 		float ThumbOpposition = -1.f;   // degrees override; <0 = default
 		FVector FwdHint = FVector::ZeroVector;   // camera space: where the knuckles point (zero = away from the shoulder)
+		FVector ThumbAim = FVector::ZeroVector;  // camera space: where the thumb should point (zero = natural)
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left

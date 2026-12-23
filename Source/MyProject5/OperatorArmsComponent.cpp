@@ -504,6 +504,7 @@ bool UOperatorArmsComponent::CalibrateRig()
 		}
 
 		const FVector ThumbDir = (DigitHead[Side][Thumb][1] - DigitHead[Side][Thumb][0]).GetSafeNormal();
+		A.ThumbRestDir = (DigitHead[Side][Thumb][2] - DigitHead[Side][Thumb][1]).GetSafeNormal();
 		FVector ToCentre = FMath::Lerp(A.H0, A.Mid1, 0.6f) - DigitHead[Side][Thumb][0];
 		ToCentre -= ThumbDir * FVector::DotProduct(ToCentre, ThumbDir);
 		A.ThumbOppAxis = FVector::CrossProduct(ThumbDir, ToCentre).GetSafeNormal();
@@ -747,6 +748,8 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 			OutTargets[1].ThumbCurl = 0.08f;
 			OutTargets[1].ThumbOpposition = 8.f;
 			OutTargets[1].FwdHint = SupportKnuckleHint;
+			OutTargets[0].ThumbAim = PistolThumbAim;   // both thumbs forward along the frame
+			OutTargets[1].ThumbAim = PistolThumbAim;
 			{
 				const float Tilt = FMath::DegreesToRadians(FMath::Clamp(G->GetSupportAxisTiltDegrees(), -40.f, 40.f));
 				OutTargets[1].Axis = (AxisCam + FVector::ForwardVector * FMath::Tan(Tilt)).GetSafeNormal(UE_SMALL_NUMBER, AxisCam);
@@ -791,6 +794,10 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				// a magazine is ~1.5 cm thick: hold it, not the support grip, while it's off the gun
 				OutTargets[1].GripRadius = FMath::Lerp(G->GetSupportGripRadius(), 1.5f, Released);
 				OutTargets[1].GripDepth = FMath::Lerp(G->GetSupportGripDepth(), 1.5f, Released);
+				if (Released > 0.5f)
+				{
+					OutTargets[1].ThumbAim = FVector::ZeroVector;   // off the gun: a natural thumb on the magazine
+				}
 				// Right hand remains on the gun; support hand and gun settle exactly at P=1.
 				OutTargets[0].IndexCurl = FMath::Clamp(TriggerFingerCurl, 0.f, 1.f);
 			}
@@ -852,6 +859,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].ThumbCurl = Targets[i].ThumbCurl;
 			Out[i].ThumbOpposition = Targets[i].ThumbOpposition;
 			Out[i].FwdHint = Targets[i].FwdHint;
+			Out[i].ThumbAim = Targets[i].ThumbAim;
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
 			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
@@ -898,6 +906,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		T.Grip = Rel.InverseTransformPosition(Out[i].Grip);
 		T.Axis = Rel.GetRotation().UnrotateVector(Out[i].Axis);
 		T.FwdHint = Rel.GetRotation().UnrotateVector(Out[i].FwdHint);
+		T.ThumbAim = Rel.GetRotation().UnrotateVector(Out[i].ThumbAim);
 
 		const FVector ElbowExtra = (HandVel[i] * (-ElbowDrag * Looseness)).GetClampedToMaxSize(0.6f);
 		const float Squeeze = FMath::Clamp(static_cast<float>(HandVel[i].Size()) / 300.f, 0.f, 1.f);
@@ -1196,6 +1205,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		}
 
 		float Cumulative = 0.f;
+		FQuat DigitQ[3];
 		for (int32 j = 0; j < 3; ++j)
 		{
 			Cumulative += Bend[j];
@@ -1206,7 +1216,21 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 					: (T.bFist ? FMath::Clamp(FistThumbOppositionDegrees, 0.f, 80.f) : FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f));
 				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(Opp) * Curl) * Q;
 			}
-			SetBoneRotationCS(A.Digit[d][j], QHandSafe * Q * A.RDigit[d][j]);
+			DigitQ[j] = QHandSafe * Q;
+		}
+		// Thumb aim (pistols): the thumb swings at its base joint, inside a human cone, so it points
+		// along the frame (thumbs-forward grip) whatever the wrist ended up doing.
+		FQuat ThumbSwing = FQuat::Identity;
+		if (d == Thumb && !T.ThumbAim.IsNearlyZero() && !A.ThumbRestDir.IsNearlyZero())
+		{
+			const FVector Cur = DigitQ[1].RotateVector(A.ThumbRestDir).GetSafeNormal();
+			const FVector Aim = T.ThumbAim.GetSafeNormal();
+			ThumbSwing = ClampQuatAngle(FQuat::FindBetweenNormals(Cur, Aim),
+				FMath::DegreesToRadians(FMath::Clamp(ThumbAimMaxDegrees, 0.f, 90.f)));
+		}
+		for (int32 j = 0; j < 3; ++j)
+		{
+			SetBoneRotationCS(A.Digit[d][j], ThumbSwing * DigitQ[j] * A.RDigit[d][j]);
 		}
 	}
 
