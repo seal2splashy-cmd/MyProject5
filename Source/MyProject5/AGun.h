@@ -89,6 +89,15 @@ public:
     /** What the support hand wraps: the firing hand's fist round the grip (cm). */
     float GetSupportGripRadius() const { return SupportGripRadiusCm; }
 
+    /** Half the grip's front-to-back depth (cm) - real grips are oval (~3 cm wide x ~5 cm deep). */
+    float GetGripDepth() const { return GripDepthCm; }
+
+    /** Half-depth of the firing fist + grip that the support fingers close round. */
+    float GetSupportGripDepth() const { return SupportGripDepthCm; }
+
+    /** Support wrist cammed forward: its fingers angle down this much more than the firing hand's. */
+    float GetSupportAxisTiltDegrees() const { return SupportAxisTiltDeg; }
+
 protected:
     virtual void BeginPlay() override;
 
@@ -260,6 +269,16 @@ private:
     /** The support hand wraps the firing fist, not the grip itself. */
     UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 1, ClampMax = 6))
     float SupportGripRadiusCm = 2.8f;
+
+    /** Half the grip's front-to-back depth (cm). Glock 17 ~2.6, Glock 21 ~2.9. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 0.5, ClampMax = 5))
+    float GripDepthCm = 2.6f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 1, ClampMax = 7))
+    float SupportGripDepthCm = 4.0f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = -40, ClampMax = 40))
+    float SupportAxisTiltDeg = 15.f;
 
     /** Optional: a material (e.g. a Megascans-based polymer/steel MI) put on every slot of the
      *  pistol mesh when it exists. Empty / not imported = the mesh's own textures. */

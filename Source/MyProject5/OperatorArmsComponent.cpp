@@ -737,6 +737,19 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 			OutTargets[1].Curl = 1.f;
 			OutTargets[1].IndexCurl = 1.f;
 			OutTargets[1].GripRadius = G->GetSupportGripRadius();   // the support hand wraps the firing hand
+			// Real grips are oval, not round: the fingers follow a ~3 x 5 cm section (firing hand) and the
+			// support fingers the firing fist in front of it. Both thumbs lie forward along the frame
+			// (thumbs-forward grip), and the support wrist is cammed forward so its fingers angle down.
+			OutTargets[0].GripDepth = G->GetGripDepth();
+			OutTargets[1].GripDepth = G->GetSupportGripDepth();
+			OutTargets[0].ThumbCurl = 0.12f;
+			OutTargets[0].ThumbOpposition = 12.f;
+			OutTargets[1].ThumbCurl = 0.08f;
+			OutTargets[1].ThumbOpposition = 8.f;
+			{
+				const float Tilt = FMath::DegreesToRadians(FMath::Clamp(G->GetSupportAxisTiltDegrees(), -40.f, 40.f));
+				OutTargets[1].Axis = (AxisCam + FVector::ForwardVector * FMath::Tan(Tilt)).GetSafeNormal(UE_SMALL_NUMBER, AxisCam);
+			}
 			if (G->IsReloading())
 			{
 				const float P = G->GetReloadProgress();
@@ -776,6 +789,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				OutTargets[1].IndexCurl = FMath::Clamp(OutTargets[1].Curl * 0.92f, 0.f, 1.f);
 				// a magazine is ~1.5 cm thick: hold it, not the support grip, while it's off the gun
 				OutTargets[1].GripRadius = FMath::Lerp(G->GetSupportGripRadius(), 1.5f, Released);
+				OutTargets[1].GripDepth = FMath::Lerp(G->GetSupportGripDepth(), 1.5f, Released);
 				// Right hand remains on the gun; support hand and gun settle exactly at P=1.
 				OutTargets[0].IndexCurl = FMath::Clamp(TriggerFingerCurl, 0.f, 1.f);
 			}
@@ -833,6 +847,9 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].Curl = FMath::Lerp(From[i].Curl, Targets[i].Curl, A);
 			Out[i].IndexCurl = FMath::Lerp(From[i].IndexCurl, Targets[i].IndexCurl, A);
 			Out[i].bFist = Targets[i].bFist;
+			Out[i].GripDepth = FMath::Lerp(From[i].GripDepth, Targets[i].GripDepth, A);
+			Out[i].ThumbCurl = Targets[i].ThumbCurl;
+			Out[i].ThumbOpposition = Targets[i].ThumbOpposition;
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
 			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
@@ -889,6 +906,64 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 }
 
 // ------------------------------------------------------------------ IK
+
+/**
+ * Joint bends for a finger chain wrapped round an OVAL handle section (half-width SemiSide across the
+ * palm, half-depth SemiDepth front to back, both already including the finger pad). The knuckle sits on
+ * the palm side of the oval with the straight finger pointing forward (tangent); each joint is marched
+ * along the outline until it is one bone length from the previous one, and the bend at a joint is the
+ * turn between the bones either side of it. A circle gives the same answer as the chord formula.
+ */
+static void AHArmsWrapOval(float SemiSide, float SemiDepth, const float BoneLen[3], float OutBend[3])
+{
+	auto P = [SemiSide, SemiDepth](double Th) { return FVector2D(SemiSide * FMath::Cos(Th), SemiDepth * FMath::Sin(Th)); };
+	double Th = UE_DOUBLE_PI;                 // (-side, 0): the palm side
+	FVector2D At = P(Th);
+	FVector2D PrevDir(0.f, 1.f);              // a straight finger points forward along the tangent
+	const double Step = 0.01;
+	for (int32 j = 0; j < 3; ++j)
+	{
+		const float Len = FMath::Max(BoneLen[j], 0.01f);
+		double T = Th;
+		FVector2D Best = At;
+		float BestDist = 0.f;
+		bool bFound = false;
+		for (int32 k = 0; k < 600; ++k)       // at most ~1.9 pi round the outline
+		{
+			const double Next = T - Step;
+			const FVector2D Q = P(Next);
+			const float D = static_cast<float>(FVector2D::Distance(Q, At));
+			if (D >= Len)
+			{
+				// refine between T and Next
+				const float D0 = static_cast<float>(FVector2D::Distance(P(T), At));
+				const double Alpha = (D - D0) > KINDA_SMALL_NUMBER ? (Len - D0) / (D - D0) : 1.0;
+				T = T - Step * FMath::Clamp(Alpha, 0.0, 1.0);
+				Best = P(T);
+				bFound = true;
+				break;
+			}
+			if (D > BestDist)
+			{
+				BestDist = D;
+				Best = Q;
+			}
+			T = Next;
+		}
+		const FVector2D Dir = (Best - At).GetSafeNormal();
+		// positive = curling in towards the handle (from forward (0,1) round to +side)
+		const float Cross = static_cast<float>(PrevDir.X * Dir.Y - PrevDir.Y * Dir.X);
+		const float Dot = static_cast<float>(FVector2D::DotProduct(PrevDir, Dir));
+		OutBend[j] = FMath::Max(0.f, -FMath::Atan2(Cross, Dot));
+		if (!bFound)
+		{
+			OutBend[j] = FMath::Max(OutBend[j], UE_HALF_PI);   // handle too small for the bone: close hard
+		}
+		At = Best;
+		Th = bFound ? T : Th - UE_DOUBLE_PI;
+		PrevDir = Dir.IsNearlyZero() ? PrevDir : Dir;
+	}
+}
 
 void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHandTarget& T, const FVector& ElbowExtraCam, float Squeeze)
 {
@@ -1069,17 +1144,29 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const float MinCurl = FMath::Clamp(static_cast<float>(Limits.X), 0.f, 1.f);
 		const float MaxCurl = T.bFist ? 1.f : FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);   // a fist closes fully
 		Curl = FMath::Clamp(Curl * Gain, MinCurl, MaxCurl);
-		const float DigitScale = (d == Thumb) ? FMath::Clamp(T.bFist ? FistThumbCurl : ThumbCurlScale, 0.f, 1.f) : 1.f;
+		const float ThumbScale = T.ThumbCurl >= 0.f ? T.ThumbCurl : (T.bFist ? FistThumbCurl : ThumbCurlScale);
+		const float DigitScale = (d == Thumb) ? FMath::Clamp(ThumbScale, 0.f, 1.f) : 1.f;
 
 		float Bend[3];
 		if (bWrap && d != Thumb && WrapR > KINDA_SMALL_NUMBER)
 		{
-			float Arc[3];
-			for (int32 j = 0; j < 3; ++j)
+			float Wrap[3];
+			const float WrapD = (FMath::Max(T.GripDepth, T.GripRadius) + FingerPadCm) * InvScale;
+			if (WrapD > WrapR + 0.05f * InvScale)
 			{
-				Arc[j] = 2.f * FMath::Asin(FMath::Clamp(A.DigitLen[d][j] / (2.f * WrapR), 0.f, 1.f));
+				AHArmsWrapOval(WrapR, WrapD, A.DigitLen[d], Wrap);
 			}
-			const float Wrap[3] = { Arc[0] * 0.5f, (Arc[0] + Arc[1]) * 0.5f, (Arc[1] + Arc[2]) * 0.5f };
+			else
+			{
+				float Arc[3];
+				for (int32 j = 0; j < 3; ++j)
+				{
+					Arc[j] = 2.f * FMath::Asin(FMath::Clamp(A.DigitLen[d][j] / (2.f * WrapR), 0.f, 1.f));
+				}
+				Wrap[0] = Arc[0] * 0.5f;
+				Wrap[1] = (Arc[0] + Arc[1]) * 0.5f;
+				Wrap[2] = (Arc[1] + Arc[2]) * 0.5f;
+			}
 			for (int32 j = 0; j < 3; ++j)
 			{
 				const float MaxBend = FMath::DegreesToRadians(FMath::Min(
@@ -1105,7 +1192,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			FQuat Q(A.DigitAxis[d], Cumulative);
 			if (d == Thumb)
 			{
-				const float Opp = T.bFist ? FMath::Clamp(FistThumbOppositionDegrees, 0.f, 80.f) : FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f);
+				const float Opp = T.ThumbOpposition >= 0.f ? FMath::Clamp(T.ThumbOpposition, 0.f, 80.f)
+					: (T.bFist ? FMath::Clamp(FistThumbOppositionDegrees, 0.f, 80.f) : FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f));
 				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(Opp) * Curl) * Q;
 			}
 			SetBoneRotationCS(A.Digit[d][j], QHandSafe * Q * A.RDigit[d][j]);

@@ -357,6 +357,9 @@ private:
 		float IndexCurl = 0.f;
 		float GripRadius = 0.f;   // cm; 0 = not wrapped round a handle (relaxed / idle hand)
 		bool bFist = false;       // bare-fisted melee: tight fist, thumb wrapped over index/middle
+		float GripDepth = 0.f;    // cm; > GripRadius = an oval grip (pistol: ~3 cm wide, ~5 cm front to back)
+		float ThumbCurl = -1.f;   // 0..1 override (pistols: thumbs lie forward along the frame); <0 = default
+		float ThumbOpposition = -1.f;   // degrees override; <0 = default
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left
