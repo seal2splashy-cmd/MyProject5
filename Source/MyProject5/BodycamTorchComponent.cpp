@@ -52,6 +52,29 @@ void UBodycamTorchComponent::BeginPlay()
 
     ApplyBeamProfile();
     SetRelativeLocation(MountOffset);
+
+    // the world channel only: the first-person meshes (channel 1) get the scaled spill copy below
+    SetLightingChannels(true, false, false);
+    if (AActor* Owner = GetOwner())
+    {
+        FirstPersonSpill = NewObject<USpotLightComponent>(Owner, TEXT("TorchFirstPersonSpill"));
+        FirstPersonSpill->SetupAttachment(this);
+        FirstPersonSpill->SetMobility(EComponentMobility::Movable);
+        FirstPersonSpill->SetIntensityUnits(ELightUnits::Candelas);
+        FirstPersonSpill->SetIntensity(0.f);
+        FirstPersonSpill->SetUseTemperature(true);
+        FirstPersonSpill->SetTemperature(Temperature);
+        FirstPersonSpill->SetInnerConeAngle(InnerConeAngle);
+        FirstPersonSpill->SetOuterConeAngle(OuterConeAngle);
+        FirstPersonSpill->SetAttenuationRadius(400.f);
+        FirstPersonSpill->SetSourceRadius(SourceRadius);
+        FirstPersonSpill->SetCastShadows(false);
+        FirstPersonSpill->SetVolumetricScatteringIntensity(0.f);
+        FirstPersonSpill->SetIESTexture(IESTexture);
+        FirstPersonSpill->bUseIESBrightness = false;
+        FirstPersonSpill->SetLightingChannels(false, true, false);
+        FirstPersonSpill->RegisterComponent();
+    }
     UpdateAim(0.f, /*bSnap*/ true);
     SetTorchOn(bStartOn, /*bPlayClick*/ false);
     PowerAlpha = bTorchOn ? 1.f : 0.f;
@@ -233,6 +256,11 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
     const float Brightness = ComputeBrightness(DeltaTime);
     SetIntensity(Brightness);
+    if (FirstPersonSpill)
+    {
+        FirstPersonSpill->SetIntensity(Brightness * FirstPersonSpillScale);
+        FirstPersonSpill->SetVisibility(IsVisible() && Brightness > 1.f);
+    }
 
     // Fully off: hide it so it costs nothing (no shadow pass).
     if (!bTorchOn && PowerAlpha <= 0.f && IsVisible())

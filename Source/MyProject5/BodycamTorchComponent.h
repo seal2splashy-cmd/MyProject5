@@ -107,6 +107,17 @@ public:
     UPROPERTY(EditAnywhere, Category = "Torch|Audio", meta = (ClampMin = "0"))
     float ClickVolume = 0.7f;
 
+    /**
+     * First-person arms and gun are drawn at FirstPersonScale (0.5) of their distance, so the chest torch would
+     * hit them with 1/0.5^2 = 4x the light it should (blown-out orange hands). They sit on lighting channel 1
+     * instead, and this matched copy of the beam - channel 1 only, scaled by FirstPersonScale^2 - lights them.
+     */
+    UPROPERTY(EditAnywhere, Category = "Torch|First Person", meta = (ClampMin = "0", ClampMax = "1"))
+    float FirstPersonSpillScale = 0.25f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USpotLightComponent> FirstPersonSpill;
+
 private:
     void ApplyBeamProfile();
     void UpdateAim(float DeltaTime, bool bSnap);

@@ -109,6 +109,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Rendering")
 	bool bFirstPersonRendering = true;
 
+	/** First-person arms/gun on lighting channel 1 (see UBodycamTorchComponent::FirstPersonSpillScale); the
+	 *  level's other lights are switched on for channel 1 too so the room still lights the hands. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Rendering")
+	bool bFirstPersonLightingChannel = true;
+
 	// ---------------- Setup ----------------
 	/** Imported by Tools/ue_setup_project.py. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms")
@@ -410,7 +415,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
 	bool bContactElbowSearch = true;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 2))
-	float ContactElbowNaturalWeight = 0.35f;
+	float ContactElbowNaturalWeight = 2.0f;   // tuned in game: elbows down and out, forearms in a V
 
 	/** Extra wrist range (each way) while holding the pistol grip, degrees. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 30))

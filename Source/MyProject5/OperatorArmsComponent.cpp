@@ -3,6 +3,9 @@
 #include "OperatorArmsComponent.h"
 
 #include "AGun.h"
+#include "BodycamTorchComponent.h"
+#include "Components/LightComponent.h"
+#include "UObject/UObjectIterator.h"
 #include "AHMetaHumanSetup.h"
 #include "MeleeCombatComponent.h"
 #include "MeleeWeapon.h"
@@ -197,12 +200,32 @@ void UOperatorArmsComponent::ApplyMetaHumanExtras(const FAHMetaHumanProfile& Pro
 
 void UOperatorArmsComponent::ApplyFirstPersonRendering()
 {
+	const bool bOwnChannel = bFirstPersonRendering && bFirstPersonLightingChannel;
 	SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+	SetLightingChannels(!bOwnChannel, bOwnChannel, false);
 	for (USceneComponent* Comp : Followers)
 	{
 		if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Comp))
 		{
 			Prim->SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+			Prim->SetLightingChannels(!bOwnChannel, bOwnChannel, false);
+		}
+	}
+	if (bOwnChannel)
+	{
+		// every light already in the level also lights channel 1 (the torch keeps to channel 0: its spill
+		// copy lights the first-person meshes at the right strength)
+		if (UWorld* World = GetWorld())
+		{
+			for (TObjectIterator<ULightComponent> It; It; ++It)
+			{
+				ULightComponent* Light = *It;
+				if (Light && Light->GetWorld() == World && !Light->IsA<UBodycamTorchComponent>()
+					&& Light->GetName() != TEXT("TorchFirstPersonSpill"))
+				{
+					Light->SetLightingChannels(true, true, Light->LightingChannels.bChannel2);
+				}
+			}
 		}
 	}
 }

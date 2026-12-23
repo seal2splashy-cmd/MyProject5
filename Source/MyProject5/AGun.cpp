@@ -74,6 +74,7 @@ AGun::AGun()
     MuzzleLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleLight"));
     MuzzleLight->SetupAttachment(MeshComp);
     MuzzleLight->SetIntensityUnits(ELightUnits::Candelas);
+    MuzzleLight->LightingChannels.bChannel1 = true;   // the flash lights the first-person hands too
     MuzzleLight->SetIntensity(0.f);
     MuzzleLight->SetLightColor(FLinearColor(1.f, 0.72f, 0.42f));
     MuzzleLight->SetAttenuationRadius(1100.f);
@@ -569,6 +570,8 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
         {
             Part->SetFirstPersonPrimitiveType(bFirstPersonRendering
                 ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+            // first-person channel (lit by the torch's scaled spill, see UBodycamTorchComponent)
+            Part->SetLightingChannels(!bFirstPersonRendering, bFirstPersonRendering, false);
         }
     }
 
