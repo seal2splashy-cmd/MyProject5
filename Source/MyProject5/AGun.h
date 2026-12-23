@@ -173,6 +173,34 @@ private:
 
     bool bHasMechParts = false;
     bool bSlideLocked = false;
+
+    // ---- Spent brass: a .45 ACP case (12 x 23 mm) kicked out of the ejection port on every shot, a real
+    //      physics body that bounces and rolls; pooled (oldest reused).
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    bool bEjectCasings = true;
+
+    /** Ejection port, same frame as GripOffset (right side of the slide, behind the chamber). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    FVector EjectionPortOffset = FVector(0.6f, 0.9f, 0.5f);
+
+    /** Throw direction in the gun frame (right, up, a little back) and speed (cm/s). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    FVector EjectionDirection = FVector(-0.3f, 1.f, 0.8f);
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    float EjectionSpeed = 380.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics", meta = (ClampMin = 1, ClampMax = 40))
+    int32 MaxCasings = 16;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    FLinearColor CasingColor = FLinearColor(0.62f, 0.42f, 0.16f);
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> Casings;
+    int32 NextCasing = 0;
+
+    void EjectCasing();
     float SlideLockAlpha = 0.f;
     FVector MagRestLocation = FVector::ZeroVector;
     FVector TriggerRestLocation = FVector::ZeroVector;

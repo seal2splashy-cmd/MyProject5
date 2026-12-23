@@ -1,5 +1,6 @@
 #include "AGun.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ABullet.h"
 #include "AEnemy.h"
 #include "Components/PointLightComponent.h"
@@ -358,6 +359,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
         bSlideLocked = true;        // last round: the follower pushes the slide stop up, slide stays open
     }
     PlayGunSound(FireSound, 1.f, 0.04f);
+    EjectCasing();
 
     // Everything within ~45 m hears that (half that through walls).
     AEnemy::ReportNoise(this, MuzzleWorldLoc, GunshotNoiseRange, OwningPawn);
@@ -414,6 +416,71 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     }
 
     return true;
+}
+
+void AGun::EjectCasing()
+{
+    UWorld* W = GetWorld();
+    if (!bEjectCasings || !W || !EquippedCamera || MaxCasings <= 0)
+    {
+        return;
+    }
+    UStaticMeshComponent* Case = nullptr;
+    if (Casings.Num() < MaxCasings)
+    {
+        UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+        if (!Cyl)
+        {
+            return;
+        }
+        Case = NewObject<UStaticMeshComponent>(this);
+        Case->SetStaticMesh(Cyl);
+        Case->SetUsingAbsoluteLocation(true);
+        Case->SetUsingAbsoluteRotation(true);
+        Case->SetUsingAbsoluteScale(true);
+        Case->SetWorldScale3D(FVector(0.012f, 0.012f, 0.0228f));   // 100 cm basic cylinder -> 12 x 23 mm
+        Case->SetCollisionProfileName(TEXT("PhysicsActor"));
+        Case->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+        Case->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+        Case->BodyInstance.bUseCCD = true;
+        Case->BodyInstance.SetMassOverride(0.012f);
+        Case->SetLinearDamping(0.05f);
+        Case->SetAngularDamping(0.4f);
+        Case->CastShadow = false;
+        if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+        {
+            UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Case);
+            MID->SetVectorParameterValue(TEXT("Color"), CasingColor);
+            Case->SetMaterial(0, MID);
+        }
+        Case->RegisterComponent();
+        Casings.Add(Case);
+    }
+    else
+    {
+        Case = Casings[NextCasing % Casings.Num()];
+        NextCasing = (NextCasing + 1) % Casings.Num();
+    }
+    if (!Case)
+    {
+        return;
+    }
+
+    const FQuat SwayDelta = CurrentRelativeTransform.GetRotation() * BaseRelativeTransform.GetRotation().Inverse();
+    const FTransform& Cam = EquippedCamera->GetComponentTransform();
+    const FQuat GunRot = Cam.GetRotation() * SwayDelta;
+    const FVector Port = Cam.TransformPosition(CurrentRelativeTransform.GetLocation() + SwayDelta.RotateVector(EjectionPortOffset));
+    const FVector Dir = GunRot.RotateVector(FMath::VRandCone(EjectionDirection.GetSafeNormal(), FMath::DegreesToRadians(12.f)));
+    // the case leaves lying across the bore (its axis along the gun's Y), mouth forward-ish
+    const FQuat CaseRot = GunRot * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(90.f));
+
+    Case->SetSimulatePhysics(false);
+    Case->SetWorldLocationAndRotation(Port, CaseRot, false, nullptr, ETeleportType::TeleportPhysics);
+    Case->SetVisibility(true);
+    Case->SetSimulatePhysics(true);
+    const FVector Inherit = GetOwner() ? GetOwner()->GetVelocity() : (GetAttachParentActor() ? GetAttachParentActor()->GetVelocity() : FVector::ZeroVector);
+    Case->SetPhysicsLinearVelocity(Dir * EjectionSpeed * FMath::FRandRange(0.85f, 1.15f) + Inherit);
+    Case->SetPhysicsAngularVelocityInRadians(GunRot.RotateVector(FVector(FMath::FRandRange(-8.f, 8.f), FMath::FRandRange(-4.f, 4.f), FMath::FRandRange(15.f, 30.f))));
 }
 
 float AGun::GetReloadProgress() const
