@@ -402,17 +402,48 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	const FVector CamVel = (CamPos - LastCameraPos) / Dt;
 	LastCameraPos = CamPos;
 
-	const int32 Steps = FMath::Max(1, SubSteps);
-	const float H = Dt / static_cast<float>(Steps);
-
 	const FVector Target = ComputeTargetWorld(CamXf);
-	const float C = 2.f * DampingRatio * FMath::Sqrt(Stiffness * MassKg);
-
 	if (PrevBladePoints.Num() == 0)
 	{
 		GatherBladePoints(HandPos, HandRot, PrevBladePoints);
 	}
 	const FVector FrameStartTip = PrevBladePoints.Last();
+	SimulateHand(CamXf, CamVel, Dt, Target);
+
+	TipSpeed = FVector::Dist(FrameStartTip, PrevBladePoints.Last()) / Dt;
+	if (TipSpeed < SwingResetSpeed)
+	{
+		HitThisSwing.Reset();
+	}
+
+	// Whoosh when the hand (relative to the camera, so walking doesn't count) gets fast.
+	// Heavier weapons whoosh lower.
+	const float RelHandSpeed = (HandVel - CamVel).Size();
+	const bool bFast = RelHandSpeed > WhooshSpeed;
+	const float NowTime = GetWorld()->GetTimeSeconds();
+	if (bFast && !bWasFastLastFrame && NowTime - LastWhooshTime > 0.25f)
+	{
+		LastWhooshTime = NowTime;
+		const float Pitch = FMath::Clamp(1.25f - 0.12f * MassKg, 0.7f, 1.3f) * FMath::FRandRange(0.94f, 1.06f);
+		const float Volume = FMath::Clamp(RelHandSpeed / (WhooshSpeed * 2.5f), 0.3f, 1.f);
+		PlayRandom(WhooshSounds, PrevBladePoints.Last(), Volume, Pitch);
+	}
+	bWasFastLastFrame = bFast;
+
+	SetActorLocationAndRotation(HandPos, HandRot);
+}
+
+void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, float Dt, const FVector& Target)
+{
+	if (PrevBladePoints.Num() == 0)
+	{
+		GatherBladePoints(HandPos, HandRot, PrevBladePoints);
+	}
+	const int32 Steps = FMath::Max(1, SubSteps);
+	const float H = Dt / static_cast<float>(Steps);
+
+	const float C = 2.f * DampingRatio * FMath::Sqrt(Stiffness * MassKg);
+
 
 	TArray<FVector> CurrPoints;
 	CurrPoints.Reserve(PrevBladePoints.Num());
@@ -446,27 +477,6 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 		PrevBladePoints = CurrPoints;
 	}
 
-	TipSpeed = FVector::Dist(FrameStartTip, PrevBladePoints.Last()) / Dt;
-	if (TipSpeed < SwingResetSpeed)
-	{
-		HitThisSwing.Reset();
-	}
-
-	// Whoosh when the hand (relative to the camera, so walking doesn't count) gets fast.
-	// Heavier weapons whoosh lower.
-	const float RelHandSpeed = (HandVel - CamVel).Size();
-	const bool bFast = RelHandSpeed > WhooshSpeed;
-	const float NowTime = GetWorld()->GetTimeSeconds();
-	if (bFast && !bWasFastLastFrame && NowTime - LastWhooshTime > 0.25f)
-	{
-		LastWhooshTime = NowTime;
-		const float Pitch = FMath::Clamp(1.25f - 0.12f * MassKg, 0.7f, 1.3f) * FMath::FRandRange(0.94f, 1.06f);
-		const float Volume = FMath::Clamp(RelHandSpeed / (WhooshSpeed * 2.5f), 0.3f, 1.f);
-		PlayRandom(WhooshSounds, PrevBladePoints.Last(), Volume, Pitch);
-	}
-	bWasFastLastFrame = bFast;
-
-	SetActorLocationAndRotation(HandPos, HandRot);
 }
 
 bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>& To, float StepDt)

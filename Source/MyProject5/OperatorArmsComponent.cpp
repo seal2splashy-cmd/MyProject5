@@ -702,6 +702,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				OutTargets[Side].Curl = 1.f;
 				OutTargets[Side].IndexCurl = 1.f;
 				OutTargets[Side].GripRadius = Weapon->GetGripRadius();
+				OutTargets[Side].bFist = Weapon->IsUnarmed();
 				OutSources[Side] = 1;
 			}
 		}
@@ -831,6 +832,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 				.RotateVector(FromAxis).GetSafeNormal(UE_SMALL_NUMBER, ToAxis);
 			Out[i].Curl = FMath::Lerp(From[i].Curl, Targets[i].Curl, A);
 			Out[i].IndexCurl = FMath::Lerp(From[i].IndexCurl, Targets[i].IndexCurl, A);
+			Out[i].bFist = Targets[i].bFist;
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
 			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
@@ -1065,9 +1067,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const float Gain = FingerCurlGains.IsValidIndex(d) ? FMath::Clamp(FingerCurlGains[d], 0.f, 1.5f) : 1.f;
 		const FVector2D Limits = FingerCurlLimits.IsValidIndex(d) ? FingerCurlLimits[d] : FVector2D(0.f, 1.f);
 		const float MinCurl = FMath::Clamp(static_cast<float>(Limits.X), 0.f, 1.f);
-		const float MaxCurl = FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);
+		const float MaxCurl = T.bFist ? 1.f : FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);   // a fist closes fully
 		Curl = FMath::Clamp(Curl * Gain, MinCurl, MaxCurl);
-		const float DigitScale = (d == Thumb) ? FMath::Clamp(ThumbCurlScale, 0.f, 1.f) : 1.f;
+		const float DigitScale = (d == Thumb) ? FMath::Clamp(T.bFist ? FistThumbCurl : ThumbCurlScale, 0.f, 1.f) : 1.f;
 
 		float Bend[3];
 		if (bWrap && d != Thumb && WrapR > KINDA_SMALL_NUMBER)
@@ -1080,7 +1082,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			const float Wrap[3] = { Arc[0] * 0.5f, (Arc[0] + Arc[1]) * 0.5f, (Arc[1] + Arc[2]) * 0.5f };
 			for (int32 j = 0; j < 3; ++j)
 			{
-				const float MaxBend = FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f);
+				const float MaxBend = FMath::DegreesToRadians(FMath::Min(
+					FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f,
+					FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees[j]), 10.f, 120.f)));
 				const float Target = FMath::Min(Wrap[j], MaxBend) * Curl;
 				Bend[j] = FMath::Clamp(Target - A.DigitRestBend[d][j], -FMath::Abs(A.DigitRestBend[d][j]), MaxBend);
 			}
@@ -1101,7 +1105,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			FQuat Q(A.DigitAxis[d], Cumulative);
 			if (d == Thumb)
 			{
-				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f)) * Curl) * Q;
+				const float Opp = T.bFist ? FMath::Clamp(FistThumbOppositionDegrees, 0.f, 80.f) : FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f);
+				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(Opp) * Curl) * Q;
 			}
 			SetBoneRotationCS(A.Digit[d][j], QHandSafe * Q * A.RDigit[d][j]);
 		}

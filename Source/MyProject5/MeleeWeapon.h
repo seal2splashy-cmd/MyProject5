@@ -47,9 +47,9 @@ public:
 	/** Multiply your camera look input by this (guarding steals most of the mouse for the blade). */
 	float GetLookScale() const { return bGuarding ? LookScaleWhileGuarding : 1.f; }
 
-	void BeginGuard();
-	void EndGuard();
-	void Thrust();
+	virtual void BeginGuard();
+	virtual void EndGuard();
+	virtual void Thrust();
 
 	/** For hand IK in the arms AnimBP — the grip is the actor root. */
 	UFUNCTION(BlueprintPure, Category = "Melee")
@@ -69,7 +69,7 @@ public:
 	 * Where a hand grips the handle (world space) and the handle axis (towards the head).
 	 * Returns false for the left hand on one-handed weapons.
 	 */
-	bool GetHandGrip(bool bRightHand, FVector& OutPos, FVector& OutAxis) const
+	virtual bool GetHandGrip(bool bRightHand, FVector& OutPos, FVector& OutAxis) const
 	{
 		OutAxis = GetActorForwardVector();
 		OutPos = GetActorLocation() + OutAxis * (bRightHand ? MainHandOffset : SecondHandOffset);
@@ -77,7 +77,10 @@ public:
 	}
 
 	/** Half the handle's thickness where the hands are (cm): the fingers wrap a handle this size. */
-	float GetGripRadius() const { return bUsingModel ? ModelGripRadiusCm : GripRadiusCm; }
+	virtual float GetGripRadius() const { return bUsingModel ? ModelGripRadiusCm : GripRadiusCm; }
+
+	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
+	virtual bool IsUnarmed() const { return false; }
 
 	/** Fires on every contact. Hook camera shake, hit-stop, sparks, blood and audio here. */
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
@@ -315,7 +318,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Debug")
 	bool bDrawDebug = false;
 
-private:
+protected:
 	TWeakObjectPtr<UCameraComponent> Camera;
 
 	FVector HandPos = FVector::ZeroVector;
@@ -344,14 +347,22 @@ private:
 	float LastWhooshTime = -10.f;
 	float LastImpactSoundTime = -10.f;
 
-	void ApplyLook();
-	void ApplyModel();
+	/** One frame of spring-damper motion + blade sweeps for the hand state in HandPos/HandVel/HandRot/
+	 *  PrevBladePoints (subclasses with a second hand swap their own state in and call this too). */
+	void SimulateHand(const FTransform& CamXf, const FVector& CamVel, float Dt, const FVector& Target);
+
+	virtual FVector ComputeTargetWorld(const FTransform& CamXf) const;
+	virtual FQuat ComputeTargetRotation(const FTransform& CamXf, const FVector& Hand, const FVector& RelVel) const;
+
 	void PlayRandom(const TArray<TSoftObjectPtr<USoundBase>>& Sounds, const FVector& Where, float Volume, float Pitch);
 
+private:
+	void ApplyLook();
+	void ApplyModel();
+
 	void CacheBladeLocals();
-	void SnapToTarget(const FTransform& CamXf);
-	FVector ComputeTargetWorld(const FTransform& CamXf) const;
-	FQuat ComputeTargetRotation(const FTransform& CamXf, const FVector& Hand, const FVector& RelVel) const;
+protected:
+	virtual void SnapToTarget(const FTransform& CamXf);
 	void GatherBladePoints(const FVector& Pos, const FQuat& Rot, TArray<FVector>& Out) const;
 	bool SweepBlade(const TArray<FVector>& From, const TArray<FVector>& To, float StepDt);
 	void HandleHit(const FHitResult& Hit, const FVector& PointVel);

@@ -19,6 +19,7 @@ UMeleeCombatComponent::UMeleeCombatComponent()
 	WeaponClasses.Add(AMeleeCrowbar::StaticClass());
 	WeaponClasses.Add(AMeleeMachete::StaticClass());
 	WeaponClasses.Add(AMeleeFireAxe::StaticClass());
+	WeaponClasses.Add(AMeleeFists::StaticClass());
 	WeaponClass = WeaponClasses[0];
 }
 

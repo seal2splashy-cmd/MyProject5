@@ -271,6 +271,18 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
 	float ThumbCurlScale = 0.45f;
 
+	/** Most each finger joint can flex (MCP knuckle, PIP middle, DIP tip), degrees. Measured active ranges:
+	 *  MCP ~86, PIP ~97-107, DIP ~70-82 (PMC11436331, PMC4372184). Wrapped grips never bend past these. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
+	FVector AnatomicalMaxDegrees = FVector(86.f, 104.f, 78.f);
+
+	/** Thumb in a closed fist: flexed over the middle phalanges of the index and middle fingers. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
+	float FistThumbCurl = 0.95f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 80))
+	float FistThumbOppositionDegrees = 58.f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	float ThumbOppositionDegrees = 35.f;
 
@@ -344,6 +356,7 @@ private:
 		float Curl = 0.f;
 		float IndexCurl = 0.f;
 		float GripRadius = 0.f;   // cm; 0 = not wrapped round a handle (relaxed / idle hand)
+		bool bFist = false;       // bare-fisted melee: tight fist, thumb wrapped over index/middle
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left

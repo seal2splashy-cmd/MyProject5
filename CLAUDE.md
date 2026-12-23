@@ -53,6 +53,9 @@
 - UMeleeCombatComponent - glue between pawn and melee weapon, holds the weapon list
 - AMeleePipe / AMeleeCrowbar / AMeleeMachete / AMeleeFireAxe (MeleeWeaponTypes) - built from engine shapes,
   or an imported ModelMesh when there is one (the pipe has the Meshy model)
+- AMeleeFists (MeleeWeaponTypes) - bare fists: two physics fists (left simulated by swapping its state into
+  the base's hand sim), boxer's guard, LMB alternates jab / cross that corkscrews over, knuckle hit sweeps;
+  the arms close real fists (IsUnarmed, anatomical joint limits, thumb wrapped over)
 - UOperatorArmsComponent - PoseableMesh FP arms, two-bone IK + finger curl onto gun/melee grips (no anims).
   Uses SK_AH_OperatorArms_Meshy (Meshy gloved forearms on the same rig) when imported, else
   SK_AH_ContainmentOperator_FP (bPreferMeshyArms; Docs/OPERATOR_ARMS_MESHY.md)
@@ -97,7 +100,7 @@
 
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
-1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe). Gun: LMB fire, RMB aim, R reload. Melee: hold RMB + move mouse to steer, LMB thrust.
+1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: hold RMB + move mouse to steer, LMB thrust.
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).
 
 ## Still to do

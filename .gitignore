@@ -26,3 +26,5 @@ Assets/Anomaly/Gaunt/Mixamo/
 
 # Raw Meshy downloads (processed into Assets/Weapons by Tools/prepare_meshy_weapons_blender.py)
 Assets/Meshy/
+# Third-party downloads (licensed for use, not redistribution) - processed into Assets/Weapons
+Assets/ThirdParty/

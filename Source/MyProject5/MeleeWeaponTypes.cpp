@@ -2,6 +2,9 @@
 
 #include "MeleeWeaponTypes.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
 
 namespace MeleeLook
 {
@@ -194,4 +197,216 @@ AMeleeFireAxe::AMeleeFireAxe()
 	FleshVelocityKeep = 0.12f;
 	ThrustImpulse = 1200.f;          // not a stabbing tool
 	SoundVolume = 1.1f;
+}
+
+// ------------------------------------------------------------------ fists
+
+AMeleeFists::AMeleeFists()
+{
+	DisplayName = TEXT("Fists");
+
+	// Nothing to draw: the operator's own hands are the weapon
+	Mesh->SetVisibility(false);
+	Mesh->SetHiddenInGame(true);
+
+	bTwoHanded = true;
+	MainHandOffset = 0.f;
+	SecondHandOffset = 0.f;
+
+	// Boxer's guard: right (rear) fist by the chin, left (lead) fist a little further out
+	RestOffset = FVector(30.f, 13.f, -17.f);
+	GuardPose = FVector(2.f, -2.f, 7.f);          // RMB: tighter, higher guard
+	ShoulderOffset = FVector(-8.f, 18.f, -22.f);
+
+	// Fist + forearm ~1.6 kg moving mass. v0 = impulse / mass ~ 10.6 m/s (real crosses: 9-12 m/s);
+	// the spring (w ~ 19 rad/s, zeta 0.5) turns it round at ~30 cm and brings it back to guard.
+	MassKg = 1.6f;
+	Stiffness = 600.f;
+	DampingRatio = 0.5f;
+	ThrustImpulse = 1700.f;
+	RotationSharpness = 25.f;
+	LookScaleWhileGuarding = 0.5f;
+	SwingSensitivity = 3.f;
+	ControlRadius = 25.f;
+
+	// Index + middle knuckles (the striking surface): ~1.8 cm behind the palm line, ~1.4 cm forward,
+	// across the two knuckles along the fist axis (local X = pinky->index, Z = forward, -Y = back of the hand)
+	SetBladePoints(FVector(-0.5f, -1.8f, 1.4f), FVector(2.5f, -1.8f, 1.4f));
+	TraceRadius = 2.5f;
+	BladeSamples = 3;
+
+	MinDamageSpeed = 300.f;
+	DamagePerMomentum = 0.012f;   // a clean cross ~15 damage, a pipe swing ~30
+	ImpulseScale = 3.f;
+	HardSurfaceRestitution = 0.15f;
+	FleshVelocityKeep = 0.15f;
+	WhooshSpeed = 550.f;
+	SwingResetSpeed = 150.f;
+
+	HardHitSounds = FleshHitSounds;   // knuckles on a wall thud, they don't clang
+}
+
+FVector AMeleeFists::ComputeTargetWorld(const FTransform& CamXf) const
+{
+	FVector Local = bSimLeft ? LeftRestOffset : RestOffset;
+	if (bGuarding)
+	{
+		FVector Guard = GuardPose;
+		if (bSimLeft)
+		{
+			Guard.Y = -Guard.Y;
+		}
+		else
+		{
+			Guard += FVector(0.f, GuardOffset.X, GuardOffset.Y);   // the mouse steers the rear fist
+		}
+		Local += Guard;
+	}
+	return CamXf.TransformPosition(Local);
+}
+
+FVector AMeleeFists::AxisFor(bool bLeft, const FTransform& CamXf, const FVector& Hand) const
+{
+	const FVector Rest = bLeft ? LeftRestOffset : RestOffset;
+	const float Forward = static_cast<float>(CamXf.InverseTransformPosition(Hand).X - Rest.X);
+	const float Turn = FMath::SmoothStep(0.f, 1.f, FMath::Clamp(Forward / FMath::Max(PunchTurnCm, 1.f), 0.f, 1.f));
+	FVector Guard = RightAxisGuard.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	FVector Punch = RightAxisPunch.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	if (bLeft)
+	{
+		Guard.Y = -Guard.Y;
+		Punch.Y = -Punch.Y;
+	}
+	const FVector Local = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Guard, Punch), Turn).RotateVector(Guard);
+	return CamXf.TransformVectorNoScale(Local).GetSafeNormal();
+}
+
+FQuat AMeleeFists::ComputeTargetRotation(const FTransform& CamXf, const FVector& Hand, const FVector& /*RelVel*/) const
+{
+	const FVector Axis = AxisFor(bSimLeft, CamXf, Hand);
+	FVector Fwd = CamXf.GetUnitAxis(EAxis::X);
+	Fwd -= FVector::DotProduct(Fwd, Axis) * Axis;
+	if (!Fwd.Normalize())
+	{
+		Fwd = CamXf.GetUnitAxis(EAxis::Z);
+	}
+	return FRotationMatrix::MakeFromXZ(Axis, Fwd).ToQuat();
+}
+
+void AMeleeFists::SwapLeft()
+{
+	Swap(HandPos, LPos);
+	Swap(HandVel, LVel);
+	Swap(HandRot, LRot);
+	Swap(PrevBladePoints, LPrev);
+	Swap(HitThisSwing, LHits);
+	Swap(LocalBase, LBase);
+	Swap(LocalTip, LTip);
+}
+
+void AMeleeFists::SnapToTarget(const FTransform& CamXf)
+{
+	Super::SnapToTarget(CamXf);   // right fist (also places the actor)
+
+	// The left knuckles mirror the right ones across the fist's palm plane (see SetBladePoints above)
+	LBase = FVector(LocalBase.X, -LocalBase.Y, LocalBase.Z);
+	LTip = FVector(LocalTip.X, -LocalTip.Y, LocalTip.Z);
+
+	SwapLeft();
+	bSimLeft = true;
+	HandPos = ComputeTargetWorld(CamXf);
+	HandVel = FVector::ZeroVector;
+	HandRot = ComputeTargetRotation(CamXf, HandPos, FVector::ZeroVector);
+	GatherBladePoints(HandPos, HandRot, PrevBladePoints);
+	HitThisSwing.Reset();
+	bSimLeft = false;
+	SwapLeft();
+	LeftLastCam = CamXf.GetLocation();
+}
+
+void AMeleeFists::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);   // right fist (snaps both when holstered or teleported)
+
+	const UCameraComponent* Cam = Camera.Get();
+	if (!Cam || DeltaSeconds <= 0.f || IsHidden())
+	{
+		return;
+	}
+	const FTransform CamXf = Cam->GetComponentTransform();
+	const FVector CamPos = CamXf.GetLocation();
+	if (FVector::DistSquared(CamPos, LeftLastCam) > FMath::Square(TeleportSnapDistance))
+	{
+		LeftLastCam = CamPos;
+		return;
+	}
+	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
+	const FVector CamVel = (CamPos - LeftLastCam) / Dt;
+	LeftLastCam = CamPos;
+
+	SwapLeft();
+	bSimLeft = true;
+	const FVector Target = ComputeTargetWorld(CamXf);
+	const FVector StartTip = PrevBladePoints.Num() > 0 ? PrevBladePoints.Last() : HandPos;
+	SimulateHand(CamXf, CamVel, Dt, Target);
+	const float LeftTipSpeed = PrevBladePoints.Num() > 0 ? FVector::Dist(StartTip, PrevBladePoints.Last()) / Dt : 0.f;
+	if (LeftTipSpeed < SwingResetSpeed)
+	{
+		HitThisSwing.Reset();
+	}
+	const float RelSpeed = (HandVel - CamVel).Size();
+	const bool bFast = RelSpeed > WhooshSpeed;
+	if (bFast && !bLeftFast && PrevBladePoints.Num() > 0)
+	{
+		PlayRandom(WhooshSounds, PrevBladePoints.Last(), FMath::Clamp(RelSpeed / (WhooshSpeed * 2.5f), 0.3f, 1.f),
+			1.15f * FMath::FRandRange(0.94f, 1.06f));
+	}
+	bLeftFast = bFast;
+	bSimLeft = false;
+	SwapLeft();
+}
+
+void AMeleeFists::Thrust()
+{
+	const UCameraComponent* Cam = Camera.Get();
+	const UWorld* World = GetWorld();
+	if (!Cam || !World)
+	{
+		return;
+	}
+	const float Now = static_cast<float>(World->GetTimeSeconds());
+	if (Now - LastPunchTime < MinPunchInterval)
+	{
+		return;
+	}
+	LastPunchTime = Now;
+
+	const bool bLeft = bNextLeft;
+	bNextLeft = !bNextLeft;
+	const float Side = bLeft ? PunchAimBias.Y : -PunchAimBias.Y;   // in towards the centre line
+	const FVector Dir = (Cam->GetForwardVector() + Cam->GetRightVector() * Side + Cam->GetUpVector() * PunchAimBias.Z).GetSafeNormal();
+	const float Impulse = ThrustImpulse * (bLeft ? JabImpulseScale : 1.f);
+	if (bLeft)
+	{
+		LVel += Dir * (Impulse / MassKg);
+	}
+	else
+	{
+		HandVel += Dir * (Impulse / MassKg);
+	}
+}
+
+bool AMeleeFists::GetHandGrip(bool bRightHand, FVector& OutPos, FVector& OutAxis) const
+{
+	if (bRightHand)
+	{
+		OutPos = HandPos;
+		OutAxis = HandRot.GetForwardVector();
+	}
+	else
+	{
+		OutPos = LPos;
+		OutAxis = LRot.GetForwardVector();
+	}
+	return true;
 }
