@@ -93,7 +93,7 @@ public:
 	/** Extra forearm thickness on top of the MetaHuman body (1 = as built). Scales the forearm twist
 	 *  bones' cross-section, so the forearm gets thicker without getting longer. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman", meta = (ClampMin = 0.8, ClampMax = 1.6))
-	float ForearmGirthScale = 1.f;
+	float ForearmGirthScale = 1.55f;   // tuned in game: "thicker bulkier forearms like a lot more"
 
 	/** Hidden on the first-person body (with everything below them): head/neck and legs. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")

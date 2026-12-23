@@ -211,16 +211,16 @@ def main():
         if not mesh:
             unreal.log_warning("[G21] %s failed to import" % part)
             continue
+        # set_material + save_asset(only_if_is_dirty=False): assigning through static_materials while the
+        # mesh is still building in the background didn't survive an editor restart
         mats = mesh.get_editor_property("static_materials")
         for i, sm in enumerate(mats):
             slot = str(sm.get_editor_property("material_slot_name"))
             key = next((s for s in SETS if safe(s).lower() == safe(slot).lower()
                         or slot.lower().startswith(safe(s).lower()[:5])), None)
             if key:
-                sm.set_editor_property("material_interface", mis[key])
-                mats[i] = sm
-        mesh.set_editor_property("static_materials", mats)
-        eal.save_loaded_asset(mesh)
+                mesh.set_material(i, mis[key])
+        eal.save_asset(DST + "/SM_AH_G21_" + part, only_if_is_dirty=False)
         b = mesh.get_bounding_box()
         log("%-8s slots %s  bounds %s .. %s" % (part, [str(m.get_editor_property("material_slot_name")) for m in mats],
                                                  b.min, b.max))
