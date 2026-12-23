@@ -328,6 +328,74 @@ mix_in(dirt * 0.6, [0.050, 0.038, 0.027])
 rough_add += dirt * 0.16
 tick('dirt')
 
+# ---------------------------------------------------------------- v3: nails (grime under the free edge, in the folds)
+spec_add = np.zeros(N, np.float32)
+_bc0 = np.asarray(Image.open(EXP + 'T_Body_BC_VT.png').convert('RGB').resize((R, R), Image.BOX), np.float32) / 255
+lum0 = (_bc0[IY, IX] ** 2.2) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+del _bc0
+nail = np.zeros(N, np.float32); nail_edge = np.zeros(N, np.float32); nail_fold = np.zeros(N, np.float32)
+for s, S in sides.items():
+    for f in ('index', 'middle', 'ring', 'pinky', 'thumb'):
+        b2, b3 = B['%s_02_%s' % (f, s)], B['%s_03_%s' % (f, s)]
+        dd = unit(b3 - b2); Ld = float(np.linalg.norm(b3 - b2)) * 0.8
+        rel = pos - b3; al = rel @ dd; t = al / Ld
+        rad = np.linalg.norm(rel - al[:, None] * dd, axis=-1)
+        near = (t > -0.15) & (t < 1.2) & (rad < 1.3)
+        if near.sum() < 50:
+            continue
+        # the nail plate is the palest part of the fingertip: its mean normal is where the nail faces
+        pale = near & (lum0 >= np.percentile(lum0[near], 72))
+        ndir = unit(nrm[pale].mean(0)); ndir = unit(ndir - (ndir @ dd) * dd)
+        face = nrm @ ndir
+        plate = near * smooth(0.45, 0.7, face) * smooth(0.05, 0.22, t) * smooth(1.12, 0.95, t)
+        nail = np.maximum(nail, plate)
+        # under the free edge: a dark crescent where the nail overhangs the tip
+        nail_edge = np.maximum(nail_edge, near * smooth(0.35, 0.6, face) * smooth(0.82, 0.95, t) * smooth(1.18, 1.03, t))
+        # side folds and cuticle: grime caught round the plate
+        fold = near * (smooth(0.25, 0.45, face) * smooth(0.7, 0.5, face)) * smooth(0.05, 0.25, t) * smooth(1.1, 0.9, t)
+        cut = near * smooth(0.4, 0.6, face) * smooth(0.02, 0.1, t) * smooth(0.24, 0.12, t)
+        nail_fold = np.maximum(nail_fold, np.maximum(fold, cut * 0.8))
+def _soften(v, sigma):
+    # the fingertips are low-poly: blur nail masks in texture space so they don't draw boxy outlines
+    F = np.zeros((R, R), np.float32); F[IY, IX] = v
+    W = np.zeros((R, R), np.float32); W[IY, IX] = 1
+    Fb = cv2.GaussianBlur(F, (0, 0), sigma); Wb = cv2.GaussianBlur(W, (0, 0), sigma)
+    return (Fb / np.maximum(Wb, 1e-4))[IY, IX]
+nail = _soften(nail, 2.5); nail_edge = _soften(nail_edge, 3.0); nail_fold = _soften(nail_fold, 3.5)
+grime_n = 0.6 + 0.4 * fbm(pos, 6.0, 2, 1300)
+mix_in(nail_edge * 0.6 * grime_n, [0.034, 0.024, 0.016])
+mix_in(nail_fold * 0.22 * grime_n, [0.05, 0.037, 0.026])
+rough_add += -0.22 * nail * (1 - nail_edge) + 0.12 * (nail_edge + nail_fold)
+spec_add += 0.25 * nail * (1 - nail_edge)
+tick('nails %.0f' % (nail > 0.5).sum())
+
+# ---------------------------------------------------------------- v3: sweat (patchy sheen + beads on the backs of the arms)
+sweaty = arm.astype(np.float32) * (0.35 + 0.65 * dorsal_amt)
+upper = UPPER_FULL[IY, IX].astype(np.float32)
+sweaty = np.maximum(sweaty, upper * 0.8)
+sheen = smooth(0.42, 0.68, fbm(pos, 0.9, 4, 1200)) * sweaty
+rough_add -= 0.20 * sheen * (1 - dirt)
+spec_add += 0.18 * sheen
+from scipy.spatial import cKDTree
+cand = np.nonzero((sweaty > 0.5) & (dirt < 0.3) & (nail < 0.1))[0]
+brng = np.random.default_rng(5150)
+centres = brng.choice(cand, size=min(len(cand), 2600), replace=False)
+tree = cKDTree(pos)
+bead = np.zeros(N, np.float32)
+for j in centres:
+    r_cm = brng.uniform(0.035, 0.11)
+    idx = tree.query_ball_point(pos[j], r_cm)
+    if not idx:
+        continue
+    idx = np.asarray(idx)
+    q = np.linalg.norm(pos[idx] - pos[j], axis=-1) / r_cm
+    dome = np.sqrt(np.clip(1 - q * q, 0, 1))
+    height[idx] += dome * r_cm * 10 * 0.35          # mm: a bead stands ~1/3 of its radius
+    bead[idx] = np.maximum(bead[idx], dome)
+rough_add -= 0.35 * smooth(0.0, 0.5, bead)
+spec_add += 0.3 * smooth(0.0, 0.5, bead)
+tick('sweat beads %d' % len(centres))
+
 # ---------------------------------------------------------------- full-image layers: forearm hair strokes
 HAIR = np.zeros((R, R), np.float32)
 T_FULL = np.full((R, R), -1.0, np.float32)
@@ -391,7 +459,7 @@ tick('N')
 # ---------------------------------------------------------------- SRMF: roughness (G), specular (R)
 SR = np.asarray(Image.open(EXP + 'T_Body_SRMF_VT.png').resize((R, R), Image.BOX), np.float32).copy()
 SR[IY, IX, 1] = np.clip(SR[IY, IX, 1] + rough_add * 255, 0, 255)
-SR[IY, IX, 0] = np.clip(SR[IY, IX, 0] * (1 - dirt * 0.35), 0, 255)
+SR[IY, IX, 0] = np.clip(SR[IY, IX, 0] * (1 - dirt * 0.35) * (1 + spec_add), 0, 255)
 Image.fromarray(SR.astype(np.uint8)).save(OUT + 'T_Body_SRMF_AH.png')
 tick('SRMF')
-np.savez_compressed('/home/claude/bake/masks.npz', IY=IY, IX=IX, cuts=cut_healed + cut_recent, veins=veins, dirt=dirt, scar=scar_a, spots=spots, hair=hair)
+np.savez_compressed('/home/claude/bake/masks.npz', IY=IY, IX=IX, nail=nail, nail_edge=nail_edge, nail_fold=nail_fold, sheen=sheen, bead=bead, cuts=cut_healed + cut_recent, veins=veins, dirt=dirt, scar=scar_a, spots=spots, hair=hair)
