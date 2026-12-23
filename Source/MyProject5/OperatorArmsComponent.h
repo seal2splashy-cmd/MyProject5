@@ -405,6 +405,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
 	float ThumbTipBendDegrees = 12.f;
 
+	/** Pistol grip: choose the elbow so the forearm runs along the hand (wrist stays near neutral, the hand
+	 *  isn't twisted off the grip by the wrist limits). Natural weight keeps it near the usual elbow pole. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	bool bContactElbowSearch = true;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 2))
+	float ContactElbowNaturalWeight = 0.35f;
+
+	/** Extra wrist range (each way) while holding the pistol grip, degrees. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 30))
+	float ContactWristExtraDegrees = 15.f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 

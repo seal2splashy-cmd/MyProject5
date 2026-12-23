@@ -1350,7 +1350,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		PoleCam.Y = -PoleCam.Y;
 	}
 	PoleCam += ElbowExtraCam;
-	const FVector Pole = GetRelativeTransform().GetRotation().UnrotateVector(PoleCam.GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f)));
+	FVector Pole = GetRelativeTransform().GetRotation().UnrotateVector(PoleCam.GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f)));
 
 	// 3. Two-bone IK from the (moved) shoulder to a wrist position
 	FVector Elbow = A.E0;
@@ -1415,8 +1415,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const FVector V = SwingAxis * SwingAngle;
 		float Flex = static_cast<float>(FVector::DotProduct(V, A.FlexAxis));
 		float Dev = static_cast<float>(FVector::DotProduct(V, A.DevAxis));
-		const float FlexLimit = FMath::DegreesToRadians(Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees);
-		const float DevLimit = FMath::DegreesToRadians(Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees);
+		const float Extra = bContact ? ContactWristExtraDegrees : 0.f;   // a firm pistol grip cants the wrist further
+		const float FlexLimit = FMath::DegreesToRadians((Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees) + Extra);
+		const float DevLimit = FMath::DegreesToRadians((Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees) + Extra);
 		const float Ellipse = FMath::Square(Flex / FMath::Max(FlexLimit, 0.01f)) + FMath::Square(Dev / FMath::Max(DevLimit, 0.01f));
 		if (Ellipse > 1.f)
 		{
@@ -1431,6 +1432,42 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		return (Fore * SafeSwing * OutTwist).GetNormalized();
 	};
 
+	if (bContact && bContactElbowSearch)
+	{
+		// Pistol grip: pick the elbow on its circle that lines the forearm up behind the hand (a shooter's
+		// forearm runs along the hand, not up into it), staying near the natural elbow direction.
+		const FVector ToW = WristTarget - S;
+		const float Dist = FMath::Clamp(static_cast<float>(ToW.Size()), FMath::Abs(A.L1 - A.L2) + 0.1f, (A.L1 + A.L2) * 0.98f);
+		const FVector Dir = ToW.GetSafeNormal(UE_SMALL_NUMBER, MeshFwd);
+		const float Along = (A.L1 * A.L1 - A.L2 * A.L2 + Dist * Dist) / (2.f * Dist);
+		const float Height = FMath::Sqrt(FMath::Max(A.L1 * A.L1 - Along * Along, 0.f));
+		FVector P0 = (Pole - Dir * FVector::DotProduct(Pole, Dir)).GetSafeNormal();
+		if (P0.IsNearlyZero())
+		{
+			P0 = (MeshDown - Dir * FVector::DotProduct(MeshDown, Dir)).GetSafeNormal();
+		}
+		const FVector P1 = FVector::CrossProduct(Dir, P0).GetSafeNormal();
+		const FVector HandDir = QHand.RotateVector(A.Mid1 - A.H0).GetSafeNormal();
+		const FVector WristAt = S + Dir * Dist;
+		float BestScore = -1.e9f;
+		FVector BestPole = P0;
+		for (int32 k = -12; k <= 12; ++k)
+		{
+			const float Ang = FMath::DegreesToRadians(7.5f * k);
+			const FVector PD = P0 * FMath::Cos(Ang) + P1 * FMath::Sin(Ang);
+			const FVector E = S + Dir * Along + PD * Height;
+			const float Align = static_cast<float>(FVector::DotProduct((WristAt - E).GetSafeNormal(), HandDir));
+			const float Natural = static_cast<float>(FVector::DotProduct(PD, P0));
+			const float Up = static_cast<float>(FVector::DotProduct(PD, -MeshDown));
+			const float Score = Align + ContactElbowNaturalWeight * Natural - (Up > 0.2f ? 2.f * (Up - 0.2f) : 0.f);
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestPole = PD;
+			}
+		}
+		Pole = BestPole;
+	}
 	SolveChain(WristTarget);
 	FQuat SafeTwist = FQuat::Identity;
 	FQuat QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
