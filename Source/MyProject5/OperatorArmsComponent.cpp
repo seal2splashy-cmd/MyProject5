@@ -1125,6 +1125,14 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		{
 			const FQuat QT = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, A.TwistShares[t])).GetNormalized();
 			SetBoneRotationCS(A.Twists[t], QT * A.RTwists[t]);
+			// Extra forearm girth: the twist bones carry the forearm's muscle volume and are leaves, so
+			// scaling their cross-section (local Y/Z; X runs down the bone) thickens it without changing length
+			const int32 TwistIdx = GetBoneIndex(A.Twists[t]);
+			if (bFullBody && BoneSpaceTransforms.IsValidIndex(TwistIdx))
+			{
+				const float G = FMath::Clamp(ForearmGirthScale, 0.8f, 1.6f);
+				BoneSpaceTransforms[TwistIdx].SetScale3D(FVector(1.f, G, G));
+			}
 		}
 	}
 	else if (!A.Twist.IsNone())

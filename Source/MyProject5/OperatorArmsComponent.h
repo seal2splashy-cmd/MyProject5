@@ -90,6 +90,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
 	TSoftObjectPtr<UMaterialInterface> GloveMaterial;
 
+	/** Extra forearm thickness on top of the MetaHuman body (1 = as built). Scales the forearm twist
+	 *  bones' cross-section, so the forearm gets thicker without getting longer. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman", meta = (ClampMin = 0.8, ClampMax = 1.6))
+	float ForearmGirthScale = 1.f;
+
 	/** Hidden on the first-person body (with everything below them): head/neck and legs. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
 	TArray<FName> FirstPersonHiddenBones = { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") };
