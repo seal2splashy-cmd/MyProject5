@@ -59,6 +59,14 @@ for s in 'lr':
     rel = POS - E; along = rel @ ax
     rad = np.linalg.norm(rel - along[..., None] * ax, axis=-1)
     region |= COV & (((along / L > -0.12) & (along / L < 1.0) & (rad < 9.5)) | (np.linalg.norm(POS - W, axis=-1) < 24))
+UPPER_FULL = np.zeros((R, R), bool)
+for s in 'lr':
+    Su, Eu = B['upperarm_' + s], B['lowerarm_' + s]
+    ax = unit(Eu - Su); L = np.linalg.norm(Eu - Su)
+    rel = POS - Su; along = rel @ ax
+    rad = np.linalg.norm(rel - along[..., None] * ax, axis=-1)
+    UPPER_FULL |= COV & (along / L > 0.05) & (along / L < 1.02) & (rad < 11.0)
+region |= UPPER_FULL
 IY, IX = np.nonzero(region)
 pos = POS[IY, IX]; nrm = unit(NRM[IY, IX]); N = len(pos)
 tick('region %d' % N)
@@ -130,15 +138,41 @@ for si, (s, S) in enumerate(sides.items()):
     k = {n: to2(B['%s_01_%s' % (n, s)]) for n in ('index', 'middle', 'ring', 'pinky')}
     wr = to2(W); rad_side = to2(W + S['thumb'] * 2.5); uln_side = to2(W - S['thumb'] * 2.8)
     mids = [(k['index'] + k['middle']) / 2, (k['middle'] + k['ring']) / 2, (k['ring'] + k['pinky']) / 2]
-    arch = [mids[0] * 0.55, mids[1] * 0.5, mids[2] * 0.55]
-    segs = [(m * 0.88, a) for m, a in zip(mids, arch)]
-    segs += [(arch[0], arch[1]), (arch[1], arch[2]), (arch[0], rad_side), (arch[2], uln_side), (arch[1], wr * 0.3 + rad_side * 0.7)]
-    jit = (fbm(pos[hm], 0.22, 3, 61) - 0.5) * 7.0
+    web = to2((B['index_01_' + s] + B['thumb_02_' + s]) * 0.5)          # thumb web
+    vrng = np.random.default_rng(7 + (s == 'r'))
+    def vcurve(p0, p1, amp, n=36):
+        """smooth random-walk curve from p0 to p1 (mm), endpoints pinned"""
+        t = np.linspace(0, 1, n)[:, None]
+        base = p0 + (p1 - p0) * t
+        d = p1 - p0; nrm2 = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-6)
+        walk = np.cumsum(vrng.normal(0, 1, n)); walk -= np.linspace(walk[0], walk[-1], n)
+        walk = np.convolve(walk, np.ones(7) / 7, mode='same'); walk /= (np.abs(walk).max() + 1e-6)
+        return base + nrm2 * (walk * amp * np.sin(np.pi * t[:, 0]))[:, None]
+    trunk_r = rad_side * 0.9 + wr * 0.1                                 # cephalic origin (thumb side of wrist)
+    trunk_u = uln_side * 0.9 + wr * 0.1                                 # basilic origin (little-finger side)
+    join_r = mids[0] * 0.45 + trunk_r * 0.35
+    join_u = mids[2] * 0.45 + trunk_u * 0.35
+    curves = [  # (polyline, width at start mm, width at end mm)
+        (vcurve(mids[0] * 0.86, join_r, 3.0), 1.6, 2.6),
+        (vcurve(mids[1] * 0.86, (join_r + join_u) * 0.5 + (wr - (join_r + join_u) * 0.5) * 0.15, 3.5), 1.5, 2.4),
+        (vcurve(mids[2] * 0.86, join_u, 3.0), 1.5, 2.5),
+        (vcurve(join_r, trunk_r, 2.5), 2.6, 3.3),
+        (vcurve(join_u, trunk_u, 2.5), 2.5, 3.1),
+        (vcurve(web * 0.8 + mids[0] * 0.2, join_r * 0.6 + trunk_r * 0.4, 2.0), 1.3, 2.4),
+        (vcurve(join_r * 0.8 + mids[1] * 0.2, join_u * 0.8 + mids[1] * 0.2, 2.5), 1.6, 1.9),   # cross arch
+    ]
+    jit = (fbm(pos[hm], 0.3, 3, 61) - 0.5) * 1.5
     hv = np.zeros(len(P2), np.float32)
-    for a, b in segs:
-        ab = b - a; tt = np.clip(((P2 - a) @ ab) / (ab @ ab + 1e-6), 0, 1)
-        dist = np.linalg.norm(P2 - (a + tt[:, None] * ab), axis=-1) + jit
-        hv = np.maximum(hv, vein_profile(np.abs(dist), 3.0))
+    for poly, w0, w1 in curves:
+        nseg = len(poly) - 1
+        for i in range(nseg):
+            a2, b2 = poly[i], poly[i + 1]
+            ab = b2 - a2; tt = np.clip(((P2 - a2) @ ab) / (ab @ ab + 1e-6), 0, 1)
+            dist = np.linalg.norm(P2 - (a2 + tt[:, None] * ab), axis=-1) + jit
+            wdt = w0 + (w1 - w0) * (i + tt) / nseg
+            hv = np.maximum(hv, vein_profile(np.abs(dist), wdt * 1.25))
+    fade = smooth(0.30, 0.62, fbm(pos[hm], 0.45, 3, 91))                 # veins dip in and out of view
+    hv *= 0.35 + 0.65 * fade
     hv *= (0.75 + 0.5 * fbm(pos[hm], 0.8, 2, 71)) * smooth(0.1, 0.55, nrm[hm] @ S['dors'])
     v[hm] = np.maximum(v[hm], hv)
     veins = np.maximum(veins, v)
@@ -150,18 +184,20 @@ tick('veins')
 mott = fbm(pos, 0.25, 4, 101)
 albedo_mul *= 1 + ((mott - 0.5) * 0.14 * dorsal_amt)[:, None] * np.array([0.8, 1.0, 1.1], np.float32)
 albedo_mul *= 1 - 0.07 * dorsal_amt[:, None] * np.array([0.0, 0.25, 0.55], np.float32)
+upper = UPPER_FULL[IY, IX] & ~arm
+albedo_mul *= np.where(upper, 1 + (fbm(pos, 0.2, 4, 131) - 0.5) * 0.10, 1.0)[:, None]
 # lentigines: sparse spot field = cellular noise on the surface (distance to random 3D points)
 spots = np.zeros(N, np.float32)
 cand = np.nonzero(arm & (dorsal_amt > 0.5))[0]
-centres = pos[rng.choice(cand, size=min(len(cand), 650), replace=False)]
-radii = rng.uniform(0.6, 2.4, len(centres)); shades = rng.uniform(0.35, 1.0, len(centres))
+centres = pos[rng.choice(cand, size=min(len(cand), 240), replace=False)]
+radii = rng.lognormal(np.log(1.1), 0.45, len(centres)).clip(0.4, 3.2); shades = rng.uniform(0.18, 0.7, len(centres))
 cell = 0.6  # cm grid for neighbour search
 keys = np.floor(centres / cell).astype(np.int64)
 from collections import defaultdict
 grid = defaultdict(list)
 for i, kk in enumerate(map(tuple, keys)): grid[kk].append(i)
 pk = np.floor(pos / cell).astype(np.int64)
-irr = 0.75 + 0.5 * vnoise(pos, 6.0, 5)
+irr = 0.55 + 0.9 * fbm(pos, 5.0, 2, 5)                                 # ragged, irregular edges
 for kk, idxs in grid.items():
     near = np.all(np.abs(pk - np.array(kk)) <= 1, axis=1)
     if not near.any(): continue
@@ -221,6 +257,41 @@ for i in range(6):
     core = smooth(r_mm, r_mm * 0.4, dd); rim = np.clip(smooth(r_mm * 1.6, r_mm, dd) - core, 0, 1)
     scar_a = np.maximum(scar_a, core * 0.8); scar_h -= core * 0.25
     albedo_mul *= 1 - (rim * 0.12)[:, None]
+# small cuts: thin healed nicks all over the hands and forearms, a few recent (pink, scabbed)
+cut_healed = np.zeros(N, np.float32); cut_recent = np.zeros(N, np.float32); cut_scab = np.zeros(N, np.float32)
+crng = np.random.default_rng(4242)
+wts = np.zeros(N, np.float32)
+for S in sides.values():
+    wts += np.where(S['hand'], 1.0 + 1.5 * smooth(0.0, 0.6, nrm @ S['dors']), 0) + np.where(S['fore'], 0.35 + 0.5 * dorsal_amt, 0)
+wts = wts / wts.sum()
+NCUT = 46
+picks = crng.choice(N, size=NCUT, replace=False, p=wts)
+for ci, j in enumerate(picks):
+    c = pos[j]; n_ = nrm[j]
+    t1 = crng.normal(size=3); t1 -= n_ * (t1 @ n_); t1 /= np.linalg.norm(t1) + 1e-9; t2 = np.cross(n_, t1)
+    Lmm = float(np.clip(crng.lognormal(np.log(7.0), 0.55), 2.5, 28.0))
+    wmm = float(np.clip(0.28 + Lmm * 0.025 + crng.normal(0, 0.06), 0.22, 1.1))
+    bow = crng.normal(0, 0.07) * Lmm
+    recent = ci % 9 == 0
+    near = (np.linalg.norm(pos - c, axis=-1) * 10 < Lmm * 0.5 + 3.0) & (nrm @ n_ > 0.35)
+    q = (pos[near] - c) * 10; q -= np.outer(q @ n_, n_)                # tangent-plane mm coords
+    u = q @ t1; v = q @ t2
+    x = np.clip(2 * u / Lmm, -1, 1)
+    centre = bow * (1 - x * x)
+    taper = np.sqrt(np.clip(1 - x * x, 0, 1))
+    endfade = smooth(1.0, 0.85, np.abs(2 * u / Lmm))
+    half = np.maximum(wmm * 0.5 * taper, 0.06)
+    d = np.abs(v - centre)
+    m = smooth(half + 0.15, half * 0.5, d) * endfade
+    if recent:
+        cut_recent[near] = np.maximum(cut_recent[near], m)
+        cut_scab[near] = np.maximum(cut_scab[near], smooth(half * 0.55 + 0.05, half * 0.2, d) * endfade)
+    else:
+        cut_healed[near] = np.maximum(cut_healed[near], m * crng.uniform(0.55, 1.0))
+cut_healed *= arm; cut_recent *= arm; cut_scab *= arm
+height += cut_healed * 0.05 + cut_recent * 0.08 + cut_scab * 0.1
+rough_add += -cut_healed * 0.08 + cut_scab * 0.15
+print('small cuts', NCUT, 'texels', int((cut_healed > 0.3).sum()), int((cut_recent > 0.3).sum()))
 scar_a *= arm; scar_h *= arm
 height += scar_h
 rough_add -= scar_a * 0.14
@@ -253,7 +324,7 @@ for s, S in sides.items():
     dirt = np.maximum(dirt, np.maximum(hand_d, fore_d))
 dirt *= 0.55 + 0.45 * fbm(pos, 1.6, 3, 900)
 dirt = np.clip(dirt, 0, 1) * arm
-mix_in(dirt * 0.5, [0.055, 0.042, 0.030])
+mix_in(dirt * 0.6, [0.050, 0.038, 0.027])
 rough_add += dirt * 0.16
 tick('dirt')
 
@@ -296,6 +367,11 @@ lin = LIN[IY, IX] * albedo_mul
 lin = lin * (1 - mix_a[:, None]) + mix_rgb * mix_a[:, None]
 lum = lin @ lw
 lin = lin * (1 - scar_a[:, None] * 0.35) + (lum[:, None] * np.array([1.35, 1.15, 1.08]) * 1.25) * scar_a[:, None] * 0.35
+lum = lin @ lw
+healed_col = lum[:, None] * np.array([1.36, 1.12, 0.96]) * 1.3            # pale, slightly pink, desaturated
+lin = lin * (1 - cut_healed[:, None] * 0.55) + healed_col * cut_healed[:, None] * 0.55
+lin = lin * (1 - cut_recent[:, None] * 0.6) + np.array([0.30, 0.085, 0.07]) * cut_recent[:, None] * 0.6
+lin = lin * (1 - cut_scab[:, None] * 0.85) + np.array([0.07, 0.022, 0.016]) * cut_scab[:, None] * 0.85
 LIN[IY, IX] = np.nan_to_num(lin, nan=0.2)
 SRGB = np.where(LIN <= 0.0031308, LIN * 12.92, 1.055 * np.clip(LIN, 0, None) ** (1 / 2.4) - 0.055)
 OUTC = (np.clip(SRGB, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -318,4 +394,4 @@ SR[IY, IX, 1] = np.clip(SR[IY, IX, 1] + rough_add * 255, 0, 255)
 SR[IY, IX, 0] = np.clip(SR[IY, IX, 0] * (1 - dirt * 0.35), 0, 255)
 Image.fromarray(SR.astype(np.uint8)).save(OUT + 'T_Body_SRMF_AH.png')
 tick('SRMF')
-np.savez_compressed('/home/claude/bake/masks.npz', IY=IY, IX=IX, veins=veins, dirt=dirt, scar=scar_a, spots=spots, hair=hair)
+np.savez_compressed('/home/claude/bake/masks.npz', IY=IY, IX=IX, cuts=cut_healed + cut_recent, veins=veins, dirt=dirt, scar=scar_a, spots=spots, hair=hair)
