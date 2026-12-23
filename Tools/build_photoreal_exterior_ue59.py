@@ -1643,6 +1643,8 @@ def texture_set_in(folder):
     """{base, normal, orm, rough, height} textures in a folder, by their suffix."""
     eal = unreal.EditorAssetLibrary
     out = {}
+    if not eal.does_directory_exist(folder):
+        return None
     for p in eal.list_assets(folder, recursive=False, include_folder=False):
         p = str(p)
         name = p.split("/")[-1].split(".")[0]
