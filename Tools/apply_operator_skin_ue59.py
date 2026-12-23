@@ -93,7 +93,6 @@ def main():
     for name, (param, orig_name) in MAPS.items():
         tex = import_texture(name)
         copy_settings(tex, originals.get(orig_name), name.endswith("_N_AH"), name.endswith("_BC_AH"))
-        tex.post_edit_change()
         eal.save_loaded_asset(tex)
         ok = mel.set_material_instance_texture_parameter_value(mi, param, tex)
         log("%s -> %s : %s  (VT=%s sRGB=%s)" % (name, param, "ok" if ok else "PARAM NOT FOUND",
