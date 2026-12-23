@@ -82,9 +82,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
 	FVector BodyElbowPole = FVector(-0.25f, 0.5f, -1.f);
 
-	/** Put GloveMaterial on the body's skin (the hands are the only skin you see: gloved hands). */
+	/** Put GloveMaterial on the body's skin. Off: the operator is bare-armed (his MetaHuman skin shows). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
-	bool bGloveHands = true;
+	bool bGloveHands = false;
 
 	/** Built by Tools/build_metahuman_gear_materials_ue59.py. The profile's body_material_override wins. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")

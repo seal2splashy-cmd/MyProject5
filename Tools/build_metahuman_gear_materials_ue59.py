@@ -179,6 +179,10 @@ def fresh_material(directory, name):
 
 
 def finish(mat):
+    # these go on skeletal meshes (FP MetaHuman body, Gaunt, Husks) - without the usage flags the
+    # engine silently swaps in the grey default material in game
+    for prop in ("used_with_skeletal_mesh", "used_with_morph_targets"):
+        try_set(mat, [prop], True)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     return mat
