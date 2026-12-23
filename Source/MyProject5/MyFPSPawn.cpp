@@ -1,4 +1,5 @@
 #include "MyFPSPawn.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
@@ -1117,7 +1118,10 @@ void AMyFPSPawn::Tick(float DeltaTime)
     CameraComponent->SetWorldRotation(FinalRot);
 
     // ---- Aim down sights
-    const bool bCanAim = bIsAiming && !IsMeleeEquipped() && !bSprinting && !bIsSliding;
+    static IConsoleVariable* CVarForceAim = IConsoleManager::Get().RegisterConsoleVariable(TEXT("ah.ForceAim"), 0,
+        TEXT("1 = hold aim down sights (for screenshots / grip tuning)."), ECVF_Cheat);
+    const bool bWantsAim = bIsAiming || (CVarForceAim && CVarForceAim->GetInt() > 0);
+    const bool bCanAim = bWantsAim && !IsMeleeEquipped() && !bSprinting && !bIsSliding;
     AimAlpha = FMath::FInterpTo(AimAlpha, bCanAim ? 1.f : 0.f, DeltaTime, AimInSpeed);
 
     float TargetFOV = BaseFOV;

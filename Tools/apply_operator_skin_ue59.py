@@ -98,6 +98,11 @@ def main():
         log("%s -> %s : %s  (VT=%s sRGB=%s)" % (name, param, "ok" if ok else "PARAM NOT FOUND",
                                                tex.get_editor_property("virtual_texture_streaming"),
                                                tex.get_editor_property("srgb")))
+    # Tuned in game (corridor light): sun-tanned olive tone and drier, more porous skin.
+    mel.set_material_instance_vector_parameter_value(mi, "Basecolor Global Multiply Post-Bake",
+                                                     unreal.LinearColor(0.62, 0.70, 0.70, 1.0))
+    mel.set_material_instance_scalar_parameter_value(mi, "Micro Skin Normal Strength", 1.2)
+    mel.set_material_instance_scalar_parameter_value(mi, "Micro Skin Roughess", 1.18)   # (sic - MetaHuman's name)
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
     log("done - Operator now has the rugged veteran skin")
