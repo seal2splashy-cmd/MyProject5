@@ -60,7 +60,9 @@ PROFILES = {
                      ["pants", "trousers", "cargo"],
                      ["boot", "shoe"]],
         "hair": ["buzz", "short", "crew", "fade"],
-        "body_material_override": MAT_DIR + "/MI_AH_TacticalGlove.MI_AH_TacticalGlove",
+        # "" = the MetaHuman's own scanned skin on the FP hands/arms (looks far more real than a flat glove
+        # material over the whole body); put MAT_DIR + "/MI_AH_TacticalGlove.MI_AH_TacticalGlove" back for gloves
+        "body_material_override": "",
         "overlay_material": "",
     },
     "Husk": {
