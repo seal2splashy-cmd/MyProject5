@@ -103,6 +103,8 @@ def main():
                                                      unreal.LinearColor(0.62, 0.70, 0.70, 1.0))
     mel.set_material_instance_scalar_parameter_value(mi, "Micro Skin Normal Strength", 1.2)
     mel.set_material_instance_scalar_parameter_value(mi, "Micro Skin Roughess", 1.18)   # (sic - MetaHuman's name)
+    # a little more subsurface light bleed: fingers and the webbing glow when the torch is behind them
+    mel.set_material_instance_scalar_parameter_value(mi, "Scatter Distance Global Multiply Post-Bake", 1.25)
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
     log("done - Operator now has the rugged veteran skin")
