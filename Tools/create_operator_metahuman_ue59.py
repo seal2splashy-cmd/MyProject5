@@ -202,9 +202,16 @@ def set_body(sub, ch, targets):
         return
     changed = []
     for c in constraints:
+        # start clean: only the constraints we set below stay active (a re-run undoes old bad matches)
+        try:
+            c.set_editor_property("is_active", False)
+        except Exception:
+            pass
         cname = str(prop(c, "name")).lower().replace(" ", "_")
         for key, value in targets.items():
-            if key in cname:
+            # exact name match first-class; a substring only if it's the whole word (height must not
+            # hit shoulder_height / neck_to_waist must not hit waist)
+            if cname == key or cname in (key + "_circumference", key + "_girth", "body_" + key):
                 lo, hi = prop(c, "min_measurement"), prop(c, "max_measurement")
                 v = float(value)
                 if lo is not None and hi is not None and hi > lo:
@@ -296,7 +303,15 @@ def dress(sub, ch, cfg, items):
             for name, package in items:
                 if package in used:
                     continue
-                if key in name.lower():
+                low = name.lower()
+                # whole-token match on the item name (WI_Hair_S_BuzzCut -> hair, s, buzzcut); skip grooms
+                # unless this is the hair group, so "shoe" can't pick WI_Mustache_S_Horseshoe
+                tokens = low.replace("-", "_").split("_")
+                is_groom = any(g in low for g in ("hair", "beard", "mustache", "moustache", "goatee",
+                                                  "eyebrow", "eyelash", "fuzz"))
+                if group is not cfg.get("hair") and is_groom:
+                    continue
+                if key in tokens or any(t.startswith(key) for t in tokens):
                     pick = (name, package)
                     break
             if pick:
