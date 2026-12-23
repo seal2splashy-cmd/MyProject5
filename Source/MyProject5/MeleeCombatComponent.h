@@ -12,9 +12,12 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/TimerHandle.h"
 #include "MeleeCombatComponent.generated.h"
 
 class AMeleeWeapon;
+class UAHFxComponent;
+class UMaterialInterface;
 class UCameraComponent;
 class UInputAction;
 class UInputComponent;
@@ -78,7 +81,39 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee")
 	FName CameraComponentName = NAME_None;
 
+	// ---- Impact feel (every weapon's OnMeleeImpact): view jolt, a hit-stop on solid blows, sparks off metal,
+	//      dust off concrete/plaster/wood/dirt, blood spatter on the walls/floor behind flesh hits.
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact")
+	float ViewKickPerSpeed = 0.0028f;      // degrees per cm/s of impact speed
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact")
+	float MaxViewKick = 3.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact")
+	float HitStopMinSpeed = 650.f;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact", meta = (ClampMin = 0.01, ClampMax = 1))
+	float HitStopDilation = 0.12f;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact", meta = (ClampMin = 0, ClampMax = 0.2))
+	float HitStopSeconds = 0.055f;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact")
+	TSoftObjectPtr<UMaterialInterface> BloodSpatterDecal;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Impact")
+	TSoftObjectPtr<UMaterialInterface> BloodDropsDecal;
+
 private:
+	UFUNCTION()
+	void HandleImpact(const FHitResult& Hit, float ImpactSpeed, bool bHitFlesh);
+	void EndHitStop();
+	FTimerHandle HitStopTimer;
+	bool bInHitStop = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAHFxComponent> Fx;
+
 	UPROPERTY(Transient)
 	TObjectPtr<AMeleeWeapon> Weapon;
 

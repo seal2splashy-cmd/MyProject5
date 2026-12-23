@@ -59,6 +59,8 @@
 - UOperatorArmsComponent - PoseableMesh FP arms, two-bone IK + finger curl onto gun/melee grips (no anims).
   Uses SK_AH_OperatorArms_Meshy (Meshy gloved forearms on the same rig) when imported, else
   SK_AH_ContainmentOperator_FP (bPreferMeshyArms; Docs/OPERATOR_ARMS_MESHY.md)
+- UAHFxComponent - pooled world-space puffs (lit translucent sprites) and sparks from engine shapes: muzzle smoke,
+  bullet/melee impact dust, sparks off metal (materials: Tools/build_fx_materials_ue59.py)
 - UBodycamLensComponent - camera post-process bodycam look (barrel distortion via M_BodycamLens, fringing,
   grain, vignette, flat colour, slow exposure) + SetInterference / ReportInterference (driven by AGauntAnomaly),
   rolling shutter, glitch bursts (macroblocks, tear, crackle), dropped frames (camera hold), ForceGlitch

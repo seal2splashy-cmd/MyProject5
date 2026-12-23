@@ -20,6 +20,8 @@
 #include "CollisionShape.h"
 #include "Engine/HitResult.h"
 #include "GameFramework/Pawn.h"
+#include "AHFxComponent.h"
+#include "Components/BoxComponent.h"
 
 #define PATH_GUN_STATIC_MESH TEXT("/Game/Fab/GUN_Pistol_Orange/pistolorange.pistolorange")
 
@@ -48,6 +50,7 @@ AGun::AGun()
     SlideComp = MakePart(TEXT("SlideComp"));
     TriggerComp = MakePart(TEXT("TriggerComp"));
     MagComp = MakePart(TEXT("MagComp"));
+    Fx = CreateDefaultSubobject<UAHFxComponent>(TEXT("Fx"));
 
     // The old Fab pistol is optional. A ConstructorHelpers lookup logs an Error on every
     // editor start when it isn't in the project, so check the package exists first.
@@ -401,6 +404,27 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
         * (bCrouched ? 0.85f : 1.f)
         * (1.f + 0.3f * Fatigue01);
     LastShotRecoilPitch = RecoilPitch * Scale * FMath::FRandRange(0.9f, 1.1f);
+    RecoilOffsetVel += FVector(-RecoilKickBackSpeed, FMath::FRandRange(-0.15f, 0.15f) * RecoilKickBackSpeed, RecoilKickUpSpeed)
+        * Scale * FMath::FRandRange(0.9f, 1.1f);
+    if (Fx && bMuzzleSmoke)
+    {
+        // burning powder leaves the muzzle fast and stalls within ~20 cm; a lazier wisp comes out of the port
+        const FVector Fwd = EyeRotation.Vector();
+        const FVector Inherit = OwningPawn ? OwningPawn->GetVelocity() : FVector::ZeroVector;
+        for (int32 i = 0; i < 3; ++i)
+        {
+            Fx->Puff(MuzzleWorldLoc + Fwd * (2.f + 3.f * i), Inherit + Fwd * FMath::FRandRange(180.f, 420.f) + FMath::VRand() * 25.f,
+                FMath::FRandRange(3.f, 5.f), FMath::FRandRange(16.f, 26.f), FMath::FRandRange(0.7f, 1.3f), 0.32f,
+                FLinearColor(0.62f, 0.6f, 0.57f));
+        }
+        if (EquippedCamera)
+        {
+            const FQuat SwayQ = CurrentRelativeTransform.GetRotation() * BaseRelativeTransform.GetRotation().Inverse();
+            const FTransform& CamT = EquippedCamera->GetComponentTransform();
+            const FVector Port = CamT.TransformPosition(CurrentRelativeTransform.GetLocation() + SwayQ.RotateVector(EjectionPortOffset));
+            Fx->Puff(Port, Inherit + FVector(0.f, 0.f, 25.f) + FMath::VRand() * 8.f, 1.5f, 7.f, 1.1f, 0.22f, FLinearColor(0.6f, 0.6f, 0.58f));
+        }
+    }
     LastShotRecoilYaw = (RecoilRightBias + FMath::FRandRange(-RecoilYaw, RecoilYaw)) * Scale;
     FollowUpSpread = FMath::Min(FollowUpSpread + FollowUpSpreadDeg, FollowUpSpreadDeg * 4.f);
 
@@ -674,7 +698,16 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
 
     // Aiming brings the sights up to the eye line (MeshComp was set up at the hip position).
     const FVector HipLoc = BaseRelativeTransform.GetLocation();
-    FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset;
+    {
+        // recoil spring (camera space): the kick goes back into the hands and settles in ~0.15 s
+        const float SDt = FMath::Clamp(DeltaTime, 0.f, 0.033f);
+        const float W0 = 2.f * UE_PI * RecoilSpringHz;
+        const FVector Acc = -RecoilOffset * (W0 * W0) - RecoilOffsetVel * (2.f * RecoilSpringDamping * W0);
+        RecoilOffsetVel += Acc * SDt;
+        RecoilOffset += RecoilOffsetVel * SDt;
+        RecoilOffset = RecoilOffset.GetClampedToMaxSize(6.f);
+    }
+    FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset + RecoilOffset;
     FRotator DesiredRot = BaseRelativeTransform.GetRotation().Rotator() + CameraLocalRotOffset;
 
     // Note: the camera's owner is the pawn, not the controller, so this cast never
@@ -848,26 +881,155 @@ void AGun::UpdateMechanics(float DeltaSeconds)
     const float Pull = (LastFireTime > -100.f) ? FMath::Clamp(1.f - (static_cast<float>(W->GetTimeSeconds()) - LastFireTime) / 0.15f, 0.f, 1.f) : 0.f;
     TriggerComp->SetRelativeRotation(FRotator(-TriggerPullDegrees * Pull, 0.f, 0.f));
 
-    // Magazine: out of the bottom of the grip, then a fresh one in (along the raked grip)
-    float Drop = 0.f;
+    // Magazine. Timeline matches the support hand's reload path (UOperatorArmsComponent): hand at the magwell
+    // at 0.40 and 0.70, at the pouch at 0.55.
+    //   empty:    released and falls free at 0.12-0.18 (a real physics mag on the floor), new one in the hand
+    //             from 0.52, handed to the magwell 0.66-0.72, seated 0.72-0.80
+    //   tactical: pulled 6 cm out 0.12-0.30, taken by the hand 0.36-0.42, stowed at the pouch 0.53, new one
+    //             from 0.56, seated as above
+    const FVector Ax = GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+    const float OutCm = FMath::Min(6.f, MagDropCm);
+    auto Slot = [&](float DropCm) { return MagRestLocation - Ax * DropCm; };
+    const bool bHand = (W->GetTimeSeconds() - SupportHandTime) < 0.25;
+    const FVector HoldPoint = GripOffset - Ax * 2.f;   // where the palm closes on the magazine (mesh frame)
+    const FVector HandRel = bHand ? MeshComp->GetComponentTransform().InverseTransformPosition(SupportHandWorld) - HoldPoint
+                                  : Slot(OutCm);
+    FVector Rel = MagRestLocation;
     bool bMagVisible = true;
     if (bReloading)
     {
         const float P = GetReloadProgress();
-        if (P < 0.32f)
+        const float Seat = FMath::SmoothStep(0.72f, 0.80f, P);
+        const float ToWell = FMath::SmoothStep(0.66f, 0.72f, P);
+        if (bEmptyReload)
         {
-            Drop = FMath::SmoothStep(0.15f, 0.32f, P);
-            bMagVisible = P < 0.30f;
-        }
-        else if (P < 0.62f)
-        {
-            bMagVisible = false;
+            if (P < 0.18f)
+            {
+                Rel = Slot(OutCm * FMath::SmoothStep(0.12f, 0.18f, P));
+            }
+            else if (P < 0.52f)
+            {
+                if (!bDroppedThisReload)
+                {
+                    DropMagazine();
+                    bDroppedThisReload = true;
+                }
+                bMagVisible = false;
+            }
+            else if (P < 0.72f)
+            {
+                Rel = FMath::Lerp(HandRel, Slot(OutCm), ToWell);
+                bMagVisible = bHand || P > 0.66f;
+            }
+            else
+            {
+                Rel = Slot(OutCm * (1.f - Seat));
+            }
         }
         else
         {
-            Drop = 1.f - FMath::SmoothStep(0.62f, 0.80f, P);
+            if (P < 0.36f)
+            {
+                Rel = Slot(OutCm * FMath::SmoothStep(0.12f, 0.30f, P));
+            }
+            else if (P < 0.53f)
+            {
+                Rel = FMath::Lerp(Slot(OutCm), HandRel, FMath::SmoothStep(0.36f, 0.42f, P));
+            }
+            else if (P < 0.56f)
+            {
+                bMagVisible = false;               // into the pouch, the fresh one out
+            }
+            else if (P < 0.72f)
+            {
+                Rel = FMath::Lerp(HandRel, Slot(OutCm), ToWell);
+                bMagVisible = bHand || P > 0.66f;
+            }
+            else
+            {
+                Rel = Slot(OutCm * (1.f - Seat));
+            }
         }
     }
-    MagComp->SetRelativeLocation(MagRestLocation - GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector) * (MagDropCm * Drop));
+    else
+    {
+        bDroppedThisReload = false;
+    }
+    MagComp->SetRelativeLocation(Rel);
     MagComp->SetHiddenInGame(!bMagVisible);
+}
+
+void AGun::SetSupportHandForMag(const FVector& HandWorld)
+{
+    SupportHandWorld = HandWorld;
+    if (const UWorld* W = GetWorld())
+    {
+        SupportHandTime = static_cast<float>(W->GetTimeSeconds());
+    }
+}
+
+void AGun::DropMagazine()
+{
+    UWorld* W = GetWorld();
+    if (!W || !MagComp || !MagComp->GetStaticMesh() || !MeshComp)
+    {
+        return;
+    }
+    // a box body (the mesh has no collision of its own) carrying a copy of the magazine mesh
+    const FVector Ax = GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+    const FVector Fw = (FVector::ForwardVector - Ax * FVector::DotProduct(FVector::ForwardVector, Ax)).GetSafeNormal();
+    const FQuat BoxRotLocal = FRotationMatrix::MakeFromZX(Ax, Fw).ToQuat();   // box Z along the magazine
+    const FVector CentreLocal = MagComp->GetRelativeLocation() + GripOffset - Ax * 1.5f;
+    const FTransform MeshXf = MeshComp->GetComponentTransform();
+    const FTransform BoxLocal(BoxRotLocal, CentreLocal);
+    const FTransform BoxWorld = BoxLocal * MeshXf;
+
+    UBoxComponent* Box = nullptr;
+    const int32 MaxMags = 4;
+    if (DroppedMags.Num() < MaxMags)
+    {
+        Box = NewObject<UBoxComponent>(this);
+        Box->SetUsingAbsoluteLocation(true);
+        Box->SetUsingAbsoluteRotation(true);
+        Box->SetUsingAbsoluteScale(true);
+        Box->SetBoxExtent(FVector(1.6f, 1.15f, 5.4f));
+        Box->SetCollisionProfileName(TEXT("PhysicsActor"));
+        Box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+        Box->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+        Box->BodyInstance.bUseCCD = true;
+        Box->BodyInstance.SetMassOverride(0.25f);   // loaded-out empty .45 magazine ~ 80 g + spring/follower; heavier feels right
+        Box->SetHiddenInGame(true);
+        Box->RegisterComponent();
+        UStaticMeshComponent* Vis = NewObject<UStaticMeshComponent>(this);
+        Vis->SetStaticMesh(MagComp->GetStaticMesh());
+        for (int32 i = 0; i < MagComp->GetNumMaterials(); ++i)
+        {
+            Vis->SetMaterial(i, MagComp->GetMaterial(i));
+        }
+        Vis->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Vis->SetupAttachment(Box);
+        Vis->RegisterComponent();
+        Vis->SetHiddenInGame(false);
+        DroppedMags.Add(Box);
+    }
+    else
+    {
+        Box = DroppedMags[NextDroppedMag % DroppedMags.Num()];
+        NextDroppedMag = (NextDroppedMag + 1) % DroppedMags.Num();
+    }
+    if (!Box)
+    {
+        return;
+    }
+    Box->SetSimulatePhysics(false);
+    if (USceneComponent* Vis = Box->GetNumChildrenComponents() > 0 ? Box->GetChildComponent(0) : nullptr)
+    {
+        // the mesh's origin is the gun's pivot: put it back where it is relative to the box
+        Vis->SetRelativeTransform(FTransform(MagComp->GetRelativeLocation()) * BoxLocal.Inverse());
+    }
+    Box->SetWorldTransform(BoxWorld, false, nullptr, ETeleportType::TeleportPhysics);
+    Box->SetSimulatePhysics(true);
+    const FVector Inherit = GetAttachParentActor() ? GetAttachParentActor()->GetVelocity() : FVector::ZeroVector;
+    Box->SetPhysicsLinearVelocity(Inherit - MeshXf.TransformVectorNoScale(Ax) * 140.f);
+    Box->SetPhysicsAngularVelocityInRadians(FMath::VRand() * 2.f);
 }

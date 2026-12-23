@@ -4,6 +4,7 @@
 #include "ABullet.h"
 #include "AEnemy.h"
 #include "RealismUtils.h"
+#include "AHFxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -140,6 +141,38 @@ void ABullet::ImpactEffects(const FHitResult& Hit, bool bRicochet) const
     {
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Ricochet"), 2), Hit.ImpactPoint, 0.8f,
             FMath::FRandRange(0.9f, 1.15f), 4000.f);
+    }
+
+    // Debris: the gun that fired it owns a pooled FX component (dust off masonry/wood/dirt, sparks off metal)
+    if (UAHFxComponent* Fx = GetOwner() ? GetOwner()->FindComponentByClass<UAHFxComponent>() : nullptr)
+    {
+        const FVector N = Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+        const FVector P = Hit.ImpactPoint + N * 0.5f;
+        switch (Surface)
+        {
+        case AHRealism::ESurface::Metal:
+            Fx->Sparks(P, N, 6 + FMath::RoundToInt(8.f * Energy), 500.f * Energy + 150.f);
+            break;
+        case AHRealism::ESurface::Concrete:
+            Fx->Puff(P, N * 140.f * Energy, 2.f, 22.f, 1.4f, 0.45f, FLinearColor(0.62f, 0.6f, 0.56f));
+            Fx->Puff(P, N * 60.f + FMath::VRand() * 30.f, 3.f, 30.f, 2.2f, 0.25f, FLinearColor(0.6f, 0.58f, 0.55f));
+            if (bRicochet)
+            {
+                Fx->Sparks(P, N, 4, 400.f);
+            }
+            break;
+        case AHRealism::ESurface::Wood:
+        case AHRealism::ESurface::Dirt:
+        case AHRealism::ESurface::Grass:
+            Fx->Puff(P, N * 100.f * Energy, 2.f, 18.f, 1.2f, 0.4f, Surface == AHRealism::ESurface::Wood
+                ? FLinearColor(0.42f, 0.33f, 0.24f) : FLinearColor(0.3f, 0.26f, 0.2f));
+            break;
+        case AHRealism::ESurface::Flesh:
+            Fx->Puff(P, N * 80.f, 1.5f, 10.f, 0.5f, 0.55f, FLinearColor(0.16f, 0.01f, 0.01f));
+            break;
+        default:
+            break;
+        }
     }
 
     // Enemies near where it landed hear it and come to look - it can draw them away from you.

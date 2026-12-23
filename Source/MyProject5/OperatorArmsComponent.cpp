@@ -732,6 +732,23 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				OutTargets[Side].GripRadius = Weapon->GetGripRadius();
 				OutTargets[Side].bFist = Weapon->IsUnarmed();
 				OutSources[Side] = 1;
+				if (bMeleeContactGrip && bFullBody && !Weapon->IsUnarmed())
+				{
+					FHandTarget& T = OutTargets[Side];
+					T.bContact = true;
+					T.SecFwd = FVector::ZeroVector;          // knuckles away from the shoulder, as before
+					T.SecA = T.SecB = FMath::Max(Weapon->GetGripRadius(), 0.5f);
+					T.SecN = 2.f;                            // round handle
+					T.PalmAngle = Side == 0 ? 90.f : -90.f;
+					T.PalmPad = MeleePalmPadCm;
+					T.PalmRoll = 0.f;
+					T.Knuckle = MeleeKnuckle;
+					T.FingerR = ContactFingerRadius;
+					T.bTrigger = false;
+					T.bThumbFist = true;
+					T.ThumbBase = MeleeThumbDegrees;
+					T.ThumbOpposition = MeleeThumbOpposition;
+				}
 			}
 		}
 		return;
@@ -863,6 +880,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					T.TriggerPos = ToCam(TrigW);
 					T.TriggerPull = Pull;
 					T.ThumbBase = bFire ? FireThumbBase : SupportThumbBase;
+					T.bElbowSearch = true;
 					T.ThumbAim = ToCamDir(GunRot.RotateVector((bFire ? FireThumbAim : SupportThumbAim).GetSafeNormal()));
 				}
 			}
@@ -938,6 +956,8 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].bTrigger = Targets[i].bTrigger;
 			Out[i].TriggerPull = Targets[i].TriggerPull;
 			Out[i].ThumbBase = Targets[i].ThumbBase;
+			Out[i].bThumbFist = Targets[i].bThumbFist;
+			Out[i].bElbowSearch = Targets[i].bElbowSearch;
 			Out[i].TriggerPos = FMath::Lerp(From[i].TriggerPos, Targets[i].TriggerPos, A);
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
@@ -946,6 +966,18 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			if (Targets[i].GripRadius <= 0.f && A > 0.5f)
 			{
 				Out[i].GripRadius = 0.f;
+			}
+		}
+	}
+
+	// The support hand carries the magazine during a reload: tell the gun where it is
+	if (AGun* G = Gun.Get())
+	{
+		if (G->IsReloading() && Source[1] == 2)
+		{
+			if (const USceneComponent* Cam = GetAttachParent())
+			{
+				G->SetSupportHandForMag(Cam->GetComponentTransform().TransformPosition(Out[1].Grip));
 			}
 		}
 	}
@@ -1286,7 +1318,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	};
 	if (bContact)
 	{
-		SecEx = (T.SecFwd - Axis * FVector::DotProduct(T.SecFwd, Axis)).GetSafeNormal();
+		const FVector SecRef = T.SecFwd.IsNearlyZero() ? Hint : T.SecFwd;   // melee: knuckles away from the shoulder
+		SecEx = (SecRef - Axis * FVector::DotProduct(SecRef, Axis)).GetSafeNormal();
 		SecEy = FVector::CrossProduct(Axis, SecEx).GetSafeNormal();
 		bContact = !SecEx.IsNearlyZero() && !SecEy.IsNearlyZero();
 	}
@@ -1455,7 +1488,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		return (Fore * SafeSwing * OutTwist).GetNormalized();
 	};
 
-	if (bContact && bContactElbowSearch)
+	if (bContact && bContactElbowSearch && T.bElbowSearch)
 	{
 		// Pistol grip: pick the elbow on its circle that lines the forearm up behind the hand (a shooter's
 		// forearm runs along the hand, not up into it), staying near the natural elbow direction.
@@ -1611,6 +1644,18 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			bFiringJointsValid = FiringJoints.Num() == 12;
 		}
 
+		if (T.bThumbFist)
+		{
+			// hammer grip: the thumb closes over the index/middle like a fist thumb, opened by the handle
+			float Cum = 0.f;
+			const FQuat Opp(A.ThumbOppAxis, FMath::DegreesToRadians(FMath::Clamp(T.ThumbOpposition, 0.f, 60.f)));
+			for (int32 j = 0; j < 3; ++j)
+			{
+				Cum += FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(T.ThumbBase[j]), -20.f, 90.f));
+				SetBoneRotationCS(A.Digit[Thumb][j], QHandSafe * Opp * FQuat(A.DigitAxis[Thumb], Cum) * A.RDigit[Thumb][j]);
+			}
+		}
+		else
 		// thumb: metacarpal swung so the thumb's MCP lands on its target, phalanges along the aim
 		{
 			const FVector P0 = HandPos + QHandSafe.RotateVector(A.DigitPos[Thumb][0] - A.H0);

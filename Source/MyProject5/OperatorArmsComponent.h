@@ -410,6 +410,22 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
 	float ThumbTipBendDegrees = 12.f;
 
+	// ---------------- Melee contact grip ----------------
+	/** Melee handles use the contact grip too: palm flat against the round handle (measured palm depth),
+	 *  each finger bone closes until it touches, thumb wrapped over the fingers (offline: grip3.solve_handle). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	bool bMeleeContactGrip = true;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	float MeleePalmPadCm = 2.3f;
+	/** Middle knuckle position across the handle (X, towards the knuckles) and along it (H), cm. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	FVector2D MeleeKnuckle = FVector2D(0.f, 0.f);
+	/** Hammer-grip thumb joints (CMC, MCP, IP) and opposition, degrees. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	FVector MeleeThumbDegrees = FVector(10.f, 30.f, 45.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	float MeleeThumbOpposition = 20.f;
+
 	/** Pistol grip: choose the elbow so the forearm runs along the hand (wrist stays near neutral, the hand
 	 *  isn't twisted off the grip by the wrist limits). Natural weight keeps it near the usual elbow pole. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
@@ -487,7 +503,9 @@ private:
 		bool bTrigger = false;
 		FVector TriggerPos = FVector::ZeroVector;
 		float TriggerPull = 0.f;             // 0..1
-		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H)
+		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H); hammer grip: thumb joint degrees
+		bool bThumbFist = false;             // hammer grip (melee handles): thumb closes over the fingers
+		bool bElbowSearch = false;           // pistol: elbow chosen so the forearm runs along the hand
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left

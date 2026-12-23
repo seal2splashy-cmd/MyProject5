@@ -6,6 +6,8 @@
 
 class UStaticMeshComponent;
 class UPointLightComponent;
+class UAHFxComponent;
+class UBoxComponent;
 class ABullet;
 class UCameraComponent;
 class USoundBase;
@@ -110,6 +112,9 @@ public:
      */
     bool GetGripSection(FVector& OutCenter, FVector& OutAxis, FVector& OutForward, FVector& OutTrigger,
         FQuat& OutGunRot) const;
+
+    /** The operator arms report where the support hand is (world) while it carries a magazine in a reload. */
+    void SetSupportHandForMag(const FVector& HandWorld);
     float GetSectionExponent() const { return SectionExponent; }
     bool HasTriggerFace() const { return bHasTriggerFace; }
 
@@ -201,6 +206,40 @@ private:
     int32 NextCasing = 0;
 
     void EjectCasing();
+
+    // ---- Recoil through the hands: the gun is kicked back and up on a spring (the arms hold the grip, so
+    //      wrists and elbows take it); on top of the existing muzzle-flip rotation.
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
+    float RecoilKickBackSpeed = 95.f;      // cm/s per shot (before stacking/aim scales)
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
+    float RecoilKickUpSpeed = 28.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 2, ClampMax = 20))
+    float RecoilSpringHz = 7.f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0.1, ClampMax = 1.5))
+    float RecoilSpringDamping = 0.55f;
+
+    FVector RecoilOffset = FVector::ZeroVector, RecoilOffsetVel = FVector::ZeroVector;
+
+    // ---- Smoke: a burst from the muzzle and a wisp from the ejection port on each shot (UAHFxComponent)
+    UPROPERTY(VisibleAnywhere, Category = "Gun|FX")
+    TObjectPtr<UAHFxComponent> Fx;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|FX")
+    bool bMuzzleSmoke = true;
+
+    // ---- Magazines: the old one drops to the floor on an empty reload (kept by the hand on a tactical one),
+    //      the new one rides in the support hand from the pouch to the magwell.
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UBoxComponent>> DroppedMags;
+    int32 NextDroppedMag = 0;
+    bool bDroppedThisReload = false;
+    FVector SupportHandWorld = FVector::ZeroVector;
+    float SupportHandTime = -100.f;
+
+    void DropMagazine();
     float SlideLockAlpha = 0.f;
     FVector MagRestLocation = FVector::ZeroVector;
     FVector TriggerRestLocation = FVector::ZeroVector;

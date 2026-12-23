@@ -60,6 +60,9 @@ public:
 
     /** Something has hold of you (the Gaunt): no moving or looking, your view is dragged to its face. */
     void Grab(AActor* By, float Seconds);
+
+    /** A short pitch jolt of the view (degrees), e.g. a melee impact through the arms. Respects camera-shake settings. */
+    void AddViewKick(float Degrees) { LandingShakeImpulse = FMath::Max(LandingShakeImpulse, Degrees); }
     bool IsGrabbed() const { return bGrabbed; }
 
     // ---- Settings (AAHPlayerController applies the saved ones)
