@@ -101,6 +101,18 @@ public:
     /** Support wrist cammed forward: its fingers angle down this much more than the firing hand's. */
     float GetSupportAxisTiltDegrees() const { return SupportAxisTiltDeg; }
 
+    /**
+     * The grip's real cross-section for contact grips (world space): centre and axis as GetHandTargets,
+     * OutForward = the gun's forward (the section's depth direction is this with the axis taken out),
+     * OutTrigger = the trigger face, OutGunRot = the gun's camera-aligned frame (X fwd, Y right, Z up).
+     * Section shape: superellipse |x/HalfDepth|^Exp + |y/HalfWidth|^Exp = 1 (a rounded rectangle).
+     * Returns false when holstered or when the mesh has no measured section (SectionExponent <= 0).
+     */
+    bool GetGripSection(FVector& OutCenter, FVector& OutAxis, FVector& OutForward, FVector& OutTrigger,
+        FQuat& OutGunRot) const;
+    float GetSectionExponent() const { return SectionExponent; }
+    bool HasTriggerFace() const { return bHasTriggerFace; }
+
 protected:
     virtual void BeginPlay() override;
 
@@ -318,6 +330,17 @@ private:
 
     UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = -40, ClampMax = 40))
     float SupportAxisTiltDeg = 15.f;
+
+    /** Grip cross-section squareness for contact grips: 2 = oval, 4-5 = a real polymer frame's rounded
+     *  rectangle. 0 = not measured (the arms fall back to the oval wrap). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 0, ClampMax = 10))
+    float SectionExponent = 0.f;
+
+    /** Trigger face (where the finger pad presses), same frame as GripOffset. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hands")
+    FVector TriggerFaceOffset = FVector::ZeroVector;
+
+    bool bHasTriggerFace = false;
 
     /** Optional: a material (e.g. a Megascans-based polymer/steel MI) put on every slot of the
      *  pistol mesh when it exists. Empty / not imported = the mesh's own textures. */

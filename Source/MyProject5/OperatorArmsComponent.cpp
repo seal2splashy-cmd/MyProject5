@@ -477,6 +477,10 @@ bool UOperatorArmsComponent::CalibrateRig()
 			// rotating +angle about (dir x palm) swings the finger towards the palm
 			A.DigitAxis[d] = FVector::CrossProduct(Dir, A.Palmar).GetSafeNormal();
 
+			for (int32 j = 0; j < 3; ++j)
+			{
+				A.DigitPos[d][j] = DigitHead[Side][d][j];
+			}
 			const FVector Seg0 = DigitHead[Side][d][1] - DigitHead[Side][d][0];
 			const FVector Seg1 = DigitHead[Side][d][2] - DigitHead[Side][d][1];
 			A.DigitLen[d][0] = Seg0.Size();
@@ -802,6 +806,43 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				OutTargets[0].IndexCurl = FMath::Clamp(TriggerFingerCurl, 0.f, 1.f);
 			}
 			OutSources[0] = OutSources[1] = 2;
+
+			// Contact grip on the gun's measured section (both hands; the support hand only while it's on the gun)
+			FVector SecC, SecAx, SecFwdW, TrigW;
+			FQuat GunRot;
+			if (bPistolContactGrip && bFullBody && G->GetGripSection(SecC, SecAx, SecFwdW, TrigW, GunRot))
+			{
+				const float PullSpan = TriggerPullCurl - TriggerFingerCurl;
+				const float Pull = PullSpan > KINDA_SMALL_NUMBER
+					? FMath::Clamp((IndexCurl - TriggerFingerCurl) / PullSpan, 0.f, 1.f) : 0.f;
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					if (Side == 1 && G->IsReloading())
+					{
+						continue;   // the old wrap carries the support hand to the pouch and back
+					}
+					FHandTarget& T = OutTargets[Side];
+					const bool bFire = Side == 0;
+					T.bContact = true;
+					T.bSupportHull = !bFire;
+					T.Grip = ToCam(SecC);
+					T.Axis = ToCamDir(SecAx);
+					T.SecFwd = ToCamDir(SecFwdW);
+					T.SecA = G->GetGripRadius();
+					T.SecB = G->GetGripDepth();
+					T.SecN = G->GetSectionExponent();
+					T.PalmAngle = bFire ? FirePalmAngle : SupportPalmAngle;
+					T.PalmPad = bFire ? FirePalmPadCm : SupportPalmPadCm;
+					T.PalmRoll = bFire ? FirePalmRoll : SupportPalmRoll;
+					T.Knuckle = bFire ? FireKnuckle : SupportKnuckle;
+					T.FingerR = bFire ? ContactFingerRadius : SupportFingerRadius;
+					T.bTrigger = bFire && G->HasTriggerFace();
+					T.TriggerPos = ToCam(TrigW);
+					T.TriggerPull = Pull;
+					T.ThumbBase = bFire ? FireThumbBase : SupportThumbBase;
+					T.ThumbAim = ToCamDir(GunRot.RotateVector((bFire ? FireThumbAim : SupportThumbAim).GetSafeNormal()));
+				}
+			}
 		}
 	}
 }
@@ -860,6 +901,21 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].ThumbOpposition = Targets[i].ThumbOpposition;
 			Out[i].FwdHint = Targets[i].FwdHint;
 			Out[i].ThumbAim = Targets[i].ThumbAim;
+			Out[i].bContact = Targets[i].bContact;
+			Out[i].bSupportHull = Targets[i].bSupportHull;
+			Out[i].SecFwd = Targets[i].SecFwd;
+			Out[i].SecA = Targets[i].SecA;
+			Out[i].SecB = Targets[i].SecB;
+			Out[i].SecN = Targets[i].SecN;
+			Out[i].PalmAngle = Targets[i].PalmAngle;
+			Out[i].PalmPad = Targets[i].PalmPad;
+			Out[i].PalmRoll = Targets[i].PalmRoll;
+			Out[i].Knuckle = Targets[i].Knuckle;
+			Out[i].FingerR = Targets[i].FingerR;
+			Out[i].bTrigger = Targets[i].bTrigger;
+			Out[i].TriggerPull = Targets[i].TriggerPull;
+			Out[i].ThumbBase = Targets[i].ThumbBase;
+			Out[i].TriggerPos = FMath::Lerp(From[i].TriggerPos, Targets[i].TriggerPos, A);
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
 			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
@@ -897,8 +953,10 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	UpdateBody(Dt);
 
-	// camera space -> component space, then solve
+	// camera space -> component space, then solve (right first: the support hand wraps its fingers)
 	ResetPoseCache();
+	LastDt = Dt;
+	bFiringJointsValid = false;
 	const FTransform Rel = GetRelativeTransform();
 	for (int32 i = 0; i < 2; ++i)
 	{
@@ -907,6 +965,8 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		T.Axis = Rel.GetRotation().UnrotateVector(Out[i].Axis);
 		T.FwdHint = Rel.GetRotation().UnrotateVector(Out[i].FwdHint);
 		T.ThumbAim = Rel.GetRotation().UnrotateVector(Out[i].ThumbAim);
+		T.SecFwd = Rel.GetRotation().UnrotateVector(Out[i].SecFwd);
+		T.TriggerPos = Rel.InverseTransformPosition(Out[i].TriggerPos);
 
 		const FVector ElbowExtra = (HandVel[i] * (-ElbowDrag * Looseness)).GetClampedToMaxSize(0.6f);
 		const float Squeeze = FMath::Clamp(static_cast<float>(HandVel[i].Size()) / 300.f, 0.f, 1.f);
@@ -977,6 +1037,172 @@ static void AHArmsWrapOval(float SemiSide, float SemiDepth, const float BoneLen[
 	}
 }
 
+// ------------------------------------------------------------------ contact grip geometry
+// A grip cross-section as a convex polygon in the section plane (X across the grip towards the muzzle,
+// Y to the gun's right). Sd() is the polygon's (sharp-cornered) signed distance: < 0 inside.
+// Offline twin with renders: Tools/handsim/grip3.py.
+namespace AHGrip
+{
+	struct FHull
+	{
+		TArray<FVector2D, TInlineAllocator<64>> P, N;
+
+		void Build(TArray<FVector2D, TInlineAllocator<256>>& Pts)
+		{
+			P.Reset();
+			N.Reset();
+			Pts.Sort([](const FVector2D& L, const FVector2D& R) { return L.X < R.X || (L.X == R.X && L.Y < R.Y); });
+			auto Cross = [](const FVector2D& O, const FVector2D& A, const FVector2D& B)
+			{
+				return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X);
+			};
+			TArray<FVector2D, TInlineAllocator<128>> Lo, Up;
+			for (const FVector2D& Q : Pts)
+			{
+				while (Lo.Num() >= 2 && Cross(Lo[Lo.Num() - 2], Lo.Last(), Q) <= 0.f) { Lo.RemoveAt(Lo.Num() - 1); }
+				Lo.Add(Q);
+			}
+			for (int32 i = Pts.Num() - 1; i >= 0; --i)
+			{
+				const FVector2D& Q = Pts[i];
+				while (Up.Num() >= 2 && Cross(Up[Up.Num() - 2], Up.Last(), Q) <= 0.f) { Up.RemoveAt(Up.Num() - 1); }
+				Up.Add(Q);
+			}
+			for (int32 i = 0; i + 1 < Lo.Num(); ++i) { P.Add(Lo[i]); }
+			for (int32 i = 0; i + 1 < Up.Num(); ++i) { P.Add(Up[i]); }
+			for (int32 i = 0; i < P.Num(); ++i)
+			{
+				const FVector2D E = P[(i + 1) % P.Num()] - P[i];
+				N.Add(FVector2D(E.Y, -E.X).GetSafeNormal());
+			}
+		}
+
+		float Sd(const FVector2D& Q) const
+		{
+			float M = -1.e9f;
+			for (int32 i = 0; i < P.Num(); ++i)
+			{
+				M = FMath::Max(M, static_cast<float>(FVector2D::DotProduct(N[i], Q - P[i])));
+			}
+			return M;
+		}
+
+		float Support(const FVector2D& Dir) const
+		{
+			float M = -1.e9f;
+			for (const FVector2D& Q : P)
+			{
+				M = FMath::Max(M, static_cast<float>(FVector2D::DotProduct(Q, Dir)));
+			}
+			return M;
+		}
+	};
+
+	static void AddSuperellipse(TArray<FVector2D, TInlineAllocator<256>>& Out, float A, float B, float Exp, int32 K = 32)
+	{
+		const float E = 2.f / FMath::Max(Exp, 1.f);
+		for (int32 k = 0; k < K; ++k)
+		{
+			const float Ang = 2.f * UE_PI * k / K;
+			const float Cs = FMath::Cos(Ang), Sn = FMath::Sin(Ang);
+			Out.Add(FVector2D(B * FMath::Sign(Cs) * FMath::Pow(FMath::Abs(Cs), E), A * FMath::Sign(Sn) * FMath::Pow(FMath::Abs(Sn), E)));
+		}
+	}
+
+	static FVector2D Rot2(const FVector2D& D, float Ang)
+	{
+		const float Cs = FMath::Cos(Ang), Sn = FMath::Sin(Ang);
+		return FVector2D(Cs * D.X - Sn * D.Y, Sn * D.X + Cs * D.Y);
+	}
+
+	static bool SegClear(const FHull& H, const FVector2D& P, const FVector2D& D, float L, float R)
+	{
+		for (int32 i = 1; i <= 8; ++i)
+		{
+			if (H.Sd(P + D * (L * i / 8.f)) < R)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Close a 3-bone finger round the hull: each bone bends (from the previous bone's direction) as far as
+	 *  it can without its pad going inside, so it ends up touching. Bisection on the bend angle. */
+	static void March(const FHull& H, FVector2D P, FVector2D D, const float Len[3], float R, float Sign,
+		const float MaxBend[3], float Compress, float Out[3])
+	{
+		const float Lo = -0.35f;
+		D = D.GetSafeNormal();
+		for (int32 j = 0; j < 3; ++j)
+		{
+			const float Rj = FMath::Max(FMath::Min(R, H.Sd(P) - 0.02f) - Compress, 0.f);   // a joint already close: its clearance
+			float A = Lo, B = MaxBend[j], Th;
+			if (SegClear(H, P, Rot2(D, Sign * B), Len[j], Rj)) { Th = B; }
+			else if (!SegClear(H, P, Rot2(D, Sign * A), Len[j], Rj)) { Th = A; }
+			else
+			{
+				for (int32 It = 0; It < 12; ++It)
+				{
+					const float M = 0.5f * (A + B);
+					if (SegClear(H, P, Rot2(D, Sign * M), Len[j], Rj)) { A = M; } else { B = M; }
+				}
+				Th = A;
+			}
+			D = Rot2(D, Sign * Th);
+			P += D * Len[j];
+			Out[j] = Th;
+		}
+	}
+
+	/** Trigger finger: the last joint's pad on the trigger face, distal bone across the blade, the middle
+	 *  joint kept clear of the frame. Coarse grid + local refine (DIP coupled to 0.7 x PIP). */
+	static void TriggerIK(const FHull& H, const FVector2D& Q0, const FVector2D& D0, const float Len[3], float Sign,
+		const FVector2D& Trig, const FVector2D& CrossDir, float Out[3])
+	{
+		auto Cost = [&](float B0, float B1) -> float
+		{
+			FVector2D P = Q0, D = D0.GetSafeNormal(), P1 = Q0, P2 = Q0, D2 = D;
+			const float Bs[3] = { B0, B1, 0.7f * B1 };
+			for (int32 j = 0; j < 3; ++j)
+			{
+				D = Rot2(D, Sign * Bs[j]);
+				if (j == 1) { P1 = P; }
+				if (j == 2) { P2 = P; D2 = D; }
+				P += D * Len[j];
+			}
+			const FVector2D Pad = P2 + FVector2D(-D2.Y, D2.X) * (Sign * 0.6f);
+			return static_cast<float>(FVector2D::Distance(Pad, Trig)) + (H.Sd(P1) < 0.7f ? 2.f : 0.f)
+				+ 1.5f * (1.f - static_cast<float>(FVector2D::DotProduct(D2, CrossDir)));
+		};
+		float Best = 1.e9f, BB0 = 0.f, BB1 = 0.f;
+		for (int32 i = 0; i <= 26; ++i)
+		{
+			for (int32 k = 0; k <= 32; ++k)
+			{
+				const float B0 = -0.4f + 1.3f * i / 26.f, B1 = 1.6f * k / 32.f;
+				const float C = Cost(B0, B1);
+				if (C < Best) { Best = C; BB0 = B0; BB1 = B1; }
+			}
+		}
+		for (float Step = 0.025f; Step > 0.002f; Step *= 0.5f)
+		{
+			for (int32 Di = -1; Di <= 1; ++Di)
+			{
+				for (int32 Dk = -1; Dk <= 1; ++Dk)
+				{
+					const float B0 = FMath::Clamp(BB0 + Di * Step, -0.4f, 0.9f), B1 = FMath::Clamp(BB1 + Dk * Step, 0.f, 1.6f);
+					const float C = Cost(B0, B1);
+					if (C < Best) { Best = C; BB0 = B0; BB1 = B1; }
+				}
+			}
+		}
+		Out[0] = BB0;
+		Out[1] = BB1;
+		Out[2] = 0.7f * BB1;
+	}
+}
+
 void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHandTarget& T, const FVector& ElbowExtraCam, float Squeeze)
 {
 	const FVector MeshFwd = MeshBasis.GetAxisX();
@@ -1010,13 +1236,112 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			? MeshFwd : MeshBasis.GetAxisY();
 		HandFwd = (Fallback - Axis * FVector::DotProduct(Fallback, Axis)).GetSafeNormal();
 	}
-	const FQuat QHand = FRotationMatrix::MakeFromXY(HandFwd, -Axis).ToQuat() * A.HandBasisRest.Inverse();
+	FQuat QHand = FRotationMatrix::MakeFromXY(HandFwd, -Axis).ToQuat() * A.HandBasisRest.Inverse();
 
 	// 2. Where the handle's axis sits in the rest hand: under the knuckles, one palm pad + the
 	//    handle radius out from the bones (so the palm skin touches the handle surface).
 	const FVector GripRest = bWrap
 		? FMath::Lerp(A.H0, A.Mid1, GripAlongWrap) + A.Palmar * ((PalmPadCm + T.GripRadius) * InvScale)
 		: FMath::Lerp(A.H0, A.Mid1, GripAlong) + A.Palmar * (GripPalmDepth * A.PalmLen);
+
+	// 2b. Contact grip (pistols): palm flat on the real section's tangent line, middle knuckle placed by
+	//     position, palm rolled along the grip (Tools/handsim/grip3.py is the same maths, offline).
+	const int32 SideIdx = bRight ? 0 : 1;
+	bool bContact = T.bContact && bFullBody;
+	FVector SecEx = FVector::ForwardVector, SecEy = FVector::RightVector;
+	AHGrip::FHull Hull;
+	FVector ContactMcp = FVector::ZeroVector;
+	auto To2 = [&](const FVector& P, float& OutH) -> FVector2D
+	{
+		const FVector D = P - T.Grip;
+		OutH = static_cast<float>(FVector::DotProduct(D, Axis));
+		return FVector2D(FVector::DotProduct(D, SecEx), FVector::DotProduct(D, SecEy));
+	};
+	auto To3 = [&](const FVector2D& Q, float H) -> FVector
+	{
+		return T.Grip + SecEx * Q.X + SecEy * Q.Y + Axis * H;
+	};
+	if (bContact)
+	{
+		SecEx = (T.SecFwd - Axis * FVector::DotProduct(T.SecFwd, Axis)).GetSafeNormal();
+		SecEy = FVector::CrossProduct(Axis, SecEx).GetSafeNormal();
+		bContact = !SecEx.IsNearlyZero() && !SecEy.IsNearlyZero();
+	}
+	if (bContact)
+	{
+		TArray<FVector2D, TInlineAllocator<256>> Pts;
+		AHGrip::AddSuperellipse(Pts, T.SecA, T.SecB, T.SecN);
+		if (T.bSupportHull && bFiringJointsValid)
+		{
+			// the support fingers close round the firing fingers (middle/ring/pinky, below the guard)
+			for (int32 F = 0; F + 3 < FiringJoints.Num(); F += 4)
+			{
+				for (int32 Sg = 0; Sg < 3; ++Sg)
+				{
+					for (int32 K = 0; K < 3; ++K)
+					{
+						float H = 0.f;
+						const FVector2D Q = To2(FMath::Lerp(FiringJoints[F + Sg], FiringJoints[F + Sg + 1], 0.5f * K), H);
+						if (H > 2.5f)
+						{
+							continue;
+						}
+						for (int32 C8 = 0; C8 < 8; ++C8)
+						{
+							const float Ang = C8 * UE_PI / 4.f;
+							Pts.Add(Q + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * FiringFingerHullRadius);
+						}
+					}
+				}
+			}
+		}
+		Hull.Build(Pts);
+
+		const float SideSign = bRight ? 1.f : -1.f;
+		const float Phi = FMath::DegreesToRadians(T.PalmAngle);
+		const FVector2D N2(FMath::Cos(Phi), FMath::Sin(Phi));
+		const FVector2D Tang = FVector2D(N2.Y, -N2.X) * SideSign;   // the way the fingers travel round the grip
+		const FVector N3 = SecEx * N2.X + SecEy * N2.Y;
+		FVector Fwd = SecEx * Tang.X + SecEy * Tang.Y;
+		if (!FMath::IsNearlyZero(T.PalmRoll))
+		{
+			Fwd = FQuat(FVector::CrossProduct(Fwd, Axis).GetSafeNormal(), FMath::DegreesToRadians(T.PalmRoll)).RotateVector(Fwd);
+		}
+		const FQuat QC = FRotationMatrix::MakeFromXY(Fwd, -Axis).ToQuat() * A.HandBasisRest.Inverse();
+		if (FVector::DotProduct(QC.RotateVector(A.Palmar), -N3) > 0.5f && FMath::Abs(Tang.X) > 0.05f)
+		{
+			const FVector2D QLine = N2 * (Hull.Support(N2) + T.PalmPad);
+			const float SAlong = (T.Knuckle.X - QLine.X) / Tang.X;
+			ContactMcp = To3(QLine + Tang * SAlong, T.Knuckle.Y);
+			QHand = QC;
+		}
+		else
+		{
+			bContact = false;   // the hand would face away from the grip: keep the old wrap
+		}
+	}
+	const FVector AnchorRest = bContact ? A.Mid1 : GripRest;
+	const FVector AnchorTarget = bContact ? ContactMcp : T.Grip;
+	FVector WristTarget = AnchorTarget - QHand.RotateVector(AnchorRest - A.W0);
+
+	// Switching between the contact grip and the old wrap (support hand leaving for a reload): ease over
+	if (bHasLastHand[SideIdx] && bContact != bWasContact[SideIdx])
+	{
+		ModeFromQ[SideIdx] = LastQHand[SideIdx];
+		ModeFromWrist[SideIdx] = LastWristTarget[SideIdx];
+		ModeBlend[SideIdx] = 0.f;
+	}
+	bWasContact[SideIdx] = bContact;
+	if (ModeBlend[SideIdx] < 1.f)
+	{
+		ModeBlend[SideIdx] = FMath::Min(1.f, ModeBlend[SideIdx] + LastDt / 0.2f);
+		const float MB = FMath::SmoothStep(0.f, 1.f, ModeBlend[SideIdx]);
+		QHand = FQuat::Slerp(ModeFromQ[SideIdx], QHand, MB).GetNormalized();
+		WristTarget = FMath::Lerp(ModeFromWrist[SideIdx], WristTarget, MB);
+	}
+	LastQHand[SideIdx] = QHand;
+	LastWristTarget[SideIdx] = WristTarget;
+	bHasLastHand[SideIdx] = true;
 
 	// Elbow points down-and-out, and drags behind a fast-moving hand
 	FVector PoleCam = (bFullBody ? BodyElbowPole : ElbowPole).GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f));
@@ -1106,14 +1431,15 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		return (Fore * SafeSwing * OutTwist).GetNormalized();
 	};
 
-	SolveChain(T.Grip - QHand.RotateVector(GripRest - A.W0));
+	SolveChain(WristTarget);
 	FQuat SafeTwist = FQuat::Identity;
 	FQuat QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
 	if (!QHandSafe.Equals(QHand, 1.e-3f))
 	{
 		// The hand can't turn that far: re-place the wrist so the fist still lands on the grip with
 		// the angle it CAN make, re-solve the arm, and clamp again against the new forearm.
-		SolveChain(T.Grip - QHandSafe.RotateVector(GripRest - A.W0));
+		const FVector Anchor = WristTarget + QHand.RotateVector(AnchorRest - A.W0);   // contact: the middle knuckle
+		SolveChain(Anchor - QHandSafe.RotateVector(AnchorRest - A.W0));
 		QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
 	}
 
@@ -1151,6 +1477,114 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	//    round the handle axis, so the joint bends are half the arcs either side of them - the
 	//    fingers close until they touch the surface and no further. A holding hand relaxes slightly
 	//    when still and clamps down as it speeds up; every finger also drifts a touch.
+	// 4a. Contact grip fingers: knuckle deviation lines each finger's curl up with the grip axis, then the
+	//     bones close onto the section (trigger finger: onto the trigger face); the thumbs go onto targets.
+	if (bContact)
+	{
+		const FVector HandPos = Wrist + QHandSafe.RotateVector(A.H0 - A.W0);
+		const float MaxBend[3] = {
+			FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees.X), 10.f, 120.f)),
+			FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees.Y), 10.f, 120.f)),
+			FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees.Z), 10.f, 120.f)) };
+		if (bRight)
+		{
+			FiringJoints.Reset();
+		}
+		for (int32 d = 0; d < Thumb; ++d)
+		{
+			const FVector P0 = HandPos + QHandSafe.RotateVector(A.DigitPos[d][0] - A.H0);
+			const FVector Dir0 = (A.DigitPos[d][1] - A.DigitPos[d][0]).GetSafeNormal();
+			const FVector AxW = QHandSafe.RotateVector(A.DigitAxis[d]);
+			const FVector TgtAx = FVector::DotProduct(AxW, Axis) > 0.f ? Axis : -Axis;
+			FQuat Qf = ClampQuatAngle(FQuat::FindBetweenNormals(AxW, TgtAx), FMath::DegreesToRadians(MaxKnuckleDeviation)) * QHandSafe;
+			const bool bTrig = d == Index && T.bTrigger;
+			FVector2D Trig2 = FVector2D::ZeroVector;
+			if (bTrig)
+			{
+				// the trigger finger runs at the trigger's height, above the guard bar
+				float TrigH = 0.f, Hm = 0.f;
+				Trig2 = To2(T.TriggerPos, TrigH);
+				To2(P0, Hm);
+				const float Dev = FMath::Asin(FMath::Clamp((TrigH + TriggerFingerRaise - Hm) / 5.f, -0.5f, 0.5f));
+				const FVector Spin = FVector::CrossProduct(Qf.RotateVector(Dir0), Axis).GetSafeNormal();
+				if (!Spin.IsNearlyZero())
+				{
+					Qf = FQuat(Spin, Dev) * Qf;
+				}
+			}
+			float H0 = 0.f;
+			const FVector2D Q0 = To2(P0, H0);
+			const FVector Dw = Qf.RotateVector(Dir0);
+			const FVector2D D0 = FVector2D(FVector::DotProduct(Dw, SecEx), FVector::DotProduct(Dw, SecEy)).GetSafeNormal();
+			const float Sign = FVector::DotProduct(Qf.RotateVector(A.DigitAxis[d]), Axis) > 0.f ? 1.f : -1.f;
+			float Bend[3];
+			if (bTrig)
+			{
+				const FVector2D Press = Trig2 + FVector2D(TriggerFingerInset - TriggerPullTravel * T.TriggerPull, 0.f);
+				AHGrip::TriggerIK(Hull, Q0, D0, A.DigitLen[d], Sign, Press, FVector2D(0.f, -1.f), Bend);
+			}
+			else
+			{
+				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.FingerR, Sign, MaxBend, ContactPadCompress, Bend);
+			}
+			float Cum = 0.f;
+			FQuat Qs[3];
+			for (int32 j = 0; j < 3; ++j)
+			{
+				Cum += Bend[j] - (j == 0 ? 0.f : A.DigitRestBend[d][j]);
+				Qs[j] = Qf * FQuat(A.DigitAxis[d], Cum);
+				SetBoneRotationCS(A.Digit[d][j], Qs[j] * A.RDigit[d][j]);
+			}
+			if (bRight && d != Index)
+			{
+				const FVector P1 = P0 + Qs[0].RotateVector(A.DigitPos[d][1] - A.DigitPos[d][0]);
+				const FVector P2 = P1 + Qs[1].RotateVector(A.DigitPos[d][2] - A.DigitPos[d][1]);
+				const FVector Tip = P2 + Qs[2].RotateVector((A.DigitPos[d][2] - A.DigitPos[d][1]) * 0.8f);
+				FiringJoints.Add(P0);
+				FiringJoints.Add(P1);
+				FiringJoints.Add(P2);
+				FiringJoints.Add(Tip);
+			}
+		}
+		if (bRight)
+		{
+			bFiringJointsValid = FiringJoints.Num() == 12;
+		}
+
+		// thumb: metacarpal swung so the thumb's MCP lands on its target, phalanges along the aim
+		{
+			const FVector P0 = HandPos + QHandSafe.RotateVector(A.DigitPos[Thumb][0] - A.H0);
+			const FVector Base = To3(FVector2D(T.ThumbBase.X, T.ThumbBase.Y), T.ThumbBase.Z);
+			const FVector Seg0 = (A.DigitPos[Thumb][1] - A.DigitPos[Thumb][0]).GetSafeNormal();
+			const FVector Seg1 = (A.DigitPos[Thumb][2] - A.DigitPos[Thumb][1]).GetSafeNormal();
+			const FQuat Q0 = ClampQuatAngle(FQuat::FindBetweenNormals(QHandSafe.RotateVector(Seg0), (Base - P0).GetSafeNormal()),
+				FMath::DegreesToRadians(75.f)) * QHandSafe;
+			FQuat Q1 = Q0;
+			if (!T.ThumbAim.IsNearlyZero())
+			{
+				Q1 = ClampQuatAngle(FQuat::FindBetweenNormals(Q0.RotateVector(Seg1), T.ThumbAim.GetSafeNormal()),
+					FMath::DegreesToRadians(80.f)) * Q0;
+			}
+			const FQuat Q2 = Q1 * FQuat(A.DigitAxis[Thumb], FMath::DegreesToRadians(ThumbTipBendDegrees));
+			SetBoneRotationCS(A.Digit[Thumb][0], Q0 * A.RDigit[Thumb][0]);
+			SetBoneRotationCS(A.Digit[Thumb][1], Q1 * A.RDigit[Thumb][1]);
+			SetBoneRotationCS(A.Digit[Thumb][2], Q2 * A.RDigit[Thumb][2]);
+		}
+
+		if (bDrawDebug)
+		{
+			const FTransform& C = GetComponentTransform();
+			UWorld* World = GetWorld();
+			for (int32 i = 0; i < Hull.P.Num(); ++i)
+			{
+				DrawDebugLine(World, C.TransformPosition(To3(Hull.P[i], 0.f)), C.TransformPosition(To3(Hull.P[(i + 1) % Hull.P.Num()], 0.f)),
+					bRight ? FColor::Yellow : FColor::Cyan, false, -1.f, SDPG_Foreground, 0.1f);
+			}
+			DrawDebugSphere(World, C.TransformPosition(ContactMcp), 0.6f, 6, FColor::Red, false, -1.f, SDPG_Foreground);
+		}
+		return;
+	}
+
 	const float Relax = FMath::Min(GripSqueeze * Looseness, 0.35f) * (1.f - Squeeze);
 	const float WrapR = (T.GripRadius + FingerPadCm) * InvScale;
 	for (int32 d = 0; d < NumDigits; ++d)

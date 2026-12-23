@@ -136,8 +136,11 @@ void AGun::BeginPlay()
 
         GripOffset = FVector(-3.f, 0.f, -7.f);
         GripAxis = FVector(0.37f, 0.f, 0.929f);
-        GripRadiusCm = 1.38f;
-        GripDepthCm = 2.71f;
+        GripRadiusCm = 1.39f;   // mesh slices: 2.78 wide x 5.5 deep, a rounded rectangle (exponent ~4.5)
+        GripDepthCm = 2.75f;
+        SectionExponent = 4.5f;
+        TriggerFaceOffset = FVector(0.971f, 0.f, -4.375f);
+        bHasTriggerFace = true;
         // Support hand: palm heel on the exposed left panel, fingers clamped over the firing fingers
         // (firing fist ~1.8 cm thick round the front strap), index tight under the trigger guard
         SupportHandOffset = FVector(1.f, -0.6f, -1.5f);
@@ -680,6 +683,24 @@ bool AGun::GetHandTargets(FVector& OutRightGrip, FVector& OutLeftGrip, FVector& 
     OutRightGrip = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset));
     OutLeftGrip  = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset + SupportHandOffset));
     OutAxis      = Cam.TransformVectorNoScale(SwayDelta.RotateVector(GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)));
+    return true;
+}
+
+bool AGun::GetGripSection(FVector& OutCenter, FVector& OutAxis, FVector& OutForward, FVector& OutTrigger,
+    FQuat& OutGunRot) const
+{
+    if (!EquippedCamera || IsHidden() || SectionExponent <= 0.f)
+    {
+        return false;
+    }
+    const FQuat SwayDelta = CurrentRelativeTransform.GetRotation() * BaseRelativeTransform.GetRotation().Inverse();
+    const FVector Pivot = CurrentRelativeTransform.GetLocation();
+    const FTransform& Cam = EquippedCamera->GetComponentTransform();
+    OutCenter = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset));
+    OutAxis = Cam.TransformVectorNoScale(SwayDelta.RotateVector(GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)));
+    OutForward = Cam.TransformVectorNoScale(SwayDelta.RotateVector(FVector::ForwardVector));
+    OutTrigger = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(TriggerFaceOffset));
+    OutGunRot = Cam.GetRotation() * SwayDelta;
     return true;
 }
 

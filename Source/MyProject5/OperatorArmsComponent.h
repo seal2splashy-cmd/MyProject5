@@ -333,6 +333,78 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.15, ClampMax = 0.25))
 	float SwitchBlendTime = 0.2f;
 
+	// ---------------- Pistol contact grip ----------------
+	// Solved offline against the real MetaHuman hand and the Glock 21 mesh (Tools/handsim/grip3.py renders it):
+	// the palm lies flat on the grip's real cross-section (a rounded rectangle), the knuckles are placed by
+	// position, and every finger bone closes until it touches the section (contact marching). The trigger
+	// finger is aimed so its last joint sits on the trigger face; the thumbs are put on targets. Section
+	// coordinates: X towards the muzzle (across the grip), Y to the gun's right, H up the grip axis, cm.
+
+	/** Use the contact grip on guns that report a measured section (AGun::GetGripSection). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	bool bPistolContactGrip = true;
+
+	/** Firing palm: direction of its normal round the section (deg; 90 = flat on the right panel, more =
+	 *  wrapping round towards the backstrap), skin thickness under the knuckles, and where the middle
+	 *  knuckle sits (section X, height H). Roll tilts the palm along the grip so the wrist drops below
+	 *  the beavertail (forearm behind the bore, high grip). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float FirePalmAngle = 102.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float FirePalmPadCm = 2.3f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector2D FireKnuckle = FVector2D(0.4f, 1.2f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float FirePalmRoll = 22.f;
+
+	/** Firing thumb: its MCP joint goes here (section X, Y, H - left of the frame, under the beavertail) and
+	 *  the thumb points along FireThumbAim (gun frame: X fwd, Y right, Z up). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector FireThumbBase = FVector(-2.6f, -3.0f, 2.8f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector FireThumbAim = FVector(0.97f, -0.15f, -0.1f);
+
+	/** Support palm (left panel + the firing fingertips), knuckles, roll, thumb - as above. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float SupportPalmAngle = -100.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float SupportPalmPadCm = 2.0f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector2D SupportKnuckle = FVector2D(1.0f, 0.0f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float SupportPalmRoll = 4.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector SupportThumbBase = FVector(0.0f, -2.7f, 2.0f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector SupportThumbAim = FVector(0.97f, 0.f, -0.25f);
+
+	/** Finger bone-to-skin radius (MetaHuman fingers: ~1.2 cm palmar), how much the pads squash, and
+	 *  the radius the firing fingers count as for the support hand that wraps over them. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0.3, ClampMax = 2))
+	float ContactFingerRadius = 1.15f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0.3, ClampMax = 2))
+	float SupportFingerRadius = 1.1f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.6))
+	float ContactPadCompress = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0.3, ClampMax = 2))
+	float FiringFingerHullRadius = 1.0f;
+
+	/** Knuckle (MCP) side-to-side freedom used to line each finger's curl up with the grip (deg). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
+	float MaxKnuckleDeviation = 28.f;
+
+	/** Trigger finger: runs this far above the trigger face point (clears the guard bar), presses this far
+	 *  in front of it, and the press point moves back this much on a pull (cm). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float TriggerFingerRaise = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float TriggerFingerInset = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	float TriggerPullTravel = 0.6f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
+	float ThumbTipBendDegrees = 12.f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
@@ -360,6 +432,7 @@ private:
 		FQuat RClav, RUpper, RLower, RTwist, RWrist, RHand;
 		FQuat RDigit[NumDigits][3];
 		FVector DigitAxis[NumDigits];      // curl axis per digit
+		FVector DigitPos[NumDigits][3];    // rest joint positions (component space)
 		FVector ThumbOppAxis;
 		FVector ThumbRestDir = FVector::ZeroVector;   // rest direction of the thumb's middle bone
 		FQuat HandBasisRest;
@@ -386,6 +459,19 @@ private:
 		float ThumbOpposition = -1.f;   // degrees override; <0 = default
 		FVector FwdHint = FVector::ZeroVector;   // camera space: where the knuckles point (zero = away from the shoulder)
 		FVector ThumbAim = FVector::ZeroVector;  // camera space: where the thumb should point (zero = natural)
+
+		// Contact grip (pistols): Grip = section centre, Axis = grip axis
+		bool bContact = false;
+		bool bSupportHull = false;           // wrap the firing hand's fingers, not the bare grip
+		FVector SecFwd = FVector::ForwardVector;   // the gun's forward
+		float SecA = 1.4f, SecB = 2.75f, SecN = 4.5f;
+		float PalmAngle = 90.f, PalmPad = 2.f, PalmRoll = 0.f;
+		FVector2D Knuckle = FVector2D::ZeroVector;
+		float FingerR = 1.15f;
+		bool bTrigger = false;
+		FVector TriggerPos = FVector::ZeroVector;
+		float TriggerPull = 0.f;             // 0..1
+		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H)
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left
@@ -435,6 +521,19 @@ private:
 	FVector PrevGrip[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	bool bHasPrevGrip[2] = { false, false };
 	int32 LastAmmo = -1;
+
+	// contact grip: firing finger joints (component space) the support hand wraps, and a short blend when a
+	// hand switches between the contact grip and the old wrap (reload: the support hand leaves the gun)
+	TArray<FVector, TInlineAllocator<16>> FiringJoints;
+	bool bFiringJointsValid = false;
+	bool bWasContact[2] = { false, false };
+	float ModeBlend[2] = { 1.f, 1.f };
+	FQuat ModeFromQ[2] = { FQuat::Identity, FQuat::Identity };
+	FVector ModeFromWrist[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	FQuat LastQHand[2] = { FQuat::Identity, FQuat::Identity };
+	FVector LastWristTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	bool bHasLastHand[2] = { false, false };
+	float LastDt = 1.f / 60.f;
 
 	TWeakObjectPtr<AGun> Gun;
 	TWeakObjectPtr<UMeleeCombatComponent> Melee;
