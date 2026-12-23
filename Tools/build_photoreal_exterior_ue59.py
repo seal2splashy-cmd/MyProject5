@@ -1412,6 +1412,8 @@ def plan_all(site, bounds_of, trees, rocks, debris, containers, live_doors=None)
     plan_fence(plan, site)
     plan_forest(plan, site, trees, rocks, debris)
     plan_fog(plan, site)
+    # the forest path west of the old NavMeshBounds_Auto (x > -2750): enemies can follow you back into the trees
+    plan.navs.append({"label": "PE_NavBounds_ForestPath", "centre": (-4700.0, -300.0, 150.0), "extent": (2150.0, 1300.0, 450.0)})
     plan.doors = doors
     return plan
 
@@ -1898,9 +1900,24 @@ def build_ground_material(surf, fallback):
     n_out = "RGB" if cur.get("n_raw") else ""
     nrm = g.lerp(flat, cur["n"], g.scalar("NormalStrength", 1.0, x + 600, 700), x + 900, 600, b_out=n_out)
     mel.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+    set_usages(mat)
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+def set_usages(mat):
+    """Nanite + instancing usage flags up front (else the editor sets them on first use and dirties the asset)."""
+    fn = getattr(unreal.MaterialEditingLibrary, "set_material_usage", None)
+    if fn is None:
+        return
+    for name in ("MATUSAGE_NANITE", "MATUSAGE_INSTANCED_STATIC_MESHES", "MATUSAGE_STATIC_LIGHTING"):
+        u = enum_value("MaterialUsage", name)
+        if u is not None:
+            try:
+                fn(mat, u)
+            except Exception:
+                pass
 
 
 def build_world_material(name, ts, tile, tint=(1, 1, 1), grime=0.6, normal_strength=0.7, rough_scale=1.0):
@@ -1947,6 +1964,7 @@ def build_world_material(name, ts, tile, tint=(1, 1, 1), grime=0.6, normal_stren
     flat = g.node(unreal.MaterialExpressionConstant3Vector, -700, 200, constant=unreal.LinearColor(0, 0, 1, 1))
     nmix = g.lerp(flat, n, g.scalar("NormalStrength", normal_strength, -700, 300), -400, 150, b_out="RGB")
     mel.connect_material_property(nmix, "", unreal.MaterialProperty.MP_NORMAL)
+    set_usages(mat)
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
@@ -2212,7 +2230,7 @@ def spawn_ism_groups(actors_sub, kit, plan):
             comp = add_component(host, unreal.InstancedStaticMeshComponent, "%s_%d" % (mesh_name[:40], i))
             if comp is None:
                 continue
-            comp.set_editor_property("static_mesh", mesh)
+            comp.set_static_mesh(mesh)
             if not g["collide"]:
                 comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
                 try_set(comp, "can_ever_affect_navigation", False, quiet=True)
@@ -2250,7 +2268,7 @@ def spawn_trees(actors_sub, kit, plan, trees, wind):
             else:
                 comp = add_component(host, unreal.HierarchicalInstancedStaticMeshComponent, "%s_%s" % (tv["name"], t["band"]))
                 if comp is not None:
-                    comp.set_editor_property("static_mesh", tv["asset"])
+                    comp.set_static_mesh(tv["asset"])
                     comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             comps[key] = comp
         if comp is None:
@@ -2267,7 +2285,7 @@ def spawn_trees(actors_sub, kit, plan, trees, wind):
     if cyl is not None:
         col = add_component(host, unreal.InstancedStaticMeshComponent, "TrunkColliders")
         if col is not None:
-            col.set_editor_property("static_mesh", cyl)
+            col.set_static_mesh(cyl)
             col.set_visibility(False)
             try_set(col, "hidden_in_game", True, quiet=True)
             try_set(col, "cast_shadow", False, quiet=True)
