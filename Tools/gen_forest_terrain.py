@@ -69,7 +69,7 @@ PATH_HALF = 125.0                          # 2.5 m clear corridor
 ROAD = [(-8400.0, 4700.0), (-5200.0, 3900.0), (-2600.0, 3400.0), (-600.0, 3300.0), (4000.0, 3300.0),
         (9000.0, 3350.0), (13500.0, 3300.0), (15600.0, 3050.0), (16900.0, 2200.0), (17500.0, 900.0),
         (17300.0, -350.0), (16900.0, -900.0)]
-ROAD_SPUR = [(-700.0, 3300.0), (-900.0, 2200.0), (-700.0, 900.0)]    # road -> entrance forecourt
+ROAD_SPUR = [(-450.0, 3300.0), (-600.0, 2200.0), (-480.0, 900.0)]    # road -> entrance forecourt
 ROAD_HALF = 225.0                          # 4.5 m gravel
 YARD = (-1100.0, 16300.0, -3000.0, 4400.0) # fenced compound (fence on the west + north sides)
 
@@ -207,6 +207,39 @@ def build_field():
     groove *= smoothstep(-6600.0, -6000.0, X)                 # fades in from the far end
     H = H - groove
 
+    # puddle dips on the path, in the road ditches and on the clearing (the editor script floats water in them)
+    rng = np.random.default_rng(SEED + 5)
+    cands = []
+    for poly, n_want, off in ((PATH, 16, 0.0), (ROAD, 14, 330.0)):
+        pts = sample_poly(poly, 120.0)
+        idx = rng.choice(len(pts), size=min(len(pts), n_want * 3), replace=False)
+        for k in idx:
+            x, y, tx, ty = pts[k]
+            side = rng.choice((-1.0, 1.0))
+            cands.append((x - ty * side * off * (1.0 if off else 0.0), y + tx * side * off * (1.0 if off else 0.0),
+                          float(rng.uniform(55, 115)), float(rng.uniform(6, 10))))
+    for _ in range(8):
+        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0, CLEARING[2] * 0.9)
+        cands.append((CLEARING[0] + math.cos(a) * r, CLEARING[1] + math.sin(a) * r, float(rng.uniform(90, 170)),
+                      float(rng.uniform(5, 8))))
+    dips = []
+    for (x, y, rad, depth) in cands:
+        if np.hypot(x - PLAYER_START[0], y - PLAYER_START[1]) < 500 or dist_rect(np.array([x]), np.array([y]), BUILDING, 200.0)[0] < 1:
+            continue
+        if any(np.hypot(x - a, y - b) < 600 for a, b, _, _ in dips):
+            continue
+        dips.append((x, y, rad, depth))
+    for (x, y, rad, depth) in dips:
+        H = H - depth * np.exp(-((X - x) ** 2 + (Y - y) ** 2) / (rad * rad))
+    puddles = []
+    for (x, y, rad, depth) in dips:
+        zb = sample(xs, ys, H, x, y)
+        wl = zb + depth * 0.45
+        ring = [sample(xs, ys, H, x + math.cos(a) * rad * 1.25, y + math.sin(a) * rad * 1.25)
+                for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)]
+        if min(ring) > wl + 0.5:
+            puddles.append((round(x, 1), round(y, 1), round(rad, 1), round(depth, 2)))
+
     # ------------------------------------------------------------- blend mask
     blur = ndimage.gaussian_filter(H, sigma=6.0)
     hollow = np.clip((blur - H) / 14.0, 0.0, 1.0) * (1.0 - smoothstep(3000.0, 6000.0, d_core))
@@ -220,6 +253,7 @@ def build_field():
         np.exp(-((d_road - 330.0) / 60.0) ** 2) * 0.8 * (d_spur > 400.0),
         (1.0 - smoothstep(CLEARING[2] * 0.5, CLEARING[2] + 300.0, d_clear)) * smoothstep(0.45, 0.7, patch) * 0.7,
         on_path * 0.25,
+        sum(np.exp(-((X - x) ** 2 + (Y - y) ** 2) / (r * r * 2.2)) for x, y, r, _ in dips) * 0.95,
     ])
     gravel = np.maximum.reduce([
         1.0 - smoothstep(ROAD_HALF - 40.0, ROAD_HALF + 60.0 + 50.0 * patch, d_road),
@@ -232,7 +266,19 @@ def build_field():
     rgba = np.stack([mud, gravel, moss, np.ones_like(mud)], axis=-1)
     rgba = np.clip(np.round(rgba * 255.0), 0, 255).astype(np.uint8)
 
-    return xs, ys, H.astype(np.float64), rgba
+    return xs, ys, H.astype(np.float64), rgba, puddles
+
+
+def sample_poly(pts, step):
+    out = []
+    for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+        L = math.hypot(bx - ax, by - ay)
+        tx, ty = (bx - ax) / L, (by - ay) / L
+        d = 0.0
+        while d < L:
+            out.append((ax + tx * d, ay + ty * d, tx, ty))
+            d += step
+    return out
 
 
 def normals_for(xs, ys, H):
@@ -355,7 +401,7 @@ def sample(xs, ys, H, x, y):
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    xs, ys, H, RGBA = build_field()
+    xs, ys, H, RGBA, puddles = build_field()
     N = normals_for(xs, ys, H)
     tiles, tris, size = write_glb(GLB, xs, ys, H, N, RGBA)
     H.astype("<f4").tofile(HEIGHTS)
@@ -373,6 +419,8 @@ def main():
         "road": ROAD, "road_spur": ROAD_SPUR, "road_half": ROAD_HALF, "yard": YARD,
         "uv": "u = (x - %.0f) / 100, v = y / 100 (1 UV = 1 m)" % UV_ORIGIN_X,
         "vertex_colour": "R = mud, G = gravel, B = moss, A = 1",
+        "puddles": puddles,
+        "puddles_format": "x, y, radius, depth (cm): a gaussian dip; water at bottom + 0.45 depth stays inside 1.25 radius",
         "seed": SEED,
     }
     with open(SITE, "w") as f:
@@ -380,6 +428,7 @@ def main():
     zs = sample(xs, ys, H, PLAYER_START[0], PLAYER_START[1])
     print("terrain: %d x %d vertices (%d), %d tiles, %d triangles, %.1f MB -> %s"
           % (len(xs), len(ys), len(xs) * len(ys), tiles, tris, size / 1e6, os.path.relpath(GLB, ROOT)))
+    print("%d puddles" % len(puddles))
     print("height range %.0f .. %.0f cm; ground under the PlayerStart z = %.1f cm; at the door z = %.1f cm"
           % (H.min(), H.max(), zs, sample(xs, ys, H, -30.0, 0.0)))
     if size > 50e6:
