@@ -29,10 +29,24 @@ static float SafeCooldownFromRate(float FireRate)
 
 AGun::AGun()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;     // moving parts only (UpdateMechanics)
 
     MeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MeshComp"));
     RootComponent = MeshComp;
+
+    // Slide / trigger / magazine: empty until a model with separate parts is imported (Glock 21)
+    auto MakePart = [this](const TCHAR* Name)
+    {
+        UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Part->SetupAttachment(MeshComp);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->bCastDynamicShadow = false;
+        Part->CastShadow = false;
+        return Part;
+    };
+    SlideComp = MakePart(TEXT("SlideComp"));
+    TriggerComp = MakePart(TEXT("TriggerComp"));
+    MagComp = MakePart(TEXT("MagComp"));
 
     // The old Fab pistol is optional. A ConstructorHelpers lookup logs an Error on every
     // editor start when it isn't in the project, so check the package exists first.
@@ -96,9 +110,48 @@ void AGun::BeginPlay()
             : nullptr;
     };
 
+    // 0. Glock 21 in parts (Tools/prepare_glock21_blender.py -> Tools/import_glock21_ue59.py): frame + slide +
+    //    trigger + magazine, real size (205 mm), all numbers measured by that script (g21_report.json).
+    //    Grip: 2.8 cm wide x 5.4 cm deep, raked 22 deg; pivot puts the grip axis at middle-finger height
+    //    (1 cm under the trigger guard) on GripOffset; sights 1.8 cm above the bore.
+    UStaticMesh* G21Frame = LoadOptionalMesh(
+            TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Frame"),
+            TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Frame.SM_AH_G21_Frame"));
+    if (G21Frame)
+    {
+        MeshComp->SetStaticMesh(G21Frame);
+        MeshComp->SetRelativeLocation(FVector(38.f, 9.f, -11.f));
+        MeshComp->SetRelativeRotation(FRotator::ZeroRotator);
+        MeshComp->SetRelativeScale3D(FVector::OneVector);
+        SlideComp->SetStaticMesh(LoadOptionalMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Slide"),
+            TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Slide.SM_AH_G21_Slide")));
+        TriggerComp->SetStaticMesh(LoadOptionalMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Trigger"),
+            TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Trigger.SM_AH_G21_Trigger")));
+        MagComp->SetStaticMesh(LoadOptionalMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Mag"),
+            TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Mag.SM_AH_G21_Mag")));
+        TriggerRestLocation = FVector(2.285f, 0.f, -2.95f);   // trigger pivot (its mesh origin)
+        TriggerComp->SetRelativeLocation(TriggerRestLocation);
+        MagRestLocation = FVector::ZeroVector;
+        bHasMechParts = SlideComp->GetStaticMesh() != nullptr;
+
+        GripOffset = FVector(-3.f, 0.f, -7.f);
+        GripAxis = FVector(0.37f, 0.f, 0.929f);
+        GripRadiusCm = 1.38f;
+        GripDepthCm = 2.71f;
+        // Support hand: palm heel on the exposed left panel, fingers clamped over the firing fingers
+        // (firing fist ~1.8 cm thick round the front strap), index tight under the trigger guard
+        SupportHandOffset = FVector(1.f, -0.6f, -1.5f);
+        SupportGripRadiusCm = 2.3f;
+        SupportGripDepthCm = 4.2f;
+        SupportAxisTiltDeg = 15.f;
+        SlideTravelCm = 3.26f;
+        MuzzleOffsetLocal = FVector(12.59f, 0.f, -0.47f);
+        AimLocation = FVector(30.f, 0.f, -1.32f);   // front sight post on the eye line
+        UE_LOG(LogTemp, Log, TEXT("AGun: Glock 21 (frame/slide/trigger/mag) loaded."));
+    }
     // 1. Meshy pistol (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py).
     //    18.7 cm, pivot placed so the grip centre is at GripOffset; numbers measured by that script.
-    if (UStaticMesh* MeshyPistol = LoadOptionalMesh(
+    else if (UStaticMesh* MeshyPistol = LoadOptionalMesh(
             TEXT("/Game/Generated/Weapons/SM_AH_Pistol"),
             TEXT("/Game/Generated/Weapons/SM_AH_Pistol.SM_AH_Pistol")))
     {
@@ -297,6 +350,10 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     bRoundChambered = AmmoInMag > 0;
     AmmoInMag = FMath::Max(0, AmmoInMag - 1);
     LastFireTime = Now;
+    if (!bRoundChambered)
+    {
+        bSlideLocked = true;        // last round: the follower pushes the slide stop up, slide stays open
+    }
     PlayGunSound(FireSound, 1.f, 0.04f);
 
     // Everything within ~45 m hears that (half that through walls).
@@ -421,6 +478,10 @@ void AGun::FinishReload()
         --AmmoInMag;
         bRoundChambered = true;
     }
+    if (bRoundChambered)
+    {
+        bSlideLocked = false;       // slide release: it slams forward and chambers
+    }
     bEmptyReload = false;
 }
 
@@ -432,10 +493,13 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
     AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
 
     // Held by a first-person camera: render it as first person (scaled towards the eye, no wall clipping)
-    if (MeshComp)
+    for (UStaticMeshComponent* Part : { MeshComp, SlideComp, TriggerComp, MagComp })
     {
-        MeshComp->SetFirstPersonPrimitiveType(bFirstPersonRendering
-            ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+        if (Part)
+        {
+            Part->SetFirstPersonPrimitiveType(bFirstPersonRendering
+                ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+        }
     }
 
     if (RelativeTransform.Equals(FTransform::Identity))
@@ -652,4 +716,67 @@ void AGun::SetGunHidden(bool bShouldHide)
         MuzzleLight->SetVisibility(false);
         MuzzleFlashTimeLeft = 0.f;
     }
+}
+
+// ------------------------------------------------------------------ moving parts
+
+void AGun::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    UpdateMechanics(DeltaSeconds);
+}
+
+void AGun::UpdateMechanics(float DeltaSeconds)
+{
+    if (!bHasMechParts)
+    {
+        return;
+    }
+    const UWorld* W = GetWorld();
+    if (!W)
+    {
+        return;
+    }
+    const float Since = static_cast<float>(W->GetTimeSeconds()) - LastShotTime;
+
+    // Slide: driven back by the shot (fast), the recoil spring returns it (a little slower)
+    float Back = 0.f;
+    if (Since >= 0.f && Since < SlideCycleTime)
+    {
+        const float T = Since / SlideCycleTime;
+        Back = T < 0.35f ? FMath::Sin(0.5f * UE_PI * T / 0.35f)
+                         : 0.5f * (1.f + FMath::Cos(UE_PI * (T - 0.35f) / 0.65f));
+    }
+    // Locked open after the last round (eases in as the slide arrives at the stop)
+    const float LockTarget = bSlideLocked && Since >= 0.35f * SlideCycleTime ? 1.f : 0.f;
+    SlideLockAlpha = LockTarget > SlideLockAlpha ? 1.f : FMath::FInterpTo(SlideLockAlpha, LockTarget, DeltaSeconds, 40.f);
+    Back = FMath::Max(Back, SlideLockAlpha * SlideLockFraction);
+    SlideComp->SetRelativeLocation(FVector(-SlideTravelCm * Back, 0.f, 0.f));
+
+    // Trigger: back as the shot breaks, then resets forward
+    const float Pull = (LastFireTime > -100.f) ? FMath::Clamp(1.f - (static_cast<float>(W->GetTimeSeconds()) - LastFireTime) / 0.15f, 0.f, 1.f) : 0.f;
+    TriggerComp->SetRelativeRotation(FRotator(-TriggerPullDegrees * Pull, 0.f, 0.f));
+
+    // Magazine: out of the bottom of the grip, then a fresh one in (along the raked grip)
+    float Drop = 0.f;
+    bool bMagVisible = true;
+    if (bReloading)
+    {
+        const float P = GetReloadProgress();
+        if (P < 0.32f)
+        {
+            Drop = FMath::SmoothStep(0.15f, 0.32f, P);
+            bMagVisible = P < 0.30f;
+        }
+        else if (P < 0.62f)
+        {
+            bMagVisible = false;
+        }
+        else
+        {
+            Drop = 1.f - FMath::SmoothStep(0.62f, 0.80f, P);
+        }
+    }
+    MagComp->SetRelativeLocation(MagRestLocation - GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector) * (MagDropCm * Drop));
+    MagComp->SetHiddenInGame(!bMagVisible);
 }

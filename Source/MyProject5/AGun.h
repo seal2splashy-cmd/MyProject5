@@ -30,6 +30,9 @@ class MYPROJECT5_API AGun : public AActor
 public:
     AGun();
 
+    /** Moving parts only (slide, trigger, magazine); everything else is driven by the pawn. */
+    virtual void Tick(float DeltaSeconds) override;
+
     bool Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AController* InstigatorController, APawn* OwningPawn);
     void StartReload();
     bool IsReloading() const { return bReloading; }
@@ -126,6 +129,42 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     UStaticMeshComponent* MeshComp;
+
+    // ---- Moving parts (the Glock 21: Tools/prepare_glock21_blender.py + Tools/import_glock21_ue59.py)
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* SlideComp;
+
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* TriggerComp;
+
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* MagComp;
+
+    /** Measured from the model's own shot animation. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    float SlideTravelCm = 3.26f;
+
+    /** Back and forward again: ~70 ms, about a real pistol's cycle. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics", meta = (ClampMin = 0.03, ClampMax = 0.2))
+    float SlideCycleTime = 0.07f;
+
+    /** After the last round the slide stop holds it open just short of full travel. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics", meta = (ClampMin = 0.5, ClampMax = 1))
+    float SlideLockFraction = 0.93f;
+
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    float TriggerPullDegrees = 14.f;
+
+    /** How far the magazine falls out of the grip before it disappears / the new one appears. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Mechanics")
+    float MagDropCm = 16.f;
+
+    bool bHasMechParts = false;
+    bool bSlideLocked = false;
+    float SlideLockAlpha = 0.f;
+    FVector MagRestLocation = FVector::ZeroVector;
+    FVector TriggerRestLocation = FVector::ZeroVector;
+    void UpdateMechanics(float DeltaSeconds);
 
     /** Lights the surroundings for a moment on every shot. */
     UPROPERTY(VisibleAnywhere)
