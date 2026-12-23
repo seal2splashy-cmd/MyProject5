@@ -109,8 +109,10 @@ void AGun::BeginPlay()
 
         GripOffset = FVector(-3.f, 0.f, -7.f);
         GripAxis = FVector(0.35f, 0.f, 0.94f);
-        // support fist wraps the firing hand's fingers (~4.5 cm left of the grip centre), not the grip
-        SupportHandOffset = FVector(1.f, -4.5f, -1.5f);
+        // thumbs-forward two-hand grip: the support fist closes round the FRONT of the firing fist
+        // (centred just ahead of / left of the grip, palm heel on the exposed left grip panel)
+        SupportHandOffset = FVector(1.f, -1.2f, -1.5f);
+        SupportGripRadiusCm = 2.8f;
         GripRadiusCm = 1.6f;
         MuzzleOffsetLocal = FVector(11.86f, 0.f, -0.84f);
         AimLocation = FVector(30.f, 0.f, -2.6f);   // bore 0.84 below the pivot, sights ~2.4 above the bore
@@ -131,7 +133,8 @@ void AGun::BeginPlay()
 
         GripOffset = FVector(-3.f, 0.f, -7.f);           // centre of the grip
         GripAxis = FVector(0.33f, 0.f, 0.94f);           // up the raked grip towards the slide
-        SupportHandOffset = FVector(1.f, -4.5f, -1.5f);  // support hand wraps the firing hand
+        SupportHandOffset = FVector(1.f, -1.2f, -1.5f);  // support fist closes round the firing fist
+        SupportGripRadiusCm = 2.8f;
         GripRadiusCm = 1.6f;
         MuzzleOffsetLocal = FVector(14.42f, 0.f, 0.3f);  // bore exit
         AimLocation = FVector(30.f, 0.f, -3.6f);

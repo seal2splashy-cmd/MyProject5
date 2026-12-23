@@ -251,7 +251,7 @@ private:
 
     /** Support (left) hand relative to the right hand's grip. */
     UPROPERTY(EditAnywhere, Category = "Gun|Hands")
-    FVector SupportHandOffset = FVector(1.f, -4.5f, -1.5f);
+    FVector SupportHandOffset = FVector(1.f, -1.2f, -1.5f);
 
     /** Half the grip thickness (a service pistol grip is ~3 cm wide, ~5 cm front to back). */
     UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 0.5, ClampMax = 4))
@@ -259,7 +259,7 @@ private:
 
     /** The support hand wraps the firing fist, not the grip itself. */
     UPROPERTY(EditAnywhere, Category = "Gun|Hands", meta = (ClampMin = 1, ClampMax = 6))
-    float SupportGripRadiusCm = 3.4f;
+    float SupportGripRadiusCm = 2.8f;
 
     /** Optional: a material (e.g. a Megascans-based polymer/steel MI) put on every slot of the
      *  pistol mesh when it exists. Empty / not imported = the mesh's own textures. */
