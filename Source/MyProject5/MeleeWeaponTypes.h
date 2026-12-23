@@ -74,7 +74,7 @@ protected:
 
 	/** Left fist's guard position, camera space (the right one is RestOffset). */
 	UPROPERTY(EditAnywhere, Category = "Melee|Fists")
-	FVector LeftRestOffset = FVector(33.f, -12.f, -13.f);
+	FVector LeftRestOffset = FVector(36.f, -10.f, -8.f);
 
 	/** Right fist pinky->index direction in guard (camera space): thumb side up, tilted in. Mirrored for the left. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Fists")

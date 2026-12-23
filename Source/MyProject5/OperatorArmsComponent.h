@@ -281,7 +281,17 @@ public:
 	float FistThumbCurl = 0.95f;
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 80))
-	float FistThumbOppositionDegrees = 58.f;
+	float FistThumbOppositionDegrees = 20.f;
+
+	/** Thumb joints in a closed fist (CMC, MCP, IP), degrees: folded across the middle phalanges of the
+	 *  index and middle fingers. Solved offline against the MetaHuman hand (Tools/handsim). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
+	FVector FistThumbDegrees = FVector(10.f, 40.f, 75.f);
+
+	/** Pistol support hand: knuckles point forward and a little down/in (wrist cammed forward), so its
+	 *  thumb lies forward along the frame instead of crossing behind the slide. Camera space. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
+	FVector SupportKnuckleHint = FVector(1.f, 0.15f, -0.35f);
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	float ThumbOppositionDegrees = 35.f;
@@ -360,6 +370,7 @@ private:
 		float GripDepth = 0.f;    // cm; > GripRadius = an oval grip (pistol: ~3 cm wide, ~5 cm front to back)
 		float ThumbCurl = -1.f;   // 0..1 override (pistols: thumbs lie forward along the frame); <0 = default
 		float ThumbOpposition = -1.f;   // degrees override; <0 = default
+		FVector FwdHint = FVector::ZeroVector;   // camera space: where the knuckles point (zero = away from the shoulder)
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left

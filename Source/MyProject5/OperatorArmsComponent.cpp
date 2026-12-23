@@ -746,6 +746,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 			OutTargets[0].ThumbOpposition = 12.f;
 			OutTargets[1].ThumbCurl = 0.08f;
 			OutTargets[1].ThumbOpposition = 8.f;
+			OutTargets[1].FwdHint = SupportKnuckleHint;
 			{
 				const float Tilt = FMath::DegreesToRadians(FMath::Clamp(G->GetSupportAxisTiltDegrees(), -40.f, 40.f));
 				OutTargets[1].Axis = (AxisCam + FVector::ForwardVector * FMath::Tan(Tilt)).GetSafeNormal(UE_SMALL_NUMBER, AxisCam);
@@ -850,6 +851,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].GripDepth = FMath::Lerp(From[i].GripDepth, Targets[i].GripDepth, A);
 			Out[i].ThumbCurl = Targets[i].ThumbCurl;
 			Out[i].ThumbOpposition = Targets[i].ThumbOpposition;
+			Out[i].FwdHint = Targets[i].FwdHint;
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
 			const float ToRadius = Targets[i].GripRadius > 0.f ? Targets[i].GripRadius : From[i].GripRadius;
@@ -895,6 +897,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		FHandTarget T = Out[i];
 		T.Grip = Rel.InverseTransformPosition(Out[i].Grip);
 		T.Axis = Rel.GetRotation().UnrotateVector(Out[i].Axis);
+		T.FwdHint = Rel.GetRotation().UnrotateVector(Out[i].FwdHint);
 
 		const FVector ElbowExtra = (HandVel[i] * (-ElbowDrag * Looseness)).GetClampedToMaxSize(0.6f);
 		const float Squeeze = FMath::Clamp(static_cast<float>(HandVel[i].Size()) / 300.f, 0.f, 1.f);
@@ -988,7 +991,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	SetBoneRotationCS(A.Clav, QClav * A.RClav);
 
 	// 1. Hand orientation: index->pinky runs down the handle, knuckles roughly along the arm
-	const FVector Hint = (T.Grip - S).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd);
+	const FVector Hint = !T.FwdHint.IsNearlyZero()
+		? T.FwdHint.GetSafeNormal()
+		: (T.Grip - S).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd);
 	FVector HandFwd = Hint - Axis * FVector::DotProduct(Hint, Axis);
 	if (!HandFwd.Normalize())
 	{
@@ -1169,9 +1174,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			}
 			for (int32 j = 0; j < 3; ++j)
 			{
-				const float MaxBend = FMath::DegreesToRadians(FMath::Min(
-					FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f,
-					FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees[j]), 10.f, 120.f)));
+				const float Anat = FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees[j]), 10.f, 120.f);
+				const float MaxBend = FMath::DegreesToRadians(T.bFist ? Anat   // a fist closes to the joint limits
+					: FMath::Min(FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f, Anat));
 				const float Target = FMath::Min(Wrap[j], MaxBend) * Curl;
 				Bend[j] = FMath::Clamp(Target - A.DigitRestBend[d][j], -FMath::Abs(A.DigitRestBend[d][j]), MaxBend);
 			}
@@ -1180,6 +1185,11 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		{
 			for (int32 j = 0; j < 3; ++j)
 			{
+				if (T.bFist && d == Thumb)
+				{
+					Bend[j] = FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(FistThumbDegrees[j]), 0.f, 90.f)) * Curl;
+					continue;
+				}
 				const float JointAngle = FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f);
 				Bend[j] = FMath::DegreesToRadians(JointAngle) * Curl * DigitScale;
 			}

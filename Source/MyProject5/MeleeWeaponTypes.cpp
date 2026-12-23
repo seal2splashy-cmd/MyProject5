@@ -214,8 +214,8 @@ AMeleeFists::AMeleeFists()
 	SecondHandOffset = 0.f;
 
 	// Boxer's guard: right (rear) fist by the chin, left (lead) fist a little further out
-	RestOffset = FVector(30.f, 13.f, -17.f);
-	GuardPose = FVector(2.f, -2.f, 7.f);          // RMB: tighter, higher guard
+	RestOffset = FVector(32.f, 10.f, -10.f);       // chin height (tuned in game)
+	GuardPose = FVector(0.f, -2.f, 4.f);           // RMB: tighter, higher guard
 	ShoulderOffset = FVector(-8.f, 18.f, -22.f);
 
 	// Fist + forearm ~1.6 kg moving mass. v0 = impulse / mass ~ 10.6 m/s (real crosses: 9-12 m/s);
