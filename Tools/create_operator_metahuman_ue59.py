@@ -363,6 +363,15 @@ def assemble(sub, ch, build_name):
         log("assembling %s -> %s (UE Optimized, High)..." % (ch.get_name(), build_name))
         sub.build_meta_human(ch, params)
         log("assembled %s" % build_name)
+        # the assembly leaves its new assets unsaved in memory; write them now (a restart would lose them,
+        # and the C++ only loads packages that exist on disk)
+        for folder in (CHAR_DIR + "/Unpacked/" + build_name, ASSEMBLY_ROOT + "/" + build_name):
+            try:
+                if eal.does_directory_exist(folder):
+                    eal.save_directory(folder, only_if_is_dirty=False, recursive=True)
+                    log("saved %s" % folder)
+            except Exception as exc:
+                warn("couldn't save %s: %s" % (folder, exc))
     except Exception as exc:
         warn("assembly failed: %s" % exc)
 
