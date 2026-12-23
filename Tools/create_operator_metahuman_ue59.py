@@ -54,7 +54,14 @@ PROFILES = {
     "Operator": {
         "build_name": "AH_Operator",
         # parametric body targets (cm), applied to constraints whose name contains the key
-        "body": {"height": 181.0, "chest": 104.0, "waist": 84.0, "hips": 98.0},
+        # lean, heavy-forearmed combat veteran (cm; muscularity/fat are the creator's parametric sliders)
+        "body": {"height": 181.0, "chest": 108.0, "waist": 84.0, "bicep": 38.0, "forearm": 31.5,
+                 "wrist": 18.0, "hand_circumference": 22.0, "muscularity": 1.4, "fat": -0.6},
+        # olive / Mediterranean, sun-weathered: tone UV on the creator's chart, older body texture
+        # (more creases), rougher less dewy skin, sun spots via freckles, no undershirt
+        "skin": {"u": 0.46, "v": 0.62, "body_texture_index": 5, "roughness": 1.12,
+                 "show_top_underwear": False,
+                 "freckles": {"density": 0.6, "strength": 0.32, "saturation": 0.5, "tone_shift": 0.7}},
         # wardrobe keywords in priority order (first match per group wins)
         "wardrobe": [["tactical", "military", "combat", "utility", "cargo", "techwear", "jacket", "hoodie"],
                      ["pants", "trousers", "cargo"],
@@ -235,6 +242,30 @@ def set_body(sub, ch, targets):
         log("body: " + ", ".join(changed))
     except Exception as exc:
         warn("set/commit body failed: %s" % exc)
+
+
+# ----------------------------------------------------------------------------- 2b. skin
+def set_skin(sub, ch, cfg):
+    want = cfg.get("skin")
+    if not want:
+        return
+    try:
+        settings = ch.get_editor_property("skin_settings")
+        skin = settings.get_editor_property("skin")
+        for key in ("u", "v", "body_texture_index", "face_texture_index", "roughness", "show_top_underwear",
+                    "palm_lightness"):
+            if key in want:
+                skin.set_editor_property(key, want[key])
+        settings.set_editor_property("skin", skin)
+        if "freckles" in want:
+            fr = settings.get_editor_property("freckles")
+            for key, value in want["freckles"].items():
+                fr.set_editor_property(key, value)
+            settings.set_editor_property("freckles", fr)
+        sub.commit_skin_settings(ch, settings)
+        log("skin: " + ", ".join("%s=%s" % kv for kv in sorted(want.items())))
+    except Exception as exc:
+        warn("skin settings failed: %s" % exc)
 
 
 # ----------------------------------------------------------------------------- 3. wardrobe
@@ -577,14 +608,20 @@ def write_manifest():
 
 
 # ----------------------------------------------------------------------------- main
+ONLY = [n.strip() for n in os.environ.get("AH_MH_ONLY", "").split(",") if n.strip()]
+
+
 def build_all(sub):
     items = wardrobe_items()
     log("%d wardrobe items installed" % len(items))
     for name, cfg in PROFILES.items():
+        if ONLY and name not in ONLY:
+            continue
         ch = create_or_load_character(name)
         if not ch or not open_for_edit(sub, ch):
             continue
         set_body(sub, ch, cfg.get("body", {}))
+        set_skin(sub, ch, cfg)
         dress(sub, ch, cfg, items)
         rig_and_textures(sub, ch)
         try:
