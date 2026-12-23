@@ -166,7 +166,11 @@ private:
     void SetupFirstPersonRendering();
 
     // Melee (key 2) / gun (key 1)
+    UFUNCTION(BlueprintCallable, Category = "Weapon", meta = (AllowPrivateAccess = "true"))
     void EquipGun();
+
+    /** Press again to cycle pipe / crowbar / machete / axe. */
+    UFUNCTION(BlueprintCallable, Category = "Weapon", meta = (AllowPrivateAccess = "true"))
     void EquipMelee();
 
     UPROPERTY(VisibleAnywhere, Category = "Melee")
