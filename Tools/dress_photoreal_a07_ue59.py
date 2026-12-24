@@ -814,7 +814,8 @@ class Dress(object):
             return
         cats = {}
         for name in FAB_NAMES:
-            low = name.lower()
+            # Fab Megascans meshes are named by id (SM_ukikdggbw_tier_2): the asset folder has the real name
+            low = B.KIT.paths.get(name, name).lower()
             for cat, keys, styles, per_m, collide, off in FAB_RULES:
                 if any(k in low for k in keys):
                     b = local_bounds(name)
