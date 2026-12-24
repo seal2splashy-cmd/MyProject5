@@ -82,33 +82,33 @@ STOREY2_CAPS = [
 # ----------------------------------------------------------------------------- doors (AAHDoor)
 # label, x, y, floor z, yaw (90 = in a wall along X), width, height, double, locked, tags
 DOORS = [
-    ("EXP_Door_StaffLink", 4220, 230, 0.0, 90, 196.0, 230.0, True, False, []),
+    ("EXP_Door_StaffLink", 4220, 230, 0.0, 90, 176.0, 230.0, True, False, []),
     ("EXP_Door_Canteen_Side", 4400, 1000, 0.0, 0, 140.0, 226.0, False, False, []),
     ("EXP_Door_Canteen", 4950, 1500, 0.0, 90, 236.0, 236.0, True, False, []),
     ("EXP_Door_Security", 5875, 1500, 0.0, 90, 140.0, 226.0, False, False, []),
     ("EXP_Door_DormA", 4375, 1900, 0.0, 90, 140.0, 226.0, False, False, []),
     ("EXP_Door_DormB", 5125, 1900, 0.0, 90, 140.0, 226.0, False, False, []),
     ("EXP_Door_PumpAccess", 12700, -1600, 0.0, 90, 170.0, 226.0, False, False, []),
-    ("EXP_Door_UpperLanding", 11200, -1420, UPPER_Z, 0, 170.0, 226.0, False, False, []),
-    ("EXP_Door_ControlRoom", 11750, -1250, UPPER_Z, 90, 140.0, 226.0, False, False, []),
-    ("EXP_Door_UpperOffice", 12750, -1250, UPPER_Z, 90, 140.0, 226.0, False, False, []),
+    ("EXP_Door_UpperLanding", 11200, -1490, UPPER_Z, 0, 160.0, 226.0, False, False, []),
+    ("EXP_Door_ControlRoom", 11750, -1380, UPPER_Z, 90, 140.0, 226.0, False, False, []),
+    ("EXP_Door_UpperOffice", 12750, -1380, UPPER_Z, 90, 140.0, 226.0, False, False, []),
 ]
 
 # ----------------------------------------------------------------------------- upper floor (z 385)
 # name, x0, x1, y0, y1, style  (one storey, ceiling at the kit height)
 UPPER_ZONES = [
-    ("UpperHall", 11200, 13200, -1600, -1250, "a07_corridor"),
-    ("ControlRoom", 11200, 12300, -1250, -250, "observation"),
-    ("UpperOffice", 12300, 13200, -1250, -250, "office"),
+    ("UpperHall", 11200, 13200, -1600, -1380, "a07_corridor"),      # 2.2 m (narrow, like the ground floor)
+    ("ControlRoom", 11200, 12300, -1380, -250, "observation"),
+    ("UpperOffice", 12300, 13200, -1380, -250, "office"),
 ]
 # wall lines of the upper floor: axis, line, a, b, openings [(a, b, kind)]  kind: door | pass | window
 UPPER_WALLS = [
-    ("y", 11200, -1600, -250, [(-1525, -1315, "door"), (-1006, -494, "window")]),   # the chamber side
+    ("y", 11200, -1600, -250, [(-1578, -1402, "door"), (-1006, -494, "window")]),   # the chamber side
     ("x", -1600, 11200, 13200, []),
     ("x", -250, 11200, 13200, []),
     ("y", 13200, -1600, -250, []),
-    ("x", -1250, 11200, 13200, [(11655, 11845, "door"), (12655, 12845, "door")]),
-    ("y", 12300, -1250, -250, []),
+    ("x", -1380, 11200, 13200, [(11655, 11845, "door"), (12655, 12845, "door")]),
+    ("y", 12300, -1380, -250, []),
 ]
 
 # the south catwalk's extension in the chamber + the steps up to the landing at the east wall
@@ -123,9 +123,9 @@ CATWALK_EXT = {
 SUB_ZONES = [
     ("SubLanding", 12300, 13100, -2600, -1600, "plant", None, False),
     ("PumpRoom", 11000, 12300, -2600, -1600, "plant", None, True),
-    ("ServiceTunnel", 8200, 11000, -2600, -2200, "tunnel", None, True),
+    ("ServiceTunnel", 8200, 11000, -2600, -2360, "tunnel", None, True),     # 2.4 m
     ("Sump", 7600, 8200, -2600, -1800, "tunnel", None, True),
-    ("Crawlway", 9340, 9460, -2200, -1500, "tunnel", 130.0, False),
+    ("Crawlway", 9340, 9460, -2360, -1500, "tunnel", 130.0, False),
     ("Cache", 9000, 9800, -1500, -900, "storage", None, False),
 ]
 SUB_WALLS = [
@@ -133,13 +133,13 @@ SUB_WALLS = [
     ("x", -1600, 11000, 13100, []),
     ("x", -2600, 7600, 13100, []),
     ("y", 12300, -2600, -1600, [(-2200, -1900, "pass")]),
-    ("y", 11000, -2200, -1600, []),
-    ("x", -2200, 8200, 11000, [(9340, 9460, "low")]),
-    ("y", 8200, -2200, -1800, []),
+    ("y", 11000, -2360, -1600, []),
+    ("x", -2360, 8200, 11000, [(9340, 9460, "low")]),
+    ("y", 8200, -2360, -1800, []),
     ("y", 7600, -2600, -1800, []),
     ("x", -1800, 7600, 8200, []),
-    ("y", 9340, -2200, -1500, []),          # crawlway sides (low walls, 130)
-    ("y", 9460, -2200, -1500, []),
+    ("y", 9340, -2360, -1500, []),          # crawlway sides (low walls, 130)
+    ("y", 9460, -2360, -1500, []),
     ("x", -1500, 9000, 9800, [(9340, 9460, "low")]),
     ("x", -900, 9000, 9800, []),
     ("y", 9000, -1500, -900, []),
@@ -192,6 +192,26 @@ PICKUPS = [
     ("EXP_Pickup_Bandage_Cache", "Bandage", 9150, -1050, SUB_Z + 2.0),
     ("EXP_Pickup_Mag_Sump", "Mag", 7700, -1900, SUB_Z + 2.0),
 ]
+
+
+# ----------------------------------------------------------------------------- narrow corridors
+# Everything above is in the OLD (wide-corridor) coordinates on the ground storey; a07_narrow.py moves the
+# corridor walls in (and the staff link / staff hall too), so the ground data is warped here, once, for every
+# consumer. The upper floor and the sub-level are written narrow already.
+try:
+    import a07_narrow as _N
+except ImportError:          # run from another folder: the editor scripts put Tools/ on sys.path first
+    _N = None
+if _N is not None:
+    GROUND_ZONES = [_N.map_zone(z) for z in GROUND_ZONES]
+    GROUND_WALLS = [_N.map_wall(*w) for w in GROUND_WALLS]
+    GROUND_CUTS = [_N.map_cut(*c) for c in GROUND_CUTS]
+    DOORS = [((d[0],) + _N.map_point(d[1], d[2], d[3]) + tuple(d[3:])) if d[3] < 10.0 else d for d in DOORS]
+    EXTRA_ROUTES = [[_N.map_point(x, y) for (x, y) in r] for r in EXTRA_ROUTES]
+    ENEMIES = [((e[0], e[1]) + _N.map_point(e[2], e[3], e[4]) + tuple(e[4:])) for e in ENEMIES]
+    PICKUPS = [((p[0], p[1]) + _N.map_point(p[2], p[3], p[4]) + tuple(p[4:])) for p in PICKUPS]
+    # the corner where the staff link's west wall (the server room's east wall, moved east) meets the hall
+    GROUND_ZONES.append(("StaffNook", 4000, 4110, 1500, 1590, 1, "admin_hall"))
 
 
 def all_zone_rects():

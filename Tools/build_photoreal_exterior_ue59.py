@@ -113,6 +113,12 @@ try:
     import a07_expansion_layout as XL
 except ImportError:
     XL = None
+try:
+    import a07_narrow as N      # the corridors moved in to ~2 m (same warp as the interior passes)
+except ImportError:
+    N = None
+if N is not None:
+    ZONES = [N.map_zone(z) for z in ZONES]
 if XL is not None:
     ZONES = [z if z[0] != "Maintenance" else (z[0], z[1], z[2], z[3], z[4], 2) for z in ZONES]
     ZONES += [(z[0], z[1], z[2], z[3], z[4], z[5]) for z in XL.GROUND_ZONES]
@@ -122,6 +128,10 @@ EXT_DOORS = [
     ("FR_Door_Entrance", "y", 0.0, 0.0, 152.0, 236.0),
     ("A07_Door_TunnelExit", "y", 15300.0, -900.0, 176.0, 280.0),
 ]
+if N is not None:     # fallback half widths of the end doors in the narrowed corridors
+    EXT_DOORS = [(d[0], d[1], d[2], d[3], round(abs(N.lateral(c, d[3] + d[4]) - N.lateral(c, d[3])), 1), d[5])
+                 if c is not None else d
+                 for d in EXT_DOORS for c in [next((c for c in N.CORRIDORS if c[5] and N._hits(c, (d[2], d[3]))), None)]]
 ADMIN_X = (0.0, 4000.0)        # boarded windows on the admin block
 
 KIT = {   # name -> (path, local bounds min, max)  (bounds from the 5.9 inventory; the editor re-reads the mesh)

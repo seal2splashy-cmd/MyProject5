@@ -226,6 +226,21 @@ class FakeActor(Strict):
             self.static_mesh_component._props["static_mesh"] = FakeAsset(mesh_path)
         self.mesh_path = mesh_path
 
+    def set_editor_property(self, name, value):
+        if name == "width" and self.cls.get_name() == "AHDoor" and self.dump_bounds is not None:
+            c, e = self.dump_bounds                   # the leaves + jambs shrink across the door
+            old = self._props.get("width", 2.0 * ((e[1] if abs(self.rot.yaw % 180.0) < 45.0 else e[0]) - 18.0))
+            d = (old - value) * 0.5
+            e = [e[0], e[1] - d, e[2]] if abs(self.rot.yaw % 180.0) < 45.0 else [e[0] - d, e[1], e[2]]
+            self.dump_bounds = (c, e)
+        self._props[name] = value
+
+    def get_editor_property(self, name):
+        if name == "width" and name not in self._props and self.cls.get_name() == "AHDoor":
+            e = self.dump_bounds[1] if self.dump_bounds is not None else (110.0, 110.0, 0.0)
+            return 2.0 * ((e[1] if abs(self.rot.yaw % 180.0) < 45.0 else e[0]) - 18.0)
+        return Strict.get_editor_property(self, name)
+
     # identity
     def get_actor_label(self):
         return self.label
@@ -254,8 +269,12 @@ class FakeActor(Strict):
         return Vector(self.loc.x, self.loc.y, self.loc.z)
 
     def set_actor_location(self, v, sweep=False, teleport=False):
+        if self.dump_bounds is not None and self.static_mesh_component is None:
+            c, e = self.dump_bounds                     # no mesh to measure: the dumped bounds move along
+            self.dump_bounds = ([c[0] + v.x - self.loc.x, c[1] + v.y - self.loc.y, c[2] + v.z - self.loc.z], e)
+        else:
+            self.dump_bounds = None
         self.loc = Vector(v.x, v.y, v.z)
-        self.dump_bounds = None
         return True
 
     def get_actor_rotation(self):
@@ -266,6 +285,12 @@ class FakeActor(Strict):
         return True
 
     def set_actor_scale3d(self, v):
+        if self.dump_bounds is not None and self.static_mesh_component is None:
+            c, e = self.dump_bounds
+            f = [v.x / (self.scale.x or 1.0), v.y / (self.scale.y or 1.0), v.z / (self.scale.z or 1.0)]
+            if abs(((self.rot.yaw % 180.0) - 90.0)) < 45.0:
+                f[0], f[1] = f[1], f[0]
+            self.dump_bounds = (c, [e[0] * f[0], e[1] * f[1], e[2] * f[2]])
         self.scale = Vector(v.x, v.y, v.z)
 
     def get_actor_scale3d(self):
@@ -684,7 +709,9 @@ def run_checks(stub, plan, B):
         span_axis = "y" if yaw == 0 else "x"
         leaves = src.get("meshes", [])[:2]
         half = max(abs(m["rel_loc"][1]) + abs(m["rel_scale"][1]) * 50.0 for m in leaves) if leaves else 50.0
-        centre = src["loc"][1] if span_axis == "y" else src["loc"][0]
+        if "width" in d._props:                    # set by the narrow pass: the leaves span Width
+            half = min(half, d._props["width"] * 0.5)
+        centre = d.loc.y if span_axis == "y" else d.loc.x
         found = None
         for o in plan.openings:
             if o["door"] == src["label"]:
@@ -885,6 +912,11 @@ def draw(stub, plan, B, out, fails, notes, blocked, crop=None):
         if src is None:
             continue
         c, e = src["bounds_center"], src["bounds_extent"]
+        try:                                     # where it is now (the narrow pass moves gameplay actors)
+            bc, be = a.get_actor_bounds(False)
+            c, e = [bc.x, bc.y, bc.z], [be.x, be.y, be.z]
+        except Exception:
+            pass
         if n == "AHDoor":
             d.rectangle([P(c[0] - e[0], c[1] - e[1]), P(c[0] + e[0], c[1] + e[1])], outline=(220, 30, 30), width=2)
         elif n == "AHPickup":

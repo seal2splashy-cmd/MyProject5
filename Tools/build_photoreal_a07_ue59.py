@@ -54,6 +54,7 @@ except NameError:
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import a07_expansion_layout as XL  # noqa: E402  (the A-07 expansion: staff wing, upper floor, sub-level, yard)
+import a07_narrow as N  # noqa: E402  (the corridors moved in to ~2 m: walls, zones, doors, live actors)
 
 # ============================================================================ CONFIG
 TAG = "[PhotoA07]"
@@ -91,6 +92,9 @@ ZONES = [
     ("Maintenance", 11200, 13200, -1600, -250, 1, "plant"),
     ("Tunnel", 13200, 15300, -1350, -450, 1, "tunnel"),
 ]
+NARROW = True               # a07_narrow.py: corridors ~2 m wide, the rooms either side grow
+if NARROW:
+    ZONES = [N.map_zone(z) for z in ZONES]
 # the expansion's ground-floor rooms (staff wing, pump access) are built and dressed like the rest; their
 # walls are blockout-style records made in apply_expansion()
 EXPANSION = True
@@ -144,11 +148,13 @@ MODULE_MESHES = ("/A07Kit/SM_A07K_WallPanel", "/A07Kit/SM_A07K_Catwalk", "/Meshy
 ROUTE = [
     (-300, 0), (300, 0), (720, 0), (720, -420), (1000, -600),                  # entrance -> storage (card)
     (720, -420), (720, 0), (3360, 0), (3360, -420), (3250, -760),              # -> generator (breaker)
-    (3360, -420), (3360, 0), (4400, 0), (5000, 0), (5600, 120), (6200, 0),     # rear -> link -> airlock -> spine
+    (3360, -420), (3360, 0), (4400, 0), (5000, 0), (5600, 50), (6200, 0),      # rear -> link -> airlock -> spine
     (6700, 0), (6700, 700), (6950, 1150), (6700, 700), (6700, 0),              # observation + back
     (7700, 0), (8300, -720), (10100, -720), (10450, -250),                     # chamber, round the vessel
     (10500, -760), (11500, -900), (13500, -900), (14850, -900),                # console -> maintenance -> tunnel
 ]
+if NARROW:
+    ROUTE = [tuple(N.map_point(x, y)) for (x, y) in ROUTE]
 ROUTE_HALF_WIDTH = 60.0
 # side routes kept clear too (the staff wing, the pump access): not part of the mission
 EXTRA_ROUTES = [list(r) for r in XL.EXTRA_ROUTES] if EXPANSION else []
@@ -330,7 +336,8 @@ def old_actor_action(rec):
         return "keep"
     cx = (rec["lo"][0] + rec["hi"][0]) * 0.5
     cy = (rec["lo"][1] + rec["hi"][1]) * 0.5
-    if not inside_building(cx, cy):
+    if not inside_building(cx, cy) and not (NARROW and inside_building(*N.map_point(cx, cy))) \
+            and not (NARROW and inside_building(*_box_centre(N.map_box(rec["lo"], rec["hi"])))):
         return "keep"                       # the forest / approach (another pass owns the exterior)
     if label.startswith("A07K_") and (label.endswith("_Steel") or label.endswith("_Collision")) \
             and "WallPanel" not in label:
@@ -346,6 +353,11 @@ def old_actor_action(rec):
     return "keep"
 
 
+def _box_centre(b):
+    lo, hi = b
+    return (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5
+
+
 # ============================================================================ blockout -> wall runs
 def wall_segment(rec):
     """A blockout box that is part of a wall (ground wall, sill, or a header/lintel over an opening)."""
@@ -358,11 +370,12 @@ def wall_segment(rec):
         return None                         # catwalk/stair steel, prop blockers, glass panes
     lo, hi = rec["lo"], rec["hi"]
     dx, dy, dz = hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]
-    if dx >= dy:
+    if rec.get("axis", "x" if dx >= dy else "y") == "x":
         axis, length, thick, line, a, b = "x", dx, dy, (lo[1] + hi[1]) * 0.5, lo[0], hi[0]
     else:
         axis, length, thick, line, a, b = "y", dy, dx, (lo[0] + hi[0]) * 0.5, lo[1], hi[1]
-    if thick > 60.0 or length < 100.0 or length < 3.0 * thick:
+    short_ok = rec.get("narrowed") and length >= 20.0     # a narrow corridor's end-wall stub beside its door
+    if thick > 60.0 or (not short_ok and (length < 100.0 or length < 3.0 * thick)):
         return None
     if not inside_building((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, 60.0):
         return None
@@ -393,7 +406,12 @@ def group_lines(segs, tol=12.0):
         if g:
             L["line"] = sum(s["line"] * (s["b"] - s["a"]) for s in g) / sum(s["b"] - s["a"] for s in g)
     # a wall line needs real wall on it (lockers / rack doors / cabinet fronts are thin boxes too)
-    return [L for L in lines if sum(s["b"] - s["a"] for s in L["segs"] if s["kind"] == "ground") >= 300.0]
+    # (a narrow corridor's end wall is mostly doorway: a header with ground on both sides counts too)
+    def real(L):
+        g = sum(s["b"] - s["a"] for s in L["segs"] if s["kind"] == "ground")
+        h = [s for s in L["segs"] if s["kind"] == "header" and s["b"] - s["a"] >= 120.0]
+        return g >= 300.0 or (NARROW and h and g >= 40.0)
+    return [L for L in lines if real(L)]
 
 
 def line_intervals(L, seam=6.0):
@@ -507,6 +525,7 @@ class ShellPlan(object):
         self.openings = []      # for the dress pass + the plan: dict(axis, line, a, b, kind, door, header)
         self.notes = []
         self.pillar_spots = []
+        self._pillar_piece = []
 
     # -------------------------------------------------------------- walls
     def wall_fill(self, L, a, b, layer, zone, kind="Wall", z_bottom=None, z_scale=1.0, pillars=True,
@@ -520,7 +539,7 @@ class ShellPlan(object):
             return
         if length < 64.0:
             if pillars:
-                self.pillar(L, (a + b) * 0.5, layer, zone, width=length + 2 * OVERLAP)
+                self.pillar(L, (a + b) * 0.5, layer, zone, width=length + 2 * OVERLAP, merge=True)
             return
         parts, s = split_length(length)
         t = a
@@ -547,13 +566,16 @@ class ShellPlan(object):
         self.pillar(L, a + 16.0 if jamb_a else a, layer, zone)
         self.pillar(L, b - 16.0 if jamb_b else b, layer, zone)
 
-    def pillar(self, L, t, layer, zone, width=32.0):
+    def pillar(self, L, t, layer, zone, width=32.0, merge=False):
         x, y = line_point(L, t)
         z0 = ORIGIN_Z + layer * STOREY
-        for (px, py, pl) in self.pillar_spots:
+        for k, (px, py, pl) in enumerate(self.pillar_spots):
             if pl == layer and abs(px - x) < 24.0 and abs(py - y) < 24.0:
+                if merge:
+                    self._merge_pillar(k, L, t, width)
                 return
         self.pillar_spots.append((x, y, layer))
+        self._pillar_piece.append(len(self.pieces))
         paint = WALL_PAINT.get(zone[6], "MI_Walls_02")
         sx = width / 32.0
         loc = place_centred("SM_Pillar_01", (x, y), line_yaw(L), (sx, 1.0, 1.0), z_origin=z0)
@@ -561,6 +583,29 @@ class ShellPlan(object):
             return
         self.pieces.append(piece("pillar", zone[0], self.label(zone[0], "Pillar"), "SM_Pillar_01", loc,
                                  (0.0, 0.0, line_yaw(L)), (sx, 1.0, 1.0), [MAT[PILLAR_PAINT.get(paint, paint)]]))
+
+    def _merge_pillar(self, k, L, t, width):
+        """A short wall stub that lands on a corner pillar: that pillar grows along L to cover the stub too
+        (a narrow corridor's end wall beside its door is shorter than a pillar is wide)."""
+        idx = self._pillar_piece[k] if k < len(self._pillar_piece) else None
+        if idx is None or idx >= len(self.pieces):
+            return
+        p = self.pieces[idx]
+        if p["mesh"] != "SM_Pillar_01":
+            return
+        px, py = self.pillar_spots[k][0], self.pillar_spots[k][1]
+        pt = px if L["axis"] == "x" else py
+        same = abs(((p["rot"][2] - line_yaw(L)) % 180.0)) < 1.0
+        half_old = 16.0 * p["scale"][0] if same else 16.0
+        a, b = min(pt - half_old, t - width * 0.5), max(pt + half_old, t + width * 0.5)
+        sx = (b - a) / 32.0
+        c = (a + b) * 0.5
+        line_c = L["line"]
+        cx, cy = (c, line_c) if L["axis"] == "x" else (line_c, c)
+        cx, cy = (cx, py) if L["axis"] == "x" else (px, cy)     # keep the pillar on its own line
+        loc = place_centred("SM_Pillar_01", (cx, cy), line_yaw(L), (sx, 1.0, 1.0), z_origin=p["loc"][2])
+        if loc is not None:
+            p["loc"], p["rot"], p["scale"] = loc, (0.0, 0.0, line_yaw(L)), (sx, 1.0, 1.0)
 
     def header(self, L, a, b, hb, zone):
         """Wall over an opening, from hb up to the top of the first storey, with a rusty steel lintel."""
@@ -923,11 +968,121 @@ def apply_expansion(records):
     return recs
 
 
+def narrow_records(records):
+    """Records in old coordinates -> the narrow corridors (a07_narrow.py). Blockout cubes stretch to the new
+    wall lines; everything else moves rigidly with its location. Already-moved live actors (NARROW_TAG) and
+    our own pass actors are left alone; the expansion's live doors are dropped (apply_expansion adds them from
+    the layout, which is warped already)."""
+    if not NARROW:
+        return list(records)
+    out = []
+    for r in records:
+        tags = set(r["tags"])
+        if N.NARROW_TAG in tags:
+            out.append(r)
+            continue
+        if PR_TAG in tags or any(t.startswith(PR_TAG + "_") for t in tags):
+            if r["cls"] == "AHDoor" and any(r["label"] == d[0] for d in XL.DOORS):
+                continue
+            out.append(r)
+            continue
+        r = dict(r)
+        if r["mesh"].endswith("/Cube.Cube"):
+            lo, hi = N.map_box(r["lo"], r["hi"])
+            if any(abs(lo[i] - r["lo"][i]) + abs(hi[i] - r["hi"][i]) > 0.01 for i in range(2)):
+                r["narrowed"] = max(r["hi"][0] - r["lo"][0], r["hi"][1] - r["lo"][1]) >= 100.0   # was a wall
+                # a stub can end up thicker than long: it keeps the axis it had
+                r["axis"] = "x" if r["hi"][0] - r["lo"][0] >= r["hi"][1] - r["lo"][1] else "y"
+            r["lo"], r["hi"] = [float(v) for v in lo], [float(v) for v in hi]
+            r["loc"] = [(r["lo"][i] + r["hi"][i]) * 0.5 for i in range(3)]
+        else:
+            cx, cy = (r["lo"][0] + r["hi"][0]) * 0.5, (r["lo"][1] + r["hi"][1]) * 0.5
+            half = ((r["hi"][0] - r["lo"][0]) * 0.5, (r["hi"][1] - r["lo"][1]) * 0.5)
+            if r["cls"] in ("AHDoor", "DecalActor") or "Light" in r["cls"]:
+                half = (0.0, 0.0)
+            x, y = N.map_point(cx, cy, r["loc"][2], half)
+            dx, dy = x - cx, y - cy
+            if abs(dx) + abs(dy) > 0.01:
+                r["loc"] = [x, y, r["loc"][2]]
+                r["lo"] = [r["lo"][0] + dx, r["lo"][1] + dy, r["lo"][2]]
+                r["hi"] = [r["hi"][0] + dx, r["hi"][1] + dy, r["hi"][2]]
+        out.append(r)
+    return out
+
+
+NARROW_SKIP_CLASSES = {"NavMeshBoundsVolume", "RecastNavMesh", "DirectionalLight", "SkyLight", "ExponentialHeightFog",
+                       "PostProcessVolume", "FacilityMissionDirector", "SkyAtmosphere", "VolumetricCloud",
+                       "WorldSettings", "LightmassImportanceVolume", "PlayerStart", "Landscape", "Brush"}
+
+
+def narrow_live(live, actors_sub=None):
+    """Move the kept gameplay actors of the copy onto the narrow layout, once (they get NARROW_TAG): doors
+    (end doors get narrower), pickups, mission devices, decals, bodies, lights, audio volumes, the security
+    slab (scaled across the corridor)."""
+    if not NARROW:
+        return 0
+    moved = 0
+    for a, r in live:
+        try:
+            tags = set(r["tags"])
+            if N.NARROW_TAG in tags or PR_TAG in tags or any(t.startswith(PR_TAG + "_") for t in tags):
+                continue
+            if r["cls"] in NARROW_SKIP_CLASSES or old_actor_action(r) == "delete":
+                continue
+            loc = a.get_actor_location()
+            changed = False
+            box_cls = r["cls"] in ("StaticMeshActor", "AudioVolume") and N.spans_corridor(r["lo"], r["hi"])
+            if box_cls:
+                lo, hi = N.map_box(r["lo"], r["hi"])
+                oc = [(r["lo"][i] + r["hi"][i]) * 0.5 for i in range(2)]
+                nc = [(lo[i] + hi[i]) * 0.5 for i in range(2)]
+                f = [((hi[i] - lo[i]) / (r["hi"][i] - r["lo"][i])) if r["hi"][i] - r["lo"][i] > 1.0 else 1.0
+                     for i in range(2)]
+                if abs(f[0] - 1.0) > 0.02 or abs(f[1] - 1.0) > 0.02:
+                    yaw = r["yaw"] % 180.0
+                    sx_axis = 0 if (yaw < 45.0 or yaw > 135.0) else 1       # world axis of the local X
+                    sc = a.get_actor_scale3d()
+                    s = [sc.x, sc.y]
+                    s[0] *= f[sx_axis]
+                    s[1] *= f[1 - sx_axis]
+                    a.set_actor_scale3d(unreal.Vector(s[0], s[1], sc.z))
+                    piv = [nc[i] - f[i] * (oc[i] - (loc.x, loc.y)[i]) for i in range(2)]
+                    changed = True
+                else:
+                    piv = [loc.x + nc[0] - oc[0], loc.y + nc[1] - oc[1]]
+            else:
+                half = ((r["hi"][0] - r["lo"][0]) * 0.5, (r["hi"][1] - r["lo"][1]) * 0.5)
+                if r["cls"] in ("AHDoor", "DecalActor") or "Light" in r["cls"]:
+                    half = (0.0, 0.0)                    # doors sit in walls, decals project onto them
+                cx, cy = (r["lo"][0] + r["hi"][0]) * 0.5, (r["lo"][1] + r["hi"][1]) * 0.5
+                nx, ny = N.map_point(cx, cy, loc.z, half)
+                piv = [loc.x + nx - cx, loc.y + ny - cy]
+            if abs(piv[0] - loc.x) + abs(piv[1] - loc.y) > 0.05:
+                a.set_actor_location(unreal.Vector(piv[0], piv[1], loc.z), False, False)
+                changed = True
+            if r["cls"] == "AHDoor":
+                try:
+                    w = float(a.get_editor_property("width"))
+                    nw = N.end_door_width(loc.x, loc.y, r["yaw"], w)
+                    if nw is not None:
+                        a.set_editor_property("width", nw)
+                        changed = True
+                        log("narrow: %s width %.0f -> %.0f" % (r["label"], w, nw))
+                except Exception as e:  # noqa: BLE001
+                    warn("narrow: %s width not set (%s)" % (r["label"], e))
+            if changed:
+                add_tag_list(a, [N.NARROW_TAG])
+                moved += 1
+        except Exception as e:  # noqa: BLE001
+            warn("narrow: couldn't move %s (%s)" % (r.get("label"), e))
+    return moved
+
+
 def plan_shell(records):
     """Pure placement: blockout records in, pieces out (also used by plan_photoreal_a07.py and the dress pass)."""
     if not KIT.paths:
         KIT.index()
-    records = apply_expansion(records)
+    records = apply_expansion(narrow_records(records))
     plan = ShellPlan(records)
     plan.build()
     return plan
@@ -1246,6 +1401,9 @@ def main():
             a.set_actor_hidden_in_game(True)
             hidden += 1
     log("blockout: %d actors deleted, %d hidden (gameplay-tagged, collision kept) in %s" % (deleted, hidden, DST_NAME))
+    n_narrow = narrow_live([(a, r) for a, r in live if old_actor_action(r) != "delete"], actors_sub)
+    if n_narrow:
+        log("narrow corridors: %d gameplay actors moved onto the new wall lines (tagged %s)" % (n_narrow, N.NARROW_TAG))
 
     plan = plan_shell(recs)
     for n in plan.notes:

@@ -155,10 +155,10 @@ def plan_level(level):
 
 
 LEVEL_ROUTES = {
-    "upper": [[(11120, -1420), (11400, -1420), (11750, -1420), (11750, -800), (11750, -1420), (12750, -1420),
+    "upper": [[(11120, -1490), (11400, -1490), (11750, -1490), (11750, -800), (11750, -1490), (12750, -1490),
                (12750, -800)]],
-    "sub": [[(13000, -2540), (12700, -2540), (12700, -2050), (11650, -2050), (11650, -2400), (9400, -2400),
-             (8000, -2400), (8000, -2000)], [(9400, -2400), (9400, -1300)]],
+    "sub": [[(13000, -2540), (12700, -2540), (12700, -2050), (11650, -2050), (11650, -2480), (9400, -2480),
+             (8000, -2480), (8000, -2000)], [(9400, -2480), (9400, -1300)]],
 }
 
 
@@ -367,7 +367,7 @@ def plan_gameplay():
                     "wake_noise_loudness": 0.3, "scream_time": 2.6, "charge_speed_scale": 1.2, "move_speed": 360.0},
         # stalker: at the control room window watching the chamber; looked at, it backs off and hunts you
         "stalker": {"dormant": True, "stare_while_dormant": True, "retreat_when_watched": 0.45,
-                    "retreat_point": (13050.0, -1420.0, XL.UPPER_Z + CAPSULE_Z), "wake_radius": 420.0,
+                    "retreat_point": (13050.0, -1490.0, XL.UPPER_Z + CAPSULE_Z), "wake_radius": 420.0,
                     "wake_needs_sight": True, "wake_noise_loudness": 0.6, "scream_time": 0.0, "move_speed": 430.0},
         # yard: in the treeline; the extraction signal wakes it
         "yard": {"dormant": True, "wake_event": "Extraction", "wake_radius": 700.0, "wake_needs_sight": True,

@@ -264,6 +264,13 @@ def h32(*parts):
 
 
 # ============================================================================ the dressing plan
+def _narrow(x, y):
+    """A hand-placed spot written for the old wide corridors -> the narrow ones (a07_narrow.py)."""
+    if getattr(B, "NARROW", False):
+        return tuple(B.N.map_point(x, y))
+    return (x, y)
+
+
 class Dress(object):
     def __init__(self, records, shell):
         self.records = records
@@ -586,10 +593,10 @@ class Dress(object):
         for (m, x, y, yaw) in (("SM_Ind_Con_Supplies_Plank_Wood_Long_01", 13800, -1250, 4.0),
                                ("SM_Ind_Mine_Beam_Square_Wood_Worn_01", 14300, -1280, -6.0),
                                ("SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A", 14900, -530, 2.0)):
-            self.prop(tn, "Beam", m, (x, y), yaw, collide=False, mats=[MAT["beam_rust"]] if "Beam_Metal" in m else None)
+            self.prop(tn, "Beam", m, _narrow(x, y), yaw, collide=False, mats=[MAT["beam_rust"]] if "Beam_Metal" in m else None)
         # corridor odd chair, toppled
-        self.prop(Z["AdminHall"], "ChairFallen", chair, (1600, -150), 30.0, roll=90.0, collide=False, z=19.0)
-        self.prop(Z["Spine"], "ChairFallen", chair, (6300, 170), -60.0, roll=90.0, collide=False, z=19.0)
+        self.prop(Z["AdminHall"], "ChairFallen", chair, _narrow(1600, -150), 30.0, roll=90.0, collide=False, z=19.0)
+        self.prop(Z["Spine"], "ChairFallen", chair, _narrow(6300, 170), -60.0, roll=90.0, collide=False, z=19.0)
         self.expansion_rooms(Z)
 
     def expansion_rooms(self, Z):
@@ -877,6 +884,8 @@ class Dress(object):
                  ("Spine", "thisway2", 7150, -230, 1.0, 170.0),      # into the chamber
                  ("Tunnel", "help2", 14450, -1350, 1.0, 150.0)]      # over the last body
         for zone_name, key, x, y, side, z in spots:
+            if getattr(B, "NARROW", False):
+                x, y = B.N.map_point(x, y)               # the spots are on the old corridor walls
             zone = B.zone_named(zone_name)
             if zone is None:
                 continue                          # another level (the expansion dresses its own levels)
@@ -903,6 +912,7 @@ class Dress(object):
             zone = B.zone_named(zone_name)
             if zone is None:
                 continue
+            x, y = _narrow(x, y)
             loc = B.place_centred(m, (x, y), yaw, sc, bottom_z=0.4)
             if loc:
                 self.add(zone, "Puddle", m, loc, (0.0, 0.0, yaw), sc, [MAT["water2"] if "Small" in m else MAT["water"]],
@@ -1077,7 +1087,7 @@ class Dress(object):
             if d < bd:
                 best, bd = (f, t), d
         if best is None:
-            self.notes.append("no wall for %s" % r["label"])
+            self.notes.append("no wall for %s (%d faces in %s)" % (r["label"], sum(1 for f in self.faces if f["zone"][0] == zone[0]), zone[0]))
             return
         f, t = best
         z = min(r["loc"][2], 420.0 if f["high"] else 290.0)
@@ -1254,7 +1264,7 @@ def main():
             return None
         names = set(r["label"] for r in recs)
         recs = recs + [r for r in cached if r["label"] not in names and r["cls"] == "StaticMeshActor"
-                       and B.wall_segment(r)]
+                       and B.wall_segment(B.narrow_records([r])[0])]
     shell = B.plan_shell(recs)
     dress = Dress(shell.records, shell)      # + the expansion's walls and door records
     dress.build()
