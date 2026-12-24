@@ -613,7 +613,7 @@ bool UOperatorArmsComponent::CalibrateRig()
 
 void UOperatorArmsComponent::DriveHelperJoints()
 {
-	const float Blend = FMath::Clamp(HelperJointBlend, 0.f, 1.f);
+	const float HelperBlend = FMath::Clamp(HelperJointBlend, 0.f, 1.f);
 	if (HelperJoints.Num() == 0 || PoseCSValid.Num() != BoneSpaceTransforms.Num())
 	{
 		return;
@@ -627,7 +627,7 @@ void UOperatorArmsComponent::DriveHelperJoints()
 		// how far each side of the joint has turned from the rest pose; the helper takes the share in between
 		const FQuat DParent = (GetBoneCS(H.Parent).GetRotation() * H.RParent.Inverse()).GetNormalized();
 		const FQuat DChild = (GetBoneCS(H.Child).GetRotation() * H.RChild.Inverse()).GetNormalized();
-		const FQuat Q = FQuat::Slerp(DChild, DParent, Blend * H.Weight).GetNormalized() * H.RBone;
+		const FQuat Q = FQuat::Slerp(DChild, DParent, HelperBlend * H.Weight).GetNormalized() * H.RBone;
 		SetBoneRotationCS(GetBoneName(H.Bone), Q);
 	}
 }
