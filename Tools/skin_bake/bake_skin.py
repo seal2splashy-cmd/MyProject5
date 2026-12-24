@@ -374,26 +374,26 @@ sweaty = arm.astype(np.float32) * (0.35 + 0.65 * dorsal_amt)
 upper = UPPER_FULL[IY, IX].astype(np.float32)
 sweaty = np.maximum(sweaty, upper * 0.8)
 sheen = smooth(0.42, 0.68, fbm(pos, 0.9, 4, 1200)) * sweaty
-rough_add -= 0.20 * sheen * (1 - dirt)
-spec_add += 0.18 * sheen
+rough_add -= 0.09 * sheen * (1 - dirt)   # v4: a faint oily sheen, not a wet coat
+spec_add += 0.06 * sheen
 from scipy.spatial import cKDTree
 cand = np.nonzero((sweaty > 0.5) & (dirt < 0.3) & (nail < 0.1))[0]
 brng = np.random.default_rng(5150)
-centres = brng.choice(cand, size=min(len(cand), 2600), replace=False)
+centres = brng.choice(cand, size=min(len(cand), 350), replace=False)   # v4: a few, not a rash of blisters
 tree = cKDTree(pos)
 bead = np.zeros(N, np.float32)
 for j in centres:
-    r_cm = brng.uniform(0.035, 0.11)
+    r_cm = brng.uniform(0.03, 0.07)
     idx = tree.query_ball_point(pos[j], r_cm)
     if not idx:
         continue
     idx = np.asarray(idx)
     q = np.linalg.norm(pos[idx] - pos[j], axis=-1) / r_cm
     dome = np.sqrt(np.clip(1 - q * q, 0, 1))
-    height[idx] += dome * r_cm * 10 * 0.35          # mm: a bead stands ~1/3 of its radius
+    height[idx] += dome * r_cm * 10 * 0.12          # mm: v4 flatter beads (they read as plastic blisters)
     bead[idx] = np.maximum(bead[idx], dome)
-rough_add -= 0.35 * smooth(0.0, 0.5, bead)
-spec_add += 0.3 * smooth(0.0, 0.5, bead)
+rough_add -= 0.15 * smooth(0.0, 0.5, bead)
+spec_add += 0.08 * smooth(0.0, 0.5, bead)
 tick('sweat beads %d' % len(centres))
 
 # ---------------------------------------------------------------- full-image layers: forearm hair strokes
