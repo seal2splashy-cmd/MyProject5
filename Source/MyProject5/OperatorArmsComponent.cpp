@@ -11,6 +11,9 @@
 #include "MeleeWeapon.h"
 
 #include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "InputCoreTypes.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkinnedAsset.h"
@@ -912,7 +915,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 			OutTargets[0].Grip = ToCam(R);
 			OutTargets[0].Axis = AxisCam;
 			OutTargets[0].Curl = 1.f;
-			OutTargets[0].IndexCurl = IndexCurl;
+			OutTargets[0].IndexCurl = FMath::Lerp(0.12f, IndexCurl, TriggerReady);
 			OutTargets[0].GripRadius = G->GetGripRadius();
 			OutTargets[1].Grip = ToCam(L);
 			OutTargets[1].Axis = AxisCam;
@@ -1016,6 +1019,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					T.bTrigger = bFire && G->HasTriggerFace();
 					T.TriggerPos = ToCam(TrigW);
 					T.TriggerPull = Pull;
+					T.IndexOff = bFire ? 1.f - TriggerReady : 0.f;
 					T.ThumbBase = bFire ? FireThumbBase : SupportThumbBase;
 					T.bElbowSearch = true;
 					T.ThumbAim = ToCamDir(GunRot.RotateVector((bFire ? FireThumbAim : SupportThumbAim).GetSafeNormal()));
@@ -1037,6 +1041,38 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+
+	// Trigger discipline: finger onto the trigger only while aiming / pressing fire / just after a shot
+	{
+		float Want = 1.f;
+		if (bTriggerDiscipline)
+		{
+			Want = 0.f;
+			if (const AGun* G = Gun.Get())
+			{
+				const UWorld* World = GetWorld();
+				const float Since = World ? static_cast<float>(World->GetTimeSeconds()) - G->GetLastFireTime() : 1.e6f;
+				bool bFirePressed = false;
+				if (const APawn* P = Cast<APawn>(GetOwner()))
+				{
+					if (const APlayerController* PC = Cast<APlayerController>(P->GetController()))
+					{
+						bFirePressed = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+					}
+				}
+				if (G->GetAimAlpha() > 0.35f || bFirePressed || (Since >= 0.f && Since < TriggerReadyHoldSeconds))
+				{
+					Want = 1.f;
+				}
+				if (G->IsReloading())
+				{
+					Want = 0.f;   // finger off the trigger while the hands work
+				}
+			}
+		}
+		const float Travel = FMath::Max(TriggerFingerTravelSeconds, 0.03f) * (Want < TriggerReady ? 2.f : 1.f);
+		TriggerReady = FMath::FInterpConstantTo(TriggerReady, Want, Dt, 1.f / Travel);
+	}
 
 	FHandTarget Targets[2];
 	int32 Sources[2];
@@ -1092,6 +1128,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].FingerR = Targets[i].FingerR;
 			Out[i].bTrigger = Targets[i].bTrigger;
 			Out[i].TriggerPull = Targets[i].TriggerPull;
+			Out[i].IndexOff = Targets[i].IndexOff;
 			Out[i].ThumbBase = Targets[i].ThumbBase;
 			Out[i].bThumbFist = Targets[i].bThumbFist;
 			Out[i].bElbowSearch = Targets[i].bElbowSearch;
@@ -1787,7 +1824,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				float TrigH = 0.f, Hm = 0.f;
 				Trig2 = To2(T.TriggerPos, TrigH);
 				To2(P0, Hm);
-				const float Dev = FMath::Asin(FMath::Clamp((TrigH + TriggerFingerRaise - Hm) / 5.f, -0.5f, 0.5f));
+				const float Dev = FMath::Asin(FMath::Clamp((TrigH + TriggerFingerRaise + T.IndexOff * IndexedRaiseCm - Hm) / 5.f, -0.5f, 0.5f));
 				const FVector Spin = FVector::CrossProduct(Qf.RotateVector(Dir0), Axis).GetSafeNormal();
 				if (!Spin.IsNearlyZero())
 				{
@@ -1804,6 +1841,15 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			{
 				const FVector2D Press = Trig2 + FVector2D(TriggerFingerInset - TriggerPullTravel * T.TriggerPull, 0.f);
 				AHGrip::TriggerIK(Hull, Q0, D0, A.DigitLen[d], Sign, Press, FVector2D(0.f, -1.f), Bend);
+				if (T.IndexOff > 0.f)
+				{
+					// indexed: lying straight along the frame, clear of the trigger guard
+					for (int32 j = 0; j < 3; ++j)
+					{
+						const float Straight = FMath::DegreesToRadians(static_cast<float>(IndexedFingerDegrees[j])) + (j == 0 ? 0.f : A.DigitRestBend[d][j]);
+						Bend[j] = FMath::Lerp(Bend[j], Straight, FMath::SmoothStep(0.f, 1.f, T.IndexOff));
+					}
+				}
 			}
 			else
 			{

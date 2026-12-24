@@ -410,6 +410,21 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
 	float ThumbTipBendDegrees = 12.f;
 
+	/** Trigger discipline: the index finger lies straight along the frame above the guard and only goes onto the
+	 *  trigger while aiming, while you're pressing fire, or for a few seconds after a shot. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	bool bTriggerDiscipline = true;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 10))
+	float TriggerReadyHoldSeconds = 2.5f;
+	/** Seconds for the finger to move from the frame to the trigger (and back, x2). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0.03, ClampMax = 0.5))
+	float TriggerFingerTravelSeconds = 0.08f;
+	/** Indexed finger: joint bends (MCP, PIP, DIP, degrees) and how far above the trigger it rides (cm). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector IndexedFingerDegrees = FVector(6.f, 5.f, 4.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 4))
+	float IndexedRaiseCm = 1.4f;
+
 	// ---------------- Melee contact grip ----------------
 	/** Melee handles use the contact grip too: palm flat against the round handle (measured palm depth),
 	 *  each finger bone closes until it touches, thumb wrapped over the fingers (offline: grip3.solve_handle). */
@@ -554,6 +569,7 @@ private:
 		bool bTrigger = false;
 		FVector TriggerPos = FVector::ZeroVector;
 		float TriggerPull = 0.f;             // 0..1
+		float IndexOff = 0.f;                // 0..1: trigger finger indexed along the frame
 		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H); hammer grip: thumb joint degrees
 		bool bThumbFist = false;             // hammer grip (melee handles): thumb closes over the fingers
 		bool bElbowSearch = false;           // pistol: elbow chosen so the forearm runs along the hand
@@ -619,6 +635,7 @@ private:
 	FVector LastWristTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	bool bHasLastHand[2] = { false, false };
 	float LastDt = 1.f / 60.f;
+	float TriggerReady = 0.f;   // 0 = finger on the frame, 1 = on the trigger
 
 	// finger joint springs: bend state per side, digit, joint (radians, relative to each solve's own zero)
 	float FingerBend[2][NumDigits][3] = {};
