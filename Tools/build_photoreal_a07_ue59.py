@@ -221,7 +221,9 @@ class Kit(object):
         self.bounds = {}
         self.missing = set()
 
-    def index(self, root=KIT_ROOT):
+    def index(self, root=KIT_ROOT, any_name=False):
+        """any_name: every mesh in a StaticMeshes folder counts, whatever it's called (Fab Megascans name
+        theirs by id, rjgse_tier_2)"""
         try:
             assets = unreal.EditorAssetLibrary.list_assets(root, recursive=True, include_folder=False)
         except Exception as exc:
@@ -230,7 +232,7 @@ class Kit(object):
         for p in assets:
             p = str(p)
             name = p.split("/")[-1].split(".")[0]
-            if not name.startswith("SM_"):
+            if not name.startswith("SM_") and not (any_name and "/StaticMeshes/" in p):
                 continue
             if "." not in p.split("/")[-1]:
                 p = p + "." + name

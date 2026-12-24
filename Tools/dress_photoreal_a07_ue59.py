@@ -1337,7 +1337,7 @@ def main():
     try:
         if unreal.EditorAssetLibrary.does_directory_exist(FAB_ROOT):
             before = set(B.KIT.paths)
-            B.KIT.index(FAB_ROOT)
+            B.KIT.index(FAB_ROOT, any_name=True)
             FAB_NAMES.extend(sorted(n for n, p in B.KIT.paths.items() if p.startswith(FAB_ROOT + "/")
                                     and (n not in before or B.KIT.paths[n].startswith(FAB_ROOT + "/"))))
             log("extra Fab packs: %d static meshes under %s" % (len(FAB_NAMES), FAB_ROOT))
