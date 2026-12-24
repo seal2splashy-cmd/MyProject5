@@ -547,6 +547,24 @@ private:
     float HeadBobTimer = 0.f;
     float BobAmount = 0.f;
 
+    // ---- Chest-mounted camera (Bodycam): the lens rides on the chest, not in the eyes ----
+    /** Looking up/down bends the torso at the waist, so the camera swings on an arc about a pivot this far
+     *  below it (cm) - forward and down when you look at your feet, back a touch when you look up. */
+    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 80))
+    float ChestCamPivotDown = 38.f;
+    /** The lens sits this far in front of the spine, so turning swings it round instead of spinning in place. */
+    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 30))
+    float ChestCamForward = 10.f;
+    /** How much of the look pitch the torso actually bends (the rest is the arms/aim). 0 = off. */
+    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 1))
+    float ChestCamBend = 0.5f;
+    /** Torso twist each stride (deg): the chest rocks left/right with the shoulders, walking and sprinting. */
+    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam")
+    float ChestTwistWalkDeg = 0.9f;
+    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam")
+    float ChestTwistRunDeg = 2.2f;
+    FVector ChestCamClearance(const FVector& WantedRel) const;
+
     // FOV. A bodycam lens doesn't zoom when you sprint, so these are small.
     UPROPERTY(EditAnywhere, Category = "Camera|FOV")
     float BaseFOV = 100.f;

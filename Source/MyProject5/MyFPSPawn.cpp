@@ -823,6 +823,27 @@ float AMyFPSPawn::LeanClearance(float WantedOffset) const
     return WantedOffset;
 }
 
+FVector AMyFPSPawn::ChestCamClearance(const FVector& WantedRel) const
+{
+    // the torso bends forward over a wall/desk only as far as there is room for the lens
+    UWorld* W = GetWorld();
+    if (!W || WantedRel.SizeSquared() < 1.f)
+    {
+        return WantedRel;
+    }
+    const FVector Head = GetActorLocation() + FVector(0.f, 0.f, CameraBaseZ);
+    const FVector Delta = GetActorQuat().RotateVector(WantedRel);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(ChestCamProbe), false, this);
+    if (CurrentGun) Params.AddIgnoredActor(CurrentGun);
+    if (Melee && Melee->GetWeapon()) Params.AddIgnoredActor(Melee->GetWeapon());
+    FHitResult Hit;
+    if (W->SweepSingleByChannel(Hit, Head, Head + Delta, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(8.f), Params))
+    {
+        return WantedRel * FMath::Clamp(Hit.Time - 0.05f, 0.f, 1.f);
+    }
+    return WantedRel;
+}
+
 void AMyFPSPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -1106,6 +1127,16 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const float SafeY = LeanClearance(WantedY);
         FVector CamLoc(JitterX, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
         CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount;
+
+        // Chest camera: sits in front of the spine and swings with the torso as it bends to look up/down
+        {
+            const float Bend = FMath::Clamp(FRotator::NormalizeAxis(SmoothedCameraRotation.Pitch), -80.f, 80.f) * ChestCamBend;
+            const FVector Rest(ChestCamForward, 0.f, ChestCamPivotDown);
+            const FVector Bent = FRotator(Bend, 0.f, 0.f).RotateVector(Rest);
+            FVector Arc = Bent - FVector(0.f, 0.f, ChestCamPivotDown);   // includes the constant forward offset
+            Arc.Z = FMath::Min(Arc.Z, 3.f);                               // leaning back barely lifts the chest
+            CamLoc += ChestCamClearance(Arc);
+        }
         CameraComponent->SetRelativeLocation(CamLoc);
     }
 
@@ -1113,6 +1144,15 @@ void AMyFPSPawn::Tick(float DeltaTime)
     FOVAdd = FMath::FInterpTo(FOVAdd, 0.f, DeltaTime, FOVRecoverSpeed);
 
     FRotator FinalRot = SmoothedCameraRotation;
+    // the chest rocks with the shoulders each stride (one full twist per two steps); aiming steadies it
+    if (bIsOnGround && PlanarSpeed > 25.f)
+    {
+        const float Run01 = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
+        const float Move01 = FMath::Clamp(PlanarSpeed / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
+        const float Twist = FMath::Lerp(ChestTwistWalkDeg, ChestTwistRunDeg, Run01) * Move01 * FMath::Lerp(1.f, 0.35f, AimAlpha);
+        FinalRot.Yaw += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist;
+        FinalRot.Roll += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist * 0.35f;
+    }
     FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent;
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
     FinalRot.Yaw   += ShakeYaw + (LeanAmount * LeanYaw) + RecoilCurrent.Yaw;
