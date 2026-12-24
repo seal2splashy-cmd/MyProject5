@@ -50,6 +50,7 @@ namespace
             return { FVector(8.f, 14.f, 22.f), Dark, FVector(0.6f, 10.f, 7.f), FVector(4.3f, 0.f, 5.f),
                      FVector(1.f, 10.f, 1.5f), FVector(4.5f, 0.f, -5.f), FRotator::ZeroRotator, false,
                      FLinearColor(0.5f, 0.52f, 0.55f) };
+        case EFacilityAction::Evacuate:          // the bay gate's control panel looks the same
         case EFacilityAction::Decontamination:
             // Yellow decon control panel with a big red mushroom button
             return { FVector(14.f, 40.f, 34.f), FLinearColor(0.55f, 0.38f, 0.06f), FVector(0.6f, 26.f, 14.f),

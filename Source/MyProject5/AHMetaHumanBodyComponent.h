@@ -115,6 +115,31 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> DeathClip;
 
+	// ambush + reactions (any can be missing)
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DormantClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DormantLyingClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WakeClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WakeLyingClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> HitClip;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> AttackClips;
+
+	bool bWasScreaming = false;
+	float LastSeenHitTime = -1000.f;
+	float HitUntil = -1.f;
+	bool bRestartHit = false;
+	UAnimSequence* CurrentAttack = nullptr;
+
 	TWeakObjectPtr<USkeletalMeshComponent> BodyMesh;
 	float SmoothedSpeed = 0.f;
 	bool bMoving = false;

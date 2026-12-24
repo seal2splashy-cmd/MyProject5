@@ -30,7 +30,9 @@ enum class EFacilityAction : uint8
     Decontamination,
     ObservationConsole,
     ContainmentConsole,
-    Extraction
+    Extraction,
+    /** The vehicle bay's gate controller in the loading yard (A-07 expansion): open it and you're out. */
+    Evacuate
 };
 
 UENUM(BlueprintType)

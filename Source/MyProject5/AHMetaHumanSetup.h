@@ -53,6 +53,12 @@ struct MYPROJECT5_API FAHMetaHumanProfile
 	FSoftObjectPath BodyMaterialOverride; // e.g. MI_AH_TacticalGlove on the FP body (gloved hands)
 	FSoftObjectPath OverlayMaterial;      // e.g. MI_AH_BloodGrime on the Husk
 	FSoftObjectPath IdleAnim, WalkAnim, RunAnim, AttackAnim, DeathAnim;
+	/** Ambush + reaction clips (Tools/import_mixamo_zombies_ue59.py): waiting standing / lying, the jolt or the
+	 *  get-up when it wakes, a flinch when hit, more attack swings. */
+	FSoftObjectPath DormantAnim, DormantLyingAnim, WakeAnim, WakeLyingAnim, HitAnim, Attack2Anim, Attack3Anim;
+	/** Ground speed the walk / run clips were captured at (cm/s, 0 = the body component's defaults), and the
+	 *  speed above which the run clip plays. */
+	float WalkCmS = 0.f, RunCmS = 0.f, RunAboveCmS = 0.f;
 
 	bool HasBody() const { return Body.IsValid(); }
 };

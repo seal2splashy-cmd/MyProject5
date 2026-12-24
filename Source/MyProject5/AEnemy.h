@@ -56,6 +56,23 @@ public:
     /** Called by ReportNoise. */
     void HearNoise(const FVector& Location, float Range, AActor* NoiseMaker);
 
+    // ---- Ambush (Docs/A07_EXPANSION.md)
+    /** Wakes every dormant enemy whose WakeEvent is Event (the mission director sends "Extraction"). */
+    static void SendWakeEvent(const UObject* WorldContext, FName Event);
+    /** Still waiting in its ambush spot (stands / lies in the idle pose, doesn't patrol). */
+    bool IsDormant() const { return bDormantNow; }
+    /** Screaming after it woke up (the body plays the scream clip). */
+    bool IsScreaming() const;
+    /** Moves on all fours (the body plays the crawl clips). */
+    bool IsCrawler() const { return bCrawler; }
+    /** Lying on the floor in its ambush (and while it gets up). */
+    bool IsLying() const { return bLying && (bDormantNow || IsScreaming()); }
+    float GetScreamTime() const { return ScreamTime; }
+    /** World time it was last hurt (the body plays its flinch). */
+    float GetLastHitTime() const { return LastHitTime; }
+    /** Wake up now: scream (if it has a scream), then charge at the player. */
+    void Wake(bool bScream);
+
 protected:
     virtual void BeginPlay() override;
 
@@ -117,6 +134,67 @@ protected:
     /** Seconds before it gives up on a patrol point it can't reach and picks another. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Patrol")
     float PatrolGiveUpTime = 15.f;
+
+    // ---- Ambush: placed for a scare, not a patrol ----
+    /** Waits where it was placed until you come close, make a loud noise, hurt it, or WakeEvent fires. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    bool bDormant = false;
+
+    /** Wakes when you're this close (cm). 0 = never by distance. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0))
+    float WakeRadius = 450.f;
+
+    /** ...and only if it can see you then (a husk facing the wall wakes from your torch, not through it). */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    bool bWakeNeedsSight = false;
+
+    /** A noise at least this loud at its ear (0..1, 1 = right next to it) wakes it. > 1 = noise never does. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0))
+    float WakeNoiseLoudness = 0.4f;
+
+    /** Named event that wakes it (AEnemy::SendWakeEvent). None = no event. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    FName WakeEvent;
+
+    /** Seconds it stands and screams before the charge (0 = no scream). */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0))
+    float ScreamTime = 1.3f;
+
+    /** Speed multiplier for the first seconds of the charge. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0.5))
+    float ChargeSpeedScale = 1.35f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0))
+    float ChargeTime = 3.5f;
+
+    /** While dormant, turns its head and body to watch you whenever it can see you. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    bool bStareWhileDormant = false;
+
+    /** > 0: when you look straight at it for this long while it's dormant, it slips away to RetreatPoint
+     *  instead of attacking, and hunts from there. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0))
+    float RetreatWhenWatched = 0.f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    FVector RetreatPoint = FVector::ZeroVector;
+
+    /** Waits lying on the floor (face down in the water); gets up when it wakes (set ScreamTime ~ the get-up). */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    bool bLying = false;
+
+    /** On all fours: slower (CrawlSpeedScale), crawl clips. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    bool bCrawler = false;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0.1, ClampMax = 1.5))
+    float CrawlSpeedScale = 0.6f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush")
+    FString ScreamSound = TEXT("SW_Gaunt_Scream");
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Ambush", meta = (ClampMin = 0.3, ClampMax = 2.0))
+    float ScreamPitch = 0.72f;
 
     // ---- Eyes ----
     /** How far it can see you when you're well lit (or your torch is on). */
@@ -293,6 +371,15 @@ protected:
     float SearchLookYaw = 0.f;
     float LastHeardTime = -1000.f;
     float LastHeardLoudness = 0.f;
+
+    // ambush runtime
+    bool bDormantNow = false;
+    float ScreamUntil = -1.f;
+    float ChargeUntil = -1.f;
+    float WatchedTime = 0.f;
+    float BaseMoveSpeed = 0.f;
+    float LastHitTime = -1000.f;
+    void TickDormant(float DeltaTime);
 
 private:
     void EnableRagdoll();

@@ -130,6 +130,27 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	RunClip = Pick(Profile.RunAnim, DefaultRun);
 	AttackClip = AHMetaHuman::LoadCompatibleSequence(Profile.AttackAnim, Body);
 	DeathClip = AHMetaHuman::LoadCompatibleSequence(Profile.DeathAnim, Body);
+	DormantClip = AHMetaHuman::LoadCompatibleSequence(Profile.DormantAnim, Body);
+	DormantLyingClip = AHMetaHuman::LoadCompatibleSequence(Profile.DormantLyingAnim, Body);
+	WakeClip = AHMetaHuman::LoadCompatibleSequence(Profile.WakeAnim, Body);
+	WakeLyingClip = AHMetaHuman::LoadCompatibleSequence(Profile.WakeLyingAnim, Body);
+	HitClip = AHMetaHuman::LoadCompatibleSequence(Profile.HitAnim, Body);
+	AttackClips.Reset();
+	for (const FSoftObjectPath* P : { &Profile.AttackAnim, &Profile.Attack2Anim, &Profile.Attack3Anim })
+	{
+		if (UAnimSequence* A = AHMetaHuman::LoadCompatibleSequence(*P, Body))
+		{
+			AttackClips.Add(A);
+		}
+	}
+	if (!AttackClip && AttackClips.Num() > 0)
+	{
+		AttackClip = AttackClips[0];
+	}
+	// the clips' own ground speeds (the Mixamo zombies shuffle at ~0.35 m/s and run at ~3 m/s)
+	if (Profile.WalkCmS > 1.f) NominalWalkSpeed = Profile.WalkCmS;
+	if (Profile.RunCmS > 1.f) NominalRunSpeed = Profile.RunCmS;
+	if (Profile.RunAboveCmS > 1.f) RunSpeedThreshold = Profile.RunAboveCmS;
 
 	if (IdleClip || WalkClip || RunClip)
 	{
@@ -182,14 +203,61 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 	const float RunAt = FMath::Max(50.f, RunSpeedThreshold);
 	bRunning = bMoving && SmoothedSpeed > RunAt + (bRunning ? -25.f : 25.f);
 
-	// An attack swing (AEnemy stamps LastAttackTime when it hits out)
 	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+
+	// ---- ambush: waiting (standing still / lying in the water), then the jolt or the get-up
+	if (Enemy && (Enemy->IsDormant() || Enemy->IsScreaming()))
+	{
+		const bool bLying = Enemy->IsLying();
+		UAnimSequence* Wait = bLying ? (DormantLyingClip ? DormantLyingClip.Get() : DormantClip.Get()) : DormantClip.Get();
+		UAnimSequence* Up = bLying ? WakeLyingClip.Get() : WakeClip.Get();
+		if (Enemy->IsScreaming() && Up)
+		{
+			const float Len = Up->GetPlayLength();
+			const float Rate = FMath::Clamp(Len / FMath::Max(0.2f, Enemy->GetScreamTime()), 0.6f, 2.f);
+			Anim->RequestClip(Up, false, Rate, 0.1f, !bWasScreaming);
+			bWasScreaming = true;
+			CurrentClip = Up;
+			return;
+		}
+		bWasScreaming = Enemy->IsScreaming();
+		if (Wait || IdleClip)
+		{
+			UAnimSequence* W = Wait ? Wait : IdleClip.Get();
+			Anim->RequestClip(W, true, 1.f, BlendSeconds, false);
+			CurrentClip = W;
+			return;
+		}
+	}
+	bWasScreaming = false;
+
+	// ---- flinch when hit (AEnemy stamps LastHitTime)
+	if (Enemy && HitClip)
+	{
+		const float Stamp = Enemy->GetLastHitTime();
+		if (Stamp > LastSeenHitTime + KINDA_SMALL_NUMBER && Now - Stamp < 0.3f)
+		{
+			HitUntil = Stamp + FMath::Min(0.6f, HitClip->GetPlayLength());
+			bRestartHit = true;
+		}
+		LastSeenHitTime = Stamp;
+		if (Now < HitUntil)
+		{
+			Anim->RequestClip(HitClip, false, 1.2f, 0.06f, bRestartHit);
+			bRestartHit = false;
+			CurrentClip = HitClip;
+			return;
+		}
+	}
+
+	// An attack swing (AEnemy stamps LastAttackTime when it hits out): a random one of its swings
 	if (Enemy && AttackClip)
 	{
 		const float Stamp = Enemy->GetLastAttackTime();
 		if (Stamp > LastSeenAttackTime + KINDA_SMALL_NUMBER && Now - Stamp < 0.5f)
 		{
-			AttackUntil = Stamp + AttackClip->GetPlayLength();
+			CurrentAttack = AttackClips.Num() > 0 ? AttackClips[FMath::RandRange(0, AttackClips.Num() - 1)].Get() : AttackClip.Get();
+			AttackUntil = Stamp + FMath::Min(CurrentAttack->GetPlayLength(), 1.6f);
 			bRestartAttack = true;
 		}
 		LastSeenAttackTime = Stamp;
@@ -200,19 +268,19 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 	float Rate = 1.f;
 	if (bAttack)
 	{
-		Want = AttackClip;
+		Want = CurrentAttack ? CurrentAttack : AttackClip.Get();
 	}
 	else if (bRunning && (RunClip || WalkClip))
 	{
 		Want = RunClip ? RunClip.Get() : WalkClip.Get();
 		const float Nominal = (Want == RunClip.Get()) ? NominalRunSpeed : NominalWalkSpeed;
-		Rate = SmoothedSpeed / FMath::Max(1.f, Nominal);
+		Rate = FMath::Clamp(SmoothedSpeed / FMath::Max(1.f, Nominal), 0.5f, 2.2f);
 	}
 	else if (bMoving && (WalkClip || RunClip))
 	{
 		Want = WalkClip ? WalkClip.Get() : RunClip.Get();
 		const float Nominal = (Want == WalkClip.Get()) ? NominalWalkSpeed : NominalRunSpeed;
-		Rate = SmoothedSpeed / FMath::Max(1.f, Nominal);
+		Rate = FMath::Clamp(SmoothedSpeed / FMath::Max(1.f, Nominal), 0.5f, 2.2f);
 	}
 	if (!Want)
 	{

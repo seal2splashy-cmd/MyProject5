@@ -30,7 +30,7 @@ namespace
     const FName TagGBound(TEXT("AH_FacilityGInputBound"));
     const FName TagMachine(TEXT("AH_MachineHum"));
 
-    constexpr int32 StepCount = 7;   // EFacilityAction values, in mission order
+    constexpr int32 StepCount = 8;   // EFacilityAction values, in mission order
 
     const FLinearColor ColInfo(0.55f, 0.85f, 1.f);
     const FLinearColor ColGood(0.35f, 1.f, 0.45f);
@@ -234,6 +234,35 @@ void AFacilityMissionDirector::ApplyStageInstant(int32 InStage)
     {
         StartBreach(true);
     }
+    if (Stage > static_cast<int32>(EFacilityAction::Extraction) && Stage < StepCount)
+    {
+        OpenExtractionDoors(true);     // died after signalling: the tunnel door stays open
+    }
+}
+
+bool AFacilityMissionDirector::HasPointFor(EFacilityAction Which) const
+{
+    for (const TWeakObjectPtr<AFacilityInteractionPoint>& P : Points)
+    {
+        if (P.IsValid() && P->Action == Which)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void AFacilityMissionDirector::OpenExtractionDoors(bool bInstant)
+{
+    (void)bInstant;   // the door swings either way (a quiet open, never a slam)
+    for (TActorIterator<AAHDoor> It(GetWorld()); It; ++It)
+    {
+        if (*It && It->ActorHasTag(TagExtractionDoor))
+        {
+            It->SetLocked(false);
+            It->OpenAwayFrom(GetPlayerPawn() ? GetPlayerPawn()->GetActorLocation() : GetActorLocation(), false, this);
+        }
+    }
 }
 
 // ------------------------------------------------------------------ tick
@@ -319,6 +348,7 @@ FString AFacilityMissionDirector::Verb(EFacilityAction Which) const
     case EFacilityAction::ObservationConsole: return TEXT("Read observation log");
     case EFacilityAction::ContainmentConsole: return TEXT("Inspect A-07 containment");
     case EFacilityAction::Extraction:         return TEXT("Signal for extraction");
+    case EFacilityAction::Evacuate:           return TEXT("Open the vehicle bay gate");
     default:                                  return TEXT("Use");
     }
 }
@@ -333,6 +363,7 @@ FString AFacilityMissionDirector::Requirement(EFacilityAction Which) const
     case EFacilityAction::ObservationConsole: return TEXT("airlock procedure incomplete");
     case EFacilityAction::ContainmentConsole: return TEXT("review the observation log first");
     case EFacilityAction::Extraction:         return TEXT("containment inspection still required");
+    case EFacilityAction::Evacuate:           return TEXT("signal for extraction first");
     default:                                  return TEXT("unavailable");
     }
 }
@@ -493,6 +524,20 @@ void AFacilityMissionDirector::HandleInteraction(AFacilityInteractionPoint* Poin
     case EFacilityAction::Extraction:
         PlayFacilitySound(TEXT("SW_Terminal_Accept_01"), Where, 0.9f, 900.f);
         CompleteStep(Point);
+        if (!HasPointFor(EFacilityAction::Evacuate))
+        {
+            FinishMission();       // maps without the loading yard end here, as before
+            break;
+        }
+        OpenExtractionDoors(false);
+        AEnemy::SendWakeEvent(this, FName(TEXT("Extraction")));
+        PushMessage(TEXT("BEACON ACTIVE  |  Evac vehicle inbound - loading yard, east of the tunnel"), ColGood, 4.5f, true);
+        PushMessage(TEXT("Open the vehicle bay gate when you get there"), ColInfo, 3.5f);
+        break;
+
+    case EFacilityAction::Evacuate:
+        PlayFacilitySound(TEXT("SW_Terminal_Accept_01"), Where, 0.9f, 900.f);
+        CompleteStep(Point);
         FinishMission();
         break;
     }
@@ -555,6 +600,7 @@ FString AFacilityMissionDirector::Objective() const
     case 4: return TEXT("Read the observation terminal");
     case 5: return TEXT("Inspect the A-07 containment system");
     case 6: return TEXT("Get out - maintenance tunnel to the extraction beacon");
+    case 7: return TEXT("Reach the vehicle bay in the loading yard - open the gate");
     default: return TEXT("Extracted");
     }
 }
@@ -946,14 +992,7 @@ void AFacilityMissionDirector::FinishMission()
     {
         AlarmAudio->FadeOut(3.f, 0.f);
     }
-    for (TActorIterator<AAHDoor> It(GetWorld()); It; ++It)
-    {
-        if (*It && It->ActorHasTag(TagExtractionDoor))
-        {
-            It->SetLocked(false);
-            It->OpenAwayFrom(GetPlayerPawn() ? GetPlayerPawn()->GetActorLocation() : GetActorLocation(), false, this);
-        }
-    }
+    OpenExtractionDoors(false);
     if (UGameInstance* GI = GetGameInstance())
     {
         if (UAHMissionProgress* Progress = GI->GetSubsystem<UAHMissionProgress>())

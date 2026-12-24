@@ -43,7 +43,17 @@ import json
 import math
 import os
 
+import sys
+
 import unreal  # plan_photoreal_a07.py puts a stand-in module here when it runs outside the editor
+
+try:
+    _HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError:
+    _HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools")
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import a07_expansion_layout as XL  # noqa: E402  (the A-07 expansion: staff wing, upper floor, sub-level, yard)
 
 # ============================================================================ CONFIG
 TAG = "[PhotoA07]"
@@ -81,6 +91,11 @@ ZONES = [
     ("Maintenance", 11200, 13200, -1600, -250, 1, "plant"),
     ("Tunnel", 13200, 15300, -1350, -450, 1, "tunnel"),
 ]
+# the expansion's ground-floor rooms (staff wing, pump access) are built and dressed like the rest; their
+# walls are blockout-style records made in apply_expansion()
+EXPANSION = True
+if EXPANSION:
+    ZONES += [tuple(z) for z in XL.GROUND_ZONES]
 
 # Paint per room style: the sample's three hallways are MI_Walls_03 (blue), _01 (green), _02 (yellow).
 WALL_PAINT = {
@@ -135,6 +150,8 @@ ROUTE = [
     (10500, -760), (11500, -900), (13500, -900), (14850, -900),                # console -> maintenance -> tunnel
 ]
 ROUTE_HALF_WIDTH = 60.0
+# side routes kept clear too (the staff wing, the pump access): not part of the mission
+EXTRA_ROUTES = [list(r) for r in XL.EXTRA_ROUTES] if EXPANSION else []
 
 # Catwalks: the deck / rail / stair collision from build_a07_kit_level_ue58.py stays; these match it
 CW_DECK_W = 104.0
@@ -689,7 +706,7 @@ class ShellPlan(object):
                     cx, cy = x0 + (i + 0.5) * cw, y0 + (j + 0.5) * ch
                     sx, sy = (cw + 2 * OVERLAP) / 512.0, (ch + 2 * OVERLAP) / 512.0
                     dz = -0.15 * ((i % 2) + 2 * (j % 2))         # neighbours never share a top plane
-                    loc = place_centred("SM_Floor_01", (cx, cy), 0.0, (sx, sy, 1.0), z_origin=ORIGIN_Z + dz)
+                    loc = None if (EXPANSION and name in XL.NO_FLOOR_ZONES) else place_centred("SM_Floor_01", (cx, cy), 0.0, (sx, sy, 1.0), z_origin=ORIGIN_Z + dz)
                     if loc:
                         self.pieces.append(piece("floor", name, self.label(name, "Floor"), "SM_Floor_01", loc,
                                                  (0.0, 0.0, 0.0), (sx, sy, 1.0),
@@ -761,6 +778,8 @@ class ShellPlan(object):
                 add("catwalk", "CatwalkStanchion", pipe, (px, y + s * (CW_DECK_W * 0.5 + 3.0), top + CW_RAIL_H * 0.5),
                     0.0, (CW_RAIL_H / 100.0, 1.0, 1.0), pitch=90.0, mats=[MAT["pipe_b"]])
         for h in (CW_RAIL_H - 6.0, CW_RAIL_H * 0.5):
+            if EXPANSION and side == "S":
+                break                       # the expansion carries this catwalk on east to the upper floor
             add("catwalk", "CatwalkRail", pipe, (x1 + 3.0, y, top + h), 90.0, ((CW_DECK_W + 10.0) / 100.0, 1.0, 1.0),
                 mats=[MAT["pipe_b"]])
         # the stair: treads, two stringers, handrails (the walkable ramp + side rails are the kept collision)
@@ -798,10 +817,117 @@ class ShellPlan(object):
         return self.pieces
 
 
+# ============================================================================ the expansion's walls
+def _seg_axis(rec):
+    """(axis, line, a, b) of a wall-like box, or None."""
+    lo, hi = rec["lo"], rec["hi"]
+    dx, dy = hi[0] - lo[0], hi[1] - lo[1]
+    if dx >= dy:
+        return "x", (lo[1] + hi[1]) * 0.5, lo[0], hi[0], dy
+    return "y", (lo[0] + hi[0]) * 0.5, lo[1], hi[1], dx
+
+
+def _box(axis, line, a, b, z0, z1, t):
+    if axis == "x":
+        return [a, line - t * 0.5, z0], [b, line + t * 0.5, z1]
+    return [line - t * 0.5, a, z0], [line + t * 0.5, b, z1]
+
+
+def _is_wallish(rec):
+    if not rec["mesh"].endswith("/Cube.Cube") or rec["hidden"]:
+        return False
+    label = rec["label"]
+    if label.startswith("A07K_") or label.startswith("A07S_") or label.endswith("_Collision") or "Glass" in label:
+        return False
+    return True
+
+
+def _split(rec, axis, a, b, keep_inside=None):
+    """rec without [a, b] along its axis (+ the inside part with keep_inside(lo, hi) applied, if given)."""
+    ax, line, ra, rb, t = _seg_axis(rec)
+    out = []
+    parts = [("s0", ra, min(rb, a)), ("s1", max(ra, b), rb)]
+    for tag, u, v in parts:
+        if v - u > 0.5:
+            r = dict(rec)
+            r["lo"], r["hi"] = _box(ax, line, u, v, rec["lo"][2], rec["hi"][2], t)
+            r["label"] = "%s__%s" % (rec["label"], tag)
+            r["loc"] = [(r["lo"][i] + r["hi"][i]) * 0.5 for i in range(3)]
+            out.append(r)
+    if keep_inside is not None:
+        u, v = max(ra, a), min(rb, b)
+        if v - u > 0.5:
+            r = dict(rec)
+            z1 = keep_inside(rec["lo"][2], rec["hi"][2])
+            if z1 is not None and z1 > rec["lo"][2] + 1.0:
+                r["lo"], r["hi"] = _box(ax, line, u, v, rec["lo"][2], z1, t)
+                r["label"] = "%s__in" % rec["label"]
+                r["loc"] = [(r["lo"][i] + r["hi"][i]) * 0.5 for i in range(3)]
+                out.append(r)
+    return out
+
+
+def apply_expansion(records):
+    """Blockout records + the expansion: its ground walls (blockout-style Cube records), the doorways it cuts
+    into old and new walls, the old two-storey wall it keeps to one storey, and records for its doors (the
+    header height over a doorway comes from the door). Idempotent: a second pass changes nothing."""
+    if not EXPANSION:
+        return list(records)
+    recs = list(records)
+    labels = set(r["label"] for r in recs)
+    for i, (axis, line, a, b) in enumerate(XL.GROUND_WALLS):
+        lbl = "EXPB_Wall_%02d" % i
+        if lbl in labels or any(l.startswith(lbl + "__") for l in labels):
+            continue
+        lo, hi = _box(axis, line, a, b, 0.0, XL.WALL_H, XL.WALL_T)
+        recs.append(record(lbl, "StaticMeshActor", "Expansion/Blockout", [], CUBE, lo, hi))
+    # doorways
+    for i, (axis, line, a, b, hb) in enumerate(XL.GROUND_CUTS):
+        out, top = [], 0.0
+        for r in recs:
+            sa = _seg_axis(r) if _is_wallish(r) else None
+            if sa and sa[0] == axis and abs(sa[1] - line) <= 40.0 and sa[4] <= 60.0 and sa[2] < b - 0.5 \
+                    and sa[3] > a + 0.5 and r["lo"][2] <= 10.0:
+                top = max(top, r["hi"][2])
+                out += _split(r, axis, a, b)
+            else:
+                out.append(r)
+        recs = out
+        lbl = "EXPB_Cut_%02d_Header" % i
+        if hb is not None and top > hb + 20.0 and lbl not in labels:
+            lo, hi = _box(axis, line, a, b, hb, top, XL.WALL_T + 4.0)
+            recs.append(record(lbl, "StaticMeshActor", "Expansion/Blockout", [], CUBE, lo, hi))
+    # old two-storey walls kept to one storey where the expansion builds the upper storey itself
+    for axis, line, a, b in XL.STOREY2_CAPS:
+        out = []
+        for r in recs:
+            sa = _seg_axis(r) if _is_wallish(r) else None
+            if sa and sa[0] == axis and abs(sa[1] - line) <= 40.0 and sa[4] <= 60.0 and r["hi"][2] > 500.0 \
+                    and sa[2] < b - 0.5 and sa[3] > a + 0.5:
+                out += _split(r, axis, a, b, keep_inside=lambda z0, z1: min(z1, 440.0) if z0 < 440.0 else None)
+            else:
+                out.append(r)
+        recs = out
+    # the expansion's ground doors (the live AHDoor, once the expansion has placed it, wins)
+    labels = set(r["label"] for r in recs)
+    for d in XL.DOORS:
+        label, x, y, z, yaw, w, h = d[:7]
+        if label in labels or z > 10.0:
+            continue
+        half_w, half_d = w * 0.5 + 14.0, 110.0
+        if abs(yaw - 90.0) < 1.0:
+            lo, hi = [x - half_w, y - half_d, z], [x + half_w, y + half_d, z + h + 8.0]
+        else:
+            lo, hi = [x - half_d, y - half_w, z], [x + half_d, y + half_w, z + h + 8.0]
+        recs.append(record(label, "AHDoor", "Expansion", [], "", lo, hi, yaw=float(yaw), loc=(x, y, z)))
+    return recs
+
+
 def plan_shell(records):
     """Pure placement: blockout records in, pieces out (also used by plan_photoreal_a07.py and the dress pass)."""
     if not KIT.paths:
         KIT.index()
+    records = apply_expansion(records)
     plan = ShellPlan(records)
     plan.build()
     return plan

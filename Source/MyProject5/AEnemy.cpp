@@ -66,6 +66,8 @@ void AEnemy::BeginPlay()
 
     CurrentHealth = MaxHealth;
     SpawnLocation = GetActorLocation();
+    BaseMoveSpeed = MoveSpeed;
+    bDormantNow = bDormant;
     CurrentPatrolTarget = PickNewPatrolPoint();
     PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 
@@ -96,6 +98,27 @@ void AEnemy::Tick(float DeltaTime)
     if (!PlayerPawn)
     {
         PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+    }
+
+    // ambush: waiting, then screaming, then a burst of speed
+    if (bDormantNow)
+    {
+        TickDormant(DeltaTime);
+        return;
+    }
+    const float Now = GetWorld()->GetTimeSeconds();
+    if (Now < ScreamUntil)
+    {
+        FacePlayer(DeltaTime);
+        if (UCharacterMovementComponent* Move = GetCharacterMovement())
+        {
+            Move->StopMovementImmediately();
+        }
+        return;
+    }
+    if (BaseMoveSpeed > 0.f)
+    {
+        MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f);
     }
 
     switch (State)
@@ -491,6 +514,15 @@ void AEnemy::HearNoise(const FVector& Location, float Range, AActor* NoiseMaker)
     const float Loudness = 1.f - Dist / FMath::Max(Effective, 1.f);   // 1 = right next to it
     const float Now = GetWorld()->GetTimeSeconds();
 
+    if (bDormantNow)
+    {
+        if (Loudness >= WakeNoiseLoudness)
+        {
+            Wake(true);
+        }
+        return;
+    }
+
     // It can't pinpoint a sound exactly
     const FVector2D Err = FMath::RandPointInCircle(NoiseLocationError * Dist);
     const FVector Guess = Location + FVector(Err.X, Err.Y, 0.f);
@@ -818,6 +850,11 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 
     CurrentHealth = FMath::Clamp(CurrentHealth - DamageAmount, 0.f, MaxHealth);
     OnDamaged(DamageAmount);
+    LastHitTime = GetWorld()->GetTimeSeconds();
+    if (bDormantNow)
+    {
+        Wake(false);       // shot in its sleep: no scream, straight at you
+    }
 
     // Getting hurt while not hunting = you know where the player is now
     if (State == EAIState::Patrol || State == EAIState::Search)
@@ -906,5 +943,83 @@ void AEnemy::EnableRagdoll()
         Skel->SetSimulatePhysics(true);
         Skel->WakeAllRigidBodies();
         Skel->bBlendPhysics = true;
+    }
+}
+
+// ------------------------------------------------------------------ ambush (Docs/A07_EXPANSION.md)
+
+void AEnemy::SendWakeEvent(const UObject* WorldContext, FName Event)
+{
+    UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+    if (!World || Event.IsNone()) return;
+    for (TActorIterator<AEnemy> It(World); It; ++It)
+    {
+        if (*It && It->bDormantNow && It->WakeEvent == Event)
+        {
+            It->Wake(true);
+        }
+    }
+}
+
+bool AEnemy::IsScreaming() const
+{
+    const UWorld* World = GetWorld();
+    return World && World->GetTimeSeconds() < ScreamUntil;
+}
+
+void AEnemy::Wake(bool bScream)
+{
+    if (!bDormantNow || bDead) return;
+    bDormantNow = false;
+    const float Now = GetWorld()->GetTimeSeconds();
+    if (PlayerPawn)
+    {
+        LastSeenPlayerLocation = PlayerPawn->GetActorLocation();
+        LastSeenTime = Now;
+    }
+    Awareness = 1.f;
+    if (bScream && ScreamTime > 0.f)
+    {
+        ScreamUntil = Now + ScreamTime;
+        if (USoundBase* Sound = AHRealism::RandomVariant(*ScreamSound, 1))
+        {
+            AHRealism::PlayAt(this, Sound, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f,
+                ScreamPitch * FMath::FRandRange(0.95f, 1.05f), 4500.f);
+        }
+        ReportNoise(this, GetActorLocation(), 2500.f, this);   // the others hear it too
+    }
+    ChargeUntil = FMath::Max(Now, ScreamUntil) + ChargeTime;
+    SwitchState(EAIState::Chase);
+}
+
+void AEnemy::TickDormant(float DeltaTime)
+{
+    if (!PlayerPawn) return;
+    const FVector Me = GetActorLocation();
+    const FVector You = PlayerPawn->GetActorLocation();
+    const float Dist = FVector::Dist(Me, You);
+    const bool bSight = HasLineOfSightToPlayer();
+
+    if (WakeRadius > 0.f && Dist < WakeRadius && (!bWakeNeedsSight || bSight))
+    {
+        Wake(true);
+        return;
+    }
+    if (bStareWhileDormant && bSight && Dist < DetectionRadius * 1.5f)
+    {
+        FacePlayer(DeltaTime);
+    }
+    if (RetreatWhenWatched > 0.f && bSight)
+    {
+        // looked at straight on (within ~7 degrees of the middle of the player's view)
+        const FVector View = PlayerPawn->GetViewRotation().Vector();
+        const FVector ToMe = (Me + FVector(0.f, 0.f, EyeHeight * 0.6f) - PlayerPawn->GetPawnViewLocation()).GetSafeNormal();
+        WatchedTime = FVector::DotProduct(View, ToMe) > 0.992f ? WatchedTime + DeltaTime : FMath::Max(0.f, WatchedTime - DeltaTime);
+        if (WatchedTime > RetreatWhenWatched)
+        {
+            bDormantNow = false;
+            Awareness = 0.6f;
+            BeginSearch(RetreatPoint.IsNearlyZero() ? SpawnLocation : RetreatPoint, true);
+        }
     }
 }

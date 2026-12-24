@@ -73,6 +73,17 @@ ROAD_SPUR = [(-450.0, 3300.0), (-600.0, 2200.0), (-480.0, 900.0)]    # road -> e
 ROAD_HALF = 225.0                          # 4.5 m gravel
 YARD = (-1100.0, 16300.0, -3000.0, 4400.0) # fenced compound (fence on the west + north sides)
 
+# the A-07 expansion (Tools/a07_expansion_layout.py): the loading yard is flat, and the stairwell down to the
+# sub-level is a hole in the terrain (the pad under the building would otherwise be a floor across it)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import a07_expansion_layout as XL
+    YARD_PAD = XL.YARD_PAD
+    YARD_PAD_Z = -3.0
+    HOLES = [(XL.STAIRWELL[0] - 10.0, XL.STAIRWELL[1] + 10.0, XL.STAIRWELL[2] - 10.0, XL.STAIRWELL[3] + 10.0)]
+except ImportError:
+    YARD_PAD, YARD_PAD_Z, HOLES = None, -3.0, []
+
 
 def axis(lo, hi, fine_lo, fine_hi):
     """Vertex coordinates: 50 cm inside [fine_lo, fine_hi], 1 m for the next 20 m, then 2 m."""
@@ -197,6 +208,11 @@ def build_field():
     # the exit clearing
     w_clear = 1.0 - smoothstep(CLEARING[2], CLEARING[2] + 900.0, d_clear)
     H = H + (-4.0 + 0.15 * detail - H) * w_clear
+
+    # the loading yard (expansion): flat gravel for the vehicle bay, blending out over 7 m
+    if YARD_PAD is not None:
+        w_yard = 1.0 - smoothstep(0.0, 700.0, dist_rect(X, Y, YARD_PAD))
+        H = H + (YARD_PAD_Z + 0.1 * detail - H) * w_yard
 
     # the building pad wins
     w_pad = 1.0 - smoothstep(0.0, 1000.0, d_pad)
@@ -344,7 +360,16 @@ def write_glb(path, xs, ys, H, N, RGBA, tile=100):
             flip = ((jj + ii) % 2 == 0).ravel()
             t1 = np.where(flip[:, None], np.stack([a, d, b], 1), np.stack([a, d, e], 1))
             t2 = np.where(flip[:, None], np.stack([b, d, e], 1), np.stack([a, e, b], 1))
-            idx = np.concatenate([t1, t2], axis=0).astype(np.uint32).ravel()
+            tris = np.concatenate([t1, t2], axis=0)
+            if HOLES:                     # the stairwell: no ground there
+                Xf, Yf = X.ravel(), Y.ravel()
+                cx = (Xf[tris[:, 0]] + Xf[tris[:, 1]] + Xf[tris[:, 2]]) / 3.0
+                cy = (Yf[tris[:, 0]] + Yf[tris[:, 1]] + Yf[tris[:, 2]]) / 3.0
+                keep = np.ones(len(tris), bool)
+                for (hx0, hx1, hy0, hy1) in HOLES:
+                    keep &= ~((cx > hx0) & (cx < hx1) & (cy > hy0) & (cy < hy1))
+                tris = tris[keep]
+            idx = tris.astype(np.uint32).ravel()
             tri_total += len(idx) // 3
 
             v_pos = add_view(pos, 34962)
@@ -417,6 +442,7 @@ def main():
         "player_start": PLAYER_START, "entrance": ENTRANCE, "tunnel_exit": TUNNEL_EXIT,
         "clearing": CLEARING, "path": PATH, "path_half": PATH_HALF,
         "road": ROAD, "road_spur": ROAD_SPUR, "road_half": ROAD_HALF, "yard": YARD,
+        "yard_pad": YARD_PAD, "holes": HOLES,
         "uv": "u = (x - %.0f) / 100, v = y / 100 (1 UV = 1 m)" % UV_ORIGIN_X,
         "vertex_colour": "R = mud, G = gravel, B = moss, A = 1",
         "puddles": puddles,

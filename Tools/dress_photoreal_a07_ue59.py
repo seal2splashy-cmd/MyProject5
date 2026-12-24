@@ -281,8 +281,9 @@ class Dress(object):
     # -------------------------------------------------------------- keep-outs
     def build_keepouts(self):
         r = B.ROUTE_HALF_WIDTH + 15.0
-        for i in range(len(B.ROUTE) - 1):
-            self.caps.append((B.ROUTE[i], B.ROUTE[i + 1], r))
+        for route in [B.ROUTE] + list(getattr(B, "EXTRA_ROUTES", [])):
+            for i in range(len(route) - 1):
+                self.caps.append((route[i], route[i + 1], r))
         for rec in self.records:
             cls, lo, hi = rec["cls"], rec["lo"], rec["hi"]
             cx, cy = (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5
@@ -589,6 +590,106 @@ class Dress(object):
         # corridor odd chair, toppled
         self.prop(Z["AdminHall"], "ChairFallen", chair, (1600, -150), 30.0, roll=90.0, collide=False, z=19.0)
         self.prop(Z["Spine"], "ChairFallen", chair, (6300, 170), -60.0, roll=90.0, collide=False, z=19.0)
+        self.expansion_rooms(Z)
+
+    def expansion_rooms(self, Z):
+        """Set pieces of the A-07 expansion's rooms (Tools/a07_expansion_layout.py) - whichever are in this
+        level's zone table (the ground floor here; the upper floor / sub-level when the expansion dresses them).
+        Positions in floor-local coordinates (z 0 = the level's floor)."""
+        table = "SM_Ind_Ware_Furn_Table_Wood_Worn_01_A"
+        chair = "SM_Res_Furn_Chair_Metal_Armless_01"
+        locker = "SM_Ind_Ware_Storage_Cabinet_Metal_Rusty_01"
+        shelf = "SM_Ind_Ware_Storage_Shelf_Metal_Rusted_01"
+        pallet = "SM_Ind_Ware_Storage_Pallet_Wood_Worn_01"
+        tarp = "SM_Ind_AbaFact_Tarp_Wrinkled_01"
+        rng = random.Random(h32("expansion_rooms"))
+        if "Canteen" in Z:                                   # long tables in rows, chairs pushed out, one tipped
+            cz = Z["Canteen"]
+            for y in (760, 1060):
+                for x in (4650, 5050):
+                    if self.prop(cz, "CanteenTable", table, (x, y), 0.0, (1.7, 1.15, 1.0)):
+                        for dx in (-80, 0, 80):
+                            for side in (-1, 1):
+                                if rng.random() < 0.7:
+                                    self.prop(cz, "Chair", chair, (x + dx + rng.uniform(-10, 10), y + side * (70 + rng.uniform(0, 25))),
+                                              (90.0 if side < 0 else -90.0) + rng.uniform(-25, 25))
+            self.prop(cz, "ChairFallen", chair, (4850, 1300), 120.0, roll=90.0, collide=False, z=19.0)
+            for x in (5180, 5300, 5420):                     # serving counter: cabinets along the east wall
+                self.prop(cz, "Counter", "SM_Ind_Ware_Cabinet_Electric_Metal_Dirty_01", (5465, 640 + (x - 5180) * 1.4), -90.0)
+            self.prop(cz, "Shelf", shelf, (5420, 1420), 180.0)
+        if "Security" in Z:                                  # desk under a wall of dead monitors, lockers, a gun rack
+            sz_ = Z["Security"]
+            self.prop(sz_, "Desk", table, (5880, 1350), 180.0, (1.3, 1.0, 1.0))
+            self.prop(sz_, "Chair", chair, (5880, 1250), 10.0)
+            for k, x in enumerate((5640, 5790, 5940, 6090)):
+                self.prop(sz_, "MonitorBank", "SM_Urb_Street_ElectricalBox_Metal_Worn_01", (x, 1455), 180.0, check=False)
+            for y in (650, 760, 870):
+                self.prop(sz_, "Locker", locker, (6205, y), -90.0)
+            self.prop(sz_, "Shelf", shelf, (5560, 900), 90.0)
+        for name in ("DormA", "DormB"):                      # cots from pallets with a tarp, lockers by the door
+            if name not in Z:
+                continue
+            dz = Z[name]
+            x0, x1 = dz[1], dz[2]
+            for k, x in enumerate((x0 + 140, x0 + 375, x1 - 140)):
+                if self.prop(dz, "Cot", pallet, (x, 2440), 90.0, (1.0, 1.65, 2.6)):
+                    self.prop(dz, "Blanket", tarp, (x + rng.uniform(-8, 8), 2430), 90.0 + rng.uniform(-6, 6),
+                              (0.55, 0.85, 1.0), collide=False, z=33.0 + 6.0)
+            for k in range(2):
+                self.prop(dz, "Locker", locker, (x0 + 80 + 80 * k, 1960), 0.0)
+            self.prop(dz, "Chair", chair, (x1 - 120, 2050), rng.uniform(0, 360))
+        if "Showers" in Z:                                   # risers + elbows on the wall, puddles, a drain
+            shz = Z["Showers"]
+            pipe = "SM_Ind_Set_Pipe_Metal_Mod_01_F"
+            for k, x in enumerate((5620, 5780, 5940, 6100)):
+                loc = B.place_centred(pipe, (x, 2580, 120.0), 0.0, (2.0, 1.0, 1.0), pitch=90.0)
+                if loc:
+                    self.add(shz, "ShowerRiser", pipe, loc, (0.0, 90.0, 0.0), (2.0, 1.0, 1.0), [MAT["pipe_b"]], collide=False)
+                loc = B.place_centred("SM_Ind_Set_Pipe_Metal_Mod_01_D", (x, 2560, 222.0), -90.0)
+                if loc:
+                    self.add(shz, "ShowerHead", "SM_Ind_Set_Pipe_Metal_Mod_01_D", loc, (0.0, 0.0, -90.0),
+                             mats=[MAT["pipe_b"]], collide=False)
+            for (x, y, sx, sy) in ((5800, 2350, 2.6, 1.6), (6050, 2150, 1.4, 1.2)):
+                loc = B.place_centred("SM_Water_M_01", (x, y), 15.0, (sx, sy, 1.0), bottom_z=0.4)
+                if loc:
+                    self.add(shz, "Puddle", "SM_Water_M_01", loc, (0.0, 0.0, 15.0), (sx, sy, 1.0), [MAT["water"]], collide=False)
+            self.prop(shz, "Drain", "SM_Urb_Street_Hatch_Metal_Worn_01", (5880, 2250), 0.0, (1.0, 1.0, 1.0), collide=False,
+                      pitch=90.0, z=1.0, check=False)
+        if "PumpAccess" in Z:
+            pz = Z["PumpAccess"]
+            self.prop(pz, "Shelf", shelf, (12450, -1680), 0.0)
+            self.prop(pz, "ElectricCabinet", "SM_Urb_Road_Cabinet_Electric_Metal_01", (12340, -2200), 90.0)
+        if "ControlRoom" in Z:                               # desks along the window, chairs facing it
+            cr = Z["ControlRoom"]
+            for y in (-1050, -750, -450):
+                self.prop(cr, "ConsoleDesk", table, (11320, y), 90.0, (1.6, 1.0, 1.0), check=False)
+                self.prop(cr, "Chair", chair, (11430, y + rng.uniform(-40, 40)), -90.0 + rng.uniform(-30, 30))
+            for x in (11700, 11950, 12200):
+                self.prop(cr, "ConsoleCabinet", "SM_Ind_Ware_Cabinet_Electric_Metal_Dirty_01", (x, -290), 180.0)
+            for k in range(5):
+                self.prop(cr, "Paper", "SM_Ind_Ware_Storage_Sheet_Cardboard_Flat_06_B",
+                          (rng.uniform(11400, 12200), rng.uniform(-1150, -350)), rng.uniform(0, 360), (0.4, 0.5, 1.0),
+                          collide=False)
+        if "UpperOffice" in Z:
+            uo = Z["UpperOffice"]
+            self.prop(uo, "Desk", table, (12750, -650), 0.0, (1.3, 1.0, 1.0))
+            self.prop(uo, "Chair", chair, (12750, -740), 0.0)
+            for x in (12420, 12520):
+                self.prop(uo, "Cabinet", locker, (x, -290), 180.0)
+            self.prop(uo, "Shelf", shelf, (13140, -800), -90.0)
+        if "PumpRoom" in Z:                                  # pump controllers + crates on pallets above the water
+            pr = Z["PumpRoom"]
+            for x in (11250, 11550, 11850):
+                self.prop(pr, "PumpController", "SM_Urb_Road_Cabinet_Electric_Metal_01", (x, -1640), 180.0)
+            for (x, y) in ((11400, -2450), (12050, -2400)):
+                if self.prop(pr, "Pallet", pallet, (x, y), rng.uniform(0, 90)):
+                    self.prop(pr, "Crate", "SM_Ind_Ware_Storage_Crate_Trap_Covered_03", (x, y), rng.uniform(0, 90), z=12.0)
+        if "Cache" in Z:                                     # the stash: shelves, a table with the supplies
+            cz2 = Z["Cache"]
+            self.prop(cz2, "Shelf", shelf, (9100, -1300), 90.0)
+            self.prop(cz2, "Shelf", shelf, (9700, -1300), -90.0)
+            self.prop(cz2, "Table", table, (9400, -1000), 0.0, check=False)
+            self.prop(cz2, "Crate", "SM_Ind_Ware_Storage_Crate_Trap_Covered_03", (9150, -1000), 20.0)
 
     # -------------------------------------------------------------- services: pipes, cables, boxes, vents
     def services(self):
@@ -777,6 +878,8 @@ class Dress(object):
                  ("Tunnel", "help2", 14450, -1350, 1.0, 150.0)]      # over the last body
         for zone_name, key, x, y, side, z in spots:
             zone = B.zone_named(zone_name)
+            if zone is None:
+                continue                          # another level (the expansion dresses its own levels)
             for L in self.shell.lines:
                 along_x = abs(L["line"] - y) < 20 and L["axis"] == "x"
                 along_y = abs(L["line"] - x) < 20 and L["axis"] == "y"
@@ -798,6 +901,8 @@ class Dress(object):
                  ("Generator", 3500, -560, 15.0, "SM_Water_M_01", (1.5, 1.2, 1.0))]
         for zone_name, x, y, yaw, m, sc in spots:
             zone = B.zone_named(zone_name)
+            if zone is None:
+                continue
             loc = B.place_centred(m, (x, y), yaw, sc, bottom_z=0.4)
             if loc:
                 self.add(zone, "Puddle", m, loc, (0.0, 0.0, yaw), sc, [MAT["water2"] if "Small" in m else MAT["water"]],
@@ -984,6 +1089,8 @@ class Dress(object):
     def chamber_girders(self):
         """Rusty I-beam roof girders across the chamber where the blockout's steel girders were."""
         ch = B.zone_named("Chamber")
+        if ch is None:
+            return
         beam = "SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A"
         z = B.LAYER_TOP + B.STOREY - 16.0 - 13.0            # just under the slab
         xs = sorted(set(round((r["lo"][0] + r["hi"][0]) * 0.5) for r in self.records
@@ -1014,6 +1121,13 @@ class Dress(object):
         self.decals()
         self.story_graffiti()
         self.puddles()
+        well = getattr(getattr(B, "XL", None), "STAIRWELL", None) if getattr(B, "EXPANSION", False) else None
+        if well:
+            x0, x1, y0, y1 = well
+            self.pieces = [p for p in self.pieces
+                           if not (x0 - 20 <= p["loc"][0] <= x1 + 20 and y0 - 20 <= p["loc"][1] <= y1 + 20
+                                   and p["loc"][2] < 250.0 and B.zone_at(p["loc"][0], p["loc"][1]) is not None
+                                   and B.zone_at(p["loc"][0], p["loc"][1])[0] == "PumpAccess")]
         return self.pieces
 
 
@@ -1142,7 +1256,7 @@ def main():
         recs = recs + [r for r in cached if r["label"] not in names and r["cls"] == "StaticMeshActor"
                        and B.wall_segment(r)]
     shell = B.plan_shell(recs)
-    dress = Dress(recs, shell)
+    dress = Dress(shell.records, shell)      # + the expansion's walls and door records
     dress.build()
     for n in dress.notes:
         warn(n)

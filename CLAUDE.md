@@ -28,6 +28,8 @@
 - AEnemy - ACharacter, FSM Patrol/Chase/Attack/Search/Dead, vision cone + lighting + awareness meter, hearing
   (static AEnemy::ReportNoise), own footsteps, predictive chase with adaptive bias, ragdoll death. MoveTowards
   follows NavMesh paths (straight lines with no NavMesh) (Docs/ENEMY_AI_NAVIGATION.md, Docs/REALISM.md).
+  Ambush: bDormant (waits; wakes by WakeRadius [+ sight], noise, damage or SendWakeEvent), scream/get-up, charge,
+  bLying, bStareWhileDormant, RetreatWhenWatched (Docs/A07_EXPANSION.md)
   Console: ah.DebugSenses 1, ah.DebugNoise 1
 - ASmartEnemy - AEnemy + Q-learning (FQLearningAgent + FPlayerTracker), Saved/QLearning/qtable.json
 - AGauntAnomaly - ASmartEnemy with the Gaunt's body: rigged SK_AH_Gaunt + clips if imported, else the static
@@ -40,8 +42,9 @@
   noises, locked doors block the NavMesh (Docs/DOORS_PICKUPS.md)
 - AAHPickup - magazine (pouch, max 6) / bandage (heal over time) / torch battery; Tools/place_doors_pickups_ue58.py
   places doors + pickups in the forest maps
-- AFacilityMissionDirector - the A-07 mission: 7 ordered steps (card, power, security door, decon, observation log,
-  containment -> breach, extraction), HUD text, light roles by tag (AH_PoweredLight/EmergencyLight/FlickerLight),
+- AFacilityMissionDirector - the A-07 mission: 8 ordered steps (card, power, security door, decon, observation log,
+  containment -> breach, extraction signal, the vehicle bay gate in the loading yard - maps without one end at the
+  signal), HUD text, light roles by tag (AH_PoweredLight/EmergencyLight/FlickerLight),
   lifting security slab, airlock door lock, breach alarm + Gaunt release, checkpoints, restart, light buzz +
   AH_MachineHum generator rumble (Docs/A07_PLAYABLE.md)
 - AFacilityInteractionPoint - an AAHInteractable mission device built from engine shapes (lockbox, breaker,
@@ -95,6 +98,12 @@
 - Story: Tools/pose_dead_operators_blender.py (rigged Meshy Tactical Operator -> 3 baked death poses in
   Assets/DeadOperators) + Tools/generate_blood_decals.py (Assets/Textures/Blood) -> Tools/place_story_ue58.py
   (bodies + M_AH_BloodDecal decals; the access card objective moves onto the storage body).
+- A-07 expansion (Docs/A07_EXPANSION.md): Tools/a07_expansion_layout.py (data) -> staff wing + pump access in the
+  shell/dress passes, Tools/build_photoreal_expansion_ue59.py (upper floor, flooded sub-level, stairs, catwalk,
+  doors, pickups, 4 placed enemies, gate panel), the exterior's loading yard; terrain has the stairwell hole.
+- Mixamo zombie clips: Assets/ThirdParty/Mixamo (git-ignored) -> Tools/prepare_mixamo_zombies_blender.py ->
+  Tools/import_mixamo_zombies_ue59.py (IK retarget onto the MetaHuman body, fills Config/AHMetaHumans.json anims:
+  idle/walk/run/attack x3/hit/death/dormant/dormant_lying/wake/wake_lying).
 - Tools/fix_project_ue58.py: one-shot catch-up (Gaunt review clips -> Anims, audio import, retexture + fog, NavMesh, save).
 - Tools/import_audio_ue58.py imports only new Assets/Audio WAVs (+ loops); Tools/setup_packaging.py edits local
   Config inis for a packaged build (cook /Game/Generated etc. - soft-loaded assets aren't referenced).

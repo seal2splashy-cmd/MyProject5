@@ -146,6 +146,17 @@ namespace
 			Out.RunAnim = ReadPath(*Anims, TEXT("run"));
 			Out.AttackAnim = ReadPath(*Anims, TEXT("attack"));
 			Out.DeathAnim = ReadPath(*Anims, TEXT("death"));
+			Out.DormantAnim = ReadPath(*Anims, TEXT("dormant"));
+			Out.DormantLyingAnim = ReadPath(*Anims, TEXT("dormant_lying"));
+			Out.WakeAnim = ReadPath(*Anims, TEXT("wake"));
+			Out.WakeLyingAnim = ReadPath(*Anims, TEXT("wake_lying"));
+			Out.HitAnim = ReadPath(*Anims, TEXT("hit"));
+			Out.Attack2Anim = ReadPath(*Anims, TEXT("attack2"));
+			Out.Attack3Anim = ReadPath(*Anims, TEXT("attack3"));
+			double Num = 0.0;
+			if ((*Anims)->TryGetNumberField(TEXT("walk_cm_s"), Num)) Out.WalkCmS = static_cast<float>(Num);
+			if ((*Anims)->TryGetNumberField(TEXT("run_cm_s"), Num)) Out.RunCmS = static_cast<float>(Num);
+			if ((*Anims)->TryGetNumberField(TEXT("run_above_cm_s"), Num)) Out.RunAboveCmS = static_cast<float>(Num);
 		}
 		return Out.HasBody();
 	}

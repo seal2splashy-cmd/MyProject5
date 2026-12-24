@@ -50,6 +50,7 @@ import json
 import math
 import os
 import random
+import sys
 
 import unreal  # plan_photoreal_exterior.py puts a stand-in module here when it runs outside the editor
 
@@ -67,6 +68,7 @@ TREE_ROOTS = ["/Game/Megaplant_Library"]
 SURFACE_ROOTS = ["/Game/Fab", "/Game/Megascans", "/Game/Quixel"]
 SEED = 7031
 REIMPORT_TERRAIN = False       # True: re-import the .glb even if the tiles exist (after re-running the generator)
+REIMPORT_TERRAIN = REIMPORT_TERRAIN or "--reimport-terrain" in getattr(__import__("sys"), "argv", [])
 USE_TRACE = True               # snap scatter to the terrain by line trace (falls back to the height grid)
 
 TREE_BUDGET_NEAR = 430         # trees within NEAR_BAND of the play space
@@ -99,6 +101,21 @@ ZONES = [
     ("Observation", 6250, 7400, 550, 1850, 1), ("Chamber", 7400, 11200, -1900, 1900, 2),
     ("Maintenance", 11200, 13200, -1600, -250, 1), ("Tunnel", 13200, 15300, -1350, -450, 1),
 ]
+# the A-07 expansion (Tools/a07_expansion_layout.py): the staff wing + the pump access room on the ground, the
+# upper floor over Maintenance (two storeys there now), the loading yard's vehicle bay outside the tunnel exit
+try:
+    _HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError:
+    _HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools")
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+try:
+    import a07_expansion_layout as XL
+except ImportError:
+    XL = None
+if XL is not None:
+    ZONES = [z if z[0] != "Maintenance" else (z[0], z[1], z[2], z[3], z[4], 2) for z in ZONES]
+    ZONES += [(z[0], z[1], z[2], z[3], z[4], z[5]) for z in XL.GROUND_ZONES]
 # Outside doors: AHDoor label, wall line axis ("x" = wall runs along X), line coordinate, centre along the line,
 # fallback half width / height (the live AHDoor bounds win when the door is in the level)
 EXT_DOORS = [
@@ -1080,6 +1097,107 @@ def plan_fence(plan, site):
                 plan.inst("Fence", panel, (mx, my, zc), (tilt, 0.0, yaw), (0.99, 1.0, 1.0), collide=True)
 
 
+def plan_yard(plan, site):
+    """The A-07 expansion's loading yard: a kit-built vehicle bay (open to the road on the north), the gate
+    controller's beacon, cargo, floodlight poles (one still flickering) and a chain-link fence on the south + east."""
+    B = plan.bounds_of
+    rng = random.Random(SEED + 71)
+    bx0, bx1, by0, by1 = XL.VEHICLE_BAY
+    wall, pillar, beam = "SM_Wall_Center_01", "SM_Pillar_01", "SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A"
+    # floor slab: the terrain is flat at -3 here, the kit floor top at 0
+    nx_, ny_ = max(1, int(round((bx1 - bx0) / 512.0))), max(1, int(round((by1 - by0) / 512.0)))
+    tw, th = (bx1 - bx0) / nx_, (by1 - by0) / ny_
+    for i in range(nx_):
+        for j in range(ny_):
+            sc = ((tw + 2.0) / 512.0, (th + 2.0) / 512.0, 1.0)
+            cx, cy = bx0 + (i + 0.5) * tw, by0 + (j + 0.5) * th
+            plan.piece("Yard", "BayFloor", "SM_Floor_01", loc_for(B("SM_Floor_01"), (cx, cy, -15.9 - 0.15 * ((i + j) % 2)), (0, 0, 0), sc),
+                       (0.0, 0.0, 0.0), sc, ["pad_concrete"], kind="pad")
+    # three walls (south, west, east), kit modules both faces in the exterior concrete
+    def run(p0, p1):
+        L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        tx, ty = (p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L
+        yaw = math.degrees(math.atan2(ty, tx))
+        n = max(1, int(round(L / 512.0)))
+        seg = L / n
+        for k in range(n):
+            c = ((k + 0.5) * seg)
+            sc = ((seg + 3.0) / 512.0, 1.0, 1.0)
+            plan.piece("Yard", "BayWall", wall, loc_for(B(wall), (p0[0] + tx * c, p0[1] + ty * c, -16.0), (0, 0, yaw), sc, (0.5, 0.5, 0.0)),
+                       (0.0, 0.0, yaw), sc, ["ext_concrete", "ext_concrete"], kind="bay_wall")
+        for k in range(n + 1):
+            plan.piece("Yard", "BayPillar", pillar, loc_for(B(pillar), (p0[0] + tx * k * seg, p0[1] + ty * k * seg, -16.0), (0, 0, yaw), (1, 1, 1), (0.5, 0.5, 0.0)),
+                       (0.0, 0.0, yaw), (1, 1, 1), ["ext_concrete"], kind="bay_wall")
+    run((bx0, by0), (bx1, by0))
+    run((bx0, by0), (bx0, by1))
+    run((bx1, by0), (bx1, by1))
+    # the open north side: a steel header beam on two posts
+    hl = bx1 - bx0
+    sc = ((hl + 30.0) / 307.0, 1.0, 1.0)
+    plan.piece("Yard", "BayHeader", beam, loc_for(B(beam), ((bx0 + bx1) * 0.5, by1, 356.0), (0, 0, 0), sc), (0.0, 0.0, 0.0), sc, kind="bay_header")
+    # roof slab
+    for i in range(nx_):
+        for j in range(ny_):
+            sc = ((tw + 30.0) / 512.0, (th + 30.0) / 512.0, 1.0)
+            cx, cy = bx0 + (i + 0.5) * tw, by0 + (j + 0.5) * th
+            plan.piece("Yard", "BayRoof", "SM_Floor_01", loc_for(B("SM_Floor_01"), (cx, cy, 384.0), (0, 0, 0), sc),
+                       (0.0, 0.0, 0.0), sc, ["ext_roof"], kind="roof")
+    # inside: cargo on pallets along the back wall, gas bottles, an oil stain where the truck stood
+    cargo(plan, site, bx0 + 260.0, by0 + 160.0, 0.0, rng)
+    cargo(plan, site, bx1 - 220.0, by0 + 420.0, 90.0, rng)
+    for k in range(3):
+        m = "SM_Ind_AbaFact_Tank_Gas_Metal_Worn_02"
+        x, y = bx1 - 70.0, by1 - 140.0 - 40.0 * k
+        plan.piece("Yard", "GasTank", m, loc_for(B(m), (x, y, 0.0), (0, 0, 30.0 * k), (1, 1, 1), (0.5, 0.5, 0.0)), (0.0, 0.0, 30.0 * k),
+                   (1, 1, 1), kind="debris")
+    plan.decal("GroundDecals", "oil", ((bx0 + bx1) * 0.5, (by0 + by1) * 0.5 + 100.0, 0.0), (0.0, -90.0, 20.0), (60.0, 420.0, 300.0))
+    # the gate controller's beacon (red, pulses with the alarm) + one working lamp in the bay
+    ex, ey = XL.EVAC_POINT
+    plan.lights.append({"label": "PE_Light_Yard_Beacon_emergency", "loc": (ex, ey + 40.0, 260.0), "kind": "emergency",
+                        "lumens": 300.0, "colour": (1.0, 0.08, 0.03), "radius": 1100.0,
+                        "tags": ["RENDER_Class_emergency", "AH_EmergencyLight"]})
+    m = "SM_Ind_Ware_Light_Bulkhead_Metal_Caged_01_B"
+    plan.piece("Lights", "Bulkhead", m, loc_for(B(m), (ex, by0 + 24.0, 300.0), (0, 0, 90.0), (1, 1, 1), (0.5, 0.0, 0.5)),
+               (0.0, 0.0, 90.0), (1, 1, 1), collide=False, kind="bulkhead")
+    # floodlight poles round the yard: steel posts with a lamp head; one flickers (sodium), the rest are dead
+    poles = [(15900.0, -2350.0), (16900.0, 250.0), (18350.0, -700.0)]
+    for i, (x, y) in enumerate(poles):
+        z = site.z(x, y)
+        sc = (620.0 / 307.0, 1.0, 1.0)
+        plan.piece("Yard", "FloodPole", beam, loc_for(B(beam), (x, y, z + 300.0), (0, 90.0, 0), sc), (0.0, 90.0, 0.0), sc, kind="pole")
+        plan.piece("Lights", "FloodHead", m, loc_for(B(m), (x, y + 14.0, z + 600.0), (0, 0, 0), (2.2, 2.2, 2.2), (0.5, 0.0, 0.5)),
+                   (0.0, 0.0, 0.0), (2.2, 2.2, 2.2), collide=False, kind="bulkhead")
+        if i == 1:
+            plan.lights.append({"label": "PE_Light_Yard_Flood_sodium", "loc": (x, y + 30.0, z + 585.0), "kind": "sodium",
+                                "lumens": 2500.0, "colour": (1.0, 0.62, 0.28), "radius": 2600.0,
+                                "tags": ["RENDER_Class_sodium", "AH_FlickerLight"]})
+    # fence (posts + cage panels) on the south and east of the yard
+    post_mesh, panel = "SM_Ind_Con_Supplies_Plank_Wood_Long_02", "SM_Cage_01"
+    pb = B(post_mesh)
+    pts = XL.YARD_FENCE
+    for p, q in zip(pts[:-1], pts[1:]):
+        L = math.hypot(q[0] - p[0], q[1] - p[1])
+        tx, ty = (q[0] - p[0]) / L, (q[1] - p[1]) / L
+        yaw = math.degrees(math.atan2(ty, tx))
+        n = int(L // 400.0)
+        for i in range(n + 1):
+            x, y = p[0] + tx * i * 400.0, p[1] + ty * i * 400.0
+            z = site.z(x, y)
+            plan.inst("Fence", post_mesh, loc_for(pb, (x, y, z - 35.0), (0, 0, yaw), (1.0, 1.0, 0.78), (0.5, 0.5, 0.0)),
+                      (0.0, 0.0, yaw), (1.0, 1.0, 0.78), collide=True)
+            if i == n:
+                continue
+            mx, my = x + tx * 200.0, y + ty * 200.0
+            state = rng.random()
+            if state < 0.08:
+                continue
+            zm = site.z(mx, my)
+            for row in range(2):
+                tilt = rng.uniform(8, 20) if state < 0.18 else 0.0
+                plan.inst("Fence", panel, (mx, my, zm + 45.0 + row * 84.0), (tilt, 0.0, yaw), (0.99, 1.0, 1.0), collide=True)
+    plan.navs.append({"label": "PE_NavBounds_Yard", "centre": (17000.0, -900.0, 150.0), "extent": (1800.0, 2000.0, 450.0)})
+
+
 def seg_intersect(a, b, p, q):
     d1x, d1y = b[0] - a[0], b[1] - a[1]
     d2x, d2y = q[0] - p[0], q[1] - p[1]
@@ -1147,6 +1265,8 @@ def plan_forest(plan, site, trees, rocks, debris):
             return False
         if site.d_clearing(x, y) < 250.0 + extra:
             return False
+        if XL is not None and dist_rect(x, y, XL.YARD_PAD) < 150.0 + extra:
+            return False                                    # the loading yard + its vehicle bay
         x0, x1, y0, y1 = site.yard
         if (abs(x - x0) < 120 and y0 - 100 < y < y1 + 100) or (abs(y - y1) < 120 and x0 - 100 < x < x1 + 100):
             return False                                    # the fence line
@@ -1410,6 +1530,8 @@ def plan_all(site, bounds_of, trees, rocks, debris, containers, live_doors=None)
     plan_tunnel_exit(plan, doors, site)
     plan_road(plan, site, containers)
     plan_fence(plan, site)
+    if XL is not None:
+        plan_yard(plan, site)
     plan_forest(plan, site, trees, rocks, debris)
     plan_fog(plan, site)
     # the forest path west of the old NavMeshBounds_Auto (x > -2750): enemies can follow you back into the trees

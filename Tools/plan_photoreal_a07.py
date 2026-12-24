@@ -706,6 +706,8 @@ def run_checks(stub, plan, B):
     for z in B.ZONES:
         name, x0, x1, y0, y1 = z[:5]
         for kind, polys in (("floor", floors), ("ceiling", ceils)):
+            if kind == "floor" and name in getattr(getattr(B, "XL", None), "NO_FLOOR_ZONES", ()):
+                continue                         # the expansion lays it (round the stairwell): checked there
             holes = 0
             for i in range(21):
                 for j in range(11):
@@ -979,7 +981,183 @@ def main():
     for f in fails:
         print("FAIL " + f)
     print("plan -> " + out)
-    return 1 if (fails or stub.errors) else 0
+    xfails = []
+    if getattr(B, "EXPANSION", False) and not args.no_dress:
+        xfails = expansion_plan(B, os.path.join(os.path.dirname(args.out), "a07_expansion_plan.png"))
+    return 1 if (fails or xfails or stub.errors) else 0
+
+
+# ============================================================================ the expansion's own levels
+def piece_poly(p, B):
+    b = B.KIT.local_bounds(p["mesh"])
+    if b is None:
+        return None
+    lo, hi = b
+    sc = p["scale"]
+    yaw = math.radians(p["rot"][2])
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    pts = []
+    for (x, y) in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])):
+        x, y = x * sc[0], y * sc[1]
+        if abs(p["rot"][1]) > 45.0:                  # pitched ~upright (posts, stanchions): its X is vertical
+            x = 0.0
+        pts.append((p["loc"][0] + x * c - y * s_, p["loc"][1] + x * s_ + y * c))
+    return pts
+
+
+def piece_z(p, B):
+    b = B.KIT.local_bounds(p["mesh"])
+    if b is None:
+        return p["loc"][2], p["loc"][2]
+    z0, z1 = b[0][2] * p["scale"][2], b[1][2] * p["scale"][2]
+    return p["loc"][2] + min(z0, z1), p["loc"][2] + max(z0, z1)
+
+
+def expansion_plan(B, out):
+    import build_photoreal_expansion_ue59 as X
+    from PIL import Image, ImageDraw, ImageFont
+    XL = B.XL
+    pieces, g, notes = X.plan_all()
+    fails = []
+    levels = {"upper": (XL.UPPER_Z, XL.UPPER_ZONES), "sub": (XL.SUB_Z, XL.SUB_ZONES)}
+
+    def on_level(p, z):
+        z0, z1 = piece_z(p, B)
+        return z0 < z + 360.0 and z1 > z - 40.0
+
+    # 1. floors + ceilings cover every room of each level (the stairwell is meant to be open)
+    for level, (zl, zones) in levels.items():
+        fl = [piece_poly(p, B) for p in pieces if p["mesh"] == "SM_Floor_01" and abs(p["loc"][2] - (zl - 16.0)) < 6.0]
+        ce = [piece_poly(p, B) for p in pieces if p["mesh"] == "SM_Ceiling_01" and on_level(p, zl)]
+        for z in zones:
+            name, x0, x1, y0, y1 = z[:5]
+            for kind, polys in (("floor", fl), ("ceiling", ce)):
+                holes = 0
+                for i in range(21):
+                    for j in range(11):
+                        px = x0 + 3 + (x1 - x0 - 6) * i / 20.0
+                        py = y0 + 3 + (y1 - y0 - 6) * j / 10.0
+                        wx0, wx1, wy0, wy1 = XL.STAIRWELL
+                        if name == "SubLanding" and kind == "ceiling" and wx0 - 1 <= px <= wx1 + 1 and wy0 - 1 <= py <= wy1 + 1:
+                            continue
+                        if not any(q and point_in_poly(px, py, q) for q in polys):
+                            holes += 1
+                if holes:
+                    fails.append("%s (%s): %d points without %s" % (name, level, holes, kind))
+    pa = [piece_poly(p, B) for p in pieces if p["mesh"] == "SM_Floor_01" and p["area"] == "PumpAccess"]
+    z = next(q for q in XL.GROUND_ZONES if q[0] == "PumpAccess")
+    holes = 0
+    for i in range(21):
+        for j in range(11):
+            px, py = z[1] + 3 + (z[2] - z[1] - 6) * i / 20.0, z[3] + 3 + (z[4] - z[3] - 6) * j / 10.0
+            wx0, wx1, wy0, wy1 = XL.STAIRWELL
+            inside_well = wx0 <= px <= wx1 and wy0 <= py <= wy1
+            covered = any(q and point_in_poly(px, py, q) for q in pa)
+            if covered == inside_well:
+                holes += 1
+    if holes:
+        fails.append("PumpAccess floor: %d points wrong (floor over the well, or a hole outside it)" % holes)
+    # 2. every level route walks clear of walls and solid props
+    for level, routes in X.LEVEL_ROUTES.items():
+        zl = levels[level][0]
+        def low(p):                                  # something you'd walk into (not a header / lintel overhead)
+            return piece_z(p, B)[0] < zl + 140.0
+        solid = [piece_poly(p, B) for p in pieces if p["collide"] and not p["hidden"] and on_level(p, zl) and low(p)
+                 and p["kind"] not in ("floor", "ceiling") and p["mesh"] != "Cube"]
+        solid += [piece_poly(p, B) for p in pieces if p["hidden"] and p["collide"] and on_level(p, zl) and low(p)
+                  and "Ramp" not in p["label"] and "Deck" not in p["label"] and "Steps" not in p["label"]]
+        for r in routes:
+            for i in range(len(r) - 1):
+                (ax, ay), (bx, by) = r[i], r[i + 1]
+                n = max(2, int(math.hypot(bx - ax, by - ay) / 20.0))
+                for k in range(n + 1):
+                    px, py = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+                    for q in solid:
+                        if q and point_in_poly(px, py, q):
+                            fails.append("%s route blocked at (%.0f, %.0f)" % (level, px, py))
+                            break
+                    else:
+                        continue
+                    break
+    # 3. doors sit in an opening of their level's walls
+    for d in g["doors"]:
+        x, y, zz = d["loc"]
+        walls = [p for p in pieces if p["kind"] == "wall" and on_level(p, zz) and "Header" not in p["label"]]
+        hit = [p for p in walls if point_in_poly(x, y, piece_poly(p, B) or [(0, 0)] * 3)]
+        if hit and zz > 10.0:
+            fails.append("door %s stands in a wall (%s)" % (d["label"], hit[0]["label"]))
+
+    # ---- draw: the upper floor, the sub-level (with the pump access above) side by side
+    X0, X1, Y0, Y1, S = 7400.0, 13400.0, -2750.0, -150.0, 0.12
+    W, H = int((X1 - X0) * S), int((Y1 - Y0) * S)
+    img = Image.new("RGB", (W, 2 * H + 90), (250, 250, 247))
+    d = ImageDraw.Draw(img, "RGBA")
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 13)
+    except Exception:
+        font = ImageFont.load_default()
+    for row, (level, (zl, zones)) in enumerate(levels.items()):
+        oy = row * H
+
+        def P(x, y):
+            return ((x - X0) * S, oy + (y - Y0) * S)
+
+        for z in zones:
+            d.rectangle([P(z[1], z[3]), P(z[2], z[4])], outline=(200, 200, 195))
+            d.text(P(z[1] + 20, z[3] + 20), z[0], fill=(90, 90, 90), font=font)
+        for p in pieces:
+            if not on_level(p, zl) and not (level == "sub" and p["area"] in ("SubLanding",)):
+                continue
+            q = piece_poly(p, B)
+            if not q:
+                continue
+            pts = [P(*v) for v in q]
+            if p["mesh"] == "SM_Floor_01":
+                d.polygon(pts, fill=(236, 226, 205, 120))
+            elif p["kind"] == "wall":
+                d.polygon(pts, fill=(235, 140, 30) if "Header" in p["label"] else (60, 80, 150))
+            elif p["kind"] == "pillar":
+                d.polygon(pts, fill=(10, 10, 10))
+            elif p["kind"] in ("window", "window_glass"):
+                d.polygon(pts, outline=(20, 150, 190))
+            elif p["hidden"]:
+                d.polygon(pts, outline=(220, 0, 220))
+            elif "Water" in p["label"]:
+                d.polygon(pts, fill=(60, 130, 200, 50))
+            elif p["kind"] == "exp":
+                d.polygon(pts, outline=(110, 110, 120))
+            elif p["collide"] and p["kind"] == "dress":
+                d.polygon(pts, fill=(120, 120, 140, 150))
+            elif p.get("cls") in ("PointLight", "RectLight"):
+                c = P(p["loc"][0], p["loc"][1])
+                d.ellipse([c[0] - 3, c[1] - 3, c[0] + 3, c[1] + 3], fill=(255, 200, 0))
+        for r in X.LEVEL_ROUTES[level]:
+            d.line([P(*v) for v in r], fill=(80, 200, 90, 120), width=4)
+        for e in g["enemies"]:
+            if abs(e["loc"][2] - X.CAPSULE_Z - zl) < 50:
+                c = P(e["loc"][0], e["loc"][1])
+                d.ellipse([c[0] - 6, c[1] - 6, c[0] + 6, c[1] + 6], fill=(200, 0, 0))
+                d.text((c[0] + 8, c[1] - 6), e["role"], fill=(200, 0, 0), font=font)
+        for dd in g["doors"]:
+            if abs(dd["loc"][2] - zl) < 50:
+                c = P(dd["loc"][0], dd["loc"][1])
+                d.rectangle([c[0] - 4, c[1] - 4, c[0] + 4, c[1] + 4], fill=(220, 30, 30))
+        d.text((8, oy + 6), "%s level (z %.0f)  +Y down" % (level, zl), fill=(0, 0, 0), font=font)
+    status = "EXPANSION: ALL CHECKS PASS" if not fails else "EXPANSION: %d CHECK(S) FAILED" % len(fails)
+    d.text((8, 2 * H + 8), status + "  |  %d pieces, %d notes" % (len(pieces), len(notes)),
+           fill=(0, 120, 0) if not fails else (200, 0, 0), font=font)
+    for i, f in enumerate(fails[:4]):
+        d.text((8, 2 * H + 26 + 14 * i), f, fill=(200, 0, 0), font=font)
+    img.save(out)
+    print("expansion: %d pieces, %d gameplay (doors %d, pickups %d, enemies %d)" % (
+        len(pieces), len(g["doors"]) + len(g["pickups"]) + len(g["enemies"]) + 1, len(g["doors"]), len(g["pickups"]),
+        len(g["enemies"])))
+    for n in notes[:10]:
+        print("note " + n)
+    for f in fails:
+        print("FAIL expansion " + f)
+    print("expansion plan -> " + out)
+    return fails
 
 
 if __name__ == "__main__":

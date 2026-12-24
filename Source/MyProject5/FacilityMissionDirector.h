@@ -1,6 +1,7 @@
 // FacilityMissionDirector.h
 // Runs the A-07 facility mission: access card -> backup power -> security door -> decontamination ->
-// observation log -> containment inspection (breach!) -> escape to the extraction beacon.
+// observation log -> containment inspection (breach!) -> escape to the extraction beacon -> (A-07 expansion)
+// the vehicle bay gate in the loading yard.
 //
 // - Every step is an AFacilityInteractionPoint: use it with F (the normal "[F] ..." prompt) or G.
 // - The HUD (AMyHUD) shows the objective, mission messages and the "extracted" screen.
@@ -193,6 +194,8 @@ private:
     /** Old name kept: shows a message. */
     void Display(const FString& Text, const FColor& Color = FColor::Cyan);
 
+    bool HasPointFor(EFacilityAction Which) const;
+    void OpenExtractionDoors(bool bInstant);
     void SetPoweredLights(bool bOn, bool bInstant = false);
     void TickLights(float DeltaSeconds);
     void SetLightHum(FAHManagedLight& M, bool bOn);
