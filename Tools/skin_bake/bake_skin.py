@@ -397,6 +397,48 @@ spec_add += 0.08 * smooth(0.0, 0.5, bead)
 tick('sweat beads %d' % len(centres))
 
 # ---------------------------------------------------------------- full-image layers: forearm hair strokes
+# ---------------------------------------------------------------- tone: break up the flat peach (v5)
+# Real skin isn't one colour: hands run redder than forearms, knuckles/finger joints/fingertips flush,
+# palms and inner forearms are paler, elbows are darker and drier, and there's broad blotchiness everywhere.
+hand_any = sides['l']['hand'] | sides['r']['hand']
+flush = np.zeros(N, np.float32)
+for s_ in 'lr':
+    for k, v in B.items():
+        if not k.endswith('_' + s_):
+            continue
+        r_cm = 1.0 if '_mcp_' in k else (0.7 if ('_pip_' in k or '_dip_' in k) else 0.0)
+        if k in ['%s_03_%s' % (f, s_) for f in ('thumb', 'index', 'middle', 'ring', 'pinky')]:
+            r_cm = 0.9                                   # last phalanx bones: fingertips flush too
+        if r_cm <= 0:
+            continue
+        dd = np.linalg.norm(pos - v, axis=-1)
+        flush = np.maximum(flush, smooth(r_cm * 1.8, r_cm * 0.4, dd))
+flush *= 0.6 + 0.8 * fbm(pos, 0.9, 3, 201)
+tint = np.where(hand_any, 1.0, 0.0)
+# hands: overall warmer/redder than the forearm, fading up the wrist
+for S in sides.values():
+    tint = np.maximum(tint, np.where(S['fore'], smooth(0.75, 0.97, S['t']), 0.0))
+albedo_mul *= 1 + tint[:, None] * np.array([0.05, -0.02, -0.04], np.float32)
+albedo_mul *= 1 + np.clip(flush, 0, 1)[:, None] * np.array([0.10, -0.06, -0.06], np.float32)
+# palms + inner forearm: paler, a touch pink; backs/outer forearm: the tan stays
+ventral = np.clip(1 - dorsal_amt, 0, 1) * (arm.astype(np.float32))
+albedo_mul *= 1 + ventral[:, None] * np.array([0.07, 0.06, 0.07], np.float32)
+# elbows: darker, browner, rougher skin over the olecranon
+elb = np.zeros(N, np.float32)
+for s_ in 'lr':
+    E = B['lowerarm_' + s_]; U = unit(B['upperarm_' + s_] - E); F = unit(B['hand_' + s_] - E)
+    back = unit(-(U + F))                                   # outside of the bend
+    tip = E + back * 3.0
+    elb = np.maximum(elb, smooth(6.0, 1.5, np.linalg.norm(pos - tip, axis=-1)))
+elb *= 0.55 + 0.9 * fbm(pos, 0.7, 4, 211)
+albedo_mul *= 1 - np.clip(elb, 0, 1)[:, None] * np.array([0.12, 0.16, 0.18], np.float32)
+rough_add += np.clip(elb, 0, 1) * 0.08
+# broad blotches everywhere: low-frequency red/yellow hue drift and value drift
+b1 = fbm(pos, 0.08, 3, 221) - 0.5; b2 = fbm(pos, 0.15, 3, 223) - 0.5
+albedo_mul *= 1 + (b1 * 0.16)[:, None] * np.array([1.0, 0.75, 0.6], np.float32)
+albedo_mul *= 1 + (b2 * 0.10)[:, None] * np.array([0.6, -0.2, -0.6], np.float32)
+tick('tone')
+
 HAIR = np.zeros((R, R), np.float32)
 T_FULL = np.full((R, R), -1.0, np.float32)
 for s, S in sides.items():
