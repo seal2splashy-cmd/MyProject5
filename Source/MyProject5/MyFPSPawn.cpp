@@ -301,6 +301,7 @@ void AMyFPSPawn::UpdateFootsteps()
         if (bIsRunning)   Vol = 1.f;
         if (bIsCrouching) Vol = 0.3f;
         PlayFootstep(Vol);
+        KickGun(bIsRunning ? 1.6f : (bIsCrouching ? 0.45f : 1.f), false);
     }
 }
 
@@ -932,6 +933,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
                 if (bEnableCameraShake)
                     LandingShakeImpulse = LandingShakeAmountDeg * Hardness;
                 PlayFootstep(FMath::Min(1.2f * Hardness, 1.6f), true);   // landing thud
+                KickGun(Hardness, true);
 
                 if (ImpactSpeed > SafeFallSpeed)
                 {
@@ -1502,11 +1504,21 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     DesiredPos.Z += FMath::Sin(IdleSwayTime * 1.4f) * 1.0f * BreathAmp;
     DesiredPos.Y += FMath::Sin(IdleSwayTime * 0.9f + 2.1f) * 0.7f * BreathAmp;
 
-    const bool bMouseMoving = (FMath::Abs(InputX) + FMath::Abs(InputY)) > 0.001f;
-    const float InterpSpeed = bMouseMoving ? SwayFollowSpeed : SwayReturnSpeed;
+    // Inertia: speeding up / stopping / strafing leaves the gun behind for a moment (camera space)
+    if (CameraComponent && DeltaTime > KINDA_SMALL_NUMBER)
+    {
+        const FVector LocalVel = CameraComponent->GetComponentQuat().UnrotateVector(PlanarVelocity);
+        if (bHasPrevPlanarVel)
+        {
+            const FVector Accel = ((LocalVel - PrevLocalPlanarVel) / DeltaTime).GetClampedToMaxSize(6000.f);
+            SmoothedAccel = FMath::VInterpTo(SmoothedAccel, Accel, DeltaTime, 12.f);
+        }
+        PrevLocalPlanarVel = LocalVel;
+        bHasPrevPlanarVel = true;
+        DesiredPos += (SmoothedAccel * -AccelSwayScale).GetClampedToMaxSize(AccelSwayMaxCm) * AimScale;
+    }
 
     SwayTargetLoc  = DesiredPos;
-    SwayCurrentLoc = FMath::VInterpTo(SwayCurrentLoc, SwayTargetLoc, DeltaTime, InterpSpeed);
 
     // Rotation sway driven by smoothed velocity
     FRotator DesiredRot;
@@ -1528,6 +1540,48 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
         DesiredRot.Yaw   += FMath::PerlinNoise1D(FearWobbleTime + 51.3f) * Shake;
     }
 
+    // Physiological tremor: always there, tiny, 8-12 Hz; tiredness and fear make it bigger
+    TremorTime += DeltaTime;
+    {
+        const float Amp = TremorDegrees * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
+        DesiredRot.Pitch += Amp * (FMath::Sin(TremorTime * 2.f * UE_PI * 9.3f) * 0.6f + FMath::PerlinNoise1D(TremorTime * 11.f) * 0.8f);
+        DesiredRot.Yaw   += Amp * (FMath::Sin(TremorTime * 2.f * UE_PI * 10.7f + 1.3f) * 0.5f + FMath::PerlinNoise1D(TremorTime * 13.f + 7.7f) * 0.7f);
+    }
+
     SwayTargetRot  = DesiredRot * AimScale;
-    SwayCurrentRot = FMath::RInterpTo(SwayCurrentRot, SwayTargetRot, DeltaTime, InterpSpeed);
+
+    // The gun is a mass on a spring (the arms): it follows the targets with inertia and a little overshoot,
+    // and takes kicks from footsteps/landings. Sub-stepped so it's stable at any frame rate.
+    {
+        const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.008f), 1, 16);
+        const float H = Dt / static_cast<float>(Steps);
+        const float WP = 2.f * UE_PI * SwaySpringHz, WR = 2.f * UE_PI * SwayRotSpringHz;
+        // returning to rest after you stop turning is a bit softer than following
+        const bool bMouseMoving = (FMath::Abs(InputX) + FMath::Abs(InputY)) > 0.001f;
+        const float Soft = bMouseMoving ? 1.f : FMath::Clamp(SwayReturnSpeed / FMath::Max(SwayFollowSpeed, 0.1f), 0.5f, 1.f);
+        const float KP = WP * WP * Soft, CP = 2.f * SwaySpringDamping * WP * FMath::Sqrt(Soft);
+        const float KR = WR * WR * Soft, CR = 2.f * SwayRotSpringDamping * WR * FMath::Sqrt(Soft);
+        const FVector TargetRot(SwayTargetRot.Pitch, SwayTargetRot.Yaw, SwayTargetRot.Roll);
+        for (int32 Step = 0; Step < Steps; ++Step)
+        {
+            SwayLocVel += ((SwayTargetLoc - SwayCurrentLoc) * KP - SwayLocVel * CP) * H;
+            SwayCurrentLoc += SwayLocVel * H;
+            SwayRotVel += ((TargetRot - SwayRotVal) * KR - SwayRotVel * CR) * H;
+            SwayRotVal += SwayRotVel * H;
+        }
+        SwayCurrentLoc = SwayCurrentLoc.GetClampedToMaxSize(SwayMaxOffset * 1.5f);
+        SwayRotVal = SwayRotVal.BoundToCube(25.f);
+        SwayCurrentRot = FRotator(SwayRotVal.X, SwayRotVal.Y, SwayRotVal.Z);
+    }
+}
+
+void AMyFPSPawn::KickGun(float Strength, bool bLanding)
+{
+    // A heel strike: the gun dips and rocks towards the foot that landed, then the arms catch it
+    const float AimScale = FMath::Lerp(1.f, AimSwayScale, AimAlpha);
+    const float Side = (StepSide++ & 1) ? 1.f : -1.f;
+    const float K = Strength * AimScale * (bLanding ? LandKickScale : 1.f);
+    SwayLocVel += FVector(-0.25f, 0.2f * Side, -1.f) * StepKickCmPerSec * K;
+    SwayRotVel += FVector(-1.f, 0.25f * Side, 0.8f * Side) * StepKickDegPerSec * K;
 }

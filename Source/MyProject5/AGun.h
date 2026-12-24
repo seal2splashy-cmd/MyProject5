@@ -460,7 +460,7 @@ private:
     FRotator BaseCameraRotation = FRotator::ZeroRotator;
 
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
-    float FPInterpSpeed = 12.f;
+    float FPInterpSpeed = 24.f;   // the pawn's sway springs do the smoothing; this only takes the edge off
 
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
     float FP_MaxSwayAngle = 25.f;

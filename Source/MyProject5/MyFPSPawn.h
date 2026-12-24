@@ -687,6 +687,43 @@ private:
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway", meta = (ClampMin = 0, ClampMax = 1))
     float AimSwayScale = 0.35f;
 
+    // ---- Weapon inertia: the gun is a mass held by muscles (spring-damper), not a smoothed offset ----
+    /** How stiffly the arms hold the gun's position (Hz) and how much it overshoots (damping ratio; 1 = none). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 1, ClampMax = 20))
+    float SwaySpringHz = 5.5f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 0.2, ClampMax = 1.5))
+    float SwaySpringDamping = 0.62f;
+    /** Same for the gun's angle (wrists are stiffer than shoulders). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 1, ClampMax = 20))
+    float SwayRotSpringHz = 6.5f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 0.2, ClampMax = 1.5))
+    float SwayRotSpringDamping = 0.58f;
+    /** The gun lags behind the body when you speed up / slow down / strafe: cm per (cm/s^2), clamped. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float AccelSwayScale = 0.0016f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float AccelSwayMaxCm = 3.5f;
+    /** Each heel strike jolts the gun down (cm/s and deg/s into the spring); landings scale it up. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float StepKickCmPerSec = 18.f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float StepKickDegPerSec = 16.f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float LandKickScale = 6.f;
+    /** Physiological tremor: everyone's hands shake ~8-12 Hz, a few hundredths of a degree; tired/scared more. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float TremorDegrees = 0.035f;
+
+    FVector SwayLocVel = FVector::ZeroVector;
+    FVector SwayRotVal = FVector::ZeroVector;     // pitch, yaw, roll (deg) - spring state
+    FVector SwayRotVel = FVector::ZeroVector;
+    FVector PrevLocalPlanarVel = FVector::ZeroVector;
+    FVector SmoothedAccel = FVector::ZeroVector;
+    bool bHasPrevPlanarVel = false;
+    float TremorTime = 0.f;
+    int32 StepSide = 0;
+    void KickGun(float Strength, bool bLanding);
+
     FVector  SwayVelocity   = FVector::ZeroVector;
     FVector  SwayTargetLoc  = FVector::ZeroVector;
     FVector  SwayCurrentLoc = FVector::ZeroVector;

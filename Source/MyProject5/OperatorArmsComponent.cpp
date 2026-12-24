@@ -334,6 +334,19 @@ bool UOperatorArmsComponent::CalibrateRig()
 				}
 			}
 			TT = TL;   // used only for the twist axis below (forearm direction)
+			A.NumUpTwists = 0;
+			const FName UpTwistCandidates[] = { FName(*Name(TEXT("upperarm_twist_01"))), FName(*Name(TEXT("upperarm_twist_02"))) };
+			for (const FName& TwistName : UpTwistCandidates)
+			{
+				const int32 BoneIdx = Ref.FindBoneIndex(TwistName);
+				if (BoneIdx != INDEX_NONE && A.NumUpTwists < 2)
+				{
+					A.UpTwists[A.NumUpTwists] = TwistName;
+					A.RUpTwists[A.NumUpTwists] = CS[BoneIdx].GetRotation();
+					A.UpTwistAlong[A.NumUpTwists] = static_cast<float>(FVector::Dist(CS[BoneIdx].GetLocation(), TU.GetLocation()));
+					++A.NumUpTwists;
+				}
+			}
 		}
 		else
 		{
@@ -485,6 +498,23 @@ bool UOperatorArmsComponent::CalibrateRig()
 		A.FlexAxis = Flex;
 		A.DevAxis = Dev;
 
+		// Elbow hinge in the rest pose. A bent rest elbow defines it; a (nearly) straight one gets the anatomical
+		// axis: flexion swings the forearm forward from a hanging arm.
+		{
+			const FVector U0 = (A.E0 - A.S).GetSafeNormal();
+			FVector FwdPerp = Fwd - U0 * FVector::DotProduct(Fwd, U0);
+			FwdPerp.Normalize();
+			const FVector Anat = FVector::CrossProduct(U0, FwdPerp).GetSafeNormal();
+			const FVector Bent = FVector::CrossProduct(U0, ForearmDir);
+			const float SinBend = static_cast<float>(Bent.Size());
+			A.HingeRest = (SinBend > 0.14f && FVector::DotProduct(Bent / SinBend, Anat) > 0.3f) ? Bent / SinBend : Anat;
+			A.RestElbowBend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(U0, ForearmDir)), -1.f, 1.f));
+			for (int32 t = 0; t < A.NumUpTwists; ++t)
+			{
+				A.UpTwistAlong[t] = FMath::Clamp(A.UpTwistAlong[t] / FMath::Max(A.L1, 1.f), 0.f, 1.f);
+			}
+		}
+
 		// Twist bone shares by position along the forearm (a bone at the wrist takes all the roll)
 		for (int32 t = 0; t < A.NumTwists; ++t)
 		{
@@ -550,6 +580,7 @@ void UOperatorArmsComponent::ResetDynamics()
 	bHasPrevCam = false;
 	MoveAlpha = 0.f;
 	LastAmmo = -1;
+	bFingerInit[0] = bFingerInit[1] = false;
 }
 
 // ------------------------------------------------------------------ body
@@ -1026,6 +1057,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		const FVector ElbowExtra = (HandVel[i] * (-ElbowDrag * Looseness)).GetClampedToMaxSize(0.6f);
 		const float Squeeze = FMath::Clamp(static_cast<float>(HandVel[i].Size()) / 300.f, 0.f, 1.f);
 		SolveArm(Arms[i], i == 0, T, ElbowExtra, Squeeze);
+		bFingerInit[i] = true;
 	}
 
 	MarkRefreshTransformDirty();
@@ -1435,8 +1467,25 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		}
 		Elbow = S + Dir * Along + PoleDir * Height;
 
-		QUpper = FQuat::FindBetweenVectors(A.E0 - A.S, Elbow - S);
-		QFore = FQuat::FindBetweenVectors(A.W0 - A.E0, Wrist - Elbow);
+		if (bFullBody && bHingeElbow && !A.HingeRest.IsNearlyZero())
+		{
+			// A real elbow is a hinge: both bones keep the hinge axis between them, so the upper arm rolls with the
+			// bend (no twisted elbow skin) and the forearm's own roll is left to the twist bones + wrist.
+			const FVector U = (Elbow - S).GetSafeNormal(UE_SMALL_NUMBER, Dir);
+			const FVector F = (Wrist - Elbow).GetSafeNormal(UE_SMALL_NUMBER, Dir);
+			// near straight the bend plane is undefined: lean on the side the elbow points away from
+			const FVector Hinge = (FVector::CrossProduct(U, F) + 0.05f * FVector::CrossProduct(U, -PoleDir))
+				.GetSafeNormal(UE_SMALL_NUMBER, FVector::CrossProduct(U, -PoleDir).GetSafeNormal());
+			const FVector U0 = (A.E0 - A.S).GetSafeNormal();
+			const FVector F0 = (A.W0 - A.E0).GetSafeNormal();
+			QUpper = FRotationMatrix::MakeFromXY(U, Hinge).ToQuat() * FRotationMatrix::MakeFromXY(U0, A.HingeRest).ToQuat().Inverse();
+			QFore = FRotationMatrix::MakeFromXY(F, Hinge).ToQuat() * FRotationMatrix::MakeFromXY(F0, A.HingeRest).ToQuat().Inverse();
+		}
+		else
+		{
+			QUpper = FQuat::FindBetweenVectors(A.E0 - A.S, Elbow - S);
+			QFore = FQuat::FindBetweenVectors(A.W0 - A.E0, Wrist - Elbow);
+		}
 	};
 
 	// Human wrist: elliptical flexion/extension + radial/ulnar deviation limits, and a limited
@@ -1538,6 +1587,35 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
+
+	// Muscle: how bent the elbow is (biceps) and how hard the hand is working (forearm flexors)
+	const float ElbowBend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(
+		(Elbow - S).GetSafeNormal(), (Wrist - Elbow).GetSafeNormal())), -1.f, 1.f));
+	const float Flex01 = FMath::Clamp((ElbowBend - A.RestElbowBend) / FMath::DegreesToRadians(115.f), 0.f, 1.f);
+	const float Tension = FMath::Clamp((T.Curl > 0.5f ? 0.45f : 0.1f) + 0.4f * Squeeze + 0.3f * T.TriggerPull + (T.bFist ? 0.3f : 0.f), 0.f, 1.f);
+
+	// Upper-arm twist bones: the humerus rolls with the hinge, the skin near the shoulder mostly doesn't
+	if (bFullBody && A.NumUpTwists > 0)
+	{
+		const FVector U0 = (A.E0 - A.S).GetSafeNormal();
+		const FQuat QSwing = FQuat::FindBetweenNormals(U0, (Elbow - S).GetSafeNormal(UE_SMALL_NUMBER, U0));
+		const FQuat Roll = (QSwing.Inverse() * QUpper).GetNormalized();   // about the rest upper-arm axis
+		for (int32 t = 0; t < A.NumUpTwists; ++t)
+		{
+			const float Counter = FMath::Lerp(UpperTwistCounterNear, UpperTwistCounterMid, FMath::Clamp(A.UpTwistAlong[t] * 1.6f, 0.f, 1.f));
+			const FQuat QT = (QSwing * FQuat::Slerp(Roll, FQuat::Identity, FMath::Clamp(Counter, 0.f, 1.f))).GetNormalized();
+			SetBoneRotationCS(A.UpTwists[t], QT * A.RUpTwists[t]);
+			// the biceps belly sits on the far twist bone: it swells as the elbow closes and the hand grips
+			const int32 Idx = GetBoneIndex(A.UpTwists[t]);
+			if (BoneSpaceTransforms.IsValidIndex(Idx))
+			{
+				const float Belly = t == A.NumUpTwists - 1 ? 1.f : 0.35f;
+				const float B = 1.f + Belly * (BicepsBulge * Flex01 + 0.25f * BicepsBulge * Tension);
+				BoneSpaceTransforms[Idx].SetScale3D(FVector(1.f, B, B));
+			}
+		}
+	}
+
 	if (A.NumTwists > 0)
 	{
 		for (int32 t = 0; t < A.NumTwists; ++t)
@@ -1545,12 +1623,16 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			const FQuat QT = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, A.TwistShares[t])).GetNormalized();
 			SetBoneRotationCS(A.Twists[t], QT * A.RTwists[t]);
 			// Extra forearm girth: the twist bones carry the forearm's muscle volume and are leaves, so
-			// scaling their cross-section (local Y/Z; X runs down the bone) thickens it without changing length
+			// scaling their cross-section (local Y/Z; X runs down the bone) thickens it without changing length.
+			// Thickest at the muscle bellies below the elbow, tapering to the wrist; the flexors swell on a hard grip.
 			const int32 TwistIdx = GetBoneIndex(A.Twists[t]);
 			if (bFullBody && BoneSpaceTransforms.IsValidIndex(TwistIdx))
 			{
 				const float G = FMath::Clamp(ForearmGirthScale, 0.8f, 1.6f);
-				BoneSpaceTransforms[TwistIdx].SetScale3D(FVector(1.f, G, G));
+				const float Along = FMath::Clamp(A.TwistShares[t], 0.f, 1.f);
+				const float Girth = 1.f + (G - 1.f) * FMath::Lerp(1.f, FMath::Clamp(ForearmTaper, 0.f, 1.f), Along);
+				const float Flexor = 1.f + FlexorBulge * Tension * (1.f - 0.6f * Along);
+				BoneSpaceTransforms[TwistIdx].SetScale3D(FVector(1.f, Girth * Flexor, Girth * Flexor));
 			}
 		}
 	}
@@ -1619,6 +1701,10 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			else
 			{
 				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.FingerR, Sign, MaxBend, ContactPadCompress, Bend);
+			}
+			for (int32 j = 0; j < 3; ++j)
+			{
+				Bend[j] = FilterFinger(SideIdx, d, j, Bend[j]);
 			}
 			float Cum = 0.f;
 			FQuat Qs[3];
@@ -1751,6 +1837,10 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			}
 		}
 
+		for (int32 j = 0; j < 3; ++j)
+		{
+			Bend[j] = FilterFinger(SideIdx, d, j, Bend[j]);
+		}
 		float Cumulative = 0.f;
 		FQuat DigitQ[3];
 		for (int32 j = 0; j < 3; ++j)
@@ -1795,6 +1885,33 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				C.TransformVectorNoScale(HandFwd), C.TransformVectorNoScale(FVector::CrossProduct(Axis, HandFwd).GetSafeNormal()), false);
 		}
 	}
+}
+
+float UOperatorArmsComponent::FilterFinger(int32 SideIdx, int32 Digit, int32 Joint, float Target)
+{
+	// a finger joint is a small mass on tendons: second-order follow, sub-stepped, never past the joint limits
+	float& X = FingerBend[SideIdx][Digit][Joint];
+	float& V = FingerBendVel[SideIdx][Digit][Joint];
+	if (!bFingerInit[SideIdx] || !FMath::IsFinite(X))
+	{
+		X = Target;
+		V = 0.f;
+		return Target;
+	}
+	const float W = 2.f * UE_PI * FMath::Clamp(FingerSpringHz, 4.f, 40.f);
+	const float K = W * W, C = 2.f * FMath::Clamp(FingerSpringDamping, 0.3f, 1.5f) * W;
+	const float Dt = FMath::Clamp(LastDt, 0.f, 0.1f);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.004f), 1, 25);
+	const float H = Dt / static_cast<float>(Steps);
+	for (int32 i = 0; i < Steps; ++i)
+	{
+		V += ((Target - X) * K - V * C) * H;
+		X += V * H;
+	}
+	// the hand can't close a joint further than it is asked to by much (no fingers through the grip)
+	const float Over = FMath::DegreesToRadians(4.f);
+	X = FMath::Clamp(X, Target - FMath::DegreesToRadians(25.f), Target + Over);
+	return X;
 }
 
 // ------------------------------------------------------------------ fast pose edits

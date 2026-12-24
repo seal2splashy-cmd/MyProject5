@@ -276,7 +276,7 @@ public:
 
 	/** Pronation/supination the forearm can take (degrees each way). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Wrist", meta = (ClampMin = 30, ClampMax = 100))
-	float ForearmTwistDegrees = 80.f;
+	float ForearmTwistDegrees = 88.f;   // the forearm roll now all lives here (hinge elbow): ~85-90 each way is human
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
 	float ThumbCurlScale = 0.45f;
@@ -437,6 +437,37 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 30))
 	float ContactWristExtraDegrees = 15.f;
 
+	// ---------------- Joints, muscle and skin ----------------
+	/** Real elbow: the forearm only bends about the elbow's hinge, so the upper arm rolls with it (no rubber-hose
+	 *  elbow twisting through itself); pronation/supination is spread down the forearm twist bones. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	bool bHingeElbow = true;
+
+	/** Upper-arm twist bones undo this much of the humerus roll near the shoulder (the deltoid doesn't twist with
+	 *  the bone) - first value for the bone nearest the shoulder. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
+	float UpperTwistCounterNear = 0.65f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
+	float UpperTwistCounterMid = 0.3f;
+
+	/** Biceps swell as the elbow bends (cross-section x (1 + this) at full flexion), and how much the forearm
+	 *  flexors swell when the hand clamps down. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 0.3))
+	float BicepsBulge = 0.09f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 0.15))
+	float FlexorBulge = 0.04f;
+
+	/** The forearm tapers to the wrist: the twist bone at the wrist keeps this share of the extra girth. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
+	float ForearmTaper = 0.6f;
+
+	/** Fingers have mass and tendons: every joint follows its target through a spring (Hz, damping ratio), so a
+	 *  grip closes and a trigger pull happens over a few frames with a hint of settle, instead of snapping. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 4, ClampMax = 40))
+	float FingerSpringHz = 16.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0.3, ClampMax = 1.5))
+	float FingerSpringDamping = 0.72f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
@@ -466,6 +497,13 @@ private:
 		FVector DigitAxis[NumDigits];      // curl axis per digit
 		FVector DigitPos[NumDigits][3];    // rest joint positions (component space)
 		FVector ThumbOppAxis;
+		FVector HingeRest = FVector::ZeroVector;      // elbow hinge axis in the rest pose (component space)
+		// upper-arm twist bones (MetaHuman / UE5: upperarm_twist_01/02), counter-rolling the humerus
+		FName UpTwists[2];
+		FQuat RUpTwists[2];
+		float UpTwistAlong[2] = { 0.f, 0.f };
+		int32 NumUpTwists = 0;
+		float RestElbowBend = 0.f;
 		FVector ThumbRestDir = FVector::ZeroVector;   // rest direction of the thumb's middle bone
 		FQuat HandBasisRest;
 		FVector TwistAxis;
@@ -568,6 +606,12 @@ private:
 	FVector LastWristTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	bool bHasLastHand[2] = { false, false };
 	float LastDt = 1.f / 60.f;
+
+	// finger joint springs: bend state per side, digit, joint (radians, relative to each solve's own zero)
+	float FingerBend[2][NumDigits][3] = {};
+	float FingerBendVel[2][NumDigits][3] = {};
+	bool bFingerInit[2] = { false, false };
+	float FilterFinger(int32 SideIdx, int32 Digit, int32 Joint, float Target);
 
 	TWeakObjectPtr<AGun> Gun;
 	TWeakObjectPtr<UMeleeCombatComponent> Melee;
