@@ -467,7 +467,7 @@ private:
     FRotator BaseCameraRotation = FRotator::ZeroRotator;
 
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
-    float FPInterpSpeed = 24.f;   // the pawn's sway springs do the smoothing; this only takes the edge off
+    float FPInterpSpeed = 10.f;   // heavy: the gun eases into place rather than snapping
 
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
     float FP_MaxSwayAngle = 25.f;
@@ -483,6 +483,21 @@ private:
 
     UPROPERTY(EditAnywhere, Category = "Gun|Sway")
     float RecoilSwayDecay = 6.f;
+
+    // ---- Free aim (Bodycam-style deadzone): the pawn says where in the deadzone the gun points ----
+public:
+    /** Camera-space pitch/yaw (deg) the gun is pointed off the screen centre. Bullets and the crosshair follow it. */
+    void SetFreeAim(const FRotator& InFreeAim) { FreeAimTarget = InFreeAim; }
+    FRotator GetFreeAim() const { return FreeAimCurrent; }
+private:
+    /** How quickly the arms carry the gun to where the mouse put it (1/s): low = heavy. */
+    UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
+    float FreeAimFollowSpeed = 9.f;
+    /** The gun swings about a point this far behind it (the shoulders), so it moves across the screen as it turns. */
+    UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
+    float FreeAimPivotCm = 45.f;
+    FRotator FreeAimTarget = FRotator::ZeroRotator;
+    FRotator FreeAimCurrent = FRotator::ZeroRotator;
 
     FRotator CurrentSwayRotation = FRotator::ZeroRotator;
     FRotator MouseSwayRotation = FRotator::ZeroRotator;

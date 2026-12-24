@@ -744,10 +744,15 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const float Progress = GetReloadProgress();
     const float ReloadPose = bReloading ? FMath::SmoothStep(0.f, 0.15f, Progress) *
         (1.f - FMath::SmoothStep(0.9f, 1.f, Progress)) : 0.f;
+    // Free aim: the gun swings (about the shoulders) to where the mouse pointed it inside the deadzone
+    FreeAimCurrent = bReset ? FreeAimTarget : FMath::RInterpTo(FreeAimCurrent, FreeAimTarget, Dt, FreeAimFollowSpeed);
+    const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch, FreeAimCurrent.Yaw, 0.f).Quaternion();
+    const FVector Arm(FreeAimPivotCm, 0.f, 0.f);
+    const FVector FreeAimShift = FreeQ.RotateVector(Arm) - Arm;
     FTransform Intended = UnobstructedRelativeTransform;
-    Intended.SetLocation(NewLoc + ReloadPoseOffset * ReloadPose);
+    Intended.SetLocation(NewLoc + FreeAimShift + ReloadPoseOffset * ReloadPose);
     // Pitch, yaw and roll are additive in camera space, not the mesh's correction frame.
-    Intended.SetRotation((FRotator(ReloadPoseRotation.Pitch * ReloadPose, ReloadPoseRotation.Yaw * ReloadPose,
+    Intended.SetRotation((FreeQ * FRotator(ReloadPoseRotation.Pitch * ReloadPose, ReloadPoseRotation.Yaw * ReloadPose,
         ReloadPoseRotation.Roll * ReloadPose).Quaternion() * NewQ).GetNormalized());
     bWeaponObstructed = IsPoseObstructed(Intended);
     const float TargetRetraction = bWeaponObstructed ? 1.f : 0.f;
@@ -820,7 +825,7 @@ FVector AGun::GetMuzzleAimPoint(float Distance) const
 
     // Direction = camera forward + current sway, so the crosshair moves with the gun
     FRotator AimRot = EquippedCamera
-        ? EquippedCamera->GetComponentRotation()
+        ? (EquippedCamera->GetComponentQuat() * FRotator(FreeAimCurrent.Pitch, FreeAimCurrent.Yaw, 0.f).Quaternion()).Rotator()
         : GetActorRotation();
 
     AimRot += CurrentSwayRotation;

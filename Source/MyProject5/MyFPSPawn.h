@@ -678,7 +678,7 @@ private:
     float SwayReturnSpeed = 3.f;
 
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway")
-    float SwayVelocitySmoothing = 10.f;
+    float SwayVelocitySmoothing = 5.f;
 
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway")
     float SwayStrideAmplitude = 3.5f;
@@ -690,29 +690,62 @@ private:
     // ---- Weapon inertia: the gun is a mass held by muscles (spring-damper), not a smoothed offset ----
     /** How stiffly the arms hold the gun's position (Hz) and how much it overshoots (damping ratio; 1 = none). */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 1, ClampMax = 20))
-    float SwaySpringHz = 5.5f;
+    float SwaySpringHz = 1.7f;
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 0.2, ClampMax = 1.5))
-    float SwaySpringDamping = 0.62f;
+    float SwaySpringDamping = 0.85f;
     /** Same for the gun's angle (wrists are stiffer than shoulders). */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 1, ClampMax = 20))
-    float SwayRotSpringHz = 6.5f;
+    float SwayRotSpringHz = 2.1f;
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia", meta = (ClampMin = 0.2, ClampMax = 1.5))
-    float SwayRotSpringDamping = 0.58f;
+    float SwayRotSpringDamping = 0.8f;
     /** The gun lags behind the body when you speed up / slow down / strafe: cm per (cm/s^2), clamped. */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
-    float AccelSwayScale = 0.0016f;
+    float AccelSwayScale = 0.0022f;
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
-    float AccelSwayMaxCm = 3.5f;
+    float AccelSwayMaxCm = 4.5f;
     /** Each heel strike jolts the gun down (cm/s and deg/s into the spring); landings scale it up. */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
-    float StepKickCmPerSec = 18.f;
+    float StepKickCmPerSec = 6.f;
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
-    float StepKickDegPerSec = 16.f;
+    float StepKickDegPerSec = 5.f;
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
-    float LandKickScale = 6.f;
+    float LandKickScale = 5.f;
     /** Physiological tremor: everyone's hands shake ~8-12 Hz, a few hundredths of a degree; tired/scared more. */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
     float TremorDegrees = 0.035f;
+
+    /** Fast turns drop the gun (cm) and tip the muzzle down (deg) per unit of smoothed turn speed - Bodycam lowers on whips. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float TurnLowerCm = 5.f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float TurnLowerDeg = 4.f;
+    /** After sprinting the arms are tired: all sway is multiplied by up to 1 + this. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
+    float FatigueSwayBoost = 0.9f;
+
+    // ---- Free aim (Bodycam): the mouse moves the gun inside a deadzone first; the view only turns once the gun
+    // reaches its edge. Aiming shrinks the deadzone so the sights come to the middle (the view follows the gun).
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim")
+    bool bFreeAim = true;
+    /** Deadzone half-size from the hip (deg): how far the gun can point off the screen centre before the view turns. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim", meta = (ClampMin = 0, ClampMax = 20))
+    float FreeAimYawDeg = 7.f;
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim", meta = (ClampMin = 0, ClampMax = 15))
+    float FreeAimPitchDeg = 4.5f;
+    /** Deadzone size when fully aimed (fraction of the hip size). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim", meta = (ClampMin = 0, ClampMax = 1))
+    float FreeAimAimedScale = 0.15f;
+    /** Degrees of view rotation per unit of Turn/LookUp input (UE's legacy input scale). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim")
+    float FreeAimInputToDeg = 2.5f;
+    /** While moving, the body slowly brings the view round to where the gun points (deg/s; 0 = never). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|FreeAim")
+    float FreeAimMoveRecentre = 3.f;
+    FVector2D FreeAim = FVector2D::ZeroVector;   // yaw (right +), pitch (up +), deg
+    bool FreeAimActive() const;
+    void UpdateFreeAim(float DeltaTime);
+    /** Feeds mouse into the deadzone; returns the part (in input units) that should turn the view. */
+    float ConsumeFreeAim(float InputValue, bool bYaw);
 
     FVector SwayLocVel = FVector::ZeroVector;
     FVector SwayRotVal = FVector::ZeroVector;     // pitch, yaw, roll (deg) - spring state

@@ -1140,6 +1140,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         BodycamLens->SetCameraMotion(AngularSpeed);
     }
 
+    UpdateFreeAim(DeltaTime);
     UpdateGunSway(DeltaTime);
     if (CurrentGun)
     {
@@ -1228,8 +1229,10 @@ void AMyFPSPawn::Turn(float Value)
     Value *= LookSensitivity;
     // While guarding with melee, most of the mouse steers the blade instead of the camera
     if (Melee) Value = Melee->FilterLook(FVector2D(Value, 0.f)).X;
-    CurrentTurnInput = Value;
-    AddControllerYawInput(Value);
+    // inside the deadzone the gun moves, not the view: only what turns the view drives the turn sway
+    const float ViewTurn = ConsumeFreeAim(Value, true);
+    CurrentTurnInput = ViewTurn;
+    AddControllerYawInput(ViewTurn);
 }
 
 void AMyFPSPawn::LookUp(float Value)
@@ -1238,8 +1241,72 @@ void AMyFPSPawn::LookUp(float Value)
     Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f);
     // LookUp is mapped with Scale -1, so flip it for the blade (mouse up = blade up)
     if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
-    CurrentLookInput = Value;
-    AddControllerPitchInput(Value);
+    const float ViewLook = ConsumeFreeAim(Value, false);
+    CurrentLookInput = ViewLook;
+    AddControllerPitchInput(ViewLook);
+}
+
+bool AMyFPSPawn::FreeAimActive() const
+{
+    return bFreeAim && CurrentGun && !bIsDead && !(Melee && Melee->IsMeleeActive());
+}
+
+float AMyFPSPawn::ConsumeFreeAim(float InputValue, bool bYaw)
+{
+    if (!FreeAimActive() || FreeAimInputToDeg <= KINDA_SMALL_NUMBER || FMath::IsNearlyZero(InputValue))
+    {
+        return InputValue;
+    }
+    const float S = FMath::Lerp(1.f, FreeAimAimedScale, AimAlpha);
+    const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
+    // pitch input: LookUp is mapped Scale -1 and UE's pitch scale is negative, so view-up degrees = -Value * scale
+    const float Deg = bYaw ? InputValue * FreeAimInputToDeg : -InputValue * FreeAimInputToDeg;
+    float& Axis = bYaw ? FreeAim.X : FreeAim.Y;
+    const float Other = bYaw ? FreeAim.Y / B : FreeAim.X / A;
+    const float Lim = (bYaw ? A : B) * FMath::Sqrt(FMath::Max(0.f, 1.f - Other * Other));   // elliptical deadzone
+    const float Old = Axis;
+    Axis = FMath::Clamp(Old + Deg, -Lim, Lim);
+    const float Excess = Deg - (Axis - Old);   // what the gun couldn't take turns the view
+    return bYaw ? Excess / FreeAimInputToDeg : -Excess / FreeAimInputToDeg;
+}
+
+void AMyFPSPawn::UpdateFreeAim(float DeltaTime)
+{
+    APlayerController* PC = Cast<APlayerController>(GetController());
+    FVector2D Wanted = FreeAim;
+    if (!FreeAimActive())
+    {
+        Wanted = FMath::Vector2DInterpConstantTo(FreeAim, FVector2D::ZeroVector, DeltaTime, 40.f);
+    }
+    else
+    {
+        // keep inside the (aim-shrunk) deadzone; while walking the body squares up to the gun little by little
+        const float S = FMath::Lerp(1.f, FreeAimAimedScale, AimAlpha);
+        const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
+        const float R = FMath::Sqrt(FMath::Square(Wanted.X / A) + FMath::Square(Wanted.Y / B));
+        if (R > 1.f)
+        {
+            Wanted /= R;
+        }
+        const float Move = FMath::Clamp(static_cast<float>(PlanarVelocity.Size()) / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
+        if (FreeAimMoveRecentre > 0.f && Move > 0.05f)
+        {
+            Wanted = FMath::Vector2DInterpConstantTo(Wanted, FVector2D::ZeroVector, DeltaTime, FreeAimMoveRecentre * Move);
+        }
+    }
+    // When aiming or putting the gun away pulls the gun back to centre, the view turns with it: the point
+    // you were aiming at stays under the sights instead of jumping.
+    const FVector2D Moved = FreeAim - Wanted;
+    if (PC && !Moved.IsNearlyZero(0.0001f) && FreeAimInputToDeg > KINDA_SMALL_NUMBER && !bIsDead)
+    {
+        AddControllerYawInput(Moved.X / FreeAimInputToDeg);
+        AddControllerPitchInput(-Moved.Y / FreeAimInputToDeg);
+    }
+    FreeAim = Wanted;
+    if (CurrentGun)
+    {
+        CurrentGun->SetFreeAim(FRotator(FreeAim.Y, FreeAim.X, 0.f));
+    }
 }
 
 void AMyFPSPawn::TiltLeftPressed()   { bTiltLeftHeld  = true;  }
@@ -1496,7 +1563,13 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
         DesiredPos.X += FMath::Sin(HeadBobTimer * 0.5f + 1.f) * StrideAmp * 0.3f;
     }
 
-    DesiredPos = DesiredPos.GetClampedToMaxSize(SwayMaxOffset) * AimScale;
+    // Whipping round drops the gun a little (the arms can't hold it up through a fast turn)
+    const float TurnSpeed = FMath::Min(FMath::Abs(SwayVelocity.Y) + 0.5f * FMath::Abs(SwayVelocity.Z), 3.f);
+    DesiredPos.Z -= TurnSpeed * TurnLowerCm;
+
+    // Tired arms (after sprinting) sway more
+    const float FatigueBoost = 1.f + FatigueSwayBoost * Fatigue;
+    DesiredPos = DesiredPos.GetClampedToMaxSize(SwayMaxOffset) * AimScale * FatigueBoost;
 
     // Breathing: the sights rise and fall with each breath - faster and bigger when you're blown
     IdleSwayTime += DeltaTime * (1.f + 1.4f * Fatigue);
@@ -1528,6 +1601,8 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
 
     // Extra roll from strafing
     DesiredRot.Roll += MovementInput.Y * SwayStrideAmplitude * 1.2f;
+    DesiredRot.Pitch -= TurnSpeed * TurnLowerDeg;
+    DesiredRot.Pitch *= FatigueBoost; DesiredRot.Yaw *= FatigueBoost; DesiredRot.Roll *= FatigueBoost;
 
     // Breathing tips the muzzle too (this is what moves the crosshair when aimed)
     DesiredRot.Pitch += FMath::Sin(IdleSwayTime * 1.4f + 0.6f) * 0.15f * BreathAmp;
