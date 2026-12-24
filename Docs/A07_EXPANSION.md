@@ -87,3 +87,14 @@ Run these with `AH_A07_Photoreal` open. Each step is idempotent and deletes only
    - Maintenance's facade is two storeys;
    - adds the staff wing facade, the vehicle bay, the fence and the floodlights.
 5. `py Tools/setup_realistic_lighting_ue59.py`, then P (NavMesh), PIE, Ctrl+S.
+
+## Narrow corridors + darkness (Dec 2026)
+
+- `Tools/a07_narrow.py` warps every corridor across its width (old coordinates in, new out): admin hall, link,
+  spine, staff link, staff hall ~2.2 m; utility tunnel 3 m. The upper hall (2.2 m) and the flooded service tunnel
+  (2.4 m) are narrow in `a07_expansion_layout.py` itself. Rooms either side grow; end doors get narrower.
+- The shell pass moves the level's gameplay actors once (tag `AH_NarrowV1`), so re-runs never move them twice.
+- Lighting: one working fixture every ~12 m in corridors (35% flicker), 16% in rooms; exposure floor EV100 1.5
+  in `setup_realistic_lighting_ue59.py` so the dark between lamps stays dark and the torch does the work.
+- Extra Fab Megascans (Add to Project, Medium quality) land in `/Game/Fab/Megascans/3D/<Name>_<id>`; the dress
+  pass classifies them by that folder name (`FAB_RULES`).

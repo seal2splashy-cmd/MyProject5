@@ -101,6 +101,9 @@
 - A-07 expansion (Docs/A07_EXPANSION.md): Tools/a07_expansion_layout.py (data) -> staff wing + pump access in the
   shell/dress passes, Tools/build_photoreal_expansion_ue59.py (upper floor, flooded sub-level, stairs, catwalk,
   doors, pickups, 4 placed enemies, gate panel), the exterior's loading yard; terrain has the stairwell hole.
+- A-07 narrow corridors: Tools/a07_narrow.py warps the old wide corridors to ~2 m (tunnel 3 m) for every pass
+  (walls, zones, layout data; moves live gameplay actors once, tag AH_NarrowV1). Extra Fab Megascans under /Game/Fab
+  are scattered by the dress pass by their folder name (trash, bags, barrels, rubble, furniture).
 - Mixamo zombie clips: Assets/ThirdParty/Mixamo (git-ignored) -> Tools/prepare_mixamo_zombies_blender.py ->
   Tools/import_mixamo_zombies_ue59.py (IK retarget onto the MetaHuman body, fills Config/AHMetaHumans.json anims:
   idle/walk/run/attack x3/hit/death/dormant/dormant_lying/wake/wake_lying).
