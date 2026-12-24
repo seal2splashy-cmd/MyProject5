@@ -334,6 +334,58 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	FVector IdleHandOffset = FVector(30.f, -20.f, -42.f);
 
+	// ---- Free arm (left hand with nothing in it): a hanging arm, not a pose. Docs/GRAPPLE.md ----
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	bool bPhysicalFreeArm = true;
+
+	/** Shoulder (camera position, body yaw) and segment lengths to the elbow and the palm (cm). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	FVector FreeShoulder = FVector(-6.f, -20.f, -23.f);
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float FreeUpperLength = 29.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float FreeForeLength = 33.f;
+
+	/** Shoulder swing either side of vertical (degrees), walking and sprinting. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float WalkSwingDegrees = 17.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float RunSwingDegrees = 36.f;
+
+	/** Elbow bend walking and sprinting: runners fold it to about a right angle to shorten the pendulum. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float WalkElbowDegrees = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float RunElbowDegrees = 95.f;
+
+	/** The arm as a damped spring: relaxed (loose, swings past) and ready (tense). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float FreeRelaxedHz = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float FreeReadyHz = 3.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float FreeDamping = 0.5f;
+
+	/** Where it waits when something is near, and while guarding (camera space). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	FVector ReadyHand = FVector(33.f, -18.f, -27.f);
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	FVector GuardHand = FVector(30.f, -13.f, -14.f);
+
+	/** Steadies itself on walls you're close to while moving slowly or out of breath. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	bool bBraceOnWalls = true;
+
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float BraceReach = 54.f;
+
 	/** Seconds to move a hand to a new grip when you switch weapons. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.15, ClampMax = 0.25))
 	float SwitchBlendTime = 0.2f;
@@ -596,7 +648,25 @@ private:
 	FArmRig Arms[2];                // 0 = right, 1 = left
 	FHandTarget Out[2], From[2];
 	float Blend[2] = { 1.f, 1.f };
-	int32 Source[2] = { -1, -1 };   // -1 unset, 0 idle, 1 melee, 2 gun
+	int32 Source[2] = { -1, -1 };   // -1 unset, 0 idle, 1 melee, 2 gun, 3 holding somebody
+
+	// free arm state (world space, so turning and stopping swing it by themselves)
+	FVector FreePos = FVector::ZeroVector;
+	FVector FreeVel = FVector::ZeroVector;
+	FVector FreeLastCam = FVector::ZeroVector;
+	FVector FreeCamVel = FVector::ZeroVector;
+	bool bFreeInit = false;
+	float FreeReady = 0.f;
+	float ThreatTimer = 0.f;
+	bool bThreat = false;
+	float LastSwingTime = -100.f;
+	bool bBracing = false;
+	float BraceAlpha = 0.f;
+	float BraceCooldown = 0.f;
+	FVector BraceAt = FVector::ZeroVector;
+	FVector BraceNormal = FVector::RightVector;
+	/** Left hand: takes over the target while it's grabbing or free. */
+	void DriveFreeHand(FHandTarget& T, int32& InOutSource, float Dt);
 
 	FQuat MeshBasis = FQuat::Identity;   // mesh (fwd, right, up) -> component
 	FVector ShoulderMid = FVector::ZeroVector;

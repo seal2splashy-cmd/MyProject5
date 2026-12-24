@@ -1,4 +1,5 @@
 #include "MyHUD.h"
+#include "GrappleComponent.h"
 #include "MyFPSPawn.h"
 #include "AGun.h"
 #include "BodycamTorchComponent.h"
@@ -137,6 +138,27 @@ void AMyHUD::DrawHUD()
             const float Y = Canvas->SizeY * 0.5f + 70.f;
             DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f, Y - 4.f, W + 20.f, H + 8.f);
             DrawText(Line, FLinearColor(0.95f, 0.95f, 0.9f, 0.95f), X, Y, Font, 1.f);
+        }
+        if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
+        {
+            const FString Line = Hand->GetPrompt();
+            if (!Line.IsEmpty())
+            {
+                UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+                float W = 0.f, H = 0.f;
+                GetTextSize(Line, W, H, Font, 1.2f);
+                const float X = Canvas->SizeX * 0.5f - W * 0.5f;
+                const float Y = Hand->IsHolding() ? Canvas->SizeY - 92.f : Canvas->SizeY * 0.5f + 108.f;
+                DrawText(Line, FLinearColor(0.95f, 0.95f, 0.9f, Hand->IsHolding() ? 0.7f : 0.6f), X, Y, Font, 1.2f);
+                if (Hand->IsHolding())
+                {
+                    // how solid your grip still is
+                    const float Grip = Hand->GetGrip01();
+                    const float BarW = 160.f, BarX = Canvas->SizeX * 0.5f - BarW * 0.5f, BarY = Y - 14.f;
+                    DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), BarX - 1.f, BarY - 1.f, BarW + 2.f, 6.f);
+                    DrawRect(FMath::Lerp(FLinearColor(0.85f, 0.15f, 0.1f, 0.9f), FLinearColor(0.85f, 0.82f, 0.7f, 0.8f), Grip), BarX, BarY, BarW * Grip, 4.f);
+                }
+            }
         }
         if (ViewPawn->IsHealing())
         {

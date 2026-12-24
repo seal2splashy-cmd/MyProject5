@@ -151,6 +151,7 @@ namespace
 			Out.WakeAnim = ReadPath(*Anims, TEXT("wake"));
 			Out.WakeLyingAnim = ReadPath(*Anims, TEXT("wake_lying"));
 			Out.HitAnim = ReadPath(*Anims, TEXT("hit"));
+			Out.AgonizeAnim = ReadPath(*Anims, TEXT("agonize"));
 			Out.Attack2Anim = ReadPath(*Anims, TEXT("attack2"));
 			Out.Attack3Anim = ReadPath(*Anims, TEXT("attack3"));
 			double Num = 0.0;

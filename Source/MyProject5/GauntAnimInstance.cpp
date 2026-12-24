@@ -32,10 +32,23 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
     float BlendElapsed = 0.f;
     float BlendDuration = 0.16f;
 
+    // ragdoll -> animation hand-over (StartPoseBlend)
+    TArray<FTransform> FromPose;
+    float FromElapsed = 0.f;
+    float FromDuration = 0.f;
+    uint32 FromRevision = 0;
+
     virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override
     {
         FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
         const UGauntAnimInstance* Gaunt = CastChecked<UGauntAnimInstance>(Instance);
+        if (FromRevision != Gaunt->BlendPoseRevision)
+        {
+            FromRevision = Gaunt->BlendPoseRevision;
+            FromPose = Gaunt->BlendPose;
+            FromDuration = Gaunt->BlendPoseSeconds;
+            FromElapsed = 0.f;
+        }
         if (LastRevision != Gaunt->RequestRevision)
         {
             LastRevision = Gaunt->RequestRevision;
@@ -78,6 +91,7 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
     {
         const float Dt = FMath::IsFinite(DeltaSeconds) ? FMath::Max(0.f, DeltaSeconds) : 0.f;
         BlendElapsed += Dt;
+        FromElapsed += Dt;
         const float Alpha = FMath::Clamp(BlendElapsed / BlendDuration, 0.f, 1.f);
         for (int32 Index = 0; Index < Layers.Num(); ++Index)
         {
@@ -145,6 +159,20 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
                 bSampledRequestedClip = true;
             }
         }
+        if (FromPose.Num() > 0 && FromElapsed < FromDuration)
+        {
+            const float Alpha = FMath::SmoothStep(0.f, 1.f, FromElapsed / FMath::Max(FromDuration, 0.01f));
+            const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+            for (const FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex())
+            {
+                const int32 MeshBone = Bones.MakeMeshPoseIndex(Bone).GetInt();
+                if (FromPose.IsValidIndex(MeshBone))
+                {
+                    const FTransform To = Output.Pose[Bone];
+                    Output.Pose[Bone].Blend(FromPose[MeshBone], To, Alpha);
+                }
+            }
+        }
         Output.Pose.NormalizeRotations();
         if (TotalWeight > 0.f && bSampledRequestedClip
             && ActiveRequestSerial != 0 && ActiveRequestedClip != nullptr
@@ -180,6 +208,14 @@ uint64 UGauntAnimInstance::RequestClip(UAnimSequence* Clip, bool bLoop, float Ra
         RetainedClips.AddUnique(Clip);
     }
     return RequestRevision;
+}
+
+void UGauntAnimInstance::StartPoseBlend(TArray<FTransform>&& LocalPose, float Seconds)
+{
+    check(IsInGameThread());
+    BlendPose = MoveTemp(LocalPose);
+    BlendPoseSeconds = FMath::Clamp(Seconds, 0.f, 2.f);
+    ++BlendPoseRevision;
 }
 
 bool UGauntAnimInstance::HasEvaluatedClipRequest(const UAnimSequence* ExpectedClip,

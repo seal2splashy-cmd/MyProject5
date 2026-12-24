@@ -62,6 +62,7 @@ AGauntAnomaly::AGauntAnomaly()
     MoveSpeed = 400.f;
     AttackRange = 175.f;
     EyeHeight = 80.f;
+    bGrabbable = false;   // nobody holds the Gaunt: no grabs, staggers or knockdowns
 
     // Something that lives in the dark: sees better in it, hears better, heavy slow steps.
     DarkSightRange = 1100.f;

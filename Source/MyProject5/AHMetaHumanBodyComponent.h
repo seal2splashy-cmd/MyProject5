@@ -85,6 +85,9 @@ public:
 	/** The profile's death clip if it fits the body (else null: AEnemy goes straight to ragdoll). */
 	UAnimSequence* GetDeathAnim() const { return DeathClip; }
 
+	/** How long getting up off the floor takes (the stand-up clip at the rate it's played). */
+	float GetGetUpSeconds() const;
+
 	/** Applies the body now (called from BeginPlay; safe to call again). */
 	bool ApplyBody();
 
@@ -131,8 +134,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> HitClip;
 
+	/** Thrashing: what its muscles are trying to do while something has hold of it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> AgonizeClip;
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UAnimSequence>> AttackClips;
+
+	bool bWasGettingUp = false;
+	float GetUpRate() const;
 
 	bool bWasScreaming = false;
 	float LastSeenHitTime = -1000.f;

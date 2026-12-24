@@ -41,6 +41,12 @@ public:
 	void StopGuard();
 	void DoThrust();
 
+	/** The left hand is holding somebody: the weapon is one-handed until it's back, and doesn't snag on them. */
+	void SetOffhandBusy(bool bBusy, AActor* InHeldActor);
+
+	/** View jolt, hit-stop and blood for a blow that didn't come from the weapon (a body slam). */
+	void PlayImpact(const FHitResult& Hit, float ImpactSpeed) { HandleImpact(Hit, ImpactSpeed, true); }
+
 	/** Show/hide the weapon. Hidden = no sweeps, no damage, mouse untouched. */
 	void SetMeleeActive(bool bActive);
 	bool IsMeleeActive() const { return bMeleeActive; }
@@ -119,6 +125,8 @@ private:
 
 	TWeakObjectPtr<UCameraComponent> Camera;
 	bool bMeleeActive = false;
+	bool bOffhandBusy = false;
+	TWeakObjectPtr<AActor> HeldActor;
 	int32 WeaponIndex = 0;
 
 	UCameraComponent* FindOwnerCamera() const;

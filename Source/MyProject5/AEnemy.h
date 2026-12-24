@@ -9,11 +9,37 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include <initializer_list>
 #include "GameFramework/Character.h"
 #include "AEnemy.generated.h"
 
 class UAnimationAsset;
 class UAHMetaHumanBodyComponent;
+class UPhysicalAnimationComponent;
+
+/** Where on the body something landed (or which part a hand has hold of). */
+UENUM(BlueprintType)
+enum class EAHHitZone : uint8
+{
+    None,
+    Head,
+    Neck,
+    Torso,
+    ArmL,
+    ArmR,
+    LegL,
+    LegR
+};
+
+/** Who is moving the body: the animation, somebody's hand, gravity, or itself on the way back up. */
+UENUM(BlueprintType)
+enum class EAHBodyState : uint8
+{
+    Animated,
+    Held,
+    Down,
+    GettingUp
+};
 
 UENUM(BlueprintType)
 enum class EAIState : uint8
@@ -72,6 +98,45 @@ public:
     float GetLastHitTime() const { return LastHitTime; }
     /** Wake up now: scream (if it has a scream), then charge at the player. */
     void Wake(bool bScream);
+
+    // ---- Body: weak points, broken limbs, being grabbed (AEnemyBody.cpp, Docs/GRAPPLE.md) ----
+    static EAHHitZone ZoneFromBone(FName Bone);
+    static const TCHAR* ZoneName(EAHHitZone Zone);
+    /** The part a hit landed on: by bone if the hit has one, else the limb nearest the line of the blow
+     *  (a standing enemy is hit on its capsule, which has no bones). */
+    EAHHitZone ResolveZone(const FHitResult& Hit, const FVector& Dir) const;
+
+    EAHBodyState GetBodyState() const { return BodyState; }
+    bool IsHeld() const { return BodyState == EAHBodyState::Held; }
+    /** On the way back up off the floor (the body component plays the stand-up clip). */
+    bool IsGettingUpFromFloor() const { return BodyState == EAHBodyState::GettingUp && !bRecoverStanding; }
+    bool IsStaggered() const;
+    /** Has a ragdoll and isn't something nobody could hold (the Gaunt). Fresh corpses count. */
+    bool CanBeGrabbed() const;
+    /** Nearest bone at or above Bone that has a physics body (MetaHumans don't have one on every bone). */
+    FName FindBodyBone(FName Bone) const;
+    /** First of Names that exists on the mesh. */
+    FName FindBone(std::initializer_list<const TCHAR*> Names) const;
+
+    /** Goes limp-but-fighting in somebody's hand: full ragdoll whose joints still pull towards the animation. */
+    bool BeginHeld(AActor* Holder);
+    /** Let go / thrown. bRecover = it was still on its feet: straight back to standing. */
+    void EndHeld(const FVector& ThrowVelocity, float DownSeconds, bool bRecover);
+    /** Off its feet for a while (a heavy head blow, a broken leg, something thrown into it). */
+    void KnockDown(float Seconds, const FVector& Velocity);
+    /** Where the holder's hand is, so its own hands can claw at it. */
+    void SetHolderHand(const FVector& World, bool bClaw) { HolderHand = World; bClawAtHand = bClaw; }
+    /** 0 = limp, 1 = fighting with everything it has. */
+    float GetMuscleTone() const { return MuscleTone; }
+    float GetHealth01() const { return MaxHealth > 0.f ? CurrentHealth / MaxHealth : 0.f; }
+    void AddStun(float Seconds) { Stun = FMath::Min(Stun + Seconds, 2.5f); }
+    float GetStun() const { return Stun; }
+    /** Total mass of its physics bodies (kg), kept in a human range. */
+    float GetBodyMass() const;
+    /** Head above hips and hips off the floor: it could just stand there if you let go. */
+    bool IsBodyUpright() const;
+    float GetAttackDamage() const { return AttackDamage; }
+    bool IsArmBroken(bool bLeft) const { return bArmBroken[bLeft ? 0 : 1]; }
 
 protected:
     virtual void BeginPlay() override;
@@ -336,6 +401,90 @@ protected:
     /** MetaHuman body (Husk / Rogue Operator) when one is assembled - visual only (AHMetaHumanBodyComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Enemy|Visual")
     TObjectPtr<UAHMetaHumanBodyComponent> HumanBody;
+
+    // ---- Weak points (melee only: bullets have their own zone multipliers, ABullet) ----
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float HeadDamageScale = 2.f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float NeckDamageScale = 1.6f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float LimbDamageScale = 0.65f;
+
+    /** Damage one arm / leg takes before it breaks. A broken arm hangs loose and can't hit; a broken leg
+     *  drops it, and it limps from then on. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float LimbBreakDamage = 30.f;
+
+    /** A single blow to the head this hard takes it off its feet. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float HeadKnockdownDamage = 34.f;
+
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float BrokenLegSpeedScale = 0.55f;
+
+    /** Can be grabbed, staggered and knocked down. Off for things far too strong for that. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    bool bGrabbable = true;
+
+    /** Joint strength of the living ragdoll at full tone (angular drive towards the animation). */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float MuscleStrength = 900.f;
+
+    /** Hitting a wall / floor / table slower than this (cm/s) does nothing. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float SlamMinSpeed = 230.f;
+
+    /** Damage per 100 cm/s above that, for the torso (head x2.2, limbs x0.35). */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float SlamDamagePer100 = 6.f;
+
+    /** Yaw of the head from the hips in the stand-up clip's first frame, relative to the way the actor faces. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float GetUpHeadYaw = 180.f;
+
+    EAHBodyState BodyState = EAHBodyState::Animated;
+    float StaggerUntil = -1.f;
+    float LastStaggerTime = -1000.f;
+    float Stun = 0.f;
+    float MuscleTone = 1.f;
+    float ArmInjury[2] = { 0.f, 0.f };   // left, right
+    float LegInjury[2] = { 0.f, 0.f };
+    bool bArmBroken[2] = { false, false };
+    bool bLegBroken[2] = { false, false };
+
+    /** Joints of the living ragdoll pulling towards the animated pose (made when it's needed). */
+    UPROPERTY(Transient)
+    TObjectPtr<UPhysicalAnimationComponent> Muscles;
+
+    void TickBody(float DeltaTime);
+    void ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool bMelee);
+    bool StartBodyPhysics();
+    void BeginGetUp(bool bStanding);
+    void FinishGetUp();
+    void ApplyBrokenArms();
+    float ZoneDamageScale(EAHHitZone Zone) const;
+    void SetMuscleTone(float Tone);
+
+    UFUNCTION()
+    void OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+        FVector NormalImpulse, const FHitResult& Hit);
+
+    bool bBodyPhysics = false;
+    bool bRecoverStanding = false;
+    bool bClawAtHand = false;
+    FVector HolderHand = FVector::ZeroVector;
+    TWeakObjectPtr<AActor> BodyHolder;
+    FTransform MeshRest = FTransform::Identity;
+    float DownUntil = 0.f;
+    float GetUpUntil = 0.f;
+    float AppliedTone = -1.f;
+    float NextThrash = 0.f;
+    float LastSlamTime = -1000.f;
+    float LastBowlTime = -1000.f;
+    FName HeadBone, ChestBone, PelvisBone, HandBone[2];
+    FVector TrackedVel[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };   // head, chest, hips
 
     // ---- Runtime ----
     UPROPERTY()

@@ -118,6 +118,7 @@ void UMeleeCombatComponent::SpawnWeapon(TSubclassOf<AMeleeWeapon> ClassToSpawn)
 	{
 		Weapon->InitialiseFor(Cam);
 		Weapon->OnMeleeImpact.AddDynamic(this, &UMeleeCombatComponent::HandleImpact);
+		Weapon->SetOffhandBusy(bOffhandBusy, HeldActor.Get());
 	}
 }
 
@@ -220,6 +221,16 @@ void UMeleeCombatComponent::HandleImpact(const FHitResult& Hit, float ImpactSpee
 		const FVector Through = (-N + FVector(0.f, 0.f, -0.2f)).GetSafeNormal();
 		Splat(BloodSpatterDecal.LoadSynchronous(), P, Through, 180.f, FMath::Lerp(10.f, 28.f, FMath::Min(Hard, 1.f)));
 		Splat(BloodDropsDecal.LoadSynchronous(), P, FVector(0.f, 0.f, -1.f), 260.f, FMath::FRandRange(8.f, 16.f));
+	}
+}
+
+void UMeleeCombatComponent::SetOffhandBusy(bool bBusy, AActor* InHeldActor)
+{
+	bOffhandBusy = bBusy;
+	HeldActor = InHeldActor;
+	if (Weapon)
+	{
+		Weapon->SetOffhandBusy(bBusy, InHeldActor);
 	}
 }
 

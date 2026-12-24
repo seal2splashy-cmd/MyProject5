@@ -1,0 +1,764 @@
+// GrappleComponent.cpp
+
+#include "GrappleComponent.h"
+
+#include "AGun.h"
+#include "MeleeCombatComponent.h"
+#include "MeleeWeapon.h"
+#include "MyFPSPawn.h"
+#include "RealismUtils.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/PhysicsHandleComponent.h"
+
+UGrappleComponent::UGrappleComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;   // the hand moves, then the physics step drags the body after it
+}
+
+void UGrappleComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (AActor* Owner = GetOwner())
+	{
+		AddTickPrerequisiteActor(Owner);              // after the pawn has moved the camera
+		Handle = NewObject<UPhysicsHandleComponent>(Owner, TEXT("GrappleHandle"));
+		Handle->bInterpolateTarget = false;           // our own arm model does the moving
+		Handle->bSoftLinearConstraint = false;        // a grip is a joint, not a rubber band (a soft one sags with a whole body on it)
+		Handle->RegisterComponent();
+	}
+}
+
+void UGrappleComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Handle)
+	{
+		Handle->ReleaseComponent();
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+AMyFPSPawn* UGrappleComponent::GetPawn() const
+{
+	return Cast<AMyFPSPawn>(GetOwner());
+}
+
+UCameraComponent* UGrappleComponent::GetCamera() const
+{
+	const AActor* Owner = GetOwner();
+	return Owner ? Owner->FindComponentByClass<UCameraComponent>() : nullptr;
+}
+
+// ------------------------------------------------------------------ finding something to hold
+
+FVector UGrappleComponent::GrabPoint(const FGrab& G) const
+{
+	const AEnemy* Enemy = G.Enemy.Get();
+	const USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	if (!Skel || G.Bone.IsNone())
+	{
+		return FVector::ZeroVector;
+	}
+	const FVector A = Skel->GetSocketLocation(G.Bone);
+	return G.Next.IsNone() ? A : FMath::Lerp(A, Skel->GetSocketLocation(G.Next), G.Along);
+}
+
+bool UGrappleComponent::FindGrab(FGrab& Out) const
+{
+	const UCameraComponent* Cam = GetCamera();
+	UWorld* World = GetWorld();
+	if (!Cam || !World)
+	{
+		return false;
+	}
+	const FVector Eye = Cam->GetComponentLocation();
+	const FVector View = Cam->GetForwardVector();
+	const FVector From = Cam->GetComponentTransform().TransformPosition(Shoulder);
+
+	struct FSpot { EAHHitZone Zone; const TCHAR* Bone; const TCHAR* Next; float Along; float Bonus; bool bDownOnly; };
+	// Bonus (degrees): the throat is the handhold you'd go for; the rest have to be aimed at
+	static const FSpot Spots[] = {
+		{ EAHHitZone::Neck,  TEXT("neck_01"),    TEXT("head"),       0.5f,  7.f, false },
+		{ EAHHitZone::Head,  TEXT("head"),       nullptr,            0.f,   2.f, false },
+		{ EAHHitZone::Torso, TEXT("spine_05"),   nullptr,            0.f,   0.f, false },
+		{ EAHHitZone::ArmL,  TEXT("lowerarm_l"), TEXT("hand_l"),     0.75f, 1.f, false },
+		{ EAHHitZone::ArmR,  TEXT("lowerarm_r"), TEXT("hand_r"),     0.75f, 1.f, false },
+		{ EAHHitZone::ArmL,  TEXT("upperarm_l"), TEXT("lowerarm_l"), 0.6f,  0.f, false },
+		{ EAHHitZone::ArmR,  TEXT("upperarm_r"), TEXT("lowerarm_r"), 0.6f,  0.f, false },
+		{ EAHHitZone::LegL,  TEXT("calf_l"),     TEXT("foot_l"),     0.8f,  1.f, true },
+		{ EAHHitZone::LegR,  TEXT("calf_r"),     TEXT("foot_r"),     0.8f,  1.f, true },
+	};
+
+	float Best = 1.e9f;
+	for (TActorIterator<AEnemy> It(World); It; ++It)
+	{
+		AEnemy* Enemy = *It;
+		if (!Enemy->CanBeGrabbed() || FVector::DistSquared(Enemy->GetActorLocation(), Eye) > FMath::Square(330.f))
+		{
+			continue;
+		}
+		const USkeletalMeshComponent* Skel = Enemy->GetMesh();
+		const bool bLow = Enemy->IsDead() || Enemy->GetBodyState() != EAHBodyState::Animated || Enemy->IsLying() || Enemy->IsCrawler();
+		for (const FSpot& S : Spots)
+		{
+			if (S.bDownOnly && !bLow) continue;
+			FGrab G;
+			G.Enemy = Enemy;
+			G.Zone = S.Zone;
+			G.Bone = FName(S.Bone);
+			G.Next = S.Next ? FName(S.Next) : NAME_None;
+			G.Along = S.Along;
+			if (Skel->GetBoneIndex(G.Bone) == INDEX_NONE || (S.Next && Skel->GetBoneIndex(G.Next) == INDEX_NONE)) continue;
+
+			const FVector P = GrabPoint(G);
+			const float Dist = static_cast<float>(FVector::Dist(P, From));
+			if (Dist > (bLow ? FloorReach : ArmReach + StepIn)) continue;
+			const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
+				static_cast<float>(FVector::DotProduct(View, (P - Eye).GetSafeNormal())), -1.f, 1.f)));
+			// right in your face everything is off to one side: open the cone up close
+			if (Off > AimCone * FMath::Clamp(120.f / FMath::Max(Dist, 40.f), 1.f, 2.f)) continue;
+			const float Score = Off + Dist * 0.06f - S.Bonus;
+			if (Score >= Best) continue;
+
+			FHitResult Block;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(GrabSight), false, GetOwner());
+			Q.AddIgnoredActor(Enemy);
+			if (World->LineTraceSingleByChannel(Block, Eye, P, ECC_Visibility, Q)) continue;
+			Best = Score;
+			Out = G;
+		}
+	}
+	return Best < 1.e8f;
+}
+
+// ------------------------------------------------------------------ buttons
+
+void UGrappleComponent::PressGrab()
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	if (bButton || Phase != EPhase::Idle || !Pawn || Pawn->IsDead() || Pawn->IsGrabbed() || Cooldown > 0.f)
+	{
+		return;
+	}
+	bButton = true;
+	if (Pawn->GetCurrentGun() && !Pawn->IsMeleeEquipped() && Pawn->GetCurrentGun()->IsReloading())
+	{
+		return;   // that hand is full of magazine
+	}
+	if (!FindGrab(Grab))
+	{
+		return;
+	}
+	Phase = EPhase::Reaching;
+	ReachTime = 0.f;
+	const UCameraComponent* Cam = GetCamera();
+	HandPos = Cam ? Cam->GetComponentTransform().TransformPosition(FVector(28.f, -18.f, -34.f)) : GetOwner()->GetActorLocation();
+
+	// Too far for the arm alone: step into it. On the floor: bend down for it.
+	const FVector To = GrabPoint(Grab) - (Cam ? Cam->GetComponentTransform().TransformPosition(Shoulder) : HandPos);
+	const float Short = static_cast<float>(To.Size()) - ArmReach * 0.85f;
+	if (Short > 0.f)
+	{
+		Pawn->AddBodyPush(FVector(To.X, To.Y, 0.f).GetSafeNormal() * FMath::Min(Short * 6.f, 420.f));
+	}
+	if (To.Z < -70.f)
+	{
+		Pawn->AddBodyDip(-95.f);
+	}
+}
+
+void UGrappleComponent::ReleaseGrab()
+{
+	bButton = false;
+	if (Phase == EPhase::Reaching)
+	{
+		Phase = EPhase::Idle;
+	}
+	else if (Phase == EPhase::Holding)
+	{
+		EndHold(true, false);
+	}
+}
+
+void UGrappleComponent::LetGo()
+{
+	bButton = false;
+	if (Phase == EPhase::Holding)
+	{
+		EndHold(false, false);
+	}
+	Phase = EPhase::Idle;
+}
+
+void UGrappleComponent::SetSteering(bool bOn)
+{
+	bSteering = bOn;
+}
+
+void UGrappleComponent::Slam()
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	const UCameraComponent* Cam = GetCamera();
+	UWorld* World = GetWorld();
+	const AEnemy* Enemy = Held.Get();
+	if (Phase != EPhase::Holding || !Pawn || !Cam || !World || !Enemy)
+	{
+		return;
+	}
+	const float Now = static_cast<float>(World->GetTimeSeconds());
+	if (Now < SlamUntil + 0.18f || Pawn->GetStamina() < SlamStamina * 0.6f)
+	{
+		return;
+	}
+	const FTransform Xf = Cam->GetComponentTransform();
+	const FVector Fwd = Xf.GetUnitAxis(EAxis::X), Right = Xf.GetUnitAxis(EAxis::Y), Up = Xf.GetUnitAxis(EAxis::Z);
+	if (Steer.Size() > 14.f)
+	{
+		const FVector2D S = Steer.GetSafeNormal();         // the way you're already swinging it
+		SlamDir = (Right * S.X + Up * S.Y + Fwd * 0.35f).GetSafeNormal();
+	}
+	else
+	{
+		// Something solid in front: put its head into that. Otherwise the floor.
+		FHitResult Wall;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(SlamWall), false, GetOwner());
+		Q.AddIgnoredActor(Enemy);
+		const bool bWall = World->LineTraceSingleByChannel(Wall, Xf.GetLocation(), Xf.GetLocation() + Fwd * 150.f, ECC_Visibility, Q);
+		SlamDir = bWall ? (Fwd + Up * 0.1f).GetSafeNormal() : (Fwd * 0.45f - FVector::UpVector).GetSafeNormal();
+	}
+	SlamUntil = Now + SlamSeconds;
+	Pawn->SpendStamina(SlamStamina);
+	// your weight goes with it: a step in, hips and shoulders first
+	Pawn->AddBodyPush(FVector(SlamDir.X, SlamDir.Y, 0.f) * 130.f);
+	Pawn->AddBodyDip(SlamDir.Z < -0.4f ? -70.f : -22.f);
+	Pawn->AddArmKick(Xf.InverseTransformVectorNoScale(SlamDir) * -45.f, FVector(-20.f, 0.f, 25.f));
+	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_Whoosh"), 2), HandPos, 0.8f, 0.65f, 1200.f);
+}
+
+FVector2D UGrappleComponent::FilterLook(const FVector2D& Raw)
+{
+	if (Phase != EPhase::Holding)
+	{
+		return Raw;
+	}
+	if (!bSteering)
+	{
+		// Turning means dragging the whole body round with you
+		const float M = Held.IsValid() ? Held->GetBodyMass() : 80.f;
+		return Raw * FMath::Clamp(0.72f - 0.0012f * (M - 80.f), 0.5f, 0.85f);
+	}
+	Steer += Raw * SteerSensitivity;
+	if (Steer.Size() > SteerRadius)
+	{
+		Steer = Steer.GetSafeNormal() * SteerRadius;
+	}
+	return Raw * 0.3f;
+}
+
+float UGrappleComponent::GetMoveScale() const
+{
+	if (Phase == EPhase::Reaching)
+	{
+		return 0.8f;
+	}
+	if (Phase != EPhase::Holding || !Held.IsValid())
+	{
+		return 1.f;
+	}
+	// walking somebody who can still walk is slow; dragging dead weight is slower
+	return FMath::Lerp(0.34f, 0.52f, Held->GetMuscleTone());
+}
+
+// ------------------------------------------------------------------ got it
+
+FVector UGrappleComponent::HoldOffset() const
+{
+	switch (Grab.Zone)   // camera space: arm most of the way out, whatever you've got at a height you can control
+	{
+	case EAHHitZone::Neck:  return FVector(52.f, -7.f, -15.f);
+	case EAHHitZone::Head:  return FVector(50.f, -6.f, -7.f);
+	case EAHHitZone::Torso: return FVector(47.f, -11.f, -26.f);
+	case EAHHitZone::LegL:
+	case EAHHitZone::LegR:  return FVector(42.f, -18.f, -46.f);
+	default:                return FVector(45.f, -20.f, -27.f);
+	}
+}
+
+float UGrappleComponent::PullNewtons() const
+{
+	const AMyFPSPawn* Pawn = GetPawn();
+	const float Fresh = Pawn ? Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f) : 1.f;
+	return HumanGripNewtons * ExperimentStrength * FMath::Lerp(0.5f, 1.f, FMath::Clamp(Fresh * 1.4f, 0.f, 1.f));
+}
+
+void UGrappleComponent::SetHandsBusy(bool bBusy)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	if (!Pawn)
+	{
+		return;
+	}
+	// First-person rendering draws the arms shrunk towards the eye: always in front. Holding somebody, the
+	// fingers have to go behind the neck, so everything is drawn at its real place until you let go.
+	Pawn->SetHandsAtRealDepth(bBusy);
+	if (UMeleeCombatComponent* Melee = Pawn->GetMelee())
+	{
+		Melee->SetOffhandBusy(bBusy, bBusy ? Held.Get() : nullptr);
+	}
+}
+
+void UGrappleComponent::Latch()
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	AEnemy* Enemy = Grab.Enemy.Get();
+	USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	Phase = EPhase::Idle;
+	if (!Pawn || !Skel || !Handle)
+	{
+		return;
+	}
+	const FVector Point = GrabPoint(Grab);
+	const FVector ToMe = (Pawn->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D();
+	bFromBehind = Enemy->GetBodyState() == EAHBodyState::Animated && FVector::DotProduct(Enemy->GetActorForwardVector(), ToMe) < -0.25f;
+	const bool bReeling = Enemy->IsStaggered();
+	const FVector Moving = Enemy->GetVelocity();
+
+	if (!Enemy->BeginHeld(Pawn))
+	{
+		return;
+	}
+	HeldBody = Enemy->FindBodyBone(Grab.Bone);
+	const FBodyInstance* Body = HeldBody.IsNone() ? nullptr : Skel->GetBodyInstance(HeldBody);
+	if (!Body)
+	{
+		Enemy->EndHeld(FVector::ZeroVector, 0.2f, true);
+		return;
+	}
+	HeldLocal = Body->GetUnrealWorldTransform().InverseTransformPosition(Point);
+	Handle->GrabComponentAtLocation(Skel, HeldBody, Point);
+	Handle->SetTargetLocation(Point);
+
+	Held = Enemy;
+	Phase = EPhase::Holding;
+	HandPos = Point;
+	HandVel = Moving * 0.6f;                // it was moving: you have to stop it
+	const UCameraComponent* Cam = GetCamera();
+	LastCam = Cam ? Cam->GetComponentLocation() : Pawn->GetActorLocation();
+	CamVel = FVector::ZeroVector;
+	Steer = FVector2D::ZeroVector;
+	StuckTime = 0.f;
+	Escape = bFromBehind || bReeling ? 0.f : 0.12f;
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	SlamUntil = -1.f;
+	NextPull = Now + 0.4f;
+	NextClaw = Now + 1.1f;
+	if (bReeling)
+	{
+		Enemy->AddStun(0.4f);
+	}
+	SetHandsBusy(true);
+
+	Pawn->OnGrabbedEnemy();
+	Pawn->AddArmKick(FVector(-30.f, 0.f, -12.f), FVector(-12.f, 0.f, 0.f));
+	Pawn->AddViewKick(1.2f);
+	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), Point, 0.45f, 1.25f, 900.f);
+	AEnemy::ReportNoise(this, Point, 350.f, Pawn);
+}
+
+void UGrappleComponent::EndHold(bool bThrow, bool bBrokeFree)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	AEnemy* Enemy = Held.Get();
+	if (Handle)
+	{
+		Handle->ReleaseComponent();
+	}
+	Phase = EPhase::Idle;
+	Cooldown = bBrokeFree ? 0.7f : 0.25f;
+	Held.Reset();
+	SetHandsBusy(false);
+	if (!Enemy || !Pawn)
+	{
+		return;
+	}
+
+	const FVector Rel = HandVel - CamVel;
+	const float Speed = static_cast<float>(Rel.Size());
+	const bool bUpright = !Enemy->IsDead() && Enemy->IsBodyUpright() && Enemy->GetStun() < 0.6f;
+	if (bBrokeFree)
+	{
+		// It wrenches itself loose and shoves you off
+		Enemy->EndHeld(FVector::ZeroVector, 0.5f, bUpright);
+		const FVector Away = (Pawn->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D();
+		Pawn->AddBodyPush(Away * 260.f);
+		Pawn->AddArmKick(FVector(-60.f, -30.f, -20.f), FVector(-30.f, -25.f, 35.f));
+		Pawn->AddViewKick(4.f);
+		Pawn->SpendStamina(10.f);
+		if (!Enemy->IsDead())
+		{
+			UGameplayStatics::ApplyDamage(Pawn, Enemy->GetAttackDamage() * 0.4f, Enemy->GetController(), Enemy, UDamageType::StaticClass());
+		}
+		return;
+	}
+	if (bThrow && Speed > ThrowSpeed)
+	{
+		// The last push off the fingers, then it's momentum's problem
+		const FVector V = (HandVel + Rel.GetSafeNormal() * 90.f).GetClampedToMaxSize(950.f);
+		Enemy->EndHeld(V * 0.35f, 1.3f + Speed / 420.f, false);   // added to the speed it already has from your hand
+		Pawn->AddArmKick(FVector(12.f, 8.f, 0.f), FVector(4.f, 6.f, -8.f));
+		return;
+	}
+	Enemy->EndHeld(FVector::ZeroVector, 1.1f, bUpright);
+}
+
+// ------------------------------------------------------------------ every frame
+
+void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	AMyFPSPawn* Pawn = GetPawn();
+	const UCameraComponent* Cam = GetCamera();
+	if (!Pawn || !Cam || DeltaTime <= 0.f)
+	{
+		return;
+	}
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	Cooldown = FMath::Max(0.f, Cooldown - Dt);
+	const FVector CamPos = Cam->GetComponentLocation();
+	CamVel = FMath::VInterpTo(CamVel, ((CamPos - LastCam) / DeltaTime).GetClampedToMaxSize(900.f), Dt, 18.f);
+	LastCam = CamPos;
+
+	if ((Pawn->IsDead() || Pawn->IsGrabbed()) && Phase != EPhase::Idle)
+	{
+		LetGo();
+		return;
+	}
+
+	if (Phase == EPhase::Idle)
+	{
+		CandidateTimer -= DeltaTime;
+		if (CandidateTimer <= 0.f)
+		{
+			CandidateTimer = 0.1f;
+			if (!FindGrab(Candidate))
+			{
+				Candidate = FGrab();
+			}
+		}
+		return;
+	}
+
+	if (Phase == EPhase::Reaching)
+	{
+		if (!Grab.Enemy.IsValid() || !Grab.Enemy->CanBeGrabbed())
+		{
+			Phase = EPhase::Idle;
+			return;
+		}
+		// People's hands travel on a minimum-jerk path: smooth away, smooth in, fastest in the middle
+		ReachTime += DeltaTime;
+		const float T = FMath::Clamp(ReachTime / FMath::Max(ReachSeconds, 0.05f), 0.f, 1.f);
+		const float S = T * T * T * (10.f + T * (-15.f + 6.f * T));
+		const FVector Start = Cam->GetComponentTransform().TransformPosition(FVector(28.f, -18.f, -34.f));
+		HandPos = FMath::Lerp(Start, GrabPoint(Grab), S);
+		if (T >= 1.f)
+		{
+			const FVector From = Cam->GetComponentTransform().TransformPosition(Shoulder);
+			const float Dist = static_cast<float>(FVector::Dist(GrabPoint(Grab), From));
+			const bool bLow = Grab.Enemy->IsDead() || Grab.Enemy->GetBodyState() != EAHBodyState::Animated || Grab.Enemy->IsLying();
+			if (Dist <= (bLow ? FloorReach : ArmReach + 26.f))
+			{
+				Latch();
+			}
+			else if (ReachTime > ReachSeconds + 0.22f)
+			{
+				Phase = EPhase::Idle;      // it moved: a handful of air
+				Cooldown = 0.25f;
+				Pawn->AddArmKick(FVector(14.f, 0.f, -8.f), FVector::ZeroVector);
+			}
+		}
+		return;
+	}
+
+	TickHolding(Dt);
+}
+
+void UGrappleComponent::TickHolding(float Dt)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	const UCameraComponent* Cam = GetCamera();
+	UWorld* World = GetWorld();
+	AEnemy* Enemy = Held.Get();
+	USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	const FBodyInstance* Body = Skel ? Skel->GetBodyInstance(HeldBody) : nullptr;
+	if (!Enemy || !Body || !Enemy->IsHeld())
+	{
+		EndHold(false, false);
+		return;
+	}
+	const float Now = static_cast<float>(World->GetTimeSeconds());
+	const FTransform Xf = Cam->GetComponentTransform();
+	const FVector From = Xf.TransformPosition(Shoulder);
+	const float Tone = Enemy->GetMuscleTone();
+	const float Mass = Enemy->GetBodyMass();
+	const bool bSlam = Now < SlamUntil;
+
+	// ---- where you want it
+	if (!bSteering)
+	{
+		Steer = FMath::Vector2DInterpTo(Steer, FVector2D::ZeroVector, Dt, 4.f);
+	}
+	const FVector2D Reach2 = Steer;
+	FVector Local = HoldOffset() + FVector(-0.12f * static_cast<float>(Reach2.Size()), Reach2.X, Reach2.Y);
+	FVector Target = bSlam ? From + SlamDir * (ArmReach + 14.f) : Xf.TransformPosition(Local);
+	const FVector Arm = Target - From;
+	const float MaxArm = ArmReach + (bSlam ? 14.f : 4.f);   // the shoulder comes round with a slam
+	if (Arm.Size() > MaxArm)
+	{
+		Target = From + Arm.GetSafeNormal() * MaxArm;
+	}
+
+	// ---- the arm: a spring that can only pull as hard as an arm can, moving the body's mass
+	const float Share = FMath::Lerp(LoadShareLimp, LoadShareAwake, Tone);
+	const float M = ArmMassKg + Share * Mass;
+	const float W = 2.f * UE_PI * HoldHz * (bSlam ? 2.4f : (bSteering ? 1.35f : 1.f));
+	const float MaxForce = PullNewtons() * 100.f * (bSlam ? SlamPower : 1.f);          // N -> kg cm/s^2
+	// a limp body is dead weight; with its feet (or its legs along the floor) under it, most of it isn't
+	const float Height = static_cast<float>(HandPos.Z - (Pawn->GetActorLocation().Z - 88.f));
+	const float Carried = Mass * FMath::Lerp(FMath::GetMappedRangeValueClamped(FVector2f(60.f, 150.f), FVector2f(0.1f, 0.5f), Height), 0.12f, Tone);
+	const FVector Weight(0.f, 0.f, -981.f * Carried);
+	const int32 Steps = 4;
+	const float H = Dt / Steps;
+	const FVector Before = HandPos;
+	for (int32 i = 0; i < Steps; ++i)
+	{
+		FVector F = (Target - HandPos) * (M * W * W) - (HandVel - CamVel) * (2.f * HoldDamping * M * W);
+		F = (F - Weight).GetClampedToMaxSize(MaxForce) + Weight;    // holding it up comes out of the same strength
+		HandVel += F * (H / M);
+		HandPos += HandVel * H;
+	}
+	HandVel = HandVel.GetClampedToMaxSize(1100.f);
+
+	// ---- it doesn't want to be there
+	if (Now > NextPull && Tone > 0.2f)
+	{
+		NextPull = Now + FMath::FRandRange(0.25f, 0.7f);
+		const FVector Yank = (FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-0.7f, 0.2f))
+			+ Xf.GetUnitAxis(EAxis::X) * 0.4f).GetSafeNormal();
+		HandVel += Yank * (95.f * Tone);
+		Pawn->AddArmKick(Xf.InverseTransformVectorNoScale(Yank) * (16.f * Tone), FVector(FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-9.f, 9.f)) * Tone);
+		Pawn->AddBodyPush(FVector(Yank.X, Yank.Y, 0.f) * (28.f * Tone));   // it drags you about too
+	}
+
+	// ---- your hand can't go through walls
+	FHitResult Wall;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(GrappleHand), false, GetOwner());
+	Q.AddIgnoredActor(Enemy);
+	FCollisionObjectQueryParams Solid;
+	Solid.AddObjectTypesToQuery(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	if (World->SweepSingleByObjectType(Wall, Before, HandPos, FQuat::Identity, Solid, FCollisionShape::MakeSphere(9.f), Q) && !Wall.bStartPenetrating)
+	{
+		HandPos = Wall.Location + Wall.ImpactNormal * 0.5f;
+		const float Into = static_cast<float>(FVector::DotProduct(HandVel, Wall.ImpactNormal));
+		if (Into < 0.f)
+		{
+			HandVel -= Wall.ImpactNormal * (Into * 1.15f);
+		}
+		if (bSlam)
+		{
+			SlamUntil = Now;
+		}
+	}
+
+	// ---- jammed (its body is against something): your hand gets pulled back to it, and the grip can tear
+	const FVector Spot = Body->GetUnrealWorldTransform().TransformPosition(HeldLocal);
+	const FVector Gap = Spot - HandPos;
+	const float GapLen = static_cast<float>(Gap.Size());
+	if (GapLen > 11.f + 0.02f * static_cast<float>(HandVel.Size()))
+	{
+		HandPos += Gap * FMath::Min(1.f, Dt * 14.f);
+		HandVel *= FMath::Max(0.f, 1.f - Dt * 9.f);
+	}
+	StuckTime = GapLen > 42.f ? StuckTime + Dt : 0.f;
+	if (StuckTime > 0.22f || FVector::Dist(HandPos, From) > ArmReach + 75.f)
+	{
+		EndHold(false, false);
+		return;
+	}
+	Handle->SetTargetLocation(HandPos);
+	Enemy->SetHolderHand(HandPos - Xf.GetUnitAxis(EAxis::X) * 14.f, Grab.Zone == EAHHitZone::Neck || Grab.Zone == EAHHitZone::Head || Grab.Zone == EAHHitZone::Torso);
+
+	// A downward slam that has run out of arm: let it go into the floor
+	if (bSlam && SlamDir.Z < -0.5f && HandVel.Z < -260.f && FVector::Dist(HandPos, From) > ArmReach * 0.93f)
+	{
+		EndHold(true, false);
+		return;
+	}
+
+	// ---- how long you can keep this up
+	const float Effort = FMath::Clamp((Share * Mass) / 45.f, 0.3f, 1.4f) + static_cast<float>((HandVel - CamVel).Size()) * 0.002f;
+	Pawn->SpendStamina(StaminaPerSecond * Effort * Dt);
+	if (Pawn->GetStamina() <= 0.5f)
+	{
+		EndHold(false, !Enemy->IsDead() && Tone > 0.35f);
+		return;
+	}
+	if (Enemy->IsDead())
+	{
+		Escape = 0.f;
+		return;
+	}
+	float Seconds = TorsoHoldSeconds;
+	switch (Grab.Zone)
+	{
+	case EAHHitZone::Neck: Seconds = NeckHoldSeconds; break;
+	case EAHHitZone::Head: Seconds = HeadHoldSeconds; break;
+	case EAHHitZone::Torso: break;
+	default: Seconds = LimbHoldSeconds; break;
+	}
+	Seconds *= (bFromBehind ? 1.5f : 1.f) * FMath::Lerp(1.7f, 1.f, Enemy->GetHealth01())
+		* FMath::Lerp(0.6f, 1.f, Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f));
+	Escape = Tone > 0.3f ? Escape + Dt * Tone / FMath::Max(Seconds, 0.5f) : FMath::Max(0.f, Escape - Dt * 0.25f);
+	if (Escape >= 1.f)
+	{
+		EndHold(false, true);
+		return;
+	}
+
+	// A throat or a head leaves it nothing to hit you with. By the collar or an arm, it still has the other one.
+	if (Now > NextClaw && Tone > 0.4f)
+	{
+		NextClaw = Now + FMath::FRandRange(1.2f, 1.9f);
+		const bool bArmHold = Grab.Zone == EAHHitZone::ArmL || Grab.Zone == EAHHitZone::ArmR;
+		const bool bFreeArm = !Enemy->IsArmBroken(true) || !Enemy->IsArmBroken(false);
+		if (!bFromBehind && bFreeArm && (Grab.Zone == EAHHitZone::Torso || bArmHold))
+		{
+			UGameplayStatics::ApplyDamage(Pawn, Enemy->GetAttackDamage() * 0.35f, Enemy->GetController(), Enemy, UDamageType::StaticClass());
+		}
+	}
+}
+
+// ------------------------------------------------------------------ out
+
+void UGrappleComponent::OnBodySlammed(AEnemy* Enemy, const FHitResult& Hit, float Speed, EAHHitZone Zone)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	if (!Pawn || !Skel)
+	{
+		return;
+	}
+	const FVector P = Hit.ImpactPoint;
+	FVector N = Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	if (FVector::DotProduct(N, Enemy->GetActorLocation() - P) < 0.f)
+	{
+		N = -N;    // out of the wall, towards the body
+	}
+	const float Hard = FMath::Clamp(Speed / 600.f, 0.2f, 1.4f);
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+
+	// Bone and meat on whatever it was, plus the sound of what it was
+	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), P, FMath::Min(1.f, 0.55f + 0.5f * Hard), FMath::Lerp(0.95f, 0.7f, FMath::Min(Hard, 1.f)), 2600.f);
+	const AHRealism::FSurfaceInfo& Info = AHRealism::Info(AHRealism::SurfaceFromHit(Hit));
+	AHRealism::PlayAt(this, AHRealism::RandomVariant(Info.ImpactSound, Info.ImpactVariants), P, 0.7f * Hard, 0.62f, 2600.f);
+	AEnemy::ReportNoise(this, P, FMath::Lerp(500.f, 1500.f, FMath::Min(Hard, 1.f)), Pawn);
+
+	if (Phase == EPhase::Holding && Held.Get() == Enemy)
+	{
+		// it comes back up your arm
+		Pawn->AddArmKick(FVector(-40.f, 0.f, 10.f) * Hard, FVector(-14.f, 0.f, FMath::FRandRange(-12.f, 12.f)) * Hard);
+		Escape = FMath::Max(0.f, Escape - 0.18f * Hard);
+	}
+	if (UMeleeCombatComponent* Melee = Pawn->GetMelee(); Melee && Now - LastSlamFx > 0.12f)
+	{
+		LastSlamFx = Now;
+		FHitResult Fake(Enemy, Skel, P + N * 5.f, N);
+		Fake.ImpactPoint = P + N * 5.f;
+		Fake.ImpactNormal = N;
+		const bool bSkull = Zone == EAHHitZone::Head || Zone == EAHHitZone::Neck;
+		Melee->PlayImpact(Fake, Speed * (bSkull ? 1.6f : 1.1f));
+	}
+}
+
+bool UGrappleComponent::GetHand(FAHGrabHand& Out) const
+{
+	const UCameraComponent* Cam = GetCamera();
+	const AEnemy* Enemy = Phase == EPhase::Holding ? Held.Get() : Grab.Enemy.Get();
+	const USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	if (Phase == EPhase::Idle || !Cam || !Skel)
+	{
+		return false;
+	}
+	const FTransform Xf = Cam->GetComponentTransform();
+	const FVector Fwd = Xf.GetUnitAxis(EAxis::X), Right = Xf.GetUnitAxis(EAxis::Y), Up = Xf.GetUnitAxis(EAxis::Z);
+	const FVector From = Xf.TransformPosition(Shoulder);
+
+	Out.Centre = HandPos;
+	if (Phase == EPhase::Holding)
+	{
+		// exactly where the physics has the bit you're holding, so the fingers never slide on it
+		if (const FBodyInstance* Body = Skel->GetBodyInstance(HeldBody))
+		{
+			Out.Centre = Body->GetUnrealWorldTransform().TransformPosition(HeldLocal);
+		}
+	}
+	const FVector Push = (Out.Centre - From).GetSafeNormal(UE_SMALL_NUMBER, Fwd);
+	const float T = Phase == EPhase::Reaching ? FMath::Clamp(ReachTime / FMath::Max(ReachSeconds, 0.05f), 0.f, 1.f) : 1.f;
+
+	auto Clamp = [&](const FVector& HandDir, float Radius, float Curl)
+	{
+		// palm faces what it's grabbing; the hand lies across that
+		Out.PalmDir = Push;
+		Out.HandDir = (HandDir - Push * FVector::DotProduct(HandDir, Push)).GetSafeNormal(UE_SMALL_NUMBER, Up);
+		Out.Radius = Radius;
+		Out.Curl = FMath::Lerp(0.05f, Curl, FMath::SmoothStep(0.7f, 1.f, T));   // opens on the way there, shuts on contact
+	};
+	switch (Grab.Zone)
+	{
+	case EAHHitZone::Neck:
+		Clamp(Up * 0.75f - Right * 0.55f + Fwd * 0.4f, 5.f, 0.5f);      // web of the hand on the throat
+		break;
+	case EAHHitZone::Head:
+		Clamp(Up + Fwd * 0.3f, 9.f, 0.3f);
+		break;
+	case EAHHitZone::Torso:
+		Clamp(Up * 0.8f + Fwd * 0.5f, 9.f, 0.85f);                      // a fistful of it
+		break;
+	default:
+	{
+		Out.bCylinder = T >= 1.f;
+		const FVector A = Skel->GetSocketLocation(Grab.Bone);
+		const FVector B = Grab.Next.IsNone() ? A + Up : Skel->GetSocketLocation(Grab.Next);
+		Out.LimbAxis = (B - A).GetSafeNormal(UE_SMALL_NUMBER, Up);
+		if (FVector::DotProduct(Out.LimbAxis, Up + Right * 0.4f) < 0.f)
+		{
+			Out.LimbAxis = -Out.LimbAxis;                                // thumb uppermost
+		}
+		const bool bLeg = Grab.Zone == EAHHitZone::LegL || Grab.Zone == EAHHitZone::LegR;
+		Clamp(FVector::CrossProduct(Push, Out.LimbAxis), bLeg ? 4.4f : 3.6f, 0.8f);
+		break;
+	}
+	}
+	return true;
+}
+
+FString UGrappleComponent::GetPrompt() const
+{
+	if (Phase == EPhase::Holding)
+	{
+		return bSteering ? TEXT("Move mouse: swing   LMB: slam   let go: throw") : TEXT("RMB: swing   LMB: hit   let go: drop");
+	}
+	if (Phase == EPhase::Idle && Candidate.Enemy.IsValid())
+	{
+		return FString::Printf(TEXT("[V]  Grab %s"), AEnemy::ZoneName(Candidate.Zone));
+	}
+	return FString();
+}

@@ -135,6 +135,7 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	WakeClip = AHMetaHuman::LoadCompatibleSequence(Profile.WakeAnim, Body);
 	WakeLyingClip = AHMetaHuman::LoadCompatibleSequence(Profile.WakeLyingAnim, Body);
 	HitClip = AHMetaHuman::LoadCompatibleSequence(Profile.HitAnim, Body);
+	AgonizeClip = AHMetaHuman::LoadCompatibleSequence(Profile.AgonizeAnim, Body);
 	AttackClips.Reset();
 	for (const FSoftObjectPath* P : { &Profile.AttackAnim, &Profile.Attack2Anim, &Profile.Attack3Anim })
 	{
@@ -175,6 +176,16 @@ void UAHMetaHumanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	UpdateLocomotion(DeltaTime);
 }
 
+float UAHMetaHumanBodyComponent::GetUpRate() const
+{
+	return WakeLyingClip ? FMath::Clamp(WakeLyingClip->GetPlayLength() / 2.4f, 0.65f, 1.5f) : 1.f;
+}
+
+float UAHMetaHumanBodyComponent::GetGetUpSeconds() const
+{
+	return WakeLyingClip ? FMath::Clamp(WakeLyingClip->GetPlayLength() / GetUpRate() - 0.1f, 0.6f, 4.5f) : 1.f;
+}
+
 void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 {
 	USkeletalMeshComponent* Skel = BodyMesh.Get();
@@ -204,6 +215,26 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 	bRunning = bMoving && SmoothedSpeed > RunAt + (bRunning ? -25.f : 25.f);
 
 	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+
+	// ---- off its feet: the ragdoll's muscles aim for whatever plays here (thrashing in your hand, slack on
+	//      the floor), then the stand-up clip takes the body back
+	if (Enemy && Enemy->GetBodyState() != EAHBodyState::Animated)
+	{
+		const bool bUp = Enemy->IsGettingUpFromFloor();
+		if (bUp && WakeLyingClip)
+		{
+			Anim->RequestClip(WakeLyingClip, false, GetUpRate(), 0.05f, !bWasGettingUp);
+			CurrentClip = WakeLyingClip;
+		}
+		else if (UAnimSequence* Body = (Enemy->IsHeld() && AgonizeClip) ? AgonizeClip.Get() : IdleClip.Get())
+		{
+			Anim->RequestClip(Body, true, 1.2f, 0.15f, false);
+			CurrentClip = Body;
+		}
+		bWasGettingUp = bUp;
+		return;
+	}
+	bWasGettingUp = false;
 
 	// ---- ambush: waiting (standing still / lying in the water), then the jolt or the get-up
 	if (Enemy && (Enemy->IsDormant() || Enemy->IsScreaming()))

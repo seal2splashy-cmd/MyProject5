@@ -10,6 +10,7 @@ class USkeletalMeshComponent;
 class USkeletalMesh;
 class UAnimationAsset;
 class UMeleeCombatComponent;
+class UGrappleComponent;
 class UOperatorArmsComponent;
 class UBodycamLensComponent;
 class UAHAmbienceComponent;
@@ -64,6 +65,27 @@ public:
     /** A short pitch jolt of the view (degrees), e.g. a melee impact through the arms. Respects camera-shake settings. */
     void AddViewKick(float Degrees) { LandingShakeImpulse = FMath::Max(LandingShakeImpulse, Degrees); }
     bool IsGrabbed() const { return bGrabbed; }
+
+    // ---- Free hand / grappling (UGrappleComponent, Docs/GRAPPLE.md)
+    UGrappleComponent* GetGrapple() const { return Grapple; }
+    UMeleeCombatComponent* GetMelee() const { return Melee; }
+    /** A shove to the whole body (cm/s, horizontal). */
+    void AddBodyPush(const FVector& Velocity) { PlanarVelocity += FVector(Velocity.X, Velocity.Y, 0.f); }
+    /** Knees: negative = drop (cm/s into the leg spring). */
+    void AddBodyDip(float CmPerSec) { BodyDipVel += CmPerSec; }
+    /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */
+    void AddArmKick(const FVector& Loc, const FVector& Rot) { SwayLocVel += Loc; SwayRotVel += Rot; }
+    void SpendStamina(float Amount);
+    /** Draw arms and weapons where they really are instead of shrunk towards the eye (holding somebody). */
+    void SetHandsAtRealDepth(bool bReal);
+    /** Just took hold of somebody: no sprinting, no aiming. */
+    void OnGrabbedEnemy();
+    /** Two steps = 2 pi. */
+    float GetStridePhase() const { return HeadBobTimer * 0.5f; }
+    bool IsSprinting() const { return bIsRunning && bIsOnGround && PlanarVelocity.SizeSquared() > 160000.f; }
+    bool IsOnGround() const { return bIsOnGround; }
+    bool IsCrouched() const { return bIsCrouching; }
+    FVector GetPlanarVelocity() const { return PlanarVelocity; }
 
     // ---- Settings (AAHPlayerController applies the saved ones)
     void SetLookSensitivity(float Scale) { LookSensitivity = FMath::Clamp(Scale, 0.05f, 5.f); }
@@ -178,6 +200,10 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "Melee")
     UMeleeCombatComponent* Melee;
+
+    /** The free hand: grabbing, holding and throwing enemies (GrappleComponent.h). */
+    UPROPERTY(VisibleAnywhere, Category = "Melee")
+    UGrappleComponent* Grapple;
 
     // Bodycam look: lens post-process on the camera + chest torch (T)
     UPROPERTY(VisibleAnywhere, Category = "Bodycam")
@@ -338,6 +364,8 @@ private:
     void LeanRightPressed();
     void LeanRightReleased();
 
+    void GrabPressed();
+    void GrabReleased();
     void TiltLeftPressed();
     void TiltLeftReleased();
     void TiltRightPressed();
@@ -386,6 +414,49 @@ private:
     /** How quickly you stop. */
     UPROPERTY(EditAnywhere, Category = "Movement")
     float GroundBraking = 11.f;
+
+    // ---- Real locomotion (Docs/GRAPPLE.md has the sources) ----
+    /** Off = the old constant-rate easing. */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real")
+    bool bRealLocomotion = true;
+
+    /** People speed up exponentially: a(v) = (V0 - v) / tau. Measured sprints: tau ~1.2 s, V0 ~8 m/s. A bit
+     *  quicker than that here (he isn't quite human, and nobody likes waiting). */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0.2, ClampMax = 2))
+    float SprintTau = 0.8f;
+
+    UPROPERTY(EditAnywhere, Category = "Movement|Real")
+    float TopSpeedV0 = 760.f;
+
+    /** Stopping and cutting are limited by shoes on floor: about 0.9 g and 0.8 g. */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real")
+    float BrakeAccel = 900.f;
+
+    UPROPERTY(EditAnywhere, Category = "Movement|Real")
+    float TurnAccel = 800.f;
+
+    /** Backwards ~70% of forwards, sideways in between; and you can only sprint forwards. */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0.3, ClampMax = 1))
+    float BackwardSpeedScale = 0.7f;
+
+    UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0.3, ClampMax = 1))
+    float StrafeSpeedScale = 0.82f;
+
+    /** The body surges forward off each push and slows as each heel lands (fraction of speed). */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0, ClampMax = 0.3))
+    float StepSurge = 0.05f;
+
+    /** Below this health you limp: slower, and every other step is short. */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0, ClampMax = 1))
+    float LimpHealth = 0.35f;
+
+    /** The body leans into speeding up, stopping and cutting (degrees per 10 m/s^2), eyes mostly level. */
+    UPROPERTY(EditAnywhere, Category = "Movement|Real")
+    float AccelLeanDeg = 1.5f;
+
+    float LastWallHitTime = -10.f;
+    FVector LeanAccel = FVector::ZeroVector;
+    void StepVelocity(const FVector& WishVel, float DeltaTime);
 
     /** Steering in the air (you mostly keep the momentum you jumped with). */
     UPROPERTY(EditAnywhere, Category = "Movement")

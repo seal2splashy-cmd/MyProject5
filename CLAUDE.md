@@ -31,6 +31,9 @@
   Ambush: bDormant (waits; wakes by WakeRadius [+ sight], noise, damage or SendWakeEvent), scream/get-up, charge,
   bLying, bStareWhileDormant, RetreatWhenWatched (Docs/A07_EXPANSION.md)
   Console: ah.DebugSenses 1, ah.DebugNoise 1
+  Body (AEnemyBody.cpp, Docs/GRAPPLE.md): weak-point zones, breakable arms/legs, stagger, knockdown, living ragdoll
+  (UPhysicalAnimationComponent) while held / down, get-up blend. bGrabbable = false on the Gaunt
+- UGrappleComponent - on the pawn: the free left hand grabs, holds, swings, slams and throws enemies (Docs/GRAPPLE.md)
 - ASmartEnemy - AEnemy + Q-learning (FQLearningAgent + FPlayerTracker), Saved/QLearning/qtable.json
 - AGauntAnomaly - ASmartEnemy with the Gaunt's body: rigged SK_AH_Gaunt + clips if imported, else the static
   stand-in with procedural motion; reports bodycam interference when near (Docs/GAUNT_ANOMALY.md); stalks (frozen
@@ -115,6 +118,7 @@
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
 1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: hold RMB + move mouse to steer, LMB thrust.
+V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw.
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).
 
 ## Still to do

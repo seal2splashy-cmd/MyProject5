@@ -82,6 +82,18 @@ public:
 	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
 	virtual bool IsUnarmed() const { return false; }
 
+	/** One hand on it while the other holds somebody: heavier and slower if it's a two-handed weapon, and
+	 *  it only touches the one being held when it's actually swung at them. */
+	void SetOffhandBusy(bool bBusy, AActor* InHeldActor)
+	{
+		bOffhandBusy = bBusy;
+		HeldActor = InHeldActor;
+	}
+	bool IsOffhandBusy() const { return bOffhandBusy; }
+
+	/** The gripping hand's velocity relative to the camera (cm/s, world axes): the free arm balances it. */
+	FVector GetHandVelocityRelative() const { return HandVelRel; }
+
 	/** Fires on every contact. Hook camera shake, hit-stop, sparks, blood and audio here. */
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FOnMeleeImpact OnMeleeImpact;
@@ -253,6 +265,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
 	float RotationSharpness = 18.f;
 
+	/** Share of the arm strength left when a two-handed weapon is swung with one hand. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Feel", meta = (ClampMin = 0.2, ClampMax = 1))
+	float OneHandedStrength = 0.6f;
+
 	/** Fraction of mouse that still turns the camera while guarding. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel", meta = (ClampMin = 0, ClampMax = 1))
 	float LookScaleWhileGuarding = 0.2f;
@@ -332,6 +348,9 @@ protected:
 
 	bool bGuarding = false;
 	float TipSpeed = 0.f;
+	bool bOffhandBusy = false;
+	TWeakObjectPtr<AActor> HeldActor;
+	FVector HandVelRel = FVector::ZeroVector;
 
 	TArray<FVector> PrevBladePoints;
 	TSet<TWeakObjectPtr<AActor>> HitThisSwing;

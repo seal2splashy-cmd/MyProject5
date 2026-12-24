@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "AEnemy.h"
 #include "AGun.h"
+#include "GrappleComponent.h"
 #include "MeleeCombatComponent.h"
 #include "InputCoreTypes.h"
 #include "TimerManager.h"
@@ -76,6 +77,7 @@ AMyFPSPawn::AMyFPSPawn()
 
     // Physics melee
     Melee = CreateDefaultSubobject<UMeleeCombatComponent>(TEXT("Melee"));
+    Grapple = CreateDefaultSubobject<UGrappleComponent>(TEXT("Grapple"));
 
     // Bodycam lens look (post-process on the camera) and chest torch
     BodycamLens = CreateDefaultSubobject<UBodycamLensComponent>(TEXT("BodycamLens"));
@@ -695,6 +697,7 @@ void AMyFPSPawn::OnDeath()
 
     bIsRunning = false;
     bIsAiming = false;
+    if (Grapple) Grapple->LetGo();
     if (Melee) Melee->StopGuard();
     if (OperatorArms) OperatorArms->SetVisibility(false);
 
@@ -810,6 +813,41 @@ FString AMyFPSPawn::GetMeleeWeaponName() const
     return FString();
 }
 
+void AMyFPSPawn::SpendStamina(float Amount)
+{
+    Stamina = FMath::Clamp(Stamina - Amount, 0.f, MaxStamina);
+    TimeSinceStaminaUse = 0.f;
+}
+
+void AMyFPSPawn::SetHandsAtRealDepth(bool bReal)
+{
+    if (CameraComponent)
+    {
+        CameraComponent->SetEnableFirstPersonScale(bFirstPersonRendering && !bReal);
+    }
+}
+
+void AMyFPSPawn::OnGrabbedEnemy()
+{
+    bIsAiming = false;
+    if (Melee) Melee->StopGuard();
+    if (bIsRunning) StopRun();
+}
+
+void AMyFPSPawn::GrabPressed()
+{
+    if (!bIsDead && !bGrabbed && !bIsSliding && Grapple) Grapple->PressGrab();
+}
+
+void AMyFPSPawn::GrabReleased()
+{
+    if (Grapple)
+    {
+        Grapple->SetSteering(false);
+        Grapple->ReleaseGrab();
+    }
+}
+
 void AMyFPSPawn::EquipGun()
 {
     if (bIsDead) return;
@@ -882,6 +920,25 @@ FVector AMyFPSPawn::HeadClearance(const FVector& WantedRel) const
     return WantedRel;
 }
 
+void AMyFPSPawn::StepVelocity(const FVector& WishVel, float DeltaTime)
+{
+    // What legs can do to 80 kg in this much time, in the three directions that matter: speeding up
+    // (fades out as you get faster), stopping, and changing direction (both down to grip on the floor).
+    const FVector Dv = WishVel - PlanarVelocity;
+    const float Speed = static_cast<float>(PlanarVelocity.Size());
+    const FVector Dir = Speed > 15.f ? PlanarVelocity / Speed : WishVel.GetSafeNormal();
+    const float Along = static_cast<float>(FVector::DotProduct(Dv, Dir));
+    const FVector Across = Dv - Dir * Along;
+
+    // the last bit eases in instead of snapping to the exact speed
+    const float Ease = 1.f - FMath::Exp(-11.f * DeltaTime);
+    const float Push = FMath::Max((TopSpeedV0 - Speed) / FMath::Max(SprintTau, 0.1f), 140.f);
+    const float MaxAlong = (Along > 0.f ? Push : BrakeAccel) * DeltaTime;
+    const float DoAlong = FMath::Clamp(Along * Ease, -MaxAlong, MaxAlong);
+    const FVector DoAcross = (Across * Ease).GetClampedToMaxSize(TurnAccel * DeltaTime);
+    PlanarVelocity += Dir * DoAlong + DoAcross;
+}
+
 void AMyFPSPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -902,15 +959,54 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const FVector InputDir = GetActorForwardVector() * MovementInput.X + GetActorRightVector() * MovementInput.Y;
         const float InputMag = FMath::Min(static_cast<float>(InputDir.Size()), 1.f);
         const float AimScale = FMath::Lerp(1.f, AimMoveScale, AimAlpha);
-        const FVector WishVel = InputDir.GetSafeNormal() * CurrentSpeed * InputMag * AimScale;
+        FVector WishVel = InputDir.GetSafeNormal() * CurrentSpeed * InputMag * AimScale;
+        if (bRealLocomotion && InputMag > 0.01f)
+        {
+            // Forwards fastest, backwards slowest, and a sprint is only a sprint if you're facing where you're going
+            const FVector2D In = FVector2D(MovementInput.X, MovementInput.Y).GetSafeNormal();
+            const float Fwd = static_cast<float>(In.X);
+            float Scale = Fwd >= 0.f ? FMath::Lerp(StrafeSpeedScale, 1.f, Fwd) : FMath::Lerp(StrafeSpeedScale, BackwardSpeedScale, -Fwd);
+            if (bIsRunning && !bIsSliding && Fwd < 0.5f)
+            {
+                Scale = FMath::Min(Scale, WalkSpeed * 1.2f / FMath::Max(CurrentSpeed, 1.f));
+            }
+            const float Fresh = Stamina / FMath::Max(MaxStamina, 1.f);
+            if (bIsRunning)
+            {
+                Scale *= FMath::Lerp(0.86f, 1.f, FMath::Clamp(Fresh * 2.f, 0.f, 1.f));   // legs going
+            }
+            // each step is a push and a brake
+            Scale *= 1.f + StepSurge * FMath::Sin(HeadBobTimer);
+            const float Hurt = 1.f - FMath::Clamp(CurrentHealth / FMath::Max(MaxHealth * LimpHealth, 1.f), 0.f, 1.f);
+            if (Hurt > 0.f && !bIsSliding)
+            {
+                // favouring one leg: every other step is short
+                Scale *= FMath::Lerp(1.f, 0.68f, Hurt) * (1.f + 0.22f * Hurt * FMath::Sin(HeadBobTimer * 0.5f));
+            }
+            WishVel *= Scale;
+        }
+        if (Grapple)
+        {
+            WishVel *= Grapple->GetMoveScale();
+        }
+        const FVector VelBefore = PlanarVelocity;
 
         float Rate = AirControl;
         if (bIsOnGround)
         {
             Rate = WishVel.SizeSquared() >= PlanarVelocity.SizeSquared() ? GroundAcceleration : GroundBraking;
         }
-        PlanarVelocity = FMath::VInterpTo(PlanarVelocity, WishVel, DeltaTime, Rate);
+        if (bRealLocomotion && bIsOnGround && !bIsSliding)
+        {
+            StepVelocity(WishVel, DeltaTime);
+        }
+        else
+        {
+            PlanarVelocity = FMath::VInterpTo(PlanarVelocity, WishVel, DeltaTime, Rate);
+        }
         PlanarVelocity.Z = 0.f;
+        LeanAccel = FMath::VInterpTo(LeanAccel, bIsOnGround
+            ? ((PlanarVelocity - VelBefore) / FMath::Max(DeltaTime, 1e-4f)).GetClampedToMaxSize(1200.f) : FVector::ZeroVector, DeltaTime, 7.f);
 
         if (!PlanarVelocity.IsNearlyZero(1.f))
         {
@@ -947,6 +1043,22 @@ void AMyFPSPawn::Tick(float DeltaTime)
                     AddActorWorldOffset(Slide, true);
                     if (!WallNormal.IsNearlyZero())
                     {
+                        // Ran into it: shoulder first, knees give, wind out of you a bit
+                        const float Into = -static_cast<float>(FVector::DotProduct(PlanarVelocity, WallNormal));
+                        const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+                        if (bRealLocomotion && Into > 400.f && Now - LastWallHitTime > 0.7f)
+                        {
+                            LastWallHitTime = Now;
+                            const float Hard = FMath::Clamp(Into / 600.f, 0.5f, 1.3f);
+                            const FVector N = CameraComponent->GetComponentQuat().UnrotateVector(WallNormal);
+                            BodyDipVel -= 35.f * Hard;
+                            SwayLocVel += -N * (70.f * Hard);
+                            SwayRotVel += FVector(-20.f, 25.f * N.Y, 30.f * N.Y) * Hard;
+                            LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 3.f * Hard);
+                            SpendStamina(6.f * Hard);
+                            PlayFootstep(1.2f * Hard, true);
+                            PlanarVelocity += WallNormal * (70.f * Hard);
+                        }
                         PlanarVelocity = FVector::VectorPlaneProject(PlanarVelocity, WallNormal);
                     }
                 }
@@ -1206,6 +1318,14 @@ void AMyFPSPawn::Tick(float DeltaTime)
         FinalRot.Yaw += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist;
         FinalRot.Roll += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist * 0.35f;
     }
+    // the body leans into every change of speed; the neck takes most of it back out
+    if (bRealLocomotion)
+    {
+        const FVector A = FRotator(0.f, SmoothedCameraRotation.Yaw, 0.f).UnrotateVector(LeanAccel) / 1000.f;
+        const float K = AccelLeanDeg * FMath::Lerp(1.f, 0.4f, AimAlpha);
+        FinalRot.Pitch -= static_cast<float>(A.X) * K;
+        FinalRot.Roll += static_cast<float>(A.Y) * K;
+    }
     // breathing nods the head when you're blown (a lag behind the rise of the chest)
     {
         const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
@@ -1304,6 +1424,12 @@ void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
     PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AMyFPSPawn::EquipGun);
     PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AMyFPSPawn::EquipMelee);
 
+    // The free hand: hold to reach out and grab, let go to drop / throw
+    PlayerInputComponent->BindKey(EKeys::V, IE_Pressed,  this, &AMyFPSPawn::GrabPressed);
+    PlayerInputComponent->BindKey(EKeys::V, IE_Released, this, &AMyFPSPawn::GrabReleased);
+    PlayerInputComponent->BindKey(EKeys::MiddleMouseButton, IE_Pressed,  this, &AMyFPSPawn::GrabPressed);
+    PlayerInputComponent->BindKey(EKeys::MiddleMouseButton, IE_Released, this, &AMyFPSPawn::GrabReleased);
+
     // F uses whatever you're looking at (doors, pickups); T is the chest torch
     PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AMyFPSPawn::Interact);
     PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AMyFPSPawn::ToggleTorch);
@@ -1325,8 +1451,10 @@ void AMyFPSPawn::Turn(float Value)
 {
     if (bIsDead || bGrabbed) return;
     Value *= LookSensitivity;
+    const bool bHolding = Grapple && Grapple->IsHolding();
+    if (bHolding) Value = Grapple->FilterLook(FVector2D(Value, 0.f)).X;
     // While guarding with melee, most of the mouse steers the blade instead of the camera
-    if (Melee) Value = Melee->FilterLook(FVector2D(Value, 0.f)).X;
+    else if (Melee) Value = Melee->FilterLook(FVector2D(Value, 0.f)).X;
     // inside the deadzone the gun moves, not the view: only what turns the view drives the turn sway
     const float ViewTurn = ConsumeFreeAim(Value, true);
     CurrentTurnInput = ViewTurn;
@@ -1338,7 +1466,8 @@ void AMyFPSPawn::LookUp(float Value)
     if (bIsDead || bGrabbed) return;
     Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f);
     // LookUp is mapped with Scale -1, so flip it for the blade (mouse up = blade up)
-    if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
+    if (Grapple && Grapple->IsHolding()) Value = -Grapple->FilterLook(FVector2D(0.f, -Value)).Y;
+    else if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
     const float ViewLook = ConsumeFreeAim(Value, false);
     CurrentLookInput = ViewLook;
     AddControllerPitchInput(ViewLook);
@@ -1435,6 +1564,7 @@ void AMyFPSPawn::StopJump()
 
 void AMyFPSPawn::StartRun()
 {
+    if (Grapple && Grapple->IsHolding()) return;
     if (!bIsCrouching && !bIsSliding && !bOutOfStamina && Stamina >= MinSprintStamina)
     {
         bIsRunning = true;
@@ -1564,6 +1694,12 @@ void AMyFPSPawn::OnFirePressed()
 
     if (bIsDead) return;
 
+    if (Grapple && Grapple->IsSteering())
+    {
+        Grapple->Slam();      // swinging somebody: put your weight behind it
+        return;
+    }
+
     if (IsMeleeEquipped())
     {
         Melee->DoThrust();
@@ -1603,12 +1739,14 @@ void AMyFPSPawn::OnFirePressed()
 
 void AMyFPSPawn::OnReloadPressed()
 {
+    if (Grapple && Grapple->IsHolding()) return;   // no hand free for the magazine
     if (!bIsDead && !IsMeleeEquipped() && CurrentGun) CurrentGun->StartReload();
 }
 
 void AMyFPSPawn::OnAimPressed()
 {
     if (bIsDead) return;
+    if (Grapple && Grapple->IsHolding()) { Grapple->SetSteering(true); return; }   // RMB = swing them
     if (IsMeleeEquipped()) { Melee->StartGuard(); return; }   // RMB = guard / steer blade
     bIsAiming = true;
     if (bIsRunning)
@@ -1619,6 +1757,7 @@ void AMyFPSPawn::OnAimPressed()
 
 void AMyFPSPawn::OnAimReleased()
 {
+    if (Grapple) Grapple->SetSteering(false);
     if (Melee) Melee->StopGuard();
     bIsAiming = false;
 }

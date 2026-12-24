@@ -20,6 +20,7 @@
 #include "GameFramework/DamageType.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "MeleeWeapon.h"
 #include "MyFPSPawn.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
@@ -93,7 +94,8 @@ void AEnemy::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    if (bDead) return;
+    TickBody(DeltaTime);   // held, thrown, down or getting up (corpses too: you can drag them)
+    if (bDead || BodyState != EAHBodyState::Animated) return;
 
     if (!PlayerPawn)
     {
@@ -116,9 +118,14 @@ void AEnemy::Tick(float DeltaTime)
         }
         return;
     }
+    if (Now < StaggerUntil)
+    {
+        return;   // reeling: the shove from the blow carries it, it isn't choosing to do anything
+    }
     if (BaseMoveSpeed > 0.f)
     {
-        MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f);
+        MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f)
+            * (bLegBroken[0] ? BrokenLegSpeedScale : 1.f) * (bLegBroken[1] ? BrokenLegSpeedScale : 1.f);
     }
 
     switch (State)
@@ -835,8 +842,10 @@ void AEnemy::PerformAttack()
 {
     if (!PlayerPawn) return;
 
-    UGameplayStatics::ApplyDamage(PlayerPawn, AttackDamage, GetController(), this, UDamageType::StaticClass());
-    UE_LOG(LogTemp, Log, TEXT("%s hit the player for %.1f"), *GetName(), AttackDamage);
+    // every broken arm is an arm it can't hit you with
+    const float Blow = AttackDamage * (bArmBroken[0] ? 0.6f : 1.f) * (bArmBroken[1] ? 0.6f : 1.f);
+    UGameplayStatics::ApplyDamage(PlayerPawn, Blow, GetController(), this, UDamageType::StaticClass());
+    UE_LOG(LogTemp, Log, TEXT("%s hit the player for %.1f"), *GetName(), Blow);
 }
 
 // ------------------------------------------------------------------ damage / death
@@ -845,6 +854,21 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     AController* EventInstigator, AActor* DamageCauser)
 {
     if (bDead) return 0.f;
+
+    // Which part of it was that?
+    EAHHitZone Zone = EAHHitZone::None;
+    FVector BlowDir = FVector::ZeroVector;
+    const bool bMelee = Cast<AMeleeWeapon>(DamageCauser) != nullptr;
+    if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+    {
+        const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+        BlowDir = FVector(Point.ShotDirection);
+        Zone = ResolveZone(Point.HitInfo, BlowDir);
+        if (bMelee)
+        {
+            DamageAmount *= ZoneDamageScale(Zone);
+        }
+    }
 
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
@@ -872,6 +896,10 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     {
         OnDeath();
     }
+    else if (Zone != EAHHitZone::None)
+    {
+        ReactToBlow(Zone, DamageAmount, BlowDir, bMelee);
+    }
 
     return Applied;
 }
@@ -896,6 +924,15 @@ void AEnemy::OnDeath()
     // Disable capsule so ragdoll doesn't block player (test T10 fix)
     if (UCapsuleComponent* Cap = GetCapsuleComponent())
         Cap->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    // Already a ragdoll (killed in your hand, or on the floor): it just stops fighting
+    if (bBodyPhysics)
+    {
+        SetMuscleTone(0.f);
+        SetLifeSpan(BodyState == EAHBodyState::Held ? 60.f : 20.f);
+        return;
+    }
+    BodyState = EAHBodyState::Animated;
 
     // Play the dying animation first if there is one, then ragdoll
     float RagdollDelay = 0.f;
@@ -943,6 +980,8 @@ void AEnemy::EnableRagdoll()
         Skel->SetSimulatePhysics(true);
         Skel->WakeAllRigidBodies();
         Skel->bBlendPhysics = true;
+        Skel->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);   // a body on the floor never shoves your head
+        bBodyPhysics = true;
     }
 }
 

@@ -7,7 +7,11 @@
 #include "Components/LightComponent.h"
 #include "UObject/UObjectIterator.h"
 #include "AHMetaHumanSetup.h"
+#include "AEnemy.h"
+#include "EngineUtils.h"
+#include "GrappleComponent.h"
 #include "MeleeCombatComponent.h"
+#include "MyFPSPawn.h"
 #include "MeleeWeapon.h"
 
 #include "Camera/CameraComponent.h"
@@ -1105,6 +1109,240 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 	}
 }
 
+// ------------------------------------------------------------------ free arm
+
+/**
+ * The left arm when it isn't on a weapon. Either it's holding somebody (UGrappleComponent says where), or it
+ * is a free arm: a two-segment pendulum off the shoulder that a loose spring follows in world space, so it
+ * swings with the stride (opposite the leg on its side), folds at the elbow as you run, trails when you turn,
+ * carries on when you stop, comes up when there's trouble, throws itself the other way when you swing a
+ * weapon, and puts a palm on the wall when you're creeping along one.
+ */
+void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, float Dt)
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	const USceneComponent* Cam = GetAttachParent();
+	UWorld* World = GetWorld();
+	if (!Pawn || !Cam || !World || !bFullBody)
+	{
+		return;
+	}
+	const FTransform CamT = Cam->GetComponentTransform();
+	auto ToCam = [&CamT](const FVector& W) { return CamT.InverseTransformPosition(W); };
+	auto ToCamDir = [&CamT](const FVector& W) { return CamT.InverseTransformVectorNoScale(W).GetSafeNormal(); };
+
+	// ---- holding somebody
+	FAHGrabHand H;
+	const UGrappleComponent* Grapple = Pawn->GetGrapple();
+	if (Grapple && Grapple->GetHand(H))
+	{
+		bFreeInit = false;
+		bBracing = false;
+		BraceAlpha = 0.f;
+		T = FHandTarget();
+		InOutSource = 3;
+		if (H.bCylinder)
+		{
+			// a limb is a handle: the same wrap the weapons use
+			T.Grip = ToCam(H.Centre);
+			T.Axis = ToCamDir(H.LimbAxis);
+			T.Curl = T.IndexCurl = 1.f;
+			T.GripRadius = H.Radius;
+			T.bContact = bMeleeContactGrip;
+			T.SecA = T.SecB = H.Radius;
+			T.SecN = 2.f;
+			T.PalmAngle = -90.f;
+			T.PalmPad = MeleePalmPadCm;
+			T.Knuckle = MeleeKnuckle;
+			T.FingerR = ContactFingerRadius;
+			T.bThumbFist = true;
+			T.ThumbBase = MeleeThumbDegrees;
+			T.ThumbOpposition = MeleeThumbOpposition;
+			return;
+		}
+		// a throat / head / collar: palm on the near side of it, fingers one way, thumb the other
+		const FVector Palm = ToCamDir(H.PalmDir);
+		const FVector Fwd = ToCamDir(H.HandDir);
+		T.Grip = ToCam(H.Centre) - Palm * H.Radius;
+		T.FwdHint = Fwd;
+		T.Axis = FVector::CrossProduct(Fwd, Palm).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);   // left hand: pinky -> index
+		T.Curl = H.Curl;
+		T.IndexCurl = H.Curl * 0.9f;
+		T.ThumbCurl = H.Curl * 0.8f;
+		T.ThumbOpposition = 25.f;
+		return;
+	}
+
+	if (InOutSource != 0 || !bPhysicalFreeArm)
+	{
+		bFreeInit = false;
+		bBracing = false;
+		BraceAlpha = 0.f;
+		return;
+	}
+
+	// ---- free
+	const float Now = static_cast<float>(World->GetTimeSeconds());
+	const FVector CamPos = CamT.GetLocation();
+	const FRotator Yaw(0.f, CamT.Rotator().Yaw, 0.f);
+	const FTransform BodyT(Yaw, CamPos);                       // the shoulders turn with you, they don't look up and down
+	const FVector ShoulderW = BodyT.TransformPosition(FreeShoulder);
+	if (!bFreeInit)
+	{
+		bFreeInit = true;
+		FreePos = CamT.TransformPosition(Out[1].Grip);
+		FreeVel = FVector::ZeroVector;
+		FreeLastCam = CamPos;
+		FreeCamVel = Pawn->GetPlanarVelocity();
+	}
+	const FVector CamStep = CamPos - FreeLastCam;
+	FreeLastCam = CamPos;
+	if (CamStep.SizeSquared() > FMath::Square(200.f))
+	{
+		FreePos += CamStep;                                    // teleported
+	}
+	else
+	{
+		FreeCamVel = FMath::VInterpTo(FreeCamVel, CamStep / FMath::Max(Dt, 0.001f), Dt, 16.f);
+	}
+
+	// anything nearby?
+	ThreatTimer -= Dt;
+	if (ThreatTimer <= 0.f)
+	{
+		ThreatTimer = 0.25f;
+		bThreat = false;
+		for (TActorIterator<AEnemy> It(World); It; ++It)
+		{
+			if (!It->IsDead() && !It->IsDormant() && FVector::DistSquared(It->GetActorLocation(), CamPos) < FMath::Square(650.f))
+			{
+				bThreat = true;
+				break;
+			}
+		}
+	}
+	const AMeleeWeapon* Weapon = Melee.IsValid() ? Melee->GetWeapon() : nullptr;
+	const FVector Swing = Weapon ? Weapon->GetHandVelocityRelative() : FVector::ZeroVector;
+	if (Swing.SizeSquared() > FMath::Square(320.f))
+	{
+		LastSwingTime = Now;
+	}
+	const bool bGuard = Weapon && Weapon->IsGuarding();
+
+	const float Speed = Pawn->GetPlanarSpeed();
+	const float Walk = FMath::Clamp(Speed / 130.f, 0.f, 1.f);
+	const float Run = FMath::SmoothStep(340.f, 600.f, Speed);
+	const bool bReadyWanted = bGuard || bThreat || Now - LastSwingTime < 2.5f;
+	FreeReady = FMath::FInterpTo(FreeReady, bReadyWanted ? 1.f - 0.75f * Run : 0.f, Dt, bReadyWanted ? 5.f : 1.6f);
+
+	// The pendulum. Below ~0.8 m/s arms swing twice a stride (once per step) and hardly move; above it,
+	// once a stride and further the faster you go.
+	const float Phase = Pawn->GetStridePhase();
+	const float SwingPhase = Speed < 80.f ? FMath::Sin(Phase * 2.f) * 0.25f : FMath::Sin(Phase);
+	const float Amp = FMath::Lerp(WalkSwingDegrees * Walk, RunSwingDegrees, Run);
+	const float ShoulderDeg = FMath::Lerp(5.f, -6.f, Run) + Amp * SwingPhase;
+	const float ElbowDeg = FMath::Lerp(FMath::Lerp(12.f, WalkElbowDegrees, Walk), RunElbowDegrees, Run)
+		+ FMath::Lerp(8.f, 16.f, Run) * SwingPhase * Walk;      // folds on the way forward, opens on the way back
+	const float A0 = FMath::DegreesToRadians(ShoulderDeg), A1 = FMath::DegreesToRadians(ShoulderDeg + ElbowDeg);
+	const FVector Upper(FMath::Sin(A0), -0.12f, -FMath::Cos(A0));
+	const FVector Fore(FMath::Sin(A1), 0.05f + 0.22f * Run * FMath::Max(SwingPhase, 0.f), -FMath::Cos(A1));   // running hands come in towards the middle
+	const FVector Hang = BodyT.TransformPosition(FreeShoulder + Upper * FreeUpperLength + Fore * FreeForeLength);
+
+	const float Breath = FMath::Sin(Now * 1.4f) * 0.7f;
+	const FVector Ready = CamT.TransformPosition((bGuard ? GuardHand : ReadyHand)
+		+ FVector(0.f, 2.5f * SwingPhase * Walk, Breath + 1.8f * FMath::Abs(SwingPhase) * Walk));
+	FVector Want = FMath::Lerp(Hang, Ready, FMath::SmoothStep(0.f, 1.f, FreeReady));
+	Want -= (Swing * 0.022f).GetClampedToMaxSize(15.f);         // the other arm balances the swing
+
+	// ---- palm on the wall
+	BraceCooldown -= Dt;
+	if (bBraceOnWalls)
+	{
+		const float Tired = 1.f - Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f);
+		const bool bMayBrace = !bGuard && !bThreat && Now - LastSwingTime > 1.5f && Speed < 330.f && Pawn->IsOnGround()
+			&& (Speed > 40.f || Tired > 0.55f || Pawn->IsCrouched());
+		if (bBracing)
+		{
+			// planted: it stays where it is while you walk past, then lifts off and finds the next spot
+			const FVector FromShoulder = BodyT.InverseTransformVectorNoScale(BraceAt - ShoulderW);
+			if (!bMayBrace || FromShoulder.Size() > BraceReach + 9.f || FromShoulder.X < -12.f || FromShoulder.Size() < 16.f)
+			{
+				bBracing = false;
+				BraceCooldown = 0.16f;
+			}
+		}
+		else if (bMayBrace && BraceCooldown <= 0.f)
+		{
+			const FVector Dir = BodyT.TransformVectorNoScale(FVector(0.55f, -0.8f, 0.02f).GetSafeNormal());
+			FHitResult Wall;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(BraceHand), false, Pawn);
+			if (World->LineTraceSingleByChannel(Wall, ShoulderW, ShoulderW + Dir * BraceReach, ECC_Visibility, Q)
+				&& FMath::Abs(Wall.ImpactNormal.Z) < 0.3f && Wall.Distance > 20.f && !(Wall.GetActor() && Wall.GetActor()->IsA<APawn>()))
+			{
+				bBracing = true;
+				BraceAt = Wall.ImpactPoint + Wall.ImpactNormal * 0.8f;
+				BraceNormal = Wall.ImpactNormal;
+			}
+			else
+			{
+				BraceCooldown = 0.12f;
+			}
+		}
+	}
+	else
+	{
+		bBracing = false;
+	}
+	BraceAlpha = FMath::FInterpTo(BraceAlpha, bBracing ? 1.f : 0.f, Dt, bBracing ? 11.f : 8.f);
+	if (bBracing)
+	{
+		Want = BraceAt;
+	}
+
+	// ---- the arm follows as a damped spring: soft and swingy when relaxed, quick when it means it
+	const float Hz = FMath::Lerp(FMath::Lerp(FreeRelaxedHz, FreeReadyHz, FMath::Max(FreeReady, Run * 0.7f)), 4.5f, BraceAlpha);
+	const float W0 = 2.f * UE_PI * Hz;
+	const float Zeta = FMath::Lerp(FreeDamping, 0.95f, BraceAlpha);
+	const FVector Follow = FMath::Lerp(FreeCamVel, FVector::ZeroVector, bBracing ? BraceAlpha : 0.f);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.008f), 1, 12);
+	const float Sub = Dt / static_cast<float>(Steps);
+	for (int32 i = 0; i < Steps; ++i)
+	{
+		FreeVel += ((Want - FreePos) * (W0 * W0) - (FreeVel - Follow) * (2.f * Zeta * W0)) * Sub;
+		FreePos += FreeVel * Sub;
+	}
+	const FVector Reach = FreePos - ShoulderW;
+	const float MaxReach = FreeUpperLength + FreeForeLength - 1.f;
+	if (Reach.Size() > MaxReach)
+	{
+		FreePos = ShoulderW + Reach.GetSafeNormal() * MaxReach;
+	}
+
+	// ---- and the hand on the end of it
+	const FVector Hand = ToCam(FreePos);
+	const FVector ForeDir = (Hand - ToCam(ShoulderW) + FVector(0.f, 0.f, 14.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	FVector Fwd = FMath::Lerp(ForeDir, FVector(0.75f, 0.2f, 0.62f), FreeReady * 0.7f).GetSafeNormal();
+	// thumb leads: forward when the arm hangs, up when the elbow's bent; half-open palm towards the threat when ready
+	FVector Thumb = FMath::Lerp(FVector::ForwardVector, FVector(-0.25f, 0.25f, 1.f), FMath::Clamp(ElbowDeg / 80.f + FreeReady, 0.f, 1.f));
+	Thumb = FMath::Lerp(Thumb, FVector(-0.35f, 0.75f, 0.5f), FreeReady * 0.8f);
+	if (BraceAlpha > 0.01f)
+	{
+		const FVector N = ToCamDir(BraceNormal);
+		const FVector Up = ToCamDir(FVector::UpVector + BodyT.GetUnitAxis(EAxis::X) * 0.45f);
+		const FVector FwdW = (Up - N * FVector::DotProduct(Up, N)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		const FVector ThumbW = FVector::CrossProduct(FwdW, -N).GetSafeNormal();      // palm flat to the wall
+		Fwd = FMath::Lerp(Fwd, FwdW, BraceAlpha).GetSafeNormal(UE_SMALL_NUMBER, FwdW);
+		Thumb = FMath::Lerp(Thumb, ThumbW, BraceAlpha);
+	}
+	Thumb = (Thumb - Fwd * FVector::DotProduct(Thumb, Fwd)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	T.Grip = Hand;
+	T.FwdHint = Fwd;
+	T.Axis = Thumb;
+	const float Curl = FMath::Lerp(FMath::Lerp(FMath::Lerp(RelaxedCurl, 0.55f, Run), 0.2f, FreeReady), 0.03f, BraceAlpha);
+	T.Curl = Curl;
+	T.IndexCurl = Curl * 0.8f;
+}
+
 // ------------------------------------------------------------------ tick
 
 void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -1180,6 +1418,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FHandTarget Targets[2];
 	int32 Sources[2];
 	GatherTargets(Targets, Sources);
+	DriveFreeHand(Targets[1], Sources[1], Dt);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)

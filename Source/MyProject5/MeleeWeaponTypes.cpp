@@ -344,6 +344,20 @@ void AMeleeFists::Tick(float DeltaSeconds)
 	const FVector CamVel = (CamPos - LeftLastCam) / Dt;
 	LeftLastCam = CamPos;
 
+	if (bOffhandBusy)
+	{
+		// the left hand is holding somebody: it isn't a fist right now, just keep its state near the guard
+		SwapLeft();
+		bSimLeft = true;
+		HandPos = ComputeTargetWorld(CamXf);
+		HandVel = CamVel;
+		HandRot = ComputeTargetRotation(CamXf, HandPos, FVector::ZeroVector);
+		GatherBladePoints(HandPos, HandRot, PrevBladePoints);
+		bSimLeft = false;
+		SwapLeft();
+		return;
+	}
+
 	SwapLeft();
 	bSimLeft = true;
 	const FVector Target = ComputeTargetWorld(CamXf);
@@ -381,8 +395,8 @@ void AMeleeFists::Thrust()
 	}
 	LastPunchTime = Now;
 
-	const bool bLeft = bNextLeft;
-	bNextLeft = !bNextLeft;
+	const bool bLeft = bNextLeft && !bOffhandBusy;   // only the one fist while the other hand holds them
+	bNextLeft = !bLeft;
 	const float Side = bLeft ? PunchAimBias.Y : -PunchAimBias.Y;   // in towards the centre line
 	const FVector Dir = (Cam->GetForwardVector() + Cam->GetRightVector() * Side + Cam->GetUpVector() * PunchAimBias.Z).GetSafeNormal();
 	const float Impulse = ThrustImpulse * (bLeft ? JabImpulseScale : 1.f);

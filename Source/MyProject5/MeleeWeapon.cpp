@@ -442,8 +442,9 @@ void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, 
 	const int32 Steps = FMath::Max(1, SubSteps);
 	const float H = Dt / static_cast<float>(Steps);
 
-	const float C = 2.f * DampingRatio * FMath::Sqrt(Stiffness * MassKg);
-
+	const float Arm = (bOffhandBusy && bTwoHanded && !IsUnarmed()) ? OneHandedStrength : 1.f;
+	const float K = Stiffness * Arm;
+	const float C = 2.f * DampingRatio * FMath::Sqrt(K * MassKg);
 
 	TArray<FVector> CurrPoints;
 	CurrPoints.Reserve(PrevBladePoints.Num());
@@ -452,12 +453,13 @@ void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, 
 	{
 		// Spring-damper towards the target. Damping is relative to the camera's velocity,
 		// so walking doesn't make the weapon trail miles behind — only turning and swinging do.
-		const FVector Force = Stiffness * (Target - HandPos) - C * (HandVel - CamVel);
+		const FVector Force = K * (Target - HandPos) - C * (HandVel - CamVel);
 		HandVel += (Force / MassKg) * H;   // semi-implicit Euler: velocity first...
 		HandPos += HandVel * H;            // ...then position. Stable at these step sizes.
 
 		const FQuat TargetRot = ComputeTargetRotation(CamXf, HandPos, HandVel - CamVel);
-		HandRot = FQuat::Slerp(HandRot, TargetRot, 1.f - FMath::Exp(-RotationSharpness * H));
+		HandRot = FQuat::Slerp(HandRot, TargetRot, 1.f - FMath::Exp(-RotationSharpness * Arm * H));
+		HandVelRel = HandVel - CamVel;
 
 		GatherBladePoints(HandPos, HandRot, CurrPoints);
 
@@ -489,6 +491,10 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeleeSweep), /*bTraceComplex*/ false, this);
 	Params.AddIgnoredActor(GetOwner());
+	if (AActor* InHand = HeldActor.Get(); InHand && HandVelRel.SizeSquared() < FMath::Square(260.f))
+	{
+		Params.AddIgnoredActor(InHand);   // just resting against the one you're holding isn't a hit
+	}
 	Params.bReturnPhysicalMaterial = true; // so you can do metal vs wood vs flesh sounds later
 	for (const TWeakObjectPtr<AActor>& Already : HitThisSwing)
 	{
