@@ -468,6 +468,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0.3, ClampMax = 1.5))
 	float FingerSpringDamping = 0.72f;
 
+	/** MetaHuman helper joints that an anim blueprint normally drives: every finger knuckle's *_half joint, the
+	 *  elbow/shoulder corrective roots and the wrist pads take part of the joint's bend, so the skin round a joint
+	 *  bends smoothly (rounded knuckles, a full elbow) instead of pinching. 0 = off, 0.5 = MetaHuman's own. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
+	float HelperJointBlend = 0.5f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
@@ -612,6 +618,15 @@ private:
 	float FingerBendVel[2][NumDigits][3] = {};
 	bool bFingerInit[2] = { false, false };
 	float FilterFinger(int32 SideIdx, int32 Digit, int32 Joint, float Target);
+
+	struct FHelperJoint
+	{
+		int32 Bone = INDEX_NONE, Child = INDEX_NONE, Parent = INDEX_NONE;   // helper, the bone it rides, the joint's other side
+		FQuat RBone = FQuat::Identity, RChild = FQuat::Identity, RParent = FQuat::Identity;
+		float Weight = 0.5f;
+	};
+	TArray<FHelperJoint> HelperJoints;
+	void DriveHelperJoints();
 
 	TWeakObjectPtr<AGun> Gun;
 	TWeakObjectPtr<UMeleeCombatComponent> Melee;

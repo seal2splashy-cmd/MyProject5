@@ -567,8 +567,69 @@ bool UOperatorArmsComponent::CalibrateRig()
 		A.ThumbOppAxis = FVector::CrossProduct(ThumbDir, ToCentre).GetSafeNormal();
 	}
 
+	// MetaHuman helper joints (normally driven by the body's post-process anim blueprint): each *_half joint sits
+	// on a finger joint and takes half its bend; the corrective roots do the same at the shoulder and elbow, and
+	// the wrist pads between the forearm and the hand. Their children (knuckle bumps, palm pads) ride along.
+	HelperJoints.Reset();
+	if (bFullBody)
+	{
+		auto AddHelper = [&](int32 Bone, int32 Child, int32 Parent, float Weight)
+		{
+			if (Bone == INDEX_NONE || Child == INDEX_NONE || Parent == INDEX_NONE)
+			{
+				return;
+			}
+			FHelperJoint H;
+			H.Bone = Bone; H.Child = Child; H.Parent = Parent;
+			H.RBone = CS[Bone].GetRotation(); H.RChild = CS[Child].GetRotation(); H.RParent = CS[Parent].GetRotation();
+			H.Weight = Weight;
+			HelperJoints.Add(H);
+		};
+		for (int32 i = 0; i < Ref.GetNum(); ++i)
+		{
+			const FString N = Ref.GetBoneName(i).ToString();
+			if (N.Contains(TEXT("_half_")) && (N.EndsWith(TEXT("_r")) || N.EndsWith(TEXT("_l"))))
+			{
+				const int32 X = Ref.GetParentIndex(i);
+				AddHelper(i, X, X == INDEX_NONE ? INDEX_NONE : Ref.GetParentIndex(X), 1.f);
+			}
+		}
+		for (const TCHAR* X : { TEXT("r"), TEXT("l") })
+		{
+			auto Idx = [&](const TCHAR* Base) { return Ref.FindBoneIndex(FName(*FString::Printf(TEXT("%s_%s"), Base, X))); };
+			AddHelper(Idx(TEXT("upperarm_correctiveRoot")), Idx(TEXT("upperarm")), Idx(TEXT("clavicle")), 1.f);
+			AddHelper(Idx(TEXT("lowerarm_correctiveRoot")), Idx(TEXT("lowerarm")), Idx(TEXT("upperarm")), 1.f);
+			const int32 WristSide = Idx(TEXT("lowerarm_twist_01")) != INDEX_NONE ? Idx(TEXT("lowerarm_twist_01")) : Idx(TEXT("lowerarm"));
+			AddHelper(Idx(TEXT("wrist_inner")), Idx(TEXT("hand")), WristSide, 1.f);
+			AddHelper(Idx(TEXT("wrist_outer")), Idx(TEXT("hand")), WristSide, 1.f);
+		}
+		HelperJoints.Sort([](const FHelperJoint& A, const FHelperJoint& B) { return A.Bone < B.Bone; });
+		UE_LOG(LogTemp, Log, TEXT("OperatorArms: %d MetaHuman helper joints driven"), HelperJoints.Num());
+	}
+
 	ResetPoseCache();
 	return true;
+}
+
+void UOperatorArmsComponent::DriveHelperJoints()
+{
+	const float Blend = FMath::Clamp(HelperJointBlend, 0.f, 1.f);
+	if (HelperJoints.Num() == 0 || PoseCSValid.Num() != BoneSpaceTransforms.Num())
+	{
+		return;
+	}
+	for (const FHelperJoint& H : HelperJoints)
+	{
+		if (!BoneSpaceTransforms.IsValidIndex(H.Bone) || !BoneSpaceTransforms.IsValidIndex(H.Child) || !BoneSpaceTransforms.IsValidIndex(H.Parent))
+		{
+			continue;
+		}
+		// how far each side of the joint has turned from the rest pose; the helper takes the share in between
+		const FQuat DParent = (GetBoneCS(H.Parent).GetRotation() * H.RParent.Inverse()).GetNormalized();
+		const FQuat DChild = (GetBoneCS(H.Child).GetRotation() * H.RChild.Inverse()).GetNormalized();
+		const FQuat Q = FQuat::Slerp(DChild, DParent, Blend * H.Weight).GetNormalized() * H.RBone;
+		SetBoneRotationCS(GetBoneName(H.Bone), Q);
+	}
 }
 
 void UOperatorArmsComponent::ResetDynamics()
@@ -1059,6 +1120,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		SolveArm(Arms[i], i == 0, T, ElbowExtra, Squeeze);
 		bFingerInit[i] = true;
 	}
+	DriveHelperJoints();
 
 	MarkRefreshTransformDirty();
 	RefreshBoneTransforms();
