@@ -823,9 +823,9 @@ float AMyFPSPawn::LeanClearance(float WantedOffset) const
     return WantedOffset;
 }
 
-FVector AMyFPSPawn::ChestCamClearance(const FVector& WantedRel) const
+FVector AMyFPSPawn::HeadClearance(const FVector& WantedRel) const
 {
-    // the torso bends forward over a wall/desk only as far as there is room for the lens
+    // the head only leans out as far as there is room (no poking the eyes through a wall)
     UWorld* W = GetWorld();
     if (!W || WantedRel.SizeSquared() < 1.f)
     {
@@ -833,7 +833,7 @@ FVector AMyFPSPawn::ChestCamClearance(const FVector& WantedRel) const
     }
     const FVector Head = GetActorLocation() + FVector(0.f, 0.f, CameraBaseZ);
     const FVector Delta = GetActorQuat().RotateVector(WantedRel);
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(ChestCamProbe), false, this);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(HeadProbe), false, this);
     if (CurrentGun) Params.AddIgnoredActor(CurrentGun);
     if (Melee && Melee->GetWeapon()) Params.AddIgnoredActor(Melee->GetWeapon());
     FHitResult Hit;
@@ -955,6 +955,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
                     LandingShakeImpulse = LandingShakeAmountDeg * Hardness;
                 PlayFootstep(FMath::Min(1.2f * Hardness, 1.6f), true);   // landing thud
                 KickGun(Hardness, true);
+                BodyDipVel -= LandDipCmPerSec * Hardness * (bIsCrouching ? 0.6f : 1.f);
 
                 if (ImpactSpeed > SafeFallSpeed)
                 {
@@ -1128,14 +1129,28 @@ void AMyFPSPawn::Tick(float DeltaTime)
         FVector CamLoc(JitterX, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
         CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount;
 
-        // Chest camera: sits in front of the spine and swings with the torso as it bends to look up/down
+        // Head on a neck: the eyes swing on a small arc about the neck joint as you look up/down
         {
-            const float Bend = FMath::Clamp(FRotator::NormalizeAxis(SmoothedCameraRotation.Pitch), -80.f, 80.f) * ChestCamBend;
-            const FVector Rest(ChestCamForward, 0.f, ChestCamPivotDown);
-            const FVector Bent = FRotator(Bend, 0.f, 0.f).RotateVector(Rest);
-            FVector Arc = Bent - FVector(0.f, 0.f, ChestCamPivotDown);   // includes the constant forward offset
-            Arc.Z = FMath::Min(Arc.Z, 3.f);                               // leaning back barely lifts the chest
-            CamLoc += ChestCamClearance(Arc);
+            const float NeckPitch = FMath::Clamp(FRotator::NormalizeAxis(SmoothedCameraRotation.Pitch), -85.f, 85.f) * NeckPitchFraction;
+            const FVector Rest(EyeForward, 0.f, NeckPivotDown);
+            const FVector Arc = FRotator(NeckPitch, 0.f, 0.f).RotateVector(Rest) - FVector(0.f, 0.f, NeckPivotDown);   // keeps the eye-forward offset
+            CamLoc += HeadClearance(Arc);
+        }
+
+        // Legs as springs: landings (and jump push-off) dip the head and it comes back up
+        {
+            const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+            const float W0 = 2.f * UE_PI * LandDipSpringHz;
+            BodyDipVel += (-BodyDipZ * W0 * W0 - BodyDipVel * 2.f * LandDipDamping * W0) * Dt;
+            BodyDipZ = FMath::Clamp(BodyDipZ + BodyDipVel * Dt, -14.f, 6.f);
+            CamLoc.Z += BodyDipZ;
+        }
+
+        // Out of breath: the head rises and falls with each breath
+        {
+            const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
+            const float B = FMath::SmoothStep(0.25f, 1.f, Blown);
+            CamLoc.Z += FMath::Sin(IdleSwayTime * 1.4f) * BreathHeadCm * B;
         }
         CameraComponent->SetRelativeLocation(CamLoc);
     }
@@ -1144,14 +1159,19 @@ void AMyFPSPawn::Tick(float DeltaTime)
     FOVAdd = FMath::FInterpTo(FOVAdd, 0.f, DeltaTime, FOVRecoverSpeed);
 
     FRotator FinalRot = SmoothedCameraRotation;
-    // the chest rocks with the shoulders each stride (one full twist per two steps); aiming steadies it
+    // a little shoulder twist leaks through to the head each stride; aiming steadies it
     if (bIsOnGround && PlanarSpeed > 25.f)
     {
         const float Run01 = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
         const float Move01 = FMath::Clamp(PlanarSpeed / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
-        const float Twist = FMath::Lerp(ChestTwistWalkDeg, ChestTwistRunDeg, Run01) * Move01 * FMath::Lerp(1.f, 0.35f, AimAlpha);
+        const float Twist = FMath::Lerp(HeadTwistWalkDeg, HeadTwistRunDeg, Run01) * Move01 * FMath::Lerp(1.f, 0.35f, AimAlpha);
         FinalRot.Yaw += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist;
         FinalRot.Roll += FMath::Sin(HeadBobTimer * 0.5f + 0.4f) * Twist * 0.35f;
+    }
+    // breathing nods the head when you're blown (a lag behind the rise of the chest)
+    {
+        const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
+        FinalRot.Pitch += FMath::Sin(IdleSwayTime * 1.4f - 0.5f) * BreathHeadDeg * FMath::SmoothStep(0.25f, 1.f, Blown) * FMath::Lerp(1.f, 0.5f, AimAlpha);
     }
     FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent;
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
@@ -1362,6 +1382,8 @@ void AMyFPSPawn::StartJump()
         Velocity.Z = JumpVelocity;
         bIsOnGround = false;
         bIsJumping  = true;
+        BodyDipVel -= JumpPushCmPerSec;                                         // legs extend under you
+        SwayLocVel.Z -= JumpGunLagCmPerSec * FMath::Lerp(1.f, AimSwayScale, AimAlpha);   // the gun lags behind the lift
         Stamina = FMath::Max(0.f, Stamina - JumpCost);
         TimeSinceStaminaUse = 0.f;
     }

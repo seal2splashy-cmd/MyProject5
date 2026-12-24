@@ -547,23 +547,42 @@ private:
     float HeadBobTimer = 0.f;
     float BobAmount = 0.f;
 
-    // ---- Chest-mounted camera (Bodycam): the lens rides on the chest, not in the eyes ----
-    /** Looking up/down bends the torso at the waist, so the camera swings on an arc about a pivot this far
-     *  below it (cm) - forward and down when you look at your feet, back a touch when you look up. */
-    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 80))
-    float ChestCamPivotDown = 38.f;
-    /** The lens sits this far in front of the spine, so turning swings it round instead of spinning in place. */
-    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 30))
-    float ChestCamForward = 10.f;
-    /** How much of the look pitch the torso actually bends (the rest is the arms/aim). 0 = off. */
-    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam", meta = (ClampMin = 0, ClampMax = 1))
-    float ChestCamBend = 0.5f;
-    /** Torso twist each stride (deg): the chest rocks left/right with the shoulders, walking and sprinting. */
-    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam")
-    float ChestTwistWalkDeg = 0.9f;
-    UPROPERTY(EditAnywhere, Category = "Camera|ChestCam")
-    float ChestTwistRunDeg = 2.2f;
-    FVector ChestCamClearance(const FVector& WantedRel) const;
+    // ---- Head on a neck: the eyes sit in front of and above the neck joint, so looking up/down swings them on a
+    // small arc (forward and down to look at your feet) and turning moves them round instead of spinning in place.
+    UPROPERTY(EditAnywhere, Category = "Camera|Head", meta = (ClampMin = 0, ClampMax = 30))
+    float NeckPivotDown = 11.f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Head", meta = (ClampMin = 0, ClampMax = 20))
+    float EyeForward = 9.f;
+    /** How much of the look pitch the neck does (1 = all of it). 0 = eyes rotate in place (old camera). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Head", meta = (ClampMin = 0, ClampMax = 1))
+    float NeckPitchFraction = 1.f;
+    /** The head stays fairly level while walking (the neck counter-rotates), but a little shoulder twist leaks through. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Head")
+    float HeadTwistWalkDeg = 0.35f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Head")
+    float HeadTwistRunDeg = 0.9f;
+    FVector HeadClearance(const FVector& WantedRel) const;
+
+    // ---- Body physics on the camera ----
+    /** The legs soak up landings: the head drops and springs back (cm/s of dip per unit of landing hardness). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float LandDipCmPerSec = 70.f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float LandDipSpringHz = 3.2f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float LandDipDamping = 0.55f;
+    /** Pushing off for a jump: the head dips a touch as the legs extend under you, the gun lags downwards. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float JumpPushCmPerSec = 25.f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float JumpGunLagCmPerSec = 30.f;
+    /** Out of breath: the whole head rises and falls with each breath (cm and deg at zero stamina). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float BreathHeadCm = 0.7f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float BreathHeadDeg = 0.35f;
+    float BodyDipZ = 0.f;
+    float BodyDipVel = 0.f;
 
     // FOV. A bodycam lens doesn't zoom when you sprint, so these are small.
     UPROPERTY(EditAnywhere, Category = "Camera|FOV")
