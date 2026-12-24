@@ -496,6 +496,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
 	float CreaseSinkCm = 0.15f;
 
+	/** Flesh pads that bunch up when the joint folds towards them and flatten when it opens away from them
+	 *  (cm per radian of signed bend from rest): wrist pads (flexor/extensor side) and biceps / triceps. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 3))
+	float WristPadBunchCm = 0.55f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 3))
+	float WristPadStretchCm = 0.2f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 3))
+	float BicepPeakCm = 0.7f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 3))
+	float TricepFlattenCm = 0.3f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
@@ -655,6 +666,21 @@ private:
 		float BumpGain[3] = { 0.f, 0.f, 0.f };
 	};
 	TArray<FHelperJoint> HelperJoints;
+
+	// Flesh pads (wrist_inner/outer, upperarm_bicep/tricep): translated along their rest offset by the signed
+	// bend of the joint they sit over - folding towards the pad bunches it, opening away stretches it flat.
+	struct FFlexPad
+	{
+		int32 Bone = INDEX_NONE, Prox = INDEX_NONE, Dist = INDEX_NONE;
+		FVector RestLocal = FVector::ZeroVector;   // pad offset in its parent
+		FVector DistAxisLocal = FVector::XAxisVector;   // distal direction in Dist's frame
+		FVector RestDistInProx = FVector::XAxisVector;  // rest distal direction in Prox's frame
+		FVector PadSideInProx = FVector::YAxisVector;   // pad side (orthogonal to the rest distal direction) in Prox's frame
+		float BunchCm = 0.f, StretchCm = 0.f;
+		uint8 Kind = 0;   // 0 wrist, 1 biceps, 2 triceps (picks the tuning properties at runtime)
+	};
+	TArray<FFlexPad> FlexPads;
+	void DriveFlexPads();
 	void DriveHelperJoints();
 
 	TWeakObjectPtr<AGun> Gun;

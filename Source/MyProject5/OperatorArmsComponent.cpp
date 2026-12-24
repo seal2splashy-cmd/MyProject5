@@ -631,6 +631,44 @@ bool UOperatorArmsComponent::CalibrateRig()
 			AddHelper(Idx(TEXT("wrist_outer")), Idx(TEXT("hand")), WristSide, 1.f);
 		}
 		HelperJoints.Sort([](const FHelperJoint& A, const FHelperJoint& B) { return A.Bone < B.Bone; });
+
+		FlexPads.Reset();
+		for (const TCHAR* X : { TEXT("r"), TEXT("l") })
+		{
+			auto Idx = [&](const TCHAR* Base) { return Ref.FindBoneIndex(FName(*FString::Printf(TEXT("%s_%s"), Base, X))); };
+			auto AddPad = [&](int32 Bone, int32 Prox, int32 Dist, int32 Tip, uint8 Kind)
+			{
+				if (Bone == INDEX_NONE || Prox == INDEX_NONE || Dist == INDEX_NONE || Tip == INDEX_NONE)
+				{
+					return;
+				}
+				FFlexPad P;
+				P.Bone = Bone; P.Prox = Prox; P.Dist = Dist; P.Kind = Kind;
+				P.RestLocal = Local[Bone].GetLocation();
+				P.DistAxisLocal = Local[Tip].GetLocation().GetSafeNormal();
+				const FVector DistCS = CS[Dist].GetRotation().RotateVector(P.DistAxisLocal);
+				// which side of the limb the pad sits on: its offset off the proximal segment's axis, then made
+				// perpendicular to the rest distal direction so the signed bend measures folding towards it
+				const FVector ProxAxis = (CS[Dist].GetLocation() - CS[Prox].GetLocation()).GetSafeNormal();
+				FVector Side = CS[Bone].GetLocation() - CS[Prox].GetLocation();
+				Side -= ProxAxis * FVector::DotProduct(Side, ProxAxis);
+				Side -= DistCS * FVector::DotProduct(Side, DistCS);
+				if (Side.SizeSquared() < 0.01f || P.RestLocal.SizeSquared() < 0.01f)
+				{
+					return;
+				}
+				const FQuat ProxInv = CS[Prox].GetRotation().Inverse();
+				P.RestDistInProx = ProxInv.RotateVector(DistCS);
+				P.PadSideInProx = ProxInv.RotateVector(Side.GetSafeNormal());
+				FlexPads.Add(P);
+			};
+			const int32 Fore = Idx(TEXT("lowerarm_twist_01")) != INDEX_NONE ? Idx(TEXT("lowerarm_twist_01")) : Idx(TEXT("lowerarm"));
+			AddPad(Idx(TEXT("wrist_inner")), Fore, Idx(TEXT("hand")), Idx(TEXT("middle_metacarpal")), 0);
+			AddPad(Idx(TEXT("wrist_outer")), Fore, Idx(TEXT("hand")), Idx(TEXT("middle_metacarpal")), 0);
+			AddPad(Idx(TEXT("upperarm_bicep")), Idx(TEXT("upperarm")), Idx(TEXT("lowerarm")), Idx(TEXT("hand")), 1);
+			AddPad(Idx(TEXT("upperarm_tricep")), Idx(TEXT("upperarm")), Idx(TEXT("lowerarm")), Idx(TEXT("hand")), 2);
+		}
+		UE_LOG(LogTemp, Log, TEXT("OperatorArms: %d flesh pads driven"), FlexPads.Num());
 		UE_LOG(LogTemp, Log, TEXT("OperatorArms: %d MetaHuman helper joints driven"), HelperJoints.Num());
 	}
 
@@ -676,6 +714,44 @@ void UOperatorArmsComponent::DriveHelperJoints()
 					PoseCSValid[j] = 0;
 				}
 			}
+		}
+	}
+}
+
+void UOperatorArmsComponent::DriveFlexPads()
+{
+	if (FlexPads.Num() == 0 || PoseCSValid.Num() != BoneSpaceTransforms.Num() || HelperJointBlend <= 0.f)
+	{
+		return;
+	}
+	for (const FFlexPad& P : FlexPads)
+	{
+		if (!BoneSpaceTransforms.IsValidIndex(P.Bone))
+		{
+			continue;
+		}
+		const FQuat ProxQ = GetBoneCS(P.Prox).GetRotation();
+		const FVector Rest = ProxQ.RotateVector(P.RestDistInProx);
+		const FVector Side = ProxQ.RotateVector(P.PadSideInProx);
+		const FVector Now = GetBoneCS(P.Dist).GetRotation().RotateVector(P.DistAxisLocal);
+		// signed bend from rest: + when the distal segment folds towards the pad's side
+		const float Theta = FMath::Atan2(FVector::DotProduct(Now, Side), FVector::DotProduct(Now, Rest));
+		float Bunch = WristPadBunchCm, Stretch = WristPadStretchCm;
+		if (P.Kind == 1)
+		{
+			Bunch = BicepPeakCm; Stretch = 0.f;
+		}
+		else if (P.Kind == 2)
+		{
+			Bunch = 0.f; Stretch = TricepFlattenCm;
+		}
+		const float A = FMath::Clamp(Theta, -1.6f, 1.6f);
+		const float Cm = A > 0.f ? Bunch * A : Stretch * A;   // A < 0 -> pulls the pad in
+		const FVector Dir = P.RestLocal.GetSafeNormal();
+		BoneSpaceTransforms[P.Bone].SetTranslation(P.RestLocal + Dir * (Cm * HelperJointBlend * 2.f));
+		for (int32 j = P.Bone; j < PoseCSValid.Num(); ++j)
+		{
+			PoseCSValid[j] = 0;
 		}
 	}
 }
@@ -1203,6 +1279,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		bFingerInit[i] = true;
 	}
 	DriveHelperJoints();
+	DriveFlexPads();
 
 	MarkRefreshTransformDirty();
 	RefreshBoneTransforms();
