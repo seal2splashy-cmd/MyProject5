@@ -282,6 +282,13 @@ private:
     UPROPERTY(EditAnywhere, Category = "Gun|Stats")
     float EmptyReloadTime = 2.2f;
 
+    /** Where the gun goes for the mag change (camera-space cm offset and extra rotation): brought in and up into
+     *  the workspace in front of the chest, muzzle a little up, canted so the mag well faces the support hand. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    FVector ReloadPoseOffset = FVector(-6.f, -3.f, -4.f);
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    FRotator ReloadPoseRotation = FRotator(8.f, -6.f, 24.f);
+
     /** 9 mm from a pistol barrel: ~360 m/s. */
     UPROPERTY(EditAnywhere, Category = "Gun|Projectile")
     float MuzzleVelocity = 36000.f;

@@ -745,9 +745,10 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const float ReloadPose = bReloading ? FMath::SmoothStep(0.f, 0.15f, Progress) *
         (1.f - FMath::SmoothStep(0.9f, 1.f, Progress)) : 0.f;
     FTransform Intended = UnobstructedRelativeTransform;
-    Intended.SetLocation(NewLoc + FVector(-4.f, 0.f, -6.f) * ReloadPose);
-    // Pitch and roll are additive in camera space, not the mesh's correction frame.
-    Intended.SetRotation((FRotator(-12.f * ReloadPose, 0.f, -8.f * ReloadPose).Quaternion() * NewQ).GetNormalized());
+    Intended.SetLocation(NewLoc + ReloadPoseOffset * ReloadPose);
+    // Pitch, yaw and roll are additive in camera space, not the mesh's correction frame.
+    Intended.SetRotation((FRotator(ReloadPoseRotation.Pitch * ReloadPose, ReloadPoseRotation.Yaw * ReloadPose,
+        ReloadPoseRotation.Roll * ReloadPose).Quaternion() * NewQ).GetNormalized());
     bWeaponObstructed = IsPoseObstructed(Intended);
     const float TargetRetraction = bWeaponObstructed ? 1.f : 0.f;
     const float Step = Dt / (bWeaponObstructed ? 0.10f : 0.20f);
