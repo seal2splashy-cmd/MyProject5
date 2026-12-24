@@ -474,6 +474,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
 	float HelperJointBlend = 0.5f;
 
+	/** Knuckles: how far the knuckle-top skin markers rise per radian of finger bend (cm), and how far the palm-side
+	 *  crease markers sink. A closed fist shows its knuckles; a flat hand doesn't. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1.5))
+	float KnuckleRiseCm = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
+	float CreaseSinkCm = 0.15f;
+
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
@@ -624,6 +631,11 @@ private:
 		int32 Bone = INDEX_NONE, Child = INDEX_NONE, Parent = INDEX_NONE;   // helper, the bone it rides, the joint's other side
 		FQuat RBone = FQuat::Identity, RChild = FQuat::Identity, RParent = FQuat::Identity;
 		float Weight = 0.5f;
+		// skin markers riding this helper (knuckle tops, palm creases): pushed along their rest offset by
+		// Gain cm per radian of the joint's bend (MetaHuman's pose drivers do the same with fixed poses)
+		int32 Bump[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+		FVector BumpRest[3];
+		float BumpGain[3] = { 0.f, 0.f, 0.f };
 	};
 	TArray<FHelperJoint> HelperJoints;
 	void DriveHelperJoints();

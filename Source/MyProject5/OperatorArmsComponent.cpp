@@ -592,6 +592,30 @@ bool UOperatorArmsComponent::CalibrateRig()
 			{
 				const int32 X = Ref.GetParentIndex(i);
 				AddHelper(i, X, X == INDEX_NONE ? INDEX_NONE : Ref.GetParentIndex(X), 1.f);
+				if (HelperJoints.Num() > 0 && HelperJoints.Last().Bone == i)
+				{
+					// its children: knuckle tops (_mcp/_pip/_dip, back of the hand) rise, palm-side creases (_in) sink
+					FHelperJoint& H = HelperJoints.Last();
+					int32 NB = 0;
+					for (int32 c = i + 1; c < Ref.GetNum() && NB < 3; ++c)
+					{
+						if (Ref.GetParentIndex(c) != i)
+						{
+							continue;
+						}
+						const FString CN = Ref.GetBoneName(c).ToString();
+						const bool bTop = CN.Contains(TEXT("_mcp_")) || CN.Contains(TEXT("_pip_")) || CN.Contains(TEXT("_dip_"));
+						const bool bCrease = CN.Contains(TEXT("_in_"));
+						if (!bTop && !bCrease)
+						{
+							continue;
+						}
+						H.Bump[NB] = c;
+						H.BumpRest[NB] = Local[c].GetLocation();
+						H.BumpGain[NB] = bTop ? 1.f : -1.f;   // scaled by KnuckleRiseCm / CreaseSinkCm at runtime
+						++NB;
+					}
+				}
 			}
 		}
 		for (const TCHAR* X : { TEXT("r"), TEXT("l") })
@@ -629,6 +653,27 @@ void UOperatorArmsComponent::DriveHelperJoints()
 		const FQuat DChild = (GetBoneCS(H.Child).GetRotation() * H.RChild.Inverse()).GetNormalized();
 		const FQuat Q = FQuat::Slerp(DChild, DParent, HelperBlend * H.Weight).GetNormalized() * H.RBone;
 		SetBoneRotationCS(GetBoneName(H.Bone), Q);
+
+		// skin markers: knuckle tops rise and palm creases sink with the joint's bend
+		if (H.Bump[0] != INDEX_NONE && HelperBlend > 0.f)
+		{
+			const float Bend = static_cast<float>(DParent.AngularDistance(DChild));
+			for (int32 k = 0; k < 3; ++k)
+			{
+				const int32 Bi = H.Bump[k];
+				if (Bi == INDEX_NONE || !BoneSpaceTransforms.IsValidIndex(Bi))
+				{
+					continue;
+				}
+				const FVector Dir = H.BumpRest[k].GetSafeNormal();
+				const float Cm = H.BumpGain[k] > 0.f ? KnuckleRiseCm : -CreaseSinkCm;
+				BoneSpaceTransforms[Bi].SetTranslation(H.BumpRest[k] + Dir * (Cm * FMath::Min(Bend, 1.9f)));
+				for (int32 j = Bi; j < PoseCSValid.Num(); ++j)
+				{
+					PoseCSValid[j] = 0;
+				}
+			}
+		}
 	}
 }
 
