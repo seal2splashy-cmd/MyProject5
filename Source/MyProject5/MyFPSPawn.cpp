@@ -659,6 +659,19 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
         Away.Z = 0.f;
         PlanarVelocity += Away.GetSafeNormal() * HitKnockback * Strength;
         LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 7.f * Strength);
+
+        // The blow goes through the body: knees buckle, the arms get shoved and the aim is knocked off
+        BodyDipVel -= 30.f * Strength;
+        if (CameraComponent)
+        {
+            const FVector LocalPush = CameraComponent->GetComponentQuat().UnrotateVector(Away.GetSafeNormal());
+            SwayLocVel += LocalPush * (60.f * Strength) + FVector(0.f, 0.f, -25.f * Strength);
+            SwayRotVel += FVector(FMath::FRandRange(-1.f, 0.4f), -LocalPush.Y, FMath::FRandRange(-1.f, 1.f)) * (90.f * Strength);
+            if (FreeAimActive())
+            {
+                FreeAim += FVector2D(-LocalPush.Y * FreeAimYawDeg, FMath::FRandRange(-0.6f, 0.3f) * FreeAimPitchDeg) * (0.7f * Strength);
+            }
+        }
         if (BodycamLens)
         {
             BodycamLens->ForceGlitch(0.55f * Strength, true);
