@@ -282,6 +282,28 @@ private:
     UPROPERTY(EditAnywhere, Category = "Gun|Stats")
     float EmptyReloadTime = 2.2f;
 
+    // ---- Reload variation (Bodycam: no two reloads are the same, and stressed hands fumble) ----
+    /** Each reload's speed varies by up to +/- this fraction. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload", meta = (ClampMin = 0, ClampMax = 0.5))
+    float ReloadSpeedJitter = 0.1f;
+    /** Tired / scared hands are slower: duration x (1 + this x stress). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload", meta = (ClampMin = 0, ClampMax = 1))
+    float ReloadStressSlowdown = 0.25f;
+    /** Chance the fresh mag misses the well and has to be pulled back and re-seated: calm, and fully stressed. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload", meta = (ClampMin = 0, ClampMax = 1))
+    float ReloadFumbleChance = 0.06f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload", meta = (ClampMin = 0, ClampMax = 1))
+    float ReloadFumbleChanceStressed = 0.4f;
+    /** How long a fumble costs. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload", meta = (ClampMin = 0.1, ClampMax = 2))
+    float ReloadFumbleSeconds = 0.55f;
+    float ReloadCleanDuration = 1.f;   // this reload's length without the fumble
+    float ReloadFumbleDuration = 0.f;  // 0 = clean reload
+    float ReloadFumbleDepth = 0.04f;   // how far back down the path the mag goes on the retry
+public:
+    bool IsReloadFumbling() const;
+private:
+
     /** Where the gun goes for the mag change (camera-space cm offset and extra rotation): brought in and up into
      *  the workspace in front of the chest, muzzle a little up, canted so the mag well faces the support hand. */
     UPROPERTY(EditAnywhere, Category = "Gun|Reload")

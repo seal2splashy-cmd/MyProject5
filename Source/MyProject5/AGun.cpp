@@ -513,10 +513,37 @@ float AGun::GetReloadProgress() const
     const UWorld* World = GetWorld();
     if (!bReloading || !World) return 0.f;
     const FTimerManager& Timers = World->GetTimerManager();
-    const float Duration = Timers.GetTimerRate(TimerHandle_Reload);
     const float Elapsed = Timers.GetTimerElapsed(TimerHandle_Reload);
-    return Duration > UE_SMALL_NUMBER && Elapsed >= 0.f
-        ? FMath::Clamp(Elapsed / Duration, 0.f, 1.f) : 0.f;
+    const float D0 = ReloadCleanDuration;
+    if (D0 <= UE_SMALL_NUMBER || Elapsed < 0.f)
+    {
+        return 0.f;
+    }
+    // Choreography phase. A fumble is a hitch while the mag goes into the well: it stops short, comes back a
+    // little and goes in again; the rest of the reload then carries on where it left off.
+    const float F = ReloadFumbleDuration;
+    const float HitchAt = 0.69f * D0;
+    if (F <= 0.f || Elapsed <= HitchAt)
+    {
+        return FMath::Clamp(Elapsed / D0, 0.f, 1.f);
+    }
+    if (Elapsed < HitchAt + F)
+    {
+        const float U = (Elapsed - HitchAt) / F;
+        // back off (first 40%), hover/jiggle, push in again
+        const float Back = FMath::Sin(UE_PI * FMath::Clamp(U / 0.85f, 0.f, 1.f));
+        const float Jiggle = 0.006f * FMath::Sin(U * 2.f * UE_PI * 4.f) * Back;
+        return FMath::Clamp(0.69f - ReloadFumbleDepth * Back + Jiggle, 0.f, 1.f);
+    }
+    return FMath::Clamp((Elapsed - F) / D0, 0.f, 1.f);
+}
+
+bool AGun::IsReloadFumbling() const
+{
+    const UWorld* World = GetWorld();
+    if (!bReloading || !World || ReloadFumbleDuration <= 0.f) return false;
+    const float Elapsed = World->GetTimerManager().GetTimerElapsed(TimerHandle_Reload);
+    return Elapsed > 0.69f * ReloadCleanDuration && Elapsed < 0.69f * ReloadCleanDuration + ReloadFumbleDuration;
 }
 
 void AGun::StartReload()
@@ -537,11 +564,18 @@ void AGun::StartReload()
 
     bReloading = true;
     bEmptyReload = !bRoundChambered;
+    // Every reload is a little different; stress makes it slower and sometimes the mag misses the well
+    const float Base = bEmptyReload ? EmptyReloadTime : ReloadTime;
+    const float Speed = FMath::FRandRange(1.f - ReloadSpeedJitter, 1.f + ReloadSpeedJitter);
+    ReloadCleanDuration = Base / Speed * (1.f + ReloadStressSlowdown * Fatigue01);
+    const float FumbleP = FMath::Lerp(ReloadFumbleChance, ReloadFumbleChanceStressed, Fatigue01);
+    ReloadFumbleDuration = FMath::FRand() < FumbleP ? ReloadFumbleSeconds * FMath::FRandRange(0.8f, 1.3f) : 0.f;
+    ReloadFumbleDepth = FMath::FRandRange(0.025f, 0.05f);
     // An empty reload ends with the slide being released, so it takes longer (sound stretched to match)
-    PlayGunSound(ReloadSound, 0.9f, 0.f, bEmptyReload ? 0.85f : 1.05f);
+    PlayGunSound(ReloadSound, 0.9f, 0.f, (bEmptyReload ? 0.85f : 1.05f) * Base / ReloadCleanDuration);
     AEnemy::ReportNoise(this, GetActorLocation(), ReloadNoiseRange, GetOwner());
     GetWorld()->GetTimerManager().SetTimer(TimerHandle_Reload, this, &AGun::FinishReload,
-        bEmptyReload ? EmptyReloadTime : ReloadTime, false);
+        ReloadCleanDuration + ReloadFumbleDuration, false);
 }
 
 void AGun::FinishReload()
