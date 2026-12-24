@@ -491,6 +491,23 @@ def main():
     pieces, g, notes = plan_all()
     for n in notes:
         warn(n)
+    # structural pieces whose mesh has no simple collision get an invisible blocker (as the shell does)
+    saved = B.ZONES
+    B.ZONES = B.ZONES + zones7("upper") + zones7("sub")
+    try:
+        bplan = B.ShellPlan([])
+        bplan.label = B.Labeller()
+        for p in list(pieces):
+            if p["kind"] in ("wall", "floor", "ceiling", "pillar") and p["collide"]:
+                mesh = B.load_mesh(p["mesh"])
+                if mesh is not None and not B.has_simple_collision(p["mesh"], mesh):
+                    B.collision_blocker_for(p, bplan)
+        for q in bplan.pieces:
+            q["sub"] = "Expansion"
+        pieces = pieces + bplan.pieces
+        log("%d collision blockers for structure without simple collision" % len(bplan.pieces))
+    finally:
+        B.ZONES = saved
     spawned = 0
     with unreal.ScopedSlowTask(len(pieces), "A-07 expansion") as task:
         task.make_dialog(True)
