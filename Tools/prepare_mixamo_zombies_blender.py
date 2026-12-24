@@ -71,6 +71,14 @@ def import_fbx(path):
     bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False, ignore_leaf_bones=False)
     new = [o for o in bpy.data.objects if o not in before]
     arm = next(o for o in new if o.type == "ARMATURE")
+    # bake the importer's Y-up -> Z-up rotation into the bones: Unreal drops the "Armature" node's own
+    # transform, so a rotation left on the object would lay the character on its side in Unreal
+    if any(abs(a) > 1e-4 for a in arm.rotation_euler):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in new:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = arm
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
     return arm
 
 
@@ -136,7 +144,7 @@ def export(objs, path, anim):
                              add_leaf_bones=False, use_armature_deform_only=False, armature_nodetype="NULL",
                              bake_anim=anim, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
                              bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0,
-                             apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE")
+                             apply_unit_scale=True, global_scale=1.0, axis_forward="-Y", axis_up="Z", mesh_smooth_type="FACE")
 
 
 def bone_boxes(arm):
@@ -218,7 +226,7 @@ def combined(report):
                              add_leaf_bones=False, use_armature_deform_only=False, armature_nodetype="NULL",
                              bake_anim=True, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=True,
                              bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0,
-                             apply_unit_scale=True, global_scale=1.0)
+                             apply_unit_scale=True, global_scale=1.0, axis_forward="-Y", axis_up="Z")
     # check: the takes come back
     reset()
     bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False, ignore_leaf_bones=False)
