@@ -581,6 +581,15 @@ private:
     float BreathHeadCm = 0.7f;
     UPROPERTY(EditAnywhere, Category = "Camera|Body")
     float BreathHeadDeg = 0.35f;
+    /** Crouching sinks the head past the crouch height and back (cm/s into the leg spring); standing overshoots by half. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float CrouchSettleCmPerSec = 35.f;
+    /** Turning on the spot this far (deg) makes the feet shuffle round: a quiet step, a small dip. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Body")
+    float TurnShuffleDegrees = 55.f;
+    float ShuffleYawAccum = 0.f;
+    float LastShuffleYaw = 0.f;
+    bool bHasShuffleYaw = false;
     float BodyDipZ = 0.f;
     float BodyDipVel = 0.f;
 

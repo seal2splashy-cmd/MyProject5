@@ -1150,6 +1150,33 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		TriggerReady = FMath::FInterpConstantTo(TriggerReady, Want, Dt, 1.f / Travel);
 	}
 
+	// Living hands: occasional re-grips while idle, and the support hand always re-seats after a reload
+	{
+		const AGun* G = Gun.Get();
+		const UWorld* World = GetWorld();
+		const float Since = (G && World) ? static_cast<float>(World->GetTimeSeconds()) - G->GetLastFireTime() : 1.e6f;
+		const bool bReloadingNow = G && G->IsReloading();
+		for (int32 i = 0; i < 2; ++i)
+		{
+			RegripTime[i] += Dt;
+			RegripCountdown[i] -= Dt;
+			if (RegripCountdown[i] <= 0.f)
+			{
+				const bool bCalm = Since > 2.f && !bReloadingNow && TriggerReady < 0.5f;
+				if (bCalm && RegripTime[i] > 1.f)
+				{
+					RegripTime[i] = 0.f;
+				}
+				RegripCountdown[i] = FMath::FRandRange(RegripIntervalSeconds.X, FMath::Max(RegripIntervalSeconds.X, RegripIntervalSeconds.Y));
+			}
+		}
+		if (bWasReloading && !bReloadingNow)
+		{
+			RegripTime[1] = -0.1f;   // left (support) hand settles back onto the grip
+		}
+		bWasReloading = bReloadingNow;
+	}
+
 	FHandTarget Targets[2];
 	int32 Sources[2];
 	GatherTargets(Targets, Sources);
@@ -1932,6 +1959,15 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			{
 				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.FingerR, Sign, MaxBend, ContactPadCompress, Bend);
 			}
+			if (const float Lift = RegripLift(SideIdx, d); Lift > 0.f)
+			{
+				// lifting off the grip only opens the joints, so it can never push a finger into the gun
+				static const float JointShare[3] = { 1.f, 0.7f, 0.4f };
+				for (int32 j = 0; j < 3; ++j)
+				{
+					Bend[j] = FMath::Max(0.f, Bend[j] - FMath::DegreesToRadians(RegripLiftDegrees) * JointShare[j] * Lift);
+				}
+			}
 			for (int32 j = 0; j < 3; ++j)
 			{
 				Bend[j] = FilterFinger(SideIdx, d, j, Bend[j]);
@@ -2115,6 +2151,19 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				C.TransformVectorNoScale(HandFwd), C.TransformVectorNoScale(FVector::CrossProduct(Axis, HandFwd).GetSafeNormal()), false);
 		}
 	}
+}
+
+float UOperatorArmsComponent::RegripLift(int32 SideIdx, int32 Digit) const
+{
+	// pinky first, rolling towards the index; the thumb and the trigger finger stay put
+	const bool bTriggerFinger = SideIdx == 0 && Digit == Index;
+	if (Digit == Thumb || bTriggerFinger || SideIdx < 0 || SideIdx > 1)
+	{
+		return 0.f;
+	}
+	const float Delay = (Pinky - Digit) * 0.06f;
+	const float U = (RegripTime[SideIdx] - Delay) / 0.32f;
+	return (U > 0.f && U < 1.f) ? FMath::Sin(UE_PI * U) : 0.f;
 }
 
 float UOperatorArmsComponent::FilterFinger(int32 SideIdx, int32 Digit, int32 Joint, float Target)

@@ -425,6 +425,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 4))
 	float IndexedRaiseCm = 1.4f;
 
+	/** Living hands: every so often (when you're not shooting) a hand re-seats its grip - the fingers lift off and
+	 *  close again one after another, pinky first. Seconds between re-grips (random in this range), and lift (deg). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
+	FVector2D RegripIntervalSeconds = FVector2D(5.f, 12.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
+	float RegripLiftDegrees = 16.f;
+
 	// ---------------- Melee contact grip ----------------
 	/** Melee handles use the contact grip too: palm flat against the round handle (measured palm depth),
 	 *  each finger bone closes until it touches, thumb wrapped over the fingers (offline: grip3.solve_handle). */
@@ -647,6 +654,10 @@ private:
 	bool bHasLastHand[2] = { false, false };
 	float LastDt = 1.f / 60.f;
 	float TriggerReady = 0.f;   // 0 = finger on the frame, 1 = on the trigger
+	float RegripCountdown[2] = { 4.f, 7.f };
+	float RegripTime[2] = { 10.f, 10.f };   // seconds since this hand's re-grip started (>= 1 = idle)
+	bool bWasReloading = false;
+	float RegripLift(int32 SideIdx, int32 Digit) const;   // 0..1 lift of this finger right now
 
 	// finger joint springs: bend state per side, digit, joint (radians, relative to each solve's own zero)
 	float FingerBend[2][NumDigits][3] = {};

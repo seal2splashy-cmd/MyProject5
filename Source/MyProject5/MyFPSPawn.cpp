@@ -291,8 +291,33 @@ void AMyFPSPawn::UpdateFootsteps()
     // One step per head-bob cycle, landing on the bottom of the bob (sin = -1 at 1.5 pi)
     if (!bEnableHeadBob || !bIsOnGround || bIsSliding)
     {
+        bHasShuffleYaw = false;
         return;
     }
+
+    // Turning on the spot: the feet have to shuffle round under you every so often
+    if (const AController* C = GetController())
+    {
+        const float Yaw = static_cast<float>(C->GetControlRotation().Yaw);
+        if (bHasShuffleYaw && PlanarVelocity.SizeSquared() < FMath::Square(40.f))
+        {
+            ShuffleYawAccum += FMath::Abs(FMath::FindDeltaAngleDegrees(LastShuffleYaw, Yaw));
+            if (ShuffleYawAccum > TurnShuffleDegrees)
+            {
+                ShuffleYawAccum = 0.f;
+                PlayFootstep(bIsCrouching ? 0.15f : 0.35f);
+                BodyDipVel -= 9.f;
+                KickGun(0.35f, false);
+            }
+        }
+        else
+        {
+            ShuffleYawAccum = 0.f;
+        }
+        LastShuffleYaw = Yaw;
+        bHasShuffleYaw = true;
+    }
+
     const int32 StepIndex = FMath::FloorToInt((HeadBobTimer + 0.5f * UE_PI) / (2.f * UE_PI));
     if (StepIndex != LastStepIndex)
     {
@@ -1429,6 +1454,7 @@ void AMyFPSPawn::ToggleCrouch()
         TargetCapsuleHalfHeight = StandingHalfHeight;
         TargetCameraZ = 60.f;
         DesiredSpeed = bIsRunning ? RunSpeed : WalkSpeed;
+        BodyDipVel += CrouchSettleCmPerSec * 0.5f;   // standing up overshoots a touch, then settles
     }
     else
     {
@@ -1437,6 +1463,8 @@ void AMyFPSPawn::ToggleCrouch()
         TargetCameraZ = 40.f;
         DesiredSpeed = CrouchSpeed;
         bIsRunning = false;
+        BodyDipVel -= CrouchSettleCmPerSec;           // dropping into a crouch sinks past it and comes back up
+        KickGun(0.6f, false);
     }
 }
 
