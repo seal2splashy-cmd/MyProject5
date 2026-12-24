@@ -51,7 +51,7 @@ MOON_ANGLE_DEG = 0.52        # real angular diameter -> correct soft shadow penu
 SKY_LIGHT_INTENSITY = 0.45   # dark: interiors get next to no sky bounce (bodycam look: pools of light)
 ADD_CLOUDS = True            # overcast storm deck; ~1 ms on a 5080. False for pure interiors.
 
-EXPOSURE_MIN_EV100 = 0.5     # the camera won't brighten a dark corridor past this: between the lamps it's
+EXPOSURE_MIN_EV100 = 1.5     # the camera won't brighten a dark corridor past this: between the lamps it's
                              # black and the torch does the work (Bodycam reference: hard pools, real dark)
 EXPOSURE_MAX_EV100 = 7.5     # brightest: a well-lit fluorescent room ~EV 6-8
 EXPOSURE_LOW_PERCENT = 70.0  # meter on the lit part of the frame (the dark stays dark)
