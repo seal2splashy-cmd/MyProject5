@@ -174,7 +174,7 @@ EXTRA_ROUTES = [
 #   stalker - watches from the control room window, keeps out of sight, hunts you on the upper floor
 #   yard    - in the treeline at the yard; comes out when you signal extraction
 ENEMIES = [
-    ("EXP_Husk_Showers", "husk", 6080, 2480, 0.0, 200.0, "ambush"),
+    ("EXP_Husk_Showers", "husk", 6080, 2480, 0.0, 40.0, "ambush"),      # facing the corner
     ("EXP_Husk_Sump", "husk", 7800, -2000, SUB_Z, 0.0, "crawler"),
     ("EXP_Rogue_ControlRoom", "rogue", 11330, -760, UPPER_Z, 180.0, "stalker"),
     ("EXP_Husk_Yard", "husk", 18300, 300, 0.0, 200.0, "yard"),

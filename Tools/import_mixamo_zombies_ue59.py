@@ -256,6 +256,32 @@ def make_retargeter(src_rig, dst_rig, src_mesh, dst_mesh):
                 log("retargeter: %s" % fn)
             except Exception as exc:
                 warn("retargeter %s: %s" % (fn, exc))
+    # the Root Motion op copies the pelvis height into the root bone and leaves the pelvis ~14 cm under it; the
+    # MetaHuman bodies play the clips with the root at its reference pose (no root motion), so that op would
+    # sink them to the waist: turn it off and the pelvis keeps its own height
+    try:
+        n_ops = ctrl.get_num_retarget_ops()
+        names = []
+        for i in range(n_ops):
+            try:
+                nm = str(ctrl.get_op_name(i))
+            except Exception:
+                nm = "op%d" % i
+            names.append(nm)
+            if "root" in nm.lower() and "motion" in nm.lower():
+                done = False
+                for args in ((unreal.Name(nm), False), (i, False), (nm, False)):
+                    try:
+                        ctrl.set_retarget_op_enabled(*args)
+                        done = True
+                        break
+                    except Exception:
+                        continue
+                log("retargeter: %s %s" % (nm, "disabled" if done else "could NOT be disabled"))
+        log("retargeter ops: %s" % ", ".join(names))
+        REPORT["ops"] = names
+    except Exception as exc:
+        warn("retargeter ops: %s" % exc)
     try:
         fuzzy = unreal.AutoMapChainType.FUZZY
     except Exception:
@@ -372,7 +398,12 @@ def write_manifest(paths, meta=None):
 
 def main():
     try:
-        src_mesh, meta = import_clips()
+        if "--retarget-only" in getattr(__import__("sys"), "argv", []):
+            src_mesh = eal.load_asset(ROOT_DIR + "/SK_AH_ZombieRig")
+            cj = os.path.join(PROCESSED, "zombie_clips.json")
+            meta = json.load(open(cj)) if os.path.isfile(cj) else {"clips": []}
+        else:
+            src_mesh, meta = import_clips()
         if src_mesh is None:
             return
         dst_mesh = eal.load_asset(TARGET_BODY)
