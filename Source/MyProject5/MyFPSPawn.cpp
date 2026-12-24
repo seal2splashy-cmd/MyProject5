@@ -1261,12 +1261,13 @@ float AMyFPSPawn::ConsumeFreeAim(float InputValue, bool bYaw)
     const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
     // pitch input: LookUp is mapped Scale -1 and UE's pitch scale is negative, so view-up degrees = -Value * scale
     const float Deg = bYaw ? InputValue * FreeAimInputToDeg : -InputValue * FreeAimInputToDeg;
-    float& Axis = bYaw ? FreeAim.X : FreeAim.Y;
-    const float Other = bYaw ? FreeAim.Y / B : FreeAim.X / A;
+    FVector2D::FReal& Axis = bYaw ? FreeAim.X : FreeAim.Y;
+    const float Other = static_cast<float>(bYaw ? FreeAim.Y / B : FreeAim.X / A);
     const float Lim = (bYaw ? A : B) * FMath::Sqrt(FMath::Max(0.f, 1.f - Other * Other));   // elliptical deadzone
-    const float Old = Axis;
-    Axis = FMath::Clamp(Old + Deg, -Lim, Lim);
-    const float Excess = Deg - (Axis - Old);   // what the gun couldn't take turns the view
+    const float Old = static_cast<float>(Axis);
+    const float New = FMath::Clamp(Old + Deg, -Lim, Lim);
+    Axis = New;
+    const float Excess = Deg - (New - Old);   // what the gun couldn't take turns the view
     return bYaw ? Excess / FreeAimInputToDeg : -Excess / FreeAimInputToDeg;
 }
 
@@ -1283,7 +1284,7 @@ void AMyFPSPawn::UpdateFreeAim(float DeltaTime)
         // keep inside the (aim-shrunk) deadzone; while walking the body squares up to the gun little by little
         const float S = FMath::Lerp(1.f, FreeAimAimedScale, AimAlpha);
         const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
-        const float R = FMath::Sqrt(FMath::Square(Wanted.X / A) + FMath::Square(Wanted.Y / B));
+        const float R = static_cast<float>(FMath::Sqrt(FMath::Square(Wanted.X / A) + FMath::Square(Wanted.Y / B)));
         if (R > 1.f)
         {
             Wanted /= R;
@@ -1299,13 +1300,13 @@ void AMyFPSPawn::UpdateFreeAim(float DeltaTime)
     const FVector2D Moved = FreeAim - Wanted;
     if (PC && !Moved.IsNearlyZero(0.0001f) && FreeAimInputToDeg > KINDA_SMALL_NUMBER && !bIsDead)
     {
-        AddControllerYawInput(Moved.X / FreeAimInputToDeg);
-        AddControllerPitchInput(-Moved.Y / FreeAimInputToDeg);
+        AddControllerYawInput(static_cast<float>(Moved.X / FreeAimInputToDeg));
+        AddControllerPitchInput(static_cast<float>(-Moved.Y / FreeAimInputToDeg));
     }
     FreeAim = Wanted;
     if (CurrentGun)
     {
-        CurrentGun->SetFreeAim(FRotator(FreeAim.Y, FreeAim.X, 0.f));
+        CurrentGun->SetFreeAim(FRotator(static_cast<float>(FreeAim.Y), static_cast<float>(FreeAim.X), 0.f));
     }
 }
 
