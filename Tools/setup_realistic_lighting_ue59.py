@@ -48,32 +48,33 @@ MOON_LUX = 0.8               # bright full moon is ~0.3 lux; a little more so th
 MOON_TEMPERATURE = 7000.0    # physically ~4100 K, but the eye sees moonlight as cool (Purkinje shift)
 MOON_PITCH, MOON_YAW = -38.0, 215.0
 MOON_ANGLE_DEG = 0.52        # real angular diameter -> correct soft shadow penumbra
-SKY_LIGHT_INTENSITY = 1.0
+SKY_LIGHT_INTENSITY = 0.45   # dark: interiors get next to no sky bounce (bodycam look: pools of light)
 ADD_CLOUDS = True            # overcast storm deck; ~1 ms on a 5080. False for pure interiors.
 
-EXPOSURE_MIN_EV100 = -1.0    # darkest scene the eye adapts to: darker stays dark (needs the torch)
+EXPOSURE_MIN_EV100 = 0.5     # the camera won't brighten a dark corridor past this: between the lamps it's
+                             # black and the torch does the work (Bodycam reference: hard pools, real dark)
 EXPOSURE_MAX_EV100 = 7.5     # brightest: a well-lit fluorescent room ~EV 6-8
-EXPOSURE_LOW_PERCENT = 60.0  # meter on the lit part of the frame
+EXPOSURE_LOW_PERCENT = 70.0  # meter on the lit part of the frame (the dark stays dark)
 EXPOSURE_HIGH_PERCENT = 95.0
 EXPOSURE_SPEED_UP = 2.0      # dark -> bright (stops/s)
-EXPOSURE_SPEED_DOWN = 0.6    # bright -> dark: slow, like eyes
+EXPOSURE_SPEED_DOWN = 0.45   # bright -> dark: slow, like a cheap sensor walking out of a lit room
 EXPOSURE_BIAS = 0.0
 LOCAL_HIGHLIGHT_CONTRAST = 0.7
 LOCAL_SHADOW_CONTRAST = 1.0  # 1 = don't lift shadows
 
-FOG_DENSITY = 0.015
+FOG_DENSITY = 0.02           # dusty air: every lamp hangs in its own haze
 FOG_HEIGHT_FALLOFF = 0.2
 FOG_INSCATTER = (0.0015, 0.0018, 0.0022)   # nits: night air barely glows on its own
 VOLUMETRIC_FOG_DISTANCE = 6000.0
-VOLUMETRIC_FOG_SCATTERING = 0.6            # forward scattering: beams look like beams
+VOLUMETRIC_FOG_SCATTERING = 0.7            # forward scattering: beams and light cones look like beams
 
 # fixture types: lumens, temperature K (None = keep a colour), colour, source radius, length (cm), radius cap
 FIXTURES = {
-    "fluorescent":  dict(lumens=3000.0, kelvin=4300.0, colour=None, radius=1.3, length=118.0, atten=1400.0),
+    "fluorescent":  dict(lumens=3000.0, kelvin=4300.0, colour=None, radius=1.3, length=118.0, atten=950.0),
     "led_panel":    dict(lumens=3600.0, kelvin=5000.0, colour=None, radius=30.0, length=0.0, atten=1400.0),
-    "incandescent": dict(lumens=800.0, kelvin=2700.0, colour=None, radius=3.0, length=0.0, atten=900.0),
+    "incandescent": dict(lumens=900.0, kelvin=2700.0, colour=None, radius=3.0, length=0.0, atten=750.0),
     "sodium":       dict(lumens=6000.0, kelvin=2000.0, colour=None, radius=6.0, length=12.0, atten=3000.0),
-    "emergency":    dict(lumens=250.0, kelvin=None, colour=(1.0, 0.06, 0.03), radius=4.0, length=0.0, atten=900.0),
+    "emergency":    dict(lumens=180.0, kelvin=None, colour=(1.0, 0.06, 0.03), radius=4.0, length=0.0, atten=600.0),
     "moonfill":     dict(lumens=600.0, kelvin=6500.0, colour=None, radius=60.0, length=0.0, atten=2500.0),
 }
 KEYWORDS = [   # first match wins, checked against the label + tags (lower case)

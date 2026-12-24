@@ -53,11 +53,35 @@ if "STUB" not in dir(unreal):
 TAG = "[PhotoA07 Dress]"
 DRESS_TAG = "AH_Photoreal_Dressing"
 SEED = 2612
-WORKING_RATIO = 0.25          # fixtures that still work
+WORKING_RATIO = 0.16          # room fixtures that still work (most of the facility is dark)
+POOL_SPACING = 1250.0         # corridors: one working fixture every ~12 m, a hard pool of light between dark
+POOL_FLICKER = 0.35           # of those, how many flicker
 FLICKER_RATIO = 0.5           # of Admin's working lights, how many flicker (AH_FlickerLight)
-DECAL_WALL_PER_M = 0.5        # wall decals per metre of wall face (the sample's hallways: ~0.6-1.0)
-DECAL_FLOOR_PER_M2 = 0.07     # floor cracks (Ind_Decal_Concrete_Crack_20), dirt, mud, oil
-DECAL_CEIL_PER_M2 = 0.05
+DECAL_WALL_PER_M = 0.8        # wall decals per metre of wall face (the sample's hallways: ~0.6-1.0; grimier now)
+DECAL_FLOOR_PER_M2 = 0.12     # floor cracks (Ind_Decal_Concrete_Crack_20), dirt, mud, oil
+DECAL_CEIL_PER_M2 = 0.08
+# Extra Fab / Megascans packs the user adds (anything under /Game/Fab): picked up by name, placed by style.
+# category: (name keywords, styles it goes in, per metre of wall face, collide, offset from the wall cm)
+FAB_ROOT = "/Game/Fab"
+FAB_RULES = [
+    ("restroom", ("toilet", "urinal", "sink", "basin", "washbasin", "bathtub", "bidet"),
+     ("medical",), 0.22, True, None),
+    ("trashbag", ("trash_bag", "trashbag", "garbage_bag", "bin_bag", "plastic_bag"),
+     ("admin_hall", "a07_corridor", "tunnel", "plant", "storage", "office", "chamber"), 0.05, False, None),
+    ("barrel", ("barrel", "drum", "oil_drum"), ("plant", "tunnel", "chamber"), 0.05, True, None),
+    ("furniture", ("chair", "table", "mattress", "bed", "sofa", "couch", "nightstand", "drawer", "wardrobe",
+                   "cabinet", "dresser", "stool"),
+     ("storage", "office", "observation", "server"), 0.08, True, None),
+    ("rubble", ("rubble", "debris", "chunk", "brick", "concrete_piece", "broken"),
+     ("admin_hall", "a07_corridor", "tunnel", "plant", "chamber", "storage", "airlock"), 0.25, False, (8, 80)),
+    ("trash", ("trash", "garbage", "can_", "bottle", "cup", "paper", "newspaper", "wrapper", "food", "crumpled",
+               "litter", "carton", "box_food", "pizza", "soda", "plastic"),
+     ("admin_hall", "a07_corridor", "tunnel", "plant", "storage", "office", "medical", "server", "chamber",
+      "observation", "airlock", "lab"), 0.45, False, (6, 70)),
+]
+FAB_MAX_SIZE = 420.0          # cm: anything bigger isn't a prop (buildings, terrain, whole rooms)
+FAB_NAMES = []                # filled in main() from the asset registry
+
 SET_DOOR_LOOK = True          # AHDoor LeafMaterial / FrameMaterial -> kit materials (looks only)
 
 DC = "/Game/DerelictCorridor"
@@ -117,8 +141,8 @@ GRAFFITI = {"help": "Urb_Decal_Graffiti_Help_01/MI_Urb_Decal_Graffiti_Help_01_A"
 # room styles that get services (pipes / cables) and how dense the scatter is
 SERVICES = {"admin_hall": "cables", "a07_corridor": "both", "plant": "both", "chamber": "both", "tunnel": "both",
             "airlock": "pipes", "server": "cables", "storage": "cables"}
-SCATTER = {"admin_hall": 0.6, "office": 0.35, "lab": 0.3, "server": 0.3, "storage": 0.6, "medical": 0.3,
-           "plant": 0.8, "a07_corridor": 0.8, "airlock": 0.4, "observation": 0.4, "chamber": 1.0, "tunnel": 1.0}
+SCATTER = {"admin_hall": 0.95, "office": 0.6, "lab": 0.55, "server": 0.5, "storage": 0.9, "medical": 0.55,
+           "plant": 1.1, "a07_corridor": 1.1, "airlock": 0.6, "observation": 0.6, "chamber": 1.2, "tunnel": 1.3}
 # per style: wall-lined furniture (mesh, weight, collide, mount)  mount: floor | wall_z<cm>
 FURNITURE = {
     "office": [("SM_Urb_Office_Heater_White_Old_01", 2, True, "floor"), ("SM_Ind_Ware_Storage_Cabinet_Metal_Rusty_01", 2, True, "floor"),
@@ -784,6 +808,49 @@ class Dress(object):
                     self.add(zone, "CeilingVent", "SM_CeilingVent_01", loc, (180.0, 0.0, 0.0), (2.2, 2.2, 2.2), collide=False)
 
     # -------------------------------------------------------------- scatter + floor bits
+    def fab_extras(self):
+        """Props from the user's extra Fab packs (FAB_NAMES, by name keyword) along the wall faces."""
+        if not FAB_NAMES:
+            return
+        cats = {}
+        for name in FAB_NAMES:
+            low = name.lower()
+            for cat, keys, styles, per_m, collide, off in FAB_RULES:
+                if any(k in low for k in keys):
+                    b = local_bounds(name)
+                    if b is None:
+                        break
+                    size = [b[1][i] - b[0][i] for i in range(3)]
+                    if max(size) > FAB_MAX_SIZE or min(size[0], size[1]) < 0.5:
+                        break
+                    cats.setdefault(cat, []).append(name)
+                    break
+        if not cats:
+            return
+        self.notes.append("fab extras: " + ", ".join("%s %d" % (c, len(v)) for c, v in sorted(cats.items())))
+        for cat, keys, styles, per_m, collide, off in FAB_RULES:
+            meshes = cats.get(cat)
+            if not meshes:
+                continue
+            for f in self.faces:
+                if f["zone"][6] not in styles or f["window"]:
+                    continue
+                rng = random.Random(h32(SEED, "fab", cat, f["zone"][0], round(f["L"]["line"]), round(f["a"]), f["side"]))
+                length = f["b"] - f["a"]
+                n = int(length / 100.0 * per_m + rng.random())
+                for _ in range(n):
+                    m = rng.choice(meshes)
+                    b = local_bounds(m)
+                    depth = (b[1][1] - b[0][1]) * 0.5
+                    t = rng.uniform(f["a"], f["b"])
+                    if off is None:          # furniture / fixtures: back against the wall, facing the room
+                        xy = self.face_point(f, t, depth + 2.0)
+                        yaw = yaw_facing(f["n"])
+                    else:                    # litter: lying about near the wall, any angle
+                        xy = self.face_point(f, t, depth + rng.uniform(*off))
+                        yaw = rng.uniform(0, 360)
+                    self.prop(f["zone"], "Fab" + cat.capitalize(), m, xy, yaw, collide=collide, occupy=collide)
+
     def scatter(self):
         for f in self.faces:
             style = f["zone"][6]
@@ -1039,15 +1106,27 @@ class Dress(object):
                     zl = ceil - 30.0
                 self.moves.append((r["label"], (xy[0], xy[1], zl), (0.0, 0.0, yaw), kind))
             free = [i for i in range(len(spots)) if i not in used]
-            rng.shuffle(free)
-            n_work = int(round(len(free) * WORKING_RATIO))
-            if style in ("storage",) or (not a07 and n_work == 0 and len(free) > 2):
-                n_work = 0 if style == "storage" else 1          # the store with the body stays dark: torch
-            working = set(free[:n_work])
+            corridor = style in ("admin_hall", "a07_corridor", "tunnel")
+            if corridor:
+                # pools of light: one working fixture every POOL_SPACING along the corridor, never two in a row
+                # (spots run along it in order), plus the kept gameplay lights already in `used`
+                step = max(2, int(round(POOL_SPACING / 420.0)))
+                k0 = rng.randrange(step)
+                working = set(i for i in free if (i - k0) % step == 0)
+            else:
+                rng.shuffle(free)
+                n_work = int(round(len(free) * WORKING_RATIO))
+                if style in ("storage",) or (not a07 and n_work == 0 and len(free) > 2):
+                    n_work = 0 if style == "storage" else 1          # the store with the body stays dark: torch
+                working = set(free[:n_work])
             for i in free:
                 xy, yaw = spots[i]
                 w = i in working
-                role = ("powered" if a07 else ("flicker" if rng.random() < FLICKER_RATIO else None)) if w else None
+                if corridor and w:
+                    fl = rng.random() < POOL_FLICKER
+                    role = "flicker" if fl else ("powered" if a07 else None)
+                else:
+                    role = ("powered" if a07 else ("flicker" if rng.random() < FLICKER_RATIO else None)) if w else None
                 if style in ("plant", "storage", "chamber"):
                     self.pendant(zone, xy[0], xy[1], w, role, ceil, big=(style == "chamber"))
                 else:
@@ -1128,6 +1207,7 @@ class Dress(object):
         self.furniture()
         self.services()
         self.scatter()
+        self.fab_extras()
         self.decals()
         self.story_graffiti()
         self.puddles()
@@ -1252,6 +1332,16 @@ def main():
                          % (TAG, B.DST_MAP, world.get_name() if world else "none"))
         return None
     B.KIT.index()
+    del FAB_NAMES[:]
+    try:
+        if unreal.EditorAssetLibrary.does_directory_exist(FAB_ROOT):
+            before = set(B.KIT.paths)
+            B.KIT.index(FAB_ROOT)
+            FAB_NAMES.extend(sorted(n for n, p in B.KIT.paths.items() if p.startswith(FAB_ROOT + "/")
+                                    and (n not in before or B.KIT.paths[n].startswith(FAB_ROOT + "/"))))
+            log("extra Fab packs: %d static meshes under %s" % (len(FAB_NAMES), FAB_ROOT))
+    except Exception as exc:  # noqa: BLE001
+        warn("couldn't index %s (%s)" % (FAB_ROOT, exc))
     removed = B.delete_tagged(actors_sub, DRESS_TAG)
     if removed:
         log("re-run: removed %d dressing actors from the last run" % removed)
