@@ -66,19 +66,60 @@ def reset():
     bpy.context.scene.render.fps = 30
 
 
+def fcurves_of(act):
+    """Every F-curve of an action (Blender 4.4+ layered actions keep them in channel bags)."""
+    out = list(getattr(act, "fcurves", []) or [])
+    for layer in getattr(act, "layers", []) or []:
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", []) or []:
+                out += list(bag.fcurves)
+    return out
+
+
+def _probe(arm, names=("mixamorig:Hips", "mixamorig:Head", "mixamorig:LeftHand")):
+    sc = bpy.context.scene
+    out = []
+    if arm.animation_data and arm.animation_data.action:
+        a, b = arm.animation_data.action.frame_range
+        frames = [int(a), int((a + b) // 2), int(b)]
+    else:
+        frames = [sc.frame_current]
+    for f in frames:
+        sc.frame_set(f)
+        out += [(arm.matrix_world @ arm.pose.bones[n].head).copy() for n in names]
+    return out
+
+
 def import_fbx(path):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False, ignore_leaf_bones=False)
     new = [o for o in bpy.data.objects if o not in before]
     arm = next(o for o in new if o.type == "ARMATURE")
-    # bake the importer's Y-up -> Z-up rotation into the bones: Unreal drops the "Armature" node's own
-    # transform, so a rotation left on the object would lay the character on its side in Unreal
-    if any(abs(a) > 1e-4 for a in arm.rotation_euler):
+    # bake the importer's Y-up -> Z-up rotation and the 0.01 cm scale into the bones: Unreal drops the
+    # "Armature" node's own transform, so anything left on the object would lay the character on its side
+    # (rotation) or shrink it to 1/100 (scale) in Unreal. Pose locations are in bone space, so they scale too.
+    s = arm.scale.x
+    if any(abs(a) > 1e-4 for a in arm.rotation_euler) or abs(s - 1.0) > 1e-6:
+        want = _probe(arm)
         bpy.ops.object.select_all(action="DESELECT")
         for o in new:
             o.select_set(True)
         bpy.context.view_layer.objects.active = arm
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if arm.animation_data and arm.animation_data.action and abs(s - 1.0) > 1e-6:
+            for fc in fcurves_of(arm.animation_data.action):
+                if fc.data_path.endswith(".location"):
+                    for kp in fc.keyframe_points:
+                        kp.co[1] *= s
+                        kp.handle_left[1] *= s
+                        kp.handle_right[1] *= s
+                    fc.update()
+        for pb in arm.pose.bones:
+            pb.location = pb.location * s if not (arm.animation_data and arm.animation_data.action) else pb.location
+        got = _probe(arm)
+        err = max((g - w).length for g, w in zip(got, want))
+        if err > 0.002:
+            raise RuntimeError("baking the armature transform moved the bones by %.1f mm (%s)" % (err * 1000.0, path))
     return arm
 
 
@@ -122,10 +163,12 @@ def make_in_place(arm):
 def trim(arm, frames):
     act = arm.animation_data.action
     a, b = frames
-    for fc in getattr(act, "fcurves", []) or []:
-        for kp in list(fc.keyframe_points):
-            if kp.co[0] < a - 0.01 or kp.co[0] > b + 0.01:
-                fc.keyframe_points.remove(kp)
+    for fc in fcurves_of(act):
+        for i in reversed(range(len(fc.keyframe_points))):
+            x = fc.keyframe_points[i].co[0]
+            if x < a - 0.01 or x > b + 0.01:
+                fc.keyframe_points.remove(fc.keyframe_points[i], fast=True)
+        fc.update()
     # a held pose: frame b = frame a
     sc = bpy.context.scene
     sc.frame_set(a)

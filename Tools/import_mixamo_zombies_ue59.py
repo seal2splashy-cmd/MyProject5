@@ -174,7 +174,26 @@ def new_asset(name, path, cls, factory):
     return asset_tools.create_asset(name, path, cls, factory)
 
 
-def make_ik_rig(name, mesh):
+def bone_names(mesh):
+    try:
+        skel = mesh.get_editor_property("skeleton")
+        ref = unreal.SkeletalMeshEditorSubsystem if False else None
+    except Exception:
+        skel = None
+    names = []
+    for getter in (lambda: [str(n) for n in unreal.EditorSkeletalMeshLibrary.get_bone_names(mesh)] if hasattr(unreal, "EditorSkeletalMeshLibrary") and hasattr(unreal.EditorSkeletalMeshLibrary, "get_bone_names") else None,
+                   lambda: [str(n) for n in unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).get_bone_names(mesh)],
+                   lambda: [str(n) for n in mesh.get_editor_property("skeleton").get_editor_property("bone_tree")]):
+        try:
+            r = getter()
+            if r:
+                return r
+        except Exception:
+            continue
+    return names
+
+
+def make_ik_rig(name, mesh, root_hint=None):
     rig = new_asset(name, RTG_DIR, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory())
     ctrl = unreal.IKRigController.get_controller(rig)
     REPORT["api"]["IKRigController"] = methods(ctrl)
@@ -190,6 +209,20 @@ def make_ik_rig(name, mesh):
                 warn("%s: %s failed: %s" % (name, fn, exc))
     if not done:
         warn("%s: no auto retarget definition in this engine - chains must be added by hand" % name)
+    # the hips carry the height: retarget root = the pelvis / Hips bone, never the skeleton's root bone (with
+    # the root as retarget root the MetaHuman's hip height went into its root bone and the body sank to the waist)
+    if root_hint:
+        names = bone_names(mesh)
+        pick = next((n for n in names if n.lower() == root_hint.lower()), None) or \
+            next((n for n in names if n.lower().endswith(root_hint.lower())), None) or root_hint
+        try:
+            ctrl.set_retarget_root(unreal.Name(pick))
+        except Exception as exc:
+            warn("%s: set_retarget_root(%s) failed: %s" % (name, pick, exc))
+    try:
+        log("%s: retarget root %s" % (name, ctrl.get_retarget_root()))
+    except Exception:
+        pass
     eal.save_loaded_asset(rig)
     return rig
 
@@ -283,6 +316,13 @@ def retarget_all(rtg, src_mesh, dst_mesh):
         eal.save_loaded_asset(a)
         out[key] = a.get_path_name()
     log("retargeted %d clips onto %s -> %s" % (len(out), dst_mesh.get_name(), OUT_DIR))
+    try:
+        a = eal.load_asset(out.get("IdleStill") or list(out.values())[0])
+        for bn in ("root", "pelvis"):
+            t = unreal.AnimationLibrary.get_bone_pose_for_time(a, bn, 0.0, False)
+            log("check %s %s at t0: loc %s rot %s" % (a.get_name(), bn, t.translation, t.rotation.rotator()))
+    except Exception as exc:
+        warn("pose check: %s" % exc)
     return out
 
 
@@ -344,8 +384,8 @@ def main():
         except Exception:
             pass
         folder(RTG_DIR)
-        src_rig = make_ik_rig("IK_AH_Mixamo", src_mesh)
-        dst_rig = make_ik_rig("IK_AH_MetaHuman", dst_mesh)
+        src_rig = make_ik_rig("IK_AH_Mixamo", src_mesh, "Hips")
+        dst_rig = make_ik_rig("IK_AH_MetaHuman", dst_mesh, "pelvis")
         rtg = make_retargeter(src_rig, dst_rig, src_mesh, dst_mesh)
         paths = retarget_all(rtg, src_mesh, dst_mesh)
         if paths:
