@@ -4,6 +4,8 @@
 #include "AHMetaHumanSetup.h"
 #include "MyFPSPawn.h"
 #include "Animation/AnimSequence.h"
+#include "OperatorArmsComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -45,12 +47,19 @@ AAHMirror::AAHMirror()
     Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
     Body->SetupAttachment(RootComponent);
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Body->SetVisibleInSceneCaptureOnly(true);
+    Body->SetVisibility(false);
     Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
+    Shown = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("Shown"));
+    Shown->SetupAttachment(RootComponent);
+    Shown->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Shown->SetVisibleInSceneCaptureOnly(true);
+    Shown->SetBoundsScale(3.f);
+
     GlassMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/M_AH_Mirror.M_AH_Mirror")));
-    BodyOverlay = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Materials/MI_AH_BloodGrime.MI_AH_BloodGrime")));
-    FaceSkin = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/MI_AH_Face_Torn.MI_AH_Face_Torn")));
+    BodyOverlay = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/MI_AH_PlayerBlood_Body.MI_AH_PlayerBlood_Body")));
+    FaceOverlay = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/MI_AH_PlayerBlood_Face.MI_AH_PlayerBlood_Face")));
+    TornFace = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/SKM_AH_Player_TornFace.SKM_AH_Player_TornFace")));
 }
 
 void AAHMirror::BeginPlay()
@@ -94,14 +103,25 @@ void AAHMirror::MakeBody()
         return;
     }
     Body->SetSkeletalMeshAsset(Mesh);
+    Shown->SetSkinnedAssetAndUpdate(Mesh);
+
+    // Where the eyes sit on the head bone, from the pose it was modelled in
+    const FReferenceSkeleton& Bones = Mesh->GetRefSkeleton();
+    FTransform Head = FTransform::Identity;
+    for (int32 Bone = Bones.FindBoneIndex(TEXT("head")); Bone != INDEX_NONE; Bone = Bones.GetParentIndex(Bone))
+    {
+        Head = Head * Bones.GetRefBonePose()[Bone];
+    }
+    HeadRest = Head.GetRotation();
+    EyesFromHead = Head.InverseTransformPosition(EyesInMesh);
 
     TArray<USceneComponent*> Made;
     AHMetaHuman::FFollowerOptions Options;
     Options.ForcedLOD = 1;
-    AHMetaHuman::AddFollowers(this, Body, Profile, Options, Made);
+    AHMetaHuman::AddFollowers(this, Shown, Profile, Options, Made);
     UMaterialInterface* Overlay = AHMetaHuman::LoadMaterial(BodyOverlay.ToSoftObjectPath());
-    UMaterialInterface* Torn = AHMetaHuman::LoadMaterial(FaceSkin.ToSoftObjectPath());
-    Body->SetOverlayMaterial(Overlay);
+    USkeletalMesh* Torn = AHMetaHuman::LoadSkeletalMesh(TornFace.ToSoftObjectPath());
+    Shown->SetOverlayMaterial(Overlay);
     for (USceneComponent* Part : Made)
     {
         BodyParts.Add(Part);
@@ -112,10 +132,16 @@ void AAHMirror::MakeBody()
         USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(Part);
         if (Skin && Skin->GetSkeletalMeshAsset() && Skin->GetSkeletalMeshAsset()->GetName().Contains(TEXT("Face")))
         {
-            Skin->SetOverlayMaterial(Overlay);
             if (Torn)
             {
-                Skin->SetMaterial(0, Torn);
+                Skin->SetSkeletalMeshAsset(Torn);
+                Skin->EmptyOverrideMaterials();
+                Skin->SetLeaderPoseComponent(Shown, true);
+                Skin->SetOverlayMaterial(AHMetaHuman::LoadMaterial(FaceOverlay.ToSoftObjectPath()));
+            }
+            else
+            {
+                Skin->SetOverlayMaterial(Overlay);
             }
         }
     }
@@ -125,8 +151,8 @@ void AAHMirror::MakeBody()
         UAnimSequence* A = AHMetaHuman::LoadCompatibleSequence(Own, Mesh);
         return A ? A : AHMetaHuman::LoadCompatibleSequence(FSoftObjectPath(Fallback), Mesh);
     };
-    Idle = Clip(Profile.IdleAnim, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
-    Walk = Clip(Profile.WalkAnim, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.MF_Unarmed_Walk_Fwd"));
+    Idle = Clip(Profile.IdleAnim, TEXT("/Game/AnomalyHunter/Characters/Zombie/MetaHuman/A_Husk_IdleStill.A_Husk_IdleStill"));
+    Walk = Clip(Profile.WalkAnim, TEXT("/Game/AnomalyHunter/Characters/Zombie/MetaHuman/A_Husk_WalkShort.A_Husk_WalkShort"));
     if (Idle)
     {
         Body->PlayAnimation(Idle, true);
@@ -135,16 +161,72 @@ void AAHMirror::MakeBody()
 
 void AAHMirror::PoseBody(const AMyFPSPawn* Player)
 {
-    const FVector Feet = Player->GetFeetLocation();
-    const float Yaw = Player->GetActorRotation().Yaw;
-    // The eyes in the mirror have to be where yours are, or you look at your own forehead
-    Body->SetWorldLocationAndRotation(Feet, FRotator(0.f, Yaw - 90.f, 0.f));
+    if (!Shown->GetSkinnedAsset())
+    {
+        return;
+    }
+    const FRotator View = Player->GetViewRotation();
+    const FQuat Facing(FRotator(0.f, View.Yaw - 90.f, 0.f));        // the mesh was modelled looking along its +Y
+    Body->SetWorldLocationAndRotation(Player->GetFeetLocation(), Facing);
+    Shown->SetWorldLocationAndRotation(Player->GetFeetLocation(), Facing);
     const bool bNow = Player->GetPlanarSpeed() > 25.f;
     if (bNow != bWalking && Walk && Idle)
     {
         bWalking = bNow;
         Body->PlayAnimation(bNow ? Walk : Idle, true);
     }
+    Shown->CopyPoseFromSkeletalComponent(Body);
+
+    // Your own arms, bone for bone
+    const UOperatorArmsComponent* Arms = Player->GetOperatorArms();
+    if (Arms && Arms->GetSkinnedAsset() && Arms->IsVisible())
+    {
+        const FReferenceSkeleton& Mine = Shown->GetSkinnedAsset()->GetRefSkeleton();
+        const FReferenceSkeleton& Theirs = Arms->GetSkinnedAsset()->GetRefSkeleton();
+        const FName Shoulders[] = { TEXT("upperarm_l"), TEXT("upperarm_r") };
+        if (ArmBonesFor.Get() != Arms->GetSkinnedAsset())
+        {
+            ArmBonesFor = Arms->GetSkinnedAsset();
+            ArmBones.Reset();
+            for (int32 Bone = 0; Bone < Mine.GetNum(); ++Bone)
+            {
+                for (int32 Up = Mine.GetParentIndex(Bone); Up != INDEX_NONE; Up = Mine.GetParentIndex(Up))
+                {
+                    if (Mine.GetBoneName(Up) == Shoulders[0] || Mine.GetBoneName(Up) == Shoulders[1])
+                    {
+                        const int32 Other = Theirs.FindBoneIndex(Mine.GetBoneName(Bone));
+                        if (Other != INDEX_NONE)
+                        {
+                            ArmBones.Add(FIntPoint(Bone, Other));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        const TArray<FTransform>& From = Arms->GetBoneSpaceTransforms();
+        for (const FIntPoint& Pair : ArmBones)
+        {
+            if (Shown->BoneSpaceTransforms.IsValidIndex(Pair.X) && From.IsValidIndex(Pair.Y))
+            {
+                Shown->BoneSpaceTransforms[Pair.X] = From[Pair.Y];
+            }
+        }
+        Shown->MarkRefreshTransformDirty();
+        for (const FName& Shoulder : Shoulders)
+        {
+            Shown->SetBoneRotationByName(Shoulder, Arms->GetSocketRotation(Shoulder), EBoneSpaces::WorldSpace);
+        }
+    }
+
+    // It looks where you look, and its eyes are where yours are
+    const FName HeadBone(TEXT("head"));
+    const FQuat Nod = View.Quaternion() * FQuat(FRotator(0.f, View.Yaw, 0.f)).Inverse();
+    const FQuat Head = Nod * Facing * HeadRest;
+    Shown->SetBoneRotationByName(HeadBone, Head.Rotator(), EBoneSpaces::WorldSpace);
+    const FVector Eyes = Shown->GetBoneLocationByName(HeadBone, EBoneSpaces::WorldSpace) + Head.RotateVector(EyesFromHead);
+    Shown->AddWorldOffset(Player->GetPawnViewLocation() - Eyes);
+    Shown->RefreshBoneTransforms();
 }
 
 void AAHMirror::Draw(const FVector& Eye)
@@ -188,6 +270,7 @@ void AAHMirror::Tick(float DeltaTime)
     const bool bSeen = Out > 3.f && To.SizeSquared() < FMath::Square(WorksWithin)
         && FVector::DotProduct(Player->GetViewRotation().Vector(), To.GetSafeNormal()) < 0.35f;
     Body->SetComponentTickEnabled(bSeen);
+    Shown->SetComponentTickEnabled(bSeen);
     if (bSeen)
     {
         PoseBody(Player);

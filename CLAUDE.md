@@ -85,6 +85,8 @@
 - Design: Docs/GAME_DESIGN.md
 - AAHOpening - waking on the operating table: eyelids, pulling free of the strap, the lamp dying, getting up (ah.SkipOpening 1)
 - AAHMirror - a true planar mirror (off-axis scene capture) with the player's MetaHuman in it
+- Torn mouth: Tools/torn_face_ue59.py export -> Tools/build_torn_face_blender.py -> torn_face_ue59.py import. The head is a
+  MetaHuman, so neither FBX goes in the repo.
 - AAHBadLights - lights and lamp meshes sharing a Bad_* tag flicker and fail together
 
 ## Assets

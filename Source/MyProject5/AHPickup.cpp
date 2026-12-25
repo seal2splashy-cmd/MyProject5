@@ -5,6 +5,7 @@
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 #include "Components/SceneComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -37,6 +38,19 @@ AAHPickup::AAHPickup()
         Part->SetGenerateOverlapEvents(false);
     }
 
+    Beam = CreateDefaultSubobject<USpotLightComponent>(TEXT("Beam"));
+    Beam->SetupAttachment(Root);
+    Beam->SetRelativeLocation(FVector(9.f, 0.f, 2.f));
+    Beam->SetIntensityUnits(ELightUnits::Lumens);
+    Beam->SetIntensity(70.f);           // the battery is going
+    Beam->SetUseTemperature(true);
+    Beam->SetTemperature(3900.f);
+    Beam->SetInnerConeAngle(7.f);
+    Beam->SetOuterConeAngle(24.f);
+    Beam->SetAttenuationRadius(1100.f);
+    Beam->SetSourceRadius(1.5f);
+    Beam->SetVisibility(false);
+
     InteractRange = 190.f;
 }
 
@@ -66,8 +80,17 @@ void AAHPickup::BuildLook()
         }
     };
 
+    Beam->SetVisibility(Type == EAHPickupType::Torch);
     switch (Type)
     {
+    case EAHPickupType::Torch:
+        // An old aluminium torch on its side, 17 cm, the head wider than the barrel
+        Shape(Body, CylinderMesh, FVector(3.2f, 3.2f, 12.f), FVector(-2.f, 0.f, 2.2f), FRotator(90.f, 0.f, 0.f),
+            FLinearColor(0.10f, 0.10f, 0.11f));
+        Shape(Detail, CylinderMesh, FVector(4.6f, 4.6f, 5.f), FVector(6.f, 0.f, 2.3f), FRotator(90.f, 0.f, 0.f),
+            FLinearColor(0.16f, 0.16f, 0.17f));
+        break;
+
     case EAHPickupType::Magazine:
         // A loaded pistol magazine lying flat (13 x 3.5 x 2.4 cm), brass of the top round showing
         Shape(Body, CubeMesh, FVector(13.f, 3.5f, 2.4f), FVector(0.f, 0.f, 1.2f), FRotator::ZeroRotator,
@@ -107,6 +130,8 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
     case EAHPickupType::Battery:
         if (User && !User->CanTakeBattery()) return TEXT("Torch battery (torch is full)");
         return TEXT("Swap torch battery");
+    case EAHPickupType::Torch:
+        return TEXT("Take the torch");
     }
     return FString();
 }
@@ -125,6 +150,7 @@ void AAHPickup::Interact(AMyFPSPawn* User)
     case EAHPickupType::Magazine: bUsed = User->TakeMagazine(Rounds); Sound = TEXT("SW_Pickup_Mag"); break;
     case EAHPickupType::Bandage:  bUsed = User->UseBandage(HealAmount); Sound = TEXT("SW_Pickup_Bandage"); break;
     case EAHPickupType::Battery:  bUsed = User->TakeBattery(BatteryAmount); break;
+    case EAHPickupType::Torch:    User->GiveTorch(); bUsed = true; break;
     }
     if (!bUsed)
     {

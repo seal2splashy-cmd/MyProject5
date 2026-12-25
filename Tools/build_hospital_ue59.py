@@ -36,7 +36,7 @@ MESH = dict(table="OperatingTable", lamp="SurgicalLamp", trolley="InstrumentTrol
             bed_bare="HospitalBed_Bare", cabinet="BedsideCabinet", curtain="PrivacyCurtain", curtain_torn="PrivacyCurtain_Torn", sink="ScrubSink", mirror="MirrorFrame", wheelchair="Wheelchair",
             syringe="Syringe", anaesthesia="AnaesthesiaMachine", lightbox="XRayLightBox", lightbox_dead="XRayLightBox_Dead", board="SwabBoard", services="WallServices", skirting="CovedSkirting",
             debris_a="CeilingDebris_A", debris_b="CeilingDebris_B", debris_c="CeilingDebris_C", ceiling_theatre="Ceiling_Theatre", ceiling_scrub="Ceiling_Scrub", ceiling_ward="Ceiling_Ward",
-            strap_floor="CutStrap", ceilinglight="CeilingLight", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
+            strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
             tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain")
 NO_COLLISION = ("debris", "skirting", "strap_floor", "board", "lightbox", "syringe")
 NOT_NANITE = ("SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
@@ -52,8 +52,8 @@ LOOKS = dict(
     bulb=((.70, .68, .60), 0, .2, .5, 0, 0, 0, (.085, .070, .048), 0), tile=((.44, .51, .43), 0, .13, .8, .62, .75, 0, (.150, .122, .080), .10), grout=((.16, .14, .11), 0, .95, 1, 1, .8, 0, (.050, .040, .024), .9),
     plaster=((.38, .39, .32), 0, .88, 1, 1, .4, 0, (.085, .068, .044), .8), floor=((.20, .165, .13), 0, .26, 1, .5, 0, 0, (.050, .041, .028), .18))
 # pictures and things that glow: texture, glow (nits), how much of it is paint, roughness, tint
-PICTURES = dict(panel=(None, 34., .4, .5, (.95, .88, .62)), film=("T_AH_XRayFilms", 30., 0, .16, (1, .97, .84)), screen=("T_AH_Monitor", 22., 0, .10, (1, 1, 1)),
-                board=("T_AH_SwabBoard", 0., 1, .38, (1, 1, 1)), lit=(None, 900., .5, .3, (1, .66, .34)), tube=(None, 2200., .6, .2, (.92, 1, .90)))
+PICTURES = dict(panel=(None, 15., .4, .5, (.95, .88, .62)), film=("T_AH_XRayFilms", 14., 0, .16, (1, .97, .84)), screen=("T_AH_Monitor", 14., 0, .10, (1, 1, 1)),
+                board=("T_AH_SwabBoard", 0., 1, .38, (1, 1, 1)), lit=(None, 420., .5, .3, (1, .66, .34)), tube=(None, 900., .6, .2, (.92, 1, .90)))
 
 
 def log(m): unreal.log("[hospital] " + m)
@@ -187,12 +187,13 @@ MASKS = """
 // VC: r dirt, g rust, b blood as painted per vertex. The noise breaks their edges up; S*: grime noise at three sizes
 float cloud = S0.r, runs = S1.b, med = S1.a, fine = S2.g;
 float f = smoothstep(.15, .85, fine);
-float run = smoothstep(.56, .88, runs) * smoothstep(.30, .72, cloud);
-float dirt = (run * 1.5 * Runs + smoothstep(.20, .95, VC.r + (med - .5) * .55) * Grime) * (f + .55);
+runs = lerp(runs, med * .9 + .05, Flat);                          // nothing runs down a floor
+float run = smoothstep(.48, 1.02, runs) * smoothstep(.22, .90, cloud); run *= lerp(.75, 1.15, f);
+float dirt = run * 1.25 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
 dirt += LowDirt * saturate((55. - WP.z) / 55.) * (.35 + .65 * f) * smoothstep(.1, .6, med + .25);
-float rust = smoothstep(.40, .60, VC.g + (med - .5) * .38) * RustOn;
+float rust = smoothstep(.46, .74, VC.g + (med - .5) * .36) * RustOn;
 float blood = smoothstep(.34, .50, VC.b + (lerp(med, fine, .4) - .5) * .34);
-return float4(saturate(dirt), rust, blood, lerp(.76, 1.14, cloud));
+return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud));
 """
 
 
@@ -215,15 +216,15 @@ def master():
     def pair(a, b): return g.op("AppendVector", g.mask(m, a), g.mask(m, b))
     uv = g.lerp(g.lerp(pair("r", "b"), pair("g", "b"), side), pair("r", "g"), flat)
     S = [g.sample(g.mul(uv, k), noise, ST.SAMPLERTYPE_LINEAR_COLOR) for k in (.17, .43, 1.9)]
-    ins = dict(VC=g.e("VertexColor"), WP=wp, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0))
+    ins = dict(Flat=flat, VC=g.e("VertexColor"), WP=wp, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0))
     for k, s in enumerate(S):
         ins["S%d" % k] = (s, "RGBA")
     M = g.code(MASKS, ins, 4)
     rgb = lambda s: (s, "RGB")
     base = g.code("""float3 c = Colour.rgb * M.a;
 c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
-c = lerp(c, lerp(float3(.075, .024, .009), float3(.30, .105, .030), S2.g * S1.a * 1.6), M.g);
-return lerp(c, lerp(float3(.0125, .0045, .0030), float3(.050, .017, .009), smoothstep(.45, .95, S1.a)), M.b);""", dict(M=M, Colour=g.vec("Colour", (.5, .5, .5)), Film=g.vec("Film", (.085, .07, .048)), S1=(S[1], "RGBA"), S2=(S[2], "RGBA")), 3)
+c = lerp(c, lerp(float3(.055, .021, .010), float3(.19, .080, .031), S2.g * S1.a * 1.6), M.g);
+return lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);""", dict(M=M, Colour=g.vec("Colour", (.5, .5, .5)), Film=g.vec("Film", (.085, .07, .048)), S1=(S[1], "RGBA"), S2=(S[2], "RGBA")), 3)
     rough = g.code("float r = lerp(Rough * lerp(.85, 1.3, S1.a), .84, M.r); r = lerp(r, .93, M.g); return saturate(lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b));", dict(M=M, Rough=g.num("Rough", .5), S1=(S[1], "RGBA")), 1)
     metal = g.code("return Metal * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b);", dict(M=M, Metal=g.num("Metal", 0)), 1)
     tc = g.e("TextureCoordinate", u_tiling=2.3, v_tiling=2.3)
@@ -271,7 +272,7 @@ float dust = saturate(smoothstep(.35, 1., A.r) * .30 + smoothstep(.62, .95, B.b)
 float2 w = UV.xy - float2(.50, .47); float wiped = smoothstep(.34, .20, length(w * float2(1.25, 1.)) + (B.a - .5) * .07);     // somebody wiped it, at face height
 return float3(rot, dust * (1. - .8 * wiped), 0);""", dict(UV=uv, A=(d, "RGBA"), B=(d2, "RGBA")), 3)
     g.out(g.code("return R.rgb * float3(.80, .86, .83) * (1. - K.x) * (1. - .75 * K.y);", dict(R=(rt, "RGB"), K=K), 3), "EMISSIVE_COLOR")
-    g.out(g.code("return lerp(float3(.16, .14, .11) * K.y, float3(.030, .022, .014), K.x);", dict(K=K), 3), "BASE_COLOR")
+    g.out(g.code("return lerp(float3(.075, .065, .050) * K.y, float3(.030, .022, .014), K.x);", dict(K=K), 3), "BASE_COLOR")
     g.out(g.code("return lerp(.10 + .7 * K.y, .85, K.x);", dict(K=K), 1), "ROUGHNESS")
     g.out(g.e("Constant", r=.25), "SPECULAR")
     return g.done()
@@ -283,10 +284,12 @@ def decal_master():
     put(g.m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT, True)
     t = g.sample(None, tex("T_AH_Blood_Pool"), ST.SAMPLERTYPE_COLOR, "Picture")
     n = g.sample(g.e("TextureCoordinate", u_tiling=1.3, v_tiling=1.3), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
+    own = g.num("OwnColour", 0)
     # old blood: nearly black where it was deep, brown where it was thin, matt and cracked
-    g.out(g.code("float a = saturate(A * 1.4 - .25 * N.a); return lerp(lerp(float3(.055, .021, .012), float3(.0125, .006, .004), a), T.rgb, Own);", dict(A=(t, "A"), T=(t, "RGB"), N=(n, "RGBA"), Own=g.num("OwnColour", 0)), 3), "BASE_COLOR")
-    g.out(g.code("float crack = smoothstep(.0, .06, abs(N.a - .5)) ; return saturate(A * Opacity * lerp(1., .55 + .45 * crack, smoothstep(.5, .9, A)) * smoothstep(-.1, .35, N.r + A * .5));", dict(A=(t, "A"), N=(n, "RGBA"), Opacity=g.num("Opacity", .95)), 1), "OPACITY")
-    g.out(g.code("return lerp(.85, .42, saturate(A * 1.3 - N.a * .5));", dict(A=(t, "A"), N=(n, "RGBA")), 1), "ROUGHNESS")
+    g.out(g.code("float a = saturate(A * 1.4 - .25 * N.a); return lerp(lerp(float3(.034, .011, .0065), float3(.0085, .0035, .0024), a), T.rgb * .22, Own);", dict(A=(t, "A"), T=(t, "RGB"), N=(n, "RGBA"), Own=own), 3), "BASE_COLOR")
+    g.out(g.code("float crack = smoothstep(.0, .06, abs(N.a - .5)) ; return saturate(A * Opacity * lerp(1., .55 + .45 * crack, smoothstep(.5, .9, A) * (1. - Own)) * smoothstep(-.1, .35, N.r + A * .5));", dict(A=(t, "A"), N=(n, "RGBA"), Opacity=g.num("Opacity", .95), Own=own), 1), "OPACITY")
+    g.out(g.e("Constant", r=.18), "SPECULAR")
+    g.out(g.code("return lerp(.92, .55, saturate(A * 1.3 - N.a * .5));", dict(A=(t, "A"), N=(n, "RGBA")), 1), "ROUGHNESS")
     return g.done()
 
 
@@ -318,7 +321,7 @@ def looks():
     for k in ("Pool", "Smear", "Spatter", "Drops"):
         instance("MI_AH_HospDecal_" + k, d, dict(OwnColour=0, Opacity=.95), None, dict(Picture=tex("T_AH_Blood_" + k)))
     for k in ("BareFoot_L", "BareFoot_R"):
-        instance("MI_AH_HospDecal_" + k, d, dict(OwnColour=1, Opacity=.8), None, dict(Picture=tex("T_AH_" + k)))
+        instance("MI_AH_HospDecal_" + k, d, dict(OwnColour=1, Opacity=1.5), None, dict(Picture=tex("T_AH_" + k)))
     log("materials done")
 
 
@@ -391,6 +394,8 @@ def level():
     def special(p, x, y):
         if p == "lamp":
             return ("AH_OpeningLamp",)
+        if p == "strip":
+            return ("Bad_Mirror",)
         if p == "ceilinglight":
             for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0)):
                 if math.hypot(x - lx, y - ly) < .1:
@@ -419,20 +424,20 @@ def level():
 
     for k, (t, x, y, z, face, turn, w, l) in enumerate(Y.theatre_decals() + Y.scrub_decals() + Y.ward_decals()):
         mi = eal.load_asset(DST + "/Materials/MI_AH_HospDecal_" + t)
-        # a decal looks along its own x; its picture's right is its y, its picture's up is its z
+        # a decal looks along its own x; its picture's right is its z
         if face == "up":
             a = math.radians(-turn)
-            r = X.MathLibrary.make_rot_from_xy(X.Vector(0, 0, -1), X.Vector(math.cos(a), math.sin(a), 0))
+            r = X.MathLibrary.make_rot_from_xz(X.Vector(0, 0, -1), X.Vector(math.cos(a), math.sin(a), 0))
         else:
             f, a = math.radians(-face), math.radians(turn)
             out, side = X.Vector(-math.sin(-f), math.cos(-f) * -1, 0), X.Vector(math.cos(f), math.sin(f), 0)
-            r = X.MathLibrary.make_rot_from_xy(out * -1.0, side * math.cos(a) + X.Vector(0, 0, math.sin(a)))
+            r = X.MathLibrary.make_rot_from_xz(out * -1.0, side * math.cos(a) + X.Vector(0, 0, math.sin(a)))
         d = spawn(X.DecalActor, world(x, y, z), "Decal_%s_%02d" % (t, k), group="Blood")
         d.set_actor_rotation(r, False)
         d.set_decal_material(mi)
         c = d.decal
         c.set_editor_property("decal_size", X.Vector(14., 100., 100.))
-        d.set_actor_scale3d(X.Vector(1., l / 2., w / 2.))
+        d.set_actor_scale3d(X.Vector(1., w / 2., l / 2.))
         put(c, "sort_order", k)
 
     # ---- light. Everything here is weak and old; the dark between is the point
@@ -454,11 +459,12 @@ def level():
             put(c, k, v, True)
         return c
     SPOT, RECT, POINT = (X.SpotLight, X.SpotLightComponent), (X.RectLight, X.RectLightComponent), (X.PointLight, X.PointLightComponent)
-    light(*SPOT, (2.724, 3.064, 2.10), "OpeningLamp", 620., 2650, tags=("AH_OpeningLamp",), aim=(2.93, 3.0, .8), atten=700., inner_cone_angle=20., outer_cone_angle=44., source_radius=9., soft_source_radius=14., volumetric_scattering_intensity=2.2)
-    light(*RECT, (2.2, .13, 1.62), "XRayGlow", 55., 4300, aim=(2.2, 3., 1.45), atten=600., source_width=88., source_height=44., barn_door_length=0.)
-    light(*RECT, (1.24, 2.70, 1.74), "MonitorGlow", 3., colour=(.12, 1., .45), aim=(2.8, 3.4, 1.4), atten=300., source_width=18., source_height=13., barn_door_length=0.)
-    light(*RECT, (7.914, 4.0, 3.12), "ScrubTube", 520., 4700, tags=("Bad_Scrub",), aim=(7.914, 4.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
-    light(*RECT, (18.047, 2.0, 3.12), "WardTube", 950., 4200, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
+    light(*SPOT, (2.724, 3.064, 2.10), "OpeningLamp", 330., 3500, tags=("AH_OpeningLamp",), aim=(2.93, 3.0, .8), atten=700., inner_cone_angle=20., outer_cone_angle=44., source_radius=9., soft_source_radius=14., volumetric_scattering_intensity=2.2)
+    light(*RECT, (2.2, .13, 1.62), "XRayGlow", 26., 5600, aim=(2.2, 3., 1.45), atten=600., source_width=88., source_height=44., barn_door_length=0.)
+    light(*RECT, (1.24, 2.70, 1.74), "MonitorGlow", 2., colour=(.12, 1., .45), aim=(2.8, 3.4, 1.4), atten=300., source_width=18., source_height=13., barn_door_length=0.)
+    light(*RECT, (7.914, 4.0, 3.12), "ScrubTube", 230., 6300, tags=("Bad_Scrub",), aim=(7.914, 4.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
+    light(*RECT, (8.2, 5.86, 2.03), "MirrorTube", 75., 5200, tags=("Bad_Mirror",), aim=(8.2, 4.9, 1.45), atten=420., source_width=56., source_height=5., barn_door_length=0.)
+    light(*RECT, (18.047, 2.0, 3.12), "WardTube", 430., 6000, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
     light(*POINT, (20.15, 3.0, 2.55), "WardExit", 26., colour=(1., .07, .03), atten=600., source_radius=5.)
 
     for cls, loc, label, yaw in (("AHOpening", (3., 3., 0), "Opening", -8.), ("AHMirror", (8.2, 5.985, 1.56), "Mirror", 90.), ("AHBadLights", (8.2, 4., 2.5), "BadLights", 0.)):
@@ -467,6 +473,11 @@ def level():
             spawn(c, world(*loc), label, yaw=yaw, group="Game")
         else:
             err("build the C++ first: %s is missing" % cls)
+    c = X.load_class(None, "/Script/MyProject5.AHPickup")          # somebody's torch, dropped on the way out, pointing into the ward
+    if c and hasattr(X.AHPickupType, "TORCH"):
+        t = spawn(c, world(9.55, 2.62, .005), "DroppedTorch", yaw=-9., group="Game")
+        t.set_editor_property("type", X.AHPickupType.TORCH)
+        t.rerun_construction_scripts() if hasattr(t, "rerun_construction_scripts") else t.set_actor_location(world(9.55, 2.62, .006), False, False)
     spawn(X.PlayerStart, world(4.35, 4.35, 1.0), "PlayerStart", yaw=20., group="Game")
 
     fog = spawn(X.ExponentialHeightFog, world(3, 3, 0), "Air", group="Lights").get_component_by_class(X.ExponentialHeightFogComponent)
@@ -481,7 +492,7 @@ def level():
     put(ppv, "unbound", True)
     put(ppv, "priority", 10.)
     s = ppv.get_editor_property("settings")
-    for k, v in dict(auto_exposure_method=X.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=1.0, auto_exposure_max_brightness=7.0, auto_exposure_low_percent=70., auto_exposure_high_percent=95., auto_exposure_speed_up=2.,
+    for k, v in dict(auto_exposure_method=X.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=2.0, auto_exposure_max_brightness=7.0, auto_exposure_low_percent=70., auto_exposure_high_percent=95., auto_exposure_speed_up=2.,
                      auto_exposure_speed_down=.6, auto_exposure_bias=0., local_exposure_highlight_contrast_scale=.7, local_exposure_shadow_contrast_scale=1., bloom_intensity=.25, lens_flare_intensity=0., vignette_intensity=.22,
                      film_grain_intensity=0., scene_fringe_intensity=0., motion_blur_amount=.6, motion_blur_max=3., motion_blur_target_fps=60, lumen_final_gather_quality=1.5, lumen_reflection_quality=1., lumen_scene_detail=1.5,
                      lumen_skylight_leaking=0., lumen_max_roughness_to_trace_reflections=.6).items():
@@ -496,6 +507,15 @@ def level():
     nav.set_actor_scale3d(X.Vector(11.5, 5.5, 2.5))
     X.SystemLibrary.execute_console_command(X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(), "RebuildNavigation")
     les.save_current_level()
+    # the nav mesh is worked out in the background: save it when it's had time
+    wait = dict(t=0.)
+    def later(dt):
+        wait["t"] += dt
+        if wait["t"] > 6.:
+            X.unregister_slate_post_tick_callback(wait["h"])
+            les.save_current_level()
+            log("nav mesh saved")
+    wait["h"] = X.register_slate_post_tick_callback(later)
     log("built %s: %d pieces" % (MAP, n))
 
 

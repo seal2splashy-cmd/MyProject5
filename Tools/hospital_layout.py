@@ -4,7 +4,10 @@ import math, random
 
 def room(x0, y0, w, d, doors=(), seed=0, blood=None, drain=None, ceiling=None, gaps=()):
     """w, d are multiples of 2. doors: (side 'S'/'E'/'N'/'W', index of the 2 m stretch). Returns [(prop, x, y, z, yaw)]"""
-    r = random.Random(seed); out = []; nx, ny = w // 2, d // 2; wall = lambda: r.choice(["tiles_a", "tiles_c", "tiles_c", "tiles_b"]); top = lambda: r.choice(["plaster_a", "plaster_b"])
+    r = random.Random(seed); out = []; nx, ny = w // 2, d // 2; last = [""]
+    def wall():                                                             # two of the same hole side by side would give the kit away
+        last[0] = r.choice([k for k in ("tiles_a", "tiles_c", "tiles_c", "tiles_b") if k != last[0] or k == "tiles_c"]); return last[0]
+    top = lambda: r.choice(["plaster_a", "plaster_b"])
     runs = dict(S=[(x0 + 2 * k, y0, 0) for k in range(nx)], E=[(x0 + w, y0 + 2 * k, 90) for k in range(ny)], N=[(x0 + w - 2 * k, y0 + d, 180) for k in range(nx)], W=[(x0, y0 + d - 2 * k, -90) for k in range(ny)])
     for side, L in runs.items():
         for k, (x, y, a) in enumerate(L):
@@ -30,7 +33,7 @@ SCRUB = (6.2, 2.0); WARD = (10.4, -2.0)
 def scrub_room():
     """Between the theatre and the ward, 4 x 4 m: two long sinks and the mirror. You see yourself here."""
     X, Y = SCRUB; o = room(X, Y, 4, 4, doors={("E", 0)}, seed=11, ceiling="ceiling_scrub", gaps={("W", 1)})
-    o += [("sink", X + 2.0, Y + 3.985, 0, 180), ("mirror", X + 2.0, Y + 3.985, 1.56, 180), ("cabinet", X + .45, Y + 3.62, 0, 176), ("trolley_empty", X + 3.35, Y + 3.45, 0, 160), ("debris_a", X + 3.1, Y + 3.05, 0, 200), ("ceilinglight", X + 1.714, Y + 2.0, 3.195, 0), ("wheelchair", X + 2.25, Y + .45, 0, 12)]
+    o += [("sink", X + 2.0, Y + 3.985, 0, 180), ("mirror", X + 2.0, Y + 3.985, 1.56, 180), ("strip", X + 2.0, Y + 3.985, 2.055, 180), ("cabinet", X + .45, Y + 3.62, 0, 176), ("trolley_empty", X + 3.35, Y + 3.45, 0, 160), ("debris_a", X + 3.1, Y + 3.05, 0, 200), ("ceilinglight", X + 1.714, Y + 2.0, 3.195, 0), ("wheelchair", X + 2.25, Y + .45, 0, 12)]
     return o
 
 def ward():
@@ -61,5 +64,5 @@ def theatre_decals():
     x, y, h = 2.35, 2.12, 0.0                                              # barefoot, short steps, round the head of the table and out
     for k, (px, py) in enumerate([(2.20, 2.28), (2.42, 2.02), (2.98, 2.16), (3.42, 1.86), (3.98, 2.06), (4.42, 2.02), (4.92, 2.38), (5.40, 2.44), (5.78, 2.86)]):
         q = [(2.20, 2.28), (2.42, 2.02), (2.98, 2.16), (3.42, 1.86), (3.98, 2.06), (4.42, 2.02), (4.92, 2.38), (5.40, 2.44), (5.78, 2.86), (6.2, 3.0)][min(k + 2, 9)]
-        o.append(("BareFoot_L" if k % 2 else "BareFoot_R", px, py, 0, "up", math.degrees(math.atan2(q[1] - py, q[0] - px)), .115, .27))
+        o.append(("BareFoot_R" if k % 2 else "BareFoot_L", px, py, 0, "up", math.degrees(math.atan2(q[1] - py, q[0] - px)), .115, .27))
     return o

@@ -37,7 +37,10 @@ public:
     AMyFPSPawn();
 
     AGun* GetCurrentGun() const { return CurrentGun; }
-    UBodycamTorchComponent* GetTorch() const { return Torch; }
+    UBodycamTorchComponent* GetTorch() const { return bHasTorch ? Torch : nullptr; }
+    UOperatorArmsComponent* GetOperatorArms() const { return OperatorArms; }
+    /** Picked one up. */
+    void GiveTorch();
     UBodycamLensComponent* GetBodycamLens() const { return BodycamLens; }
 
     // HUD accessors
@@ -659,6 +662,7 @@ private:
     double FallTopZ = 0.0;           // highest point since your feet left the floor: falls hurt by the drop, not by a number that ran away
     bool bInScene = false;
     bool bHasGun = true;
+    bool bHasTorch = true;
     FVector2D SceneLook = FVector2D::ZeroVector;
     int32 SceneClicks = 0;
     float StoopWanted = 0.f, StoopLeft = 0.f, StoopNow = 0.f;

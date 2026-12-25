@@ -68,10 +68,15 @@ void AMyHUD::DrawHUD()
                     const FString Line = Opening->GetPrompt();
                     if (!Line.IsEmpty())
                     {
-                        UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+                        // the size of a caption at any resolution, breathing slowly
+                        UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+                        const float Scale = Canvas->SizeY / 620.f;
+                        const float Pulse = 0.72f + 0.20f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.6f);
                         float W = 0.f, H = 0.f;
-                        GetTextSize(Line, W, H, Font, 1.2f);
-                        DrawText(Line, FLinearColor(0.80f, 0.72f, 0.60f, 0.85f), Canvas->SizeX * 0.5f - W * 0.5f, Canvas->SizeY * 0.86f, Font, 1.2f);
+                        GetTextSize(Line, W, H, Font, Scale);
+                        const float X = Canvas->SizeX * 0.5f - W * 0.5f, Y = Canvas->SizeY * 0.84f;
+                        DrawText(Line, FLinearColor(0.f, 0.f, 0.f, 0.8f), X + 2.f * Scale, Y + 2.f * Scale, Font, Scale);
+                        DrawText(Line, FLinearColor(0.72f, 0.60f, 0.48f, Pulse), X, Y, Font, Scale);
                     }
                 }
                 return;

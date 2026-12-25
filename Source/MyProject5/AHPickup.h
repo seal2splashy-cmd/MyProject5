@@ -12,13 +12,15 @@
 class UStaticMeshComponent;
 class UStaticMesh;
 class USceneComponent;
+class USpotLightComponent;
 
 UENUM(BlueprintType)
 enum class EAHPickupType : uint8
 {
     Magazine,
     Bandage,
-    Battery
+    Battery,
+    Torch           // lying where somebody dropped it, still on
 };
 
 UCLASS()
@@ -63,6 +65,9 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     UStaticMeshComponent* Detail;
+
+    UPROPERTY(VisibleAnywhere)
+    USpotLightComponent* Beam;
 
     UPROPERTY()
     UStaticMesh* CubeMesh = nullptr;

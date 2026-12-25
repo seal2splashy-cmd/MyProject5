@@ -508,7 +508,7 @@ bool AMyFPSPawn::UseBandage(float Amount)
 
 bool AMyFPSPawn::CanTakeBattery() const
 {
-    return Torch && Torch->CanAddBattery();
+    return bHasTorch && Torch && Torch->CanAddBattery();
 }
 
 bool AMyFPSPawn::TakeBattery(float Amount)
@@ -925,8 +925,20 @@ void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
     }
 }
 
+void AMyFPSPawn::GiveTorch()
+{
+    bHasTorch = true;
+    if (Torch) Torch->SetTorchOn(true);
+}
+
 void AMyFPSPawn::StartUnarmed()
 {
+    bHasTorch = false;
+    if (Torch)
+    {
+        Torch->SetTorchOn(false, false);
+        Torch->SetVisibility(false);
+    }
     bHasGun = false;
     bIsAiming = false;
     if (CurrentGun) CurrentGun->SetGunHidden(true);
@@ -1633,7 +1645,7 @@ void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
 
 void AMyFPSPawn::ToggleTorch()
 {
-    if (!bIsDead && Torch)
+    if (!bIsDead && bHasTorch && !bInScene && Torch)
     {
         Torch->Toggle();
         AEnemy::ReportNoise(this, GetPawnViewLocation(), 150.f, this);   // the click

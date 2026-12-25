@@ -133,13 +133,13 @@ def barefoot():
     for cx, cy, a, b, tt in ((.925, -.265, 58, 37, 4), (.925, -.085, 35, 24, 0), (.900, .035, 32, 22, 6), (.865, .140, 30, 21, 12), (.812, .240, 31, 21, 22)): cv2.ellipse(m, (int(cx * W), int((cy + .5) * H)), (a, b), tt, 0, 360, 1, -1)
     f = (cv2.distanceTransform(m, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - m, cv2.DIST_L2, 5)) / 60
     f = f + .20 * noise(r, H, W, 26) + .12 * noise(r, H, W, 8); a = np.clip(f * 5, 0, 1) * np.clip(.62 + .5 * noise(r, H, W, 40) + .30 * noise(r, H, W, 9), .10, 1); rim = np.exp(-((f - .10) / .11) ** 2) * .5; a = np.clip(a * .75 + rim * (f > -.1), 0, 1); a *= np.clip(np.minimum.reduce([xx, W - xx, yy, H - yy]) / 10, 0, 1)
-    c = np.array((.20, .135, .10)) * (1 - .55 * rim[..., None]); im = np.concatenate([c, a[..., None]], -1); save("T_AH_BareFoot_L", im); save("T_AH_BareFoot_R", im[::-1])
+    c = np.array((.20, .135, .10)) * (1 - .55 * rim[..., None]); im = np.concatenate([c, a[..., None]], -1); save("T_AH_BareFoot_R", im); save("T_AH_BareFoot_L", im[::-1])
 
 def grime():
     """what the hospital material breaks its masks up with. Tiles. R clouds, G fine speckle, B runs down (v is up), A medium"""
     N = 2048; r = np.random.default_rng(5); f = np.fft.rfftfreq(N)[None, :] * N; g = np.fft.fftfreq(N)[:, None] * N
     def fbm(lo, hi, slope, sx=1., sy=1.): q = np.sqrt((f * sx) ** 2 + (g * sy) ** 2); a = np.where((q >= lo) & (q <= hi), 1 / np.maximum(q, 1) ** slope, 0); n = np.fft.irfft2(np.fft.rfft2(r.standard_normal((N, N))) * a, s=(N, N)); k = np.argsort(np.argsort(n.ravel()[::7])); s = np.sort(n.ravel()[::7]); return np.interp(n, s, np.linspace(0, 1, len(s))).astype(np.float32)          # flat histogram: a threshold covers what it says
-    a = np.stack([fbm(2, 700, 1.75), fbm(24, 1000, 1.05), fbm(5, 900, 1.35, 1., 9.), fbm(8, 900, 1.45)], -1); save("T_AH_GrimeNoise", a)
+    a = np.stack([fbm(2, 380, 1.85), fbm(24, 520, 1.15), fbm(5, 420, 1.5, 1., 9.), fbm(8, 400, 1.6)], -1); save("T_AH_GrimeNoise", a)
     h = fbm(20, 1000, 1.2) * .7 + fbm(120, 1000, .8) * .3; h = np.clip(h, 0, 1); dx, dy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, -1, 0) - np.roll(h, 1, 0); n = np.stack([-dx * 2.2, dy * -2.2, np.ones_like(h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); save("T_AH_Pitted_N", n[::2, ::2] * .5 + .5)
 
 if __name__ == "__main__": films(); board(); monitor(); barefoot(); grime()
