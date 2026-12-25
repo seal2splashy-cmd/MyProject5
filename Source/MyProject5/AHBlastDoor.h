@@ -48,7 +48,7 @@ protected:
     float HalfWidth = 86.f;
     /** Seconds from the button to it letting go. */
     UPROPERTY(EditAnywhere, Category = "Blast door")
-    float ReleaseDelay = 0.28f;
+    float ReleaseDelay = 0.14f;
     /** The motor, cm/s. */
     UPROPERTY(EditAnywhere, Category = "Blast door")
     float RiseSpeed = 38.f;

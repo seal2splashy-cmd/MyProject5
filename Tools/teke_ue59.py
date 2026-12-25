@@ -33,11 +33,11 @@ def hair(e, code, noise, out):
 def gut(e, code, noise, out):
     """R blood, B a bit of difference along it. Grey pink, with vessels, and wet"""
     v = dict(VC=e("VertexColor"), A=bp.deep(e, code, .11), B=bp.deep(e, code, .031))
-    out(code("""float3 c = lerp(float3(.30, .115, .085), float3(.215, .060, .050), smoothstep(.3, .75, A.a)); c = lerp(c, float3(.155, .085, .060), smoothstep(.55, .85, B.r) * .7);
+    out(code("""float3 c = lerp(float3(.185, .082, .070), float3(.125, .038, .036), smoothstep(.3, .75, A.a)); c = lerp(c, float3(.100, .066, .054), smoothstep(.55, .85, B.r) * .7);
 float vein = 1. - smoothstep(.015, .055, abs(A.g - .5)); c = lerp(c, float3(.085, .010, .014), vein * .55 * smoothstep(.35, .6, B.a));
 return lerp(c, float3(.036, .0021, .0016), smoothstep(.45, .95, VC.r + (A.r - .5) * .5) * .92);""", v), "BASE_COLOR")
     out(code("return lerp(.10, .30, saturate(A.g * 1.2));", dict(A=v["A"]), 1), "ROUGHNESS")
-    out(code("return float3(.25, .035, .022) * (1. - .8 * VC.r);", dict(VC=v["VC"])), "SUBSURFACE_COLOR")
+    out(code("return float3(.11, .018, .013) * (1. - .8 * VC.r);", dict(VC=v["VC"])), "SUBSURFACE_COLOR")
     out(code("return .8;", dict(VC=v["VC"]), 1), "OPACITY")
 
 

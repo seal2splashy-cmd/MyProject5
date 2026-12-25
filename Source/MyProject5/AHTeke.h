@@ -134,6 +134,7 @@ private:
         float Keep = 0.f;                   // how much it holds the shape it was made in
         float Radius = 1.f;
         float Drag = 0.02f;
+        FVector Hook = FVector::ZeroVector; // where it hung from at the end of the last step
         bool bHair = false;
     };
     struct FHandState
@@ -147,7 +148,8 @@ private:
     void MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd, const FVector& Side, const FVector& Vel);
     void StepHand(int32 k, const FVector& To, float Seconds, float Arc);
     void Tap(int32 k, float Strength);
-    void Hang(FChain& C, float Dt, const TArray<FQuat>& Q, const TArray<FVector>& P);
+    /** Along: how far through this frame's movement this step is (0-1). */
+    void Hang(FChain& C, float Dt, float Along, const TArray<FQuat>& Q, const TArray<FVector>& P);
     void Trail();
     float FloorAt(const FVector& P) const;
 
@@ -161,7 +163,7 @@ private:
     FVector Waist = FVector::ZeroVector, HeadAt = FVector::ZeroVector;
     FVector Facing = FVector::ForwardVector, Look = FVector::ForwardVector;
     float Pitch = 20.f, Roll = 0.f, RollVel = 0.f, Sway = 0.f, SwayVel = 0.f, HeadTilt = 0.f, HeadTiltTo = 0.f, NextTilt = 0.f, Jaw = 4.f;
-    float FloorZ = 0.f, Clock = 0.f, HangLeft = 0.f, LastDt = 0.016f, Shiver = 0.f, NextTwitch = 1.f;
+    float FloorZ = 0.f, Clock = 0.f, Shiver = 0.f, NextTwitch = 1.f;
     bool bPlaced = false;
     FVector PinAt = FVector::ZeroVector, PinAlong = FVector::RightVector, LastTrail = FVector(1.e6f), LastFoot = FVector::ZeroVector;
     UPROPERTY(Transient)

@@ -130,13 +130,13 @@ def gown():
         isl.append(c)
     big = max(len(c) for c in isl); drop = [v for c in isl if len(c) < big * .2 for v in c]; bmesh.ops.delete(bm, geom=drop, context="VERTS"); vs = {v for v in vs if v.is_valid}; fs = [f for f in fs if f.is_valid]
     base = {v: Vector(v[NR]) for v in vs}; nn = {v: calm.find_nearest(base[v])[1] for v in vs}; P = {v: base[v] + nn[v] * .0165 for v in vs}; nb = {v: [e.other_vert(v) for e in v.link_edges] for v in vs}; edge = {v for v in vs if any(len(e.link_faces) == 1 for e in v.link_edges)}
-    for it in range(14): P = {v: (p.lerp(sum((P[j] for j in nb[v]), Vector()) / len(nb[v]), .6) if v not in edge or it % 3 == 0 else p) for v, p in P.items()}
+    for it in range(70): P = {v: (p.lerp(sum((P[j] for j in nb[v]), Vector()) / len(nb[v]), .6) if v not in edge or it % 3 == 0 else p) for v, p in P.items()}
     for v, p in P.items():
-        b, n = base[v], nn[v]; aw = sum(v[L[k]] for k in KEEP if arm_part(k)); a = math.atan2(b.x, -b.y); front = smooth(1.5, .6, abs(a)); low = smooth(1.36, 1.05, b.z); p = p + n * max(.0135 - (p - b).dot(n), 0)
+        b, n = base[v], nn[v]; aw = sum(v[L[k]] for k in KEEP if arm_part(k)); a = math.atan2(b.x, -b.y); front = smooth(1.5, .6, abs(a)); low = smooth(1.36, 1.05, b.z); p = p + n * max(.0135 - .024 * smooth(1.45, 1.05, abs(a)) * smooth(1.12, 1.16, b.z) * smooth(1.345, 1.31, b.z) * (1 - min(aw * 4, 1)) - (p - b).dot(n), 0)
         ridge = lambda q: 1 - abs(noise.noise(q)) * 2.3
         h = .0095 * ridge(Vector((a * 2.4, b.z * 4.5, 1))) * (.4 + low) + .0030 * ridge(Vector((a * 6.5 + b.z * 3, b.z * 9, 5))) + .0035 * ridge(Vector((b.x * 28, b.z * 34, 3))) * aw + .0050 * ridge(Vector((b.x * 13 + b.z * 16, b.z * 5, 8))) * g((abs(b.x), 0, b.z), (.14, 0, 1.30), (.06, 1, .06))
         sag = (.030 * low * front + .012 * low) * (1 - aw); v.co = p + n * (h + .003) + Vector((n.x * .6, n.y, 0)) * sag
-        soak = smooth(.115, .0, b.z - hem(b) - .02 + .05 * nz(b * 9, 3)); cloth[v] = (clamp(soak * 1.15 + .5 * smooth(.62, .72, .5 + .5 * nz(b * 8, 6))), clamp(.25 + .5 * nz(b * 6, 2) + .8 * front * low), clamp(.5 + h / .011), 1)
+        soak = smooth(.115, .0, b.z - hem(b) - .02 + .05 * nz(b * 9, 3)); cloth[v] = (clamp(soak * 1.15 + .5 * smooth(.62, .72, .5 + .5 * nz(b * 7, 26))), clamp(.25 + .5 * nz(b * 6, 2) + .8 * front * low), clamp(.5 + h / .011), 1)
     UV = bm.loops.layers.uv.active
     for f in fs:
         f.material_index = IX["cloth"]; A = [math.atan2(base[l.vert].x, -base[l.vert].y) for l in f.loops]
@@ -151,6 +151,8 @@ def gown():
     print("gown", len(vs))
 for f in bm.faces: f.material_index = IX["skin_body"]
 random.seed(4); gown()
+# what's under the front of it is never seen, and mustn't come through it either
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == IX["skin_body"] and all(v not in cloth and 1.135 < v.co.z < 1.335 and v.co.y < -.02 and abs(math.atan2(v.co.x, -v.co.y)) < 1.25 and sum(v[L[k]] for k in KEEP if arm_part(k)) < .05 for v in f.verts)], context="FACES")
 
 # ---- torn through
 def beyond(p): a = math.atan2(p.x, -p.y); u = Vector((math.cos(a), math.sin(a), 0)); return WAIST - p.z + .024 * nz(u * 1.4, 1) + .017 * nz(u * 3.6, 5) + .008 * nz(u * 9, 8) + .003 * nz(u * 26, 2)
@@ -377,7 +379,7 @@ def push(p, out=1.):
 LEN = .56; SEG = 14
 def comb(p, n, over, ln):
     """one hair: over the skull, and once it's past the widest part of it, straight down"""
-    P = [p - n * .001]; flat = Vector((p.x * (1.4 if not over else .35), (p.y - .02) * (1. if not over else 1.5), 0)); d = (n * .35 + flat.normalized() * .8).normalized()
+    P = [p - n * .001]; flat = Vector(((p.x + .022 * (1 if p.x > 0 else -1)) * (1.4 if not over else .75), (p.y - .02) * (1. if not over else 1.5), 0)); d = (n * .35 + flat.normalized() * .8).normalized()
     for i in range(SEG):
         d = (d * (1. if P[-1].z > O.z - .01 else .35) + Vector((0, 0, -.95))).normalized(); q = P[-1] + d * ln / SEG
         if q.z < 1.52 and i > 3: q = q.lerp(Vector((q.x * .86, q.y * (.90 if q.y > 0 else 1.), q.z)), .30)          # wet: it hangs in to the neck
@@ -393,18 +395,19 @@ for k in range(NL):
     for b in range(6): BONES["hair_%02d_%02d" % (k, b + 1)] = (on(b / 6), None); PAR["hair_%02d_%02d" % (k, b + 1)] = "hair_%02d_%02d" % (k, b) if b else "head"
     guides[-1] = (G, leave, Vector((math.sin(a), -math.cos(a), 0)))
 HN = 0
-for _ in range(3900):
+for _ in range(3000):
     p, n = root()
     if p.z < 1.665 and rnd.random() < .42: continue                             # thickest from the crown
     if nz(p * 26, 4) > .40: continue                                        # it's come out in patches
-    a = Vector((p.x, p.y - .02, 0)).normalized(); over = a.y < -.45 and rnd.random() < .92; k = max(range(NL), key=lambda i: guides[i][2].dot(a) + .12 * rnd.random()); G, leave, _ = guides[k]; ln = LEN * rnd.uniform(.55, 1.12); S_ = comb(p, n, over, ln); of = Vector((rnd.gauss(0, .0052), rnd.gauss(0, .0052), rnd.uniform(-.01, .01))); clump = rnd.uniform(.45, .97)
+    a = Vector((p.x, p.y - .02, 0)).normalized(); over = a.y < -.45 and rnd.random() < .50; k = max(range(NL), key=lambda i: guides[i][2].dot(a) + .12 * rnd.random()); G, leave, _ = guides[k]; ln = LEN * rnd.uniform(.55, 1.12); S_ = comb(p, n, over, ln); of = Vector((rnd.gauss(0, .0052), rnd.gauss(0, .0052), rnd.uniform(-.01, .01))); clump = rnd.uniform(.45, .97)
     P = []; W_ = []; lv = next((i for i, q in enumerate(S_) if q.z < 1.612), 3)
     for i, q in enumerate(S_):
         t = i / SEG; c = smooth(lv - 1, lv + 5, i) * clump; tgt = G[min(i, SEG)] + of * (1 - .5 * t); q = push(q.lerp(tgt, c), 1.03) + noise.noise_vector(q * 22 + Vector((k, 0, 0))) * .006 * smooth(lv, SEG, i); P.append(q)
         f = clamp((i - lv) / max(SEG - leave, 1)) * 6; j = min(int(f), 5); u = f - j; hang = smooth(lv - 1, lv + 1.2, i); d = collections.defaultdict(float); d["head"] += 1 - hang; d["hair_%02d_%02d" % (k, j + 1)] += hang * (1 - u * .5 if j < 5 else 1); 
         if j < 5: d["hair_%02d_%02d" % (k, j + 2)] += hang * u * .5
         W_.append(dict(d))
-    rr = rnd.uniform(.00035, .00075) * (1.7 if rnd.random() < .12 else 1); shade = rnd.random(); tube(P, [rr * (1 - .75 * (i / SEG) ** 2) for i in range(SEG + 1)], W_, (shade, 0, 0, 1), "hair", n=3, cap=False); HN += 1
+    if any(-.034 < q.x < .010 and q.y < -.075 and 1.47 < q.z < 1.622 for q in P) and rnd.random() < .86: continue        # it's parted, just enough
+    rr = rnd.uniform(.0006, .0011) * (1.7 if rnd.random() < .14 else 1); shade = rnd.random(); tube(P, [rr * (1 - .75 * (i / SEG) ** 2) for i in range(SEG + 1)], W_, (shade, 0, 0, 1), "hair", n=3, cap=False); HN += 1
 print("hairs", HN); bm.free()
 
 # ================================================================ one mesh, one skeleton, in centimetres

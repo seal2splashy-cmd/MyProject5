@@ -80,26 +80,44 @@ def pool():
     save("T_AH_Blood_Pool", alpha * 0.97, thick, ring * 0.8)
 
 
+def streaks(rng, h, w, across, along):
+    """noise pulled out along the picture: across, along = size of a blob in pixels"""
+    import cv2
+    small = rng.random((int(h / across) + 5, int(w / along) + 5)).astype(np.float32)
+    big = cv2.resize(small, (int(small.shape[1] * along), int(small.shape[0] * across)), interpolation=cv2.INTER_CUBIC)
+    y, x = rng.integers(0, big.shape[0] - h + 1), rng.integers(0, big.shape[1] - w + 1)
+    return np.clip(big[y:y + h, x:x + w], 0, 1)
+
+
 def smear():
+    """something wet dragged along: a film that tears into fine streaks, runs dry and picks up again. Nothing in it starts or stops square"""
+    import cv2
     rng = np.random.default_rng(67)
     h, w = 512, 2048
-    yy = np.arange(h)[:, None].astype(float)
-    xx = np.arange(w)[None, :].astype(float)
-    band = np.exp(-((yy - h / 2) / (h * 0.28)) ** 4)                    # the body's width
-    lanes = np.zeros((h, w))
-    for _ in range(26):                                                 # striations along the drag
-        c = rng.uniform(0.15, 0.85) * h + 8 * np.sin(xx / rng.uniform(80, 300) + rng.uniform(0, 6))
-        width = rng.uniform(3, 22)
-        strength = rng.uniform(0.3, 1.0)
-        breaks = np.clip((noise(rng, 1, w, rng.uniform(10, 40))[0] - rng.uniform(0.2, 0.45)) * 5, 0, 1)
-        lanes = np.maximum(lanes, strength * np.exp(-((yy - c) / width) ** 2) * breaks[None, :])
-    lift = np.clip((noise(rng, 1, w, 60)[0] - 0.25) * 3, 0, 1)[None, :]  # where the body came off the floor
-    alpha = np.clip(lanes * band * (0.55 + 0.45 * lift) * 1.3, 0, 1)
-    alpha *= 0.75 + 0.25 * noise(rng, h, w, 3)
-    ends = np.clip(np.minimum(xx, w - xx) / (w * 0.15), 0, 1)
-    alpha *= ends
-    thick = np.clip(lanes * 0.8 * lift, 0, 1)
-    save("T_AH_Blood_Smear", alpha, thick, (1 - lift[0][None, :].repeat(h, 0)) * 0.6)
+    yy, xx = np.arange(h)[:, None].astype(float), np.arange(w)[None, :].astype(float)
+    side = 46 * (streaks(rng, 8, w, 40, 420)[:1] - 0.5) + 22 * (streaks(rng, 8, w, 40, 120)[:1] - 0.5)      # the edges wander
+    q = (yy - h / 2 - side) / (h * 0.36)
+    band = np.clip(1.15 - np.abs(q) ** 2.6 - 0.30 * (streaks(rng, h, w, 18, 260) - 0.4), 0, 1)
+    wet = 0.50 * streaks(rng, h, w, 150, 520) + 0.32 * streaks(rng, h, w, 46, 700) + 0.18 * streaks(rng, h, w, 14, 900)     # how much of it there is
+    supply = 0.55 + 0.45 * np.clip((streaks(rng, 8, w, 40, 330)[:1] - 0.18) * 1.9, 0, 1)
+    comb = 0.42 * streaks(rng, h, w, 7, 620) + 0.33 * streaks(rng, h, w, 3.2, 420) + 0.25 * streaks(rng, h, w, 1.8, 260)     # cloth, hair, tiles
+    f = wet * supply * 1.32 + (comb - 0.5) * 0.95 - 0.34
+    alpha = np.clip(f * 3.6, 0, 1) * band
+    film = np.clip((wet * supply - 0.30) * 1.6, 0, 1) * band * 0.34                                         # a thin pink wash between the streaks
+    alpha = np.maximum(alpha * (0.80 + 0.20 * noise(rng, h, w, 3)), film)
+    for _ in range(60):                                                                                      # single lines out at the sides
+        c = h / 2 + rng.normal(0, h * 0.25)
+        x0, ln = rng.uniform(0, w), rng.uniform(150, 900)
+        t = np.clip((xx - x0) / ln, 0, 1)
+        line = np.exp(-((yy - c - side - 5 * np.sin(xx / 210 + c)) / rng.uniform(0.8, 2.6)) ** 2) * np.sin(np.pi * t) ** 0.7
+        alpha = np.maximum(alpha, line * rng.uniform(0.25, 0.8))
+    ends = np.clip(np.minimum(xx - 300 * streaks(rng, h, w, 9, 300), w - xx - 200 * streaks(rng, h, w, 7, 300)) / (w * 0.15), 0, 1) ** 1.3
+    alpha = np.clip(alpha * ends, 0, 1)
+    thick = np.clip((f - 0.12) * 2.2, 0, 1) * band * ends
+    dy = (26 * (streaks(rng, 8, w, 40, 520)[:1] - 0.5) + 9 * (streaks(rng, 8, w, 40, 150)[:1] - 0.5)).repeat(h, 0)      # nobody's dragged in a straight line
+    bend = lambda a: cv2.remap(a.astype(np.float32), np.float32(xx.repeat(h, 0)), np.float32(yy.repeat(w, 1) + dy), cv2.INTER_LINEAR, borderValue=0)
+    alpha, thick = bend(alpha), bend(thick)
+    save("T_AH_Blood_Smear", alpha, thick, np.clip(1 - supply * 1.1, 0, 1).repeat(h, 0) * 0.6)
 
 
 def spatter():

@@ -738,11 +738,12 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
     }
 }
 
-void AAHTeke::Hang(FChain& C, float Dt, const TArray<FQuat>& Q, const TArray<FVector>& P)
+void AAHTeke::Hang(FChain& C, float Dt, float Part, const TArray<FQuat>& Q, const TArray<FVector>& P)
 {
     // where it starts, and which way it would lie if it were stiff
     const FQuat& Turned = Q[C.From];
-    const FVector Start = P[C.From] + Turned.RotateVector(Rest[C.Bones[0]] - Rest[C.From]);
+    const FVector HookNow = P[C.From] + Turned.RotateVector(Rest[C.Bones[0]] - Rest[C.From]);
+    const FVector Start = C.P.Num() ? FMath::Lerp(C.Hook, HookNow, Part) : HookNow;
     const int32 N = C.Bones.Num() + 1;
     if (C.P.Num() != N || FVector::DistSquared(C.P[0], Start) > FMath::Square(150.f))
     {
@@ -753,6 +754,7 @@ void AAHTeke::Hang(FChain& C, float Dt, const TArray<FQuat>& Q, const TArray<FVe
             C.P[i] = C.P[i - 1] + (Turned.RotateVector(Rest[C.Bones[FMath::Min(i, N - 2)]] - Rest[C.Bones[FMath::Min(i, N - 2) - 1]])).GetSafeNormal() * C.Length[i - 1];
         }
         C.Was = C.P;
+        C.Hook = HookNow;
         return;
     }
     const FVector Skull = P[Index[TEXT("head")]] + Q[Index[TEXT("head")]].RotateVector(FVector(0.f, 0.4f, 162.2f) - Rest[Index[TEXT("head")]]);
@@ -762,7 +764,7 @@ void AAHTeke::Hang(FChain& C, float Dt, const TArray<FQuat>& Q, const TArray<FVe
     {
         const FVector Go = (C.P[i] - C.Was[i]) * (1.f - C.Drag);
         C.Was[i] = C.P[i];
-        C.P[i] += Go.GetClampedToMaxSize(14.f) + Fall;
+        C.P[i] += Go.GetClampedToMaxSize(7.5f) + Fall;     // nothing whips faster than it could
     }
     C.P[0] = Start;
     for (int32 Pass = 0; Pass < 4; ++Pass)
@@ -981,7 +983,7 @@ void AAHTeke::Animate(float Dt)
     const float Limit = 72.f;
     const float Off = FMath::Clamp(FMath::FindDeltaAngleDegrees(Facing.Rotation().Yaw, LookTo.Rotation().Yaw), -Limit, Limit);
     LookTo = Facing.RotateAngleAxis(Off, FVector::UpVector);
-    LookTo.Z = Mood == EAHTekeMood::Listening ? 0.05f : bAir ? 0.1f : -0.16f;
+    LookTo.Z = Mood == EAHTekeMood::Listening ? 0.10f : bAir || Mood == EAHTekeMood::Coiled ? 0.30f : Mood == EAHTekeMood::Rushing ? 0.12f : -0.16f;
     if (bLimp)
     {
         LookTo = (Facing * 0.55f + Side * 0.6f - FVector::UpVector * 0.75f);
@@ -1082,14 +1084,12 @@ void AAHTeke::Animate(float Dt)
     }
 
     // ---- what hangs off her
-    HangLeft = FMath::Min(HangLeft + Dt, 0.06f);
-    const float Step = 1.f / 90.f;
-    while (HangLeft >= Step)
+    const int32 Steps = FMath::Clamp(FMath::RoundToInt(Dt * 90.f), 1, 5);
+    for (int32 s = 1; s <= Steps; ++s)
     {
-        HangLeft -= Step;
         for (FChain& Chain : Chains)
         {
-            Hang(Chain, Step, Q, P);
+            Hang(Chain, Dt / Steps, static_cast<float>(s) / Steps, Q, P);
         }
     }
     for (const FChain& Chain : Chains)
@@ -1101,6 +1101,7 @@ void AAHTeke::Animate(float Dt)
         // the root of it is on her now, not where she was a step ago
         const FVector Start = P[Chain.From] + Q[Chain.From].RotateVector(Rest[Chain.Bones[0]] - Rest[Chain.From]);
         const FVector Late = Start - Chain.P[0];
+        Chain.Hook = Start;
         FQuat Along = Q[Chain.From];
         for (int32 i = 0; i < Chain.Bones.Num(); ++i)
         {
