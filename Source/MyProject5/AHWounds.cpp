@@ -184,7 +184,7 @@ void UAHWoundsComponent::Claw(bool bLeft, const FVector& From, float Hard)
     const float T = FMath::FRandRange(0.38f, 0.72f);
     // the skin half way down turns with its own helper bones, not with the elbow
     FSpot At;
-    At.Bone = FName(*FString::Printf(T < 0.5f ? TEXT("lowerarm_twist_02_%s") : TEXT("lowerarm_twist_01_%s"), S));
+    At.Bone = FName(*FString::Printf(TEXT("lowerarm_twist_0%d_%s"), T < 0.5f ? 2 : 1, S));
     if (Axis.IsNearlyZero() || Mesh->GetBoneIndex(At.Bone) == INDEX_NONE) return;
     const FVector Middle = FMath::Lerp(Elbow, Wrist, T);
     At.Normal = FVector::VectorPlaneProject(From - Middle, Axis).GetSafeNormal().RotateAngleAxis(FMath::FRandRange(-35.f, 35.f), Axis);
