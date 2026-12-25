@@ -50,7 +50,7 @@ an arm in one or two and a leg in two or three; the fire axe mostly in one. Cuts
 
 The neck works the same way, and that one kills (`AEnemy::LoseHead`, `AAHTornHead`). Bullets leave a small open hole instead of a cut.
 
-What's inside a cut is hung on the same bones as the skin round it (`FAHFlesh::Hang`, `UAHFleshPiece::Bend`), so it stays put however the limb is bent.
+What's inside a cut is hung on the same bones as the skin round it (`FAHFlesh::Pin`, `UAHFleshPiece::Bend`), so it stays put however the limb is bent.
 
 For testing, on the nearest enemy: `ah.Cut <0-3 arm l, arm r, leg l, leg r, 4 neck> <along 0-2> <lean, degrees> <depth, cm>`.
 
@@ -79,3 +79,8 @@ other hand pulls in to the cheek, and it can go as soon as the last one is on it
 `Tools/build_melee_weapons_blender.py` models, unwraps and bakes all four (2K colour, normal, occlusion/roughness/metal)
 from measurements; nothing is downloaded. `Tools/import_melee_weapons_ue59.py` brings them into
 `/Game/AnomalyHunter/Weapons/Melee`. Until that has been run the old engine-shape versions are shown.
+
+## What's inside
+
+An opened belly lets the guts out. Arteries squirt with the heart and fade over some seconds; pools keep growing meanwhile. A limb torn off by hand leaves a ragged end
+with splintered bone, a blade leaves a flat one. A body can only grow back so much (0.9 to 2.3; an arm takes 1, a leg 1.4, a forearm 0.6, a shin 0.84): after that what comes off stays off.

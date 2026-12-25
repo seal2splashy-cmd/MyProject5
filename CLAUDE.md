@@ -102,6 +102,11 @@
   to measure on UProceduralMeshComponents (stumps, open gashes), and the material params Cut0-3 / Gash0-7 / Only / From that clip skin, clothes and dirt
   (Tools/body_parts_ue59.py cutaway(); its `skins` gives the MetaHuman bodies the project's masked copy of the skin material, M_AH_SkinCut).
   AEnemy::Slice -> UAHWoundsComponent::Slash (deepens a cut, says when it's through) -> AEnemy::FinishCut -> UAHLimbsComponent::Lose(cut)
+- AHMeat.cpp (UAHFleshPiece) - what's inside: muscle bellies, fat, bone, tendons, vessels, ribs, lung, gut. Belly() and Jag() are repeated in HLSL in
+  Tools/body_parts_ue59.py (MEAT, cutaway): change both
+- AHGuts (UAHGutsComponent) - loops of gut that come out of an opened belly; AHFxComponent Bleed/Jet/Feed - arteries that go with the heart, pools that grow
+- UAHLimbsComponent::Reserve - how much a body can still grow back (AEnemy::RegrowReserve; an arm takes 1, a leg 1.4, half of one 0.6 of that)
+- Dev: ah.Cut belly <height> <lean> <depth>, ah.Dummy 1 (enemies only log hits)
 - AHWounds (UAHWoundsComponent) - up to 8 cuts/holes/bruises per body, kept in the body's modelled space and drawn by the overlay M_AH_BloodGrime
   (wounds() in Tools/body_parts_ue59.py); they run, dry and close. AEnemy::Mark decides what a blow leaves; Claw() marks your forearms.
   Tools/skin_bake/preview runs that shader offline on the baked body, to tune it without the editor
