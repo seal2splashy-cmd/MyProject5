@@ -311,7 +311,7 @@ void AEnemy::DragAlong(float DeltaTime)
     auto Lean = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate, bool bUp = false)
     {
         const FVector Has = Skel->GetPhysicsLinearVelocity(Bone);
-        FVector New = FMath::Lerp(Has, Want, FMath::Clamp(Rate * DeltaTime, 0.f, 1.f));
+        FVector New = FMath::Lerp(Has, Want, 1.f - FMath::Exp(-Rate * DeltaTime));
         if (!bUp) New.Z = Has.Z;
         Skel->SetPhysicsLinearVelocity(New, false, Bone);
     };
@@ -325,21 +325,21 @@ void AEnemy::DragAlong(float DeltaTime)
     auto Twist = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate)
     {
         const FVector Has = Skel->GetPhysicsAngularVelocityInRadians(Bone);
-        Skel->SetPhysicsAngularVelocityInRadians(FMath::Lerp(Has, Want, FMath::Clamp(Rate * DeltaTime, 0.f, 1.f)), false, Bone);
+        Skel->SetPhysicsAngularVelocityInRadians(FMath::Lerp(Has, Want, 1.f - FMath::Exp(-Rate * DeltaTime)), false, Bone);
     };
 
-    if (Front.Z > -0.35f)
+    if (Front.Z > (DragPhase > 0.f ? 0.05f : -0.18f))
     {
         // On its back, or its side
         FVector Axis = FVector::CrossProduct(Front, FVector::DownVector);
         Axis = Axis.SizeSquared() < 0.02f ? Spine : Axis.GetSafeNormal();
         Axis = Spine * (FVector::DotProduct(Axis, Spine) >= 0.f ? 1.f : -1.f);
         const float Heave = 5.2f * FMath::Clamp(0.5f + 0.5f * static_cast<float>(Front.Z) + 0.35f, 0.4f, 1.f);
-        Twist(ChestBone, Axis * Heave, 9.f);
-        Twist(PelvisBone, Axis * Heave * 0.85f, 7.f);
+        Twist(ChestBone, Axis * Heave, 38.f);
+        Twist(PelvisBone, Axis * Heave * 0.85f, 30.f);
         const bool bLow = High < 15.f;          // off the arm that's under it
-        Lean(ChestBone, Way * 25.f + FVector(0.f, 0.f, 45.f), 7.f, bLow);
-        Lean(PelvisBone, Way * 15.f, 5.f);
+        Lean(ChestBone, Way * 25.f + FVector(0.f, 0.f, 45.f), 22.f, bLow);
+        Lean(PelvisBone, Way * 15.f, 12.f);
         DragPhase = 0.f;
         return;
     }
@@ -348,10 +348,10 @@ void AEnemy::DragAlong(float DeltaTime)
     const FVector Flat = Spine.GetSafeNormal2D();
     const float Off = FMath::Atan2(static_cast<float>(FVector::CrossProduct(Flat, Way).Z), static_cast<float>(FVector::DotProduct(Flat, Way)));
     const FVector Turn(0.f, 0.f, FMath::Clamp(Off * 2.4f, -2.2f, 2.2f));
-    Twist(ChestBone, Turn, 6.f);
-    Twist(PelvisBone, Turn, 4.f);
+    Twist(ChestBone, Turn, 26.f);
+    Twist(PelvisBone, Turn, 20.f);
     // ...and the head up, to see you
-    Lean(HeadBone, ((Chest + Way * 27.f + FVector(0.f, 0.f, 20.f)) - Head) * 7.f, 12.f, true);
+    Lean(HeadBone, ((Chest + Way * 27.f + FVector(0.f, 0.f, 20.f)) - Head) * 7.f, 30.f, true);
 
     if (Dist < 115.f)
     {
@@ -371,8 +371,8 @@ void AEnemy::DragAlong(float DeltaTime)
         // it squirms, like something on a hook
         const float Wave = FMath::Sin(Now * 5.5f + GetUniqueID());
         const FVector Side = FVector::CrossProduct(FVector::UpVector, Way) * Wave * 60.f;
-        Lean(ChestBone, Way * DragSpeed * 0.16f + Side, 5.f);
-        Lean(PelvisBone, Way * DragSpeed * 0.16f - Side, 5.f);
+        Lean(ChestBone, Way * DragSpeed * 0.16f + Side, 26.f);
+        Lean(PelvisBone, Way * DragSpeed * 0.16f - Side, 26.f);
         Smear(Hips, Way);
         return;
     }
@@ -391,9 +391,9 @@ void AEnemy::DragAlong(float DeltaTime)
         const float K = DragPhase / Dig;
         FVector Reach = Chest + Way * 60.f + Across * 20.f;
         Reach.Z = Floor + 5.f + 22.f * FMath::Sin(K * PI);
-        Lean(HandBone[DragSide], ((Reach - Hand) * 10.f).GetClampedToMaxSize(520.f), 22.f, true);
-        Lean(ChestBone, Way * 14.f, 5.f);
-        Lean(PelvisBone, Way * 8.f, 4.f);
+        Lean(HandBone[DragSide], ((Reach - Hand) * 10.f).GetClampedToMaxSize(520.f), 45.f, true);
+        Lean(ChestBone, Way * 14.f, 9.f);
+        Lean(PelvisBone, Way * 8.f, 7.f);
     }
     else
     {
@@ -405,9 +405,9 @@ void AEnemy::DragAlong(float DeltaTime)
         // haul: the hand stays where it's dug in and the rest comes up to it
         const float K = (DragPhase - Dig) / (1.f - Dig);
         const float Pull = DragSpeed * FMath::Sin(FMath::Clamp(K, 0.f, 1.f) * PI);
-        Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 26.f, true);
-        Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 22.f), 13.f, High < 17.f && K < 0.5f);
-        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 11.f);
+        Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 50.f, true);
+        Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 22.f), 42.f, High < 17.f && K < 0.5f);
+        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 36.f);
         Smear(Hips, Way);
     }
     if (DragPhase >= 1.f)
