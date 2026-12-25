@@ -49,6 +49,9 @@ protected:
     /** Seconds from the button to it letting go. */
     UPROPERTY(EditAnywhere, Category = "Blast door")
     float ReleaseDelay = 0.14f;
+    /** It's let go of with a shove: a spring behind the catch (cm/s). */
+    UPROPERTY(EditAnywhere, Category = "Blast door")
+    float ThrowSpeed = 260.f;
     /** The motor, cm/s. */
     UPROPERTY(EditAnywhere, Category = "Blast door")
     float RiseSpeed = 38.f;

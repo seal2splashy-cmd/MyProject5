@@ -606,11 +606,11 @@ bool AAHTeke::BuildBody()
         }
     };
     Add(TEXT("tail"), TEXT("spine_03"), 0.30f, 2.2f, 0.03f, false);
-    Add(TEXT("gutA"), TEXT("spine_03"), 0.015f, 1.5f, 0.05f, false);
-    Add(TEXT("gutB"), TEXT("spine_03"), 0.015f, 1.4f, 0.05f, false);
+    Add(TEXT("gutA"), TEXT("spine_03"), 0.015f, 1.5f, 0.10f, false);
+    Add(TEXT("gutB"), TEXT("spine_03"), 0.015f, 1.4f, 0.10f, false);
     for (int32 i = 0; i < 14; ++i)
     {
-        Add(FString::Printf(TEXT("hair_%02d"), i), TEXT("head"), 0.02f, 0.8f, 0.045f, true);
+        Add(FString::Printf(TEXT("hair_%02d"), i), TEXT("head"), 0.02f, 0.8f, 0.10f, true);
     }
     return true;
 }

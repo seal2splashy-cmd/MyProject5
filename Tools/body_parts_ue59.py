@@ -100,10 +100,10 @@ def filth(e, code, noise, out):
     m = code("""float fine = lerp(F.a, F.g, .4) - .5; float ax = abs(P.x);
 float mouth = exp(-(ax * ax) / 30. - pow((P.z - 153.) / 5.5, 2.)) * smoothstep(4., 9., P.y);
 float mid = exp(-pow(ax / lerp(10., 6., saturate((150. - P.z) / 45.)), 2.)); float run = smoothstep(.72, .82, R.b * .62 + .40 * mid + fine * .10) * smoothstep(.04, .3, mid) * smoothstep(153., 147., P.z) * smoothstep(88., 126., P.z + (R.g - .5) * 40.) * smoothstep(0., 5., P.y);
-float hands = smoothstep(30., 46., ax) * smoothstep(120., 104., P.z) * smoothstep(80., 88., P.z);
+float hands = smoothstep(30., 46., ax) * smoothstep(120., 104., P.z) * smoothstep(80., 88., P.z) * Sleeves;
 float soaked = smoothstep(.48, .66, max(mouth * 1.12, hands * .80) * .62 + A.a * .38 + fine * .24);
 float old = smoothstep(.76, .92, B.a + fine * .3) * .6;
-return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R))
+return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R, Sleeves=e("ScalarParameter", parameter_name="Sleeves", default_value=1.)))
     d = code("return float3(saturate(smoothstep(.25, 1.05, A.a * .65 + F.g * .4) * .42), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
     w = wounds(e, code, P, F)
     v = dict(M=m, D=d, W=w, F=F, Amount=amount)

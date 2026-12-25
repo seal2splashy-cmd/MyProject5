@@ -128,6 +128,7 @@ void AAHBlastDoor::Tick(float DeltaTime)
             return;
         }
         Judder = 0.f;
+        Speed = FMath::Max(Speed, ThrowSpeed);
         Speed += 980.f * 0.92f * DeltaTime;         // the rails take a little of it
         Height -= Speed * DeltaTime;
         Under();

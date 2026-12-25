@@ -109,7 +109,9 @@ def bring_in():
 
 
 def dress(m, L):
-    grime, S = u.load_asset("/Game/AnomalyHunter/Characters/Materials/MI_AH_BloodGrime"), []
+    keep, tf.DST = tf.DST, DST                                     # the grime everybody has, without the sleeves of blood: hers are painted on the skin
+    grime, S = tf.instance("MI_AH_Teke_Grime", u.load_asset("/Game/AnomalyHunter/Characters/Materials/M_AH_BloodGrime"), Sleeves=0) or u.load_asset(DST + "/MI_AH_Teke_Grime"), []
+    tf.DST = keep
     for s in m.get_editor_property("materials"):
         n = str(s.get_editor_property("material_slot_name"))
         k = next((k for k in L if n.startswith(k)), None)

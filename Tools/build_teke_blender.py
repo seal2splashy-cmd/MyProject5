@@ -152,7 +152,7 @@ def gown():
 for f in bm.faces: f.material_index = IX["skin_body"]
 random.seed(4); gown()
 # what's under the front of it is never seen, and mustn't come through it either
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == IX["skin_body"] and all(v not in cloth and 1.135 < v.co.z < 1.335 and v.co.y < -.02 and abs(math.atan2(v.co.x, -v.co.y)) < 1.25 and sum(v[L[k]] for k in KEEP if arm_part(k)) < .05 for v in f.verts)], context="FACES")
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == IX["skin_body"] and all(v not in cloth and 1.135 < v.co.z < 1.300 and v.co.y < -.02 and abs(math.atan2(v.co.x, -v.co.y)) < 1.25 and sum(v[L[k]] for k in KEEP if arm_part(k)) < .05 for v in f.verts)], context="FACES")
 
 # ---- torn through
 def beyond(p): a = math.atan2(p.x, -p.y); u = Vector((math.cos(a), math.sin(a), 0)); return WAIST - p.z + .024 * nz(u * 1.4, 1) + .017 * nz(u * 3.6, 5) + .008 * nz(u * 9, 8) + .003 * nz(u * 26, 2)
