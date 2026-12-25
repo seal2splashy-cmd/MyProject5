@@ -42,8 +42,8 @@
 - AGauntAnomaly - ASmartEnemy with the Gaunt's body: rigged SK_AH_Gaunt + clips if imported, else the static
   stand-in with procedural motion; reports bodycam interference when near (Docs/GAUNT_ANOMALY.md); stalks (frozen
   while watched beyond 11 m), flinches from the torch, grab-then-kill, breathing/clicks/growl (Docs/HORROR_SYSTEMS.md)
-- AMyHUD - bodycam REC/timestamp overlay, spread-aware crosshair (fades on ADS), health/stamina bars, ammo + mags,
-  death screen, mission objective (top left) + messages + extraction screen when a mission director is in the level
+- AMyHUD - your body (muscle = health, nerve = stamina, charred where it's lost; Tools/import_ui_ue59.py), what's in your hands, hints,
+  menus on a wall of flesh, death screen, optional crosshair, bodycam REC overlay (bodycam look only), A-07 mission text
 - AAHInteractable (AHInteractable.h) - base for F-to-use things; the pawn traces from the camera, HUD shows "[F] ..."
 - AAHDoor - single/double hinged door from engine shapes; opens away from you, sprint = slam, enemies open it,
   noises, locked doors block the NavMesh (Docs/DOORS_PICKUPS.md)
@@ -84,7 +84,9 @@
 - UAHAcousticsComponent - room echo measured from the room (Docs/AUDIO.md); AHRealism::PlayAt/PlayOwn/PlayFlesh for all sounds
 - Design: Docs/GAME_DESIGN.md
 - AAHOpening - waking on the operating table: eyelids, pulling free of the strap, the lamp dying, getting up (ah.SkipOpening 1)
-- AAHMirror - a true planar mirror (off-axis scene capture) with the player's MetaHuman in it
+- AAHMirror - a true planar mirror (off-axis scene capture) with the player's MetaHuman in it, posed from the player's own arms
+  and eyes. F leans in; the first time you scream and the cheeks tear (morphs Scream, Wider on SKM_AH_Player_TornFace)
+- AHType - all screen lettering, Crimson Text drawn straight from Assets/Fonts (Content/Fonts when packaged)
 - Torn mouth: Tools/torn_face_ue59.py export -> Tools/build_torn_face_blender.py -> torn_face_ue59.py import. The head is a
   MetaHuman, so neither FBX goes in the repo.
 - AAHBadLights - lights and lamp meshes sharing a Bad_* tag flicker and fail together

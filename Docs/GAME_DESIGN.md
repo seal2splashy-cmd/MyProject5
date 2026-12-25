@@ -21,11 +21,12 @@ purpose, so getting out means breaking the seal.
 
 First floor: a hospital floor, filthy, abandoned and dark. You scavenge to stay alive.
 
-What the first rooms tell you, if you look (*open*: drafted while building them, not agreed yet):
+What the first rooms tell you, if you look:
 - All your straps but one wrist were already cut, cleanly. Bare footprints that aren't yours lead from
   the table, through the scrub room, to the far end of the ward.
 - The swab board says subject 19. Eleven clamps went in and ten came out: "Leave it. It closes on its own."
   The chest X-ray next to it shows the eleventh, and a second heart.
+- *Open:* who cut the straps.
 - The other X-ray, "day 6", is a hand with a smaller hand growing out of the wrist.
 
 ## Fighting: your body is disposable
@@ -77,7 +78,8 @@ Your hands look less human the deeper you go.
 Made of flesh, lettered like an old anatomy book. Health is a strip of muscle, stamina a nerve,
 hunger a stomach lining; what you lose goes black and dries out. Concepts:
 `Docs/Preview/ui_concept_in_game.jpg`, `Docs/Preview/ui_concept_skill_tree.jpg`
-(made by `Tools/ui`). *Open: waiting for a verdict.*
+(made by `Tools/ui`). Agreed. In the game: `AMyHUD`, `Tools/ui/game_assets.py`, `Tools/import_ui_ue59.py`. The bars and labels only
+show while they have something to say. "Subject 19" on the title screen is a working title.
 
 ## Order of work
 1. Sound (`Docs/AUDIO.md`). Test: you can tell what's near you with your eyes shut.

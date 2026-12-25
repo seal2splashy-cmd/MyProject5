@@ -2,6 +2,10 @@
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
 #include "AHOpening.h"
+#include "AHType.h"
+#include "CanvasItem.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "AGun.h"
 #include "BodycamTorchComponent.h"
 #include "BodycamLensComponent.h"
@@ -71,15 +75,7 @@ void AMyHUD::DrawHUD()
                     const FString Line = Opening ? Opening->GetPrompt() : FPSPawn->GetScenePrompt();
                     if (!Line.IsEmpty())
                     {
-                        // the size of a caption at any resolution, breathing slowly
-                        UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
-                        const float Scale = Canvas->SizeY / 620.f;
-                        const float Pulse = 0.72f + 0.20f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.6f);
-                        float W = 0.f, H = 0.f;
-                        GetTextSize(Line, W, H, Font, Scale);
-                        const float X = Canvas->SizeX * 0.5f - W * 0.5f, Y = Canvas->SizeY * 0.84f;
-                        DrawText(Line, FLinearColor(0.f, 0.f, 0.f, 0.8f), X + 2.f * Scale, Y + 2.f * Scale, Font, Scale);
-                        DrawText(Line, FLinearColor(0.72f, 0.60f, 0.48f, Pulse), X, Y, Font, Scale);
+                        DrawHint(Line, 0.75f + 0.20f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 2.6f));
                     }
                 }
                 return;
@@ -89,12 +85,7 @@ void AMyHUD::DrawHUD()
             bDrawCrosshair = !FPSPawn->IsMeleeEquipped();
             const bool bMeleeOut = !bDrawCrosshair;
 
-            if (bMeleeOut)
-            {
-                const FString Label = FPSPawn->GetMeleeWeaponName().ToUpper() + TEXT("   [2] swap");
-                DrawText(Label, FLinearColor(1.f, 1.f, 1.f, 0.7f),
-                    Canvas->SizeX - 260.f, Canvas->SizeY - 64.f, GEngine ? GEngine->GetMediumFont() : nullptr);
-            }
+            DrawHeld(FPSPawn);
 
             if (AGun* Gun = FPSPawn->GetCurrentGun())
             {
@@ -123,22 +114,10 @@ void AMyHUD::DrawHUD()
                     const float PxPerDeg = Canvas->SizeX / FMath::Max(FOV, 1.f);
                     CrosshairGapPx = Gun->GetCurrentSpreadDeg() * PxPerDeg;
                     CrosshairAlpha = 1.f - FMath::Clamp((Gun->GetAimAlpha() - 0.5f) * 2.f, 0.f, 1.f);
-
-                    // Ammo, bottom right
-                    const FString Ammo = Gun->IsReloading()
-                        ? FString(TEXT("RELOADING"))
-                        : FString::Printf(TEXT("%d | %d  (%d mags)"), Gun->GetAmmoInMag(), Gun->GetReserveAmmo(), Gun->GetSpareMagCount());
-                    DrawText(Ammo, FLinearColor(1.f, 1.f, 1.f, 0.8f),
-                        Canvas->SizeX - 230.f, Canvas->SizeY - 64.f, GEngine ? GEngine->GetMediumFont() : nullptr);
                 }
             }
 
-            DrawHealthBar(FPSPawn->GetHealth(), FPSPawn->GetMaxHealth());
-            DrawStaminaBar(FPSPawn->GetStamina(), FPSPawn->GetMaxStamina());
-            if (const UBodycamTorchComponent* Torch = FPSPawn->GetTorch())
-            {
-                DrawTorchBattery(Torch->GetBattery01(), Torch->IsTorchOn(), Torch->IsBatteryLow());
-            }
+            DrawBody(FPSPawn);
         }
     }
 
@@ -157,40 +136,26 @@ void AMyHUD::DrawHUD()
         const FString Prompt = ViewPawn->GetInteractPrompt();
         if (!Prompt.IsEmpty())
         {
-            const FString Line = TEXT("[F]  ") + Prompt;
-            UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
-            float W = 0.f, H = 0.f;
-            GetTextSize(Line, W, H, Font, 1.f);
-            const float X = Canvas->SizeX * 0.5f - W * 0.5f;
-            const float Y = Canvas->SizeY * 0.5f + 70.f;
-            DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 10.f, Y - 4.f, W + 20.f, H + 8.f);
-            DrawText(Line, FLinearColor(0.95f, 0.95f, 0.9f, 0.95f), X, Y, Font, 1.f);
+            DrawHint(TEXT("F    ") + Prompt);
         }
         if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
         {
             const FString Line = Hand->GetPrompt();
             if (!Line.IsEmpty())
             {
-                UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
-                float W = 0.f, H = 0.f;
-                GetTextSize(Line, W, H, Font, 1.2f);
-                const float X = Canvas->SizeX * 0.5f - W * 0.5f;
-                const float Y = Hand->IsHolding() ? Canvas->SizeY - 92.f : Canvas->SizeY * 0.5f + 108.f;
-                DrawText(Line, FLinearColor(0.95f, 0.95f, 0.9f, Hand->IsHolding() ? 0.7f : 0.6f), X, Y, Font, 1.2f);
+                const float Y = Canvas->SizeY * 0.885f;
+                AHType::Draw(Canvas, Line, Canvas->SizeX * 0.5f, Y, 27.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Hand->IsHolding() ? 0.85f : 0.7f), AHType::EAlign::Middle);
                 if (Hand->IsHolding())
                 {
                     // how solid your grip still is
                     const float Grip = Hand->GetGrip01();
-                    const float BarW = 160.f, BarX = Canvas->SizeX * 0.5f - BarW * 0.5f, BarY = Y - 14.f;
-                    DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), BarX - 1.f, BarY - 1.f, BarW + 2.f, 6.f);
-                    DrawRect(FMath::Lerp(FLinearColor(0.85f, 0.15f, 0.1f, 0.9f), FLinearColor(0.85f, 0.82f, 0.7f, 0.8f), Grip), BarX, BarY, BarW * Grip, 4.f);
+                    DrawFlesh(2, Grip, 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, 0.f, 1.f - Grip);
                 }
             }
         }
         if (ViewPawn->IsHealing())
         {
-            DrawText(TEXT("Bandaging..."), FLinearColor(0.85f, 0.85f, 0.8f, 0.85f), 32.f, Canvas->SizeY - 150.f,
-                GEngine ? GEngine->GetSmallFont() : nullptr, 1.2f);
+            AHType::Draw(Canvas, TEXT("Closing up"), 62.f * AHType::Scale(Canvas), Canvas->SizeY - 232.f * AHType::Scale(Canvas), 26.f, AHType::EFace::Italic);
         }
     }
 
@@ -362,59 +327,133 @@ void AMyHUD::DrawCrosshairAt(float X, float Y)
         DotRadius * 2.f, DotRadius * 2.f);
 }
 
-void AMyHUD::DrawHealthBar(float Health, float MaxHealth)
+// ------------------------------------------------------------------ flesh
+
+void AMyHUD::FindFlesh()
 {
-    const float Pct = FMath::Clamp(Health / FMath::Max(MaxHealth, 1.f), 0.f, 1.f);
-    const float BarW = 240.f;
-    const float BarH = 14.f;
-    const float X = 40.f;
-    const float Y = Canvas->SizeY - 60.f;
-
-    FLinearColor FillColor;
-    if (Pct > 0.6f)      FillColor = FLinearColor(0.1f, 0.8f, 0.1f);
-    else if (Pct > 0.3f) FillColor = FLinearColor(0.9f, 0.7f, 0.1f);
-    else                 FillColor = FLinearColor(0.9f, 0.1f, 0.1f);
-
-    DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
-    DrawRect(FillColor, X, Y, BarW * Pct, BarH);
-}
-
-void AMyHUD::DrawStaminaBar(float Stamina, float MaxStamina)
-{
-    const float Pct = FMath::Clamp(Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
-    const float BarW = 240.f;
-    const float BarH = 6.f;
-    const float X = 40.f;
-    const float Y = Canvas->SizeY - 40.f;
-
-    DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
-    DrawRect(FLinearColor(0.2f, 0.5f, 1.f, 0.85f), X, Y, BarW * Pct, BarH);
-}
-
-void AMyHUD::DrawTorchBattery(float Battery01, bool bTorchOn, bool bLow)
-{
-    // Thin amber bar under stamina; hidden while full and off so the HUD stays clean.
-    if (!bTorchOn && Battery01 >= 0.999f)
+    if (bLookedForFlesh)
     {
         return;
     }
-
-    const float Pct = FMath::Clamp(Battery01, 0.f, 1.f);
-    const float BarW = 240.f;
-    const float BarH = 4.f;
-    const float X = 40.f;
-    const float Y = Canvas->SizeY - 28.f;
-
-    FLinearColor Fill(1.f, 0.72f, 0.2f, bTorchOn ? 0.85f : 0.45f);
-    if (bLow)
+    bLookedForFlesh = true;
+    // the last is the nerve again: two of them can be on screen at different levels, and one material can only show one
+    for (const TCHAR* Path : { TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Muscle.MI_AH_UI_Muscle"), TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve"),
+        TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve") })
     {
-        // Blink red when low
-        const bool bBlink = FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.8) < 0.4;
-        Fill = FLinearColor(0.95f, 0.15f, 0.1f, bBlink ? 0.9f : 0.35f);
+        UMaterialInterface* Look = Cast<UMaterialInterface>(FSoftObjectPath(Path).TryLoad());
+        Strips.Add(Look ? UMaterialInstanceDynamic::Create(Look, this) : nullptr);
     }
+    UMaterialInterface* Behind = Cast<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/UI/M_AH_UI_FleshWall.M_AH_UI_FleshWall")).TryLoad());
+    Wall = Behind ? UMaterialInstanceDynamic::Create(Behind, this) : nullptr;
+}
 
-    DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
-    DrawRect(Fill, X, Y, BarW * Pct, BarH);
+void AMyHUD::DrawFlesh(int32 Which, float Level, float X, float Y, float W, float H, float Alpha, float Pulse, float Hurt)
+{
+    FindFlesh();
+    const float S = AHType::Scale(Canvas);
+    const float Left = X * S + (Canvas->SizeX - 1920.f * S) * (X > 480.f ? 0.5f : 0.f);      // centred things stay centred on any shape of screen
+    const float Top = Canvas->SizeY - (1080.f - Y) * S;
+    UMaterialInstanceDynamic* Look = Strips.IsValidIndex(Which) ? Strips[Which] : nullptr;
+    if (!Look)
+    {
+        // not imported yet
+        DrawRect(FLinearColor(0.02f, 0.012f, 0.01f, 0.7f * Alpha), Left, Top + H * S * 0.25f, W * S, H * S * 0.5f);
+        DrawRect(FLinearColor(Which == 0 ? 0.42f : 0.55f, Which == 0 ? 0.03f : 0.42f, Which == 0 ? 0.025f : 0.24f, Alpha), Left, Top + H * S * 0.25f, W * S * Level, H * S * 0.5f);
+        return;
+    }
+    Look->SetScalarParameterValue(TEXT("Level"), Level);
+    Look->SetScalarParameterValue(TEXT("Alpha"), Alpha);
+    Look->SetScalarParameterValue(TEXT("Pulse"), Pulse);
+    Look->SetScalarParameterValue(TEXT("Hurt"), Hurt);
+    DrawMaterialSimple(Look, Left, Top, W * S, H * S);
+}
+
+void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
+{
+    const float Delta = FMath::Min(static_cast<float>(GetWorld()->GetDeltaSeconds()), 0.1f);
+    const float Health = FMath::Clamp(Pawn->GetHealth() / FMath::Max(Pawn->GetMaxHealth(), 1.f), 0.f, 1.f);
+    const float Stamina = FMath::Clamp(Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f), 0.f, 1.f);
+
+    if (Health < ShownHealth - 0.01f)
+    {
+        HurtFlash = 1.f;
+    }
+    HurtFlash = FMath::FInterpTo(HurtFlash, 0.f, Delta, 2.2f);
+    ShownHealth = FMath::FInterpTo(ShownHealth, Health, Delta, Health < ShownHealth ? 9.f : 2.5f);     // it chars at once and grows back slowly
+    ShownStamina = FMath::FInterpTo(ShownStamina, Stamina, Delta, 10.f);
+
+    // Only there while it has something to say
+    const bool bNews = Health < 0.995f || Stamina < 0.97f || HurtFlash > 0.05f;
+    BodyHold = bNews ? 3.f : BodyHold - Delta;
+    BodyAlpha = FMath::FInterpTo(BodyAlpha, BodyHold > 0.f ? 1.f : 0.f, Delta, BodyHold > 0.f ? 6.f : 1.2f);
+    if (BodyAlpha < 0.01f)
+    {
+        return;
+    }
+    // beats harder the less there is of it
+    const float Beat = FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * FMath::Lerp(12.f, 6.5f, ShownHealth)), 6.f);
+    const float Swell = Beat * FMath::Lerp(5.f, 1.f, ShownHealth);
+    DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
+    DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, BodyAlpha * FMath::Clamp((1.f - ShownStamina) * 12.f + 0.35f, 0.f, 1.f), 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
+
+    if (const UBodycamTorchComponent* Torch = Pawn->GetTorch())
+    {
+        if (Torch->IsBatteryLow() && Torch->IsTorchOn())
+        {
+            const float S = AHType::Scale(Canvas);
+            AHType::Draw(Canvas, TEXT("The torch is dying"), 62.f * S, Canvas->SizeY - 74.f * S, 25.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.7f));
+        }
+    }
+}
+
+void AMyHUD::DrawHeld(const AMyFPSPawn* Pawn)
+{
+    FString Name, Note;
+    const AGun* Gun = Pawn->GetCurrentGun();
+    if (Pawn->IsMeleeEquipped())
+    {
+        Name = AHType::Sentence(Pawn->GetMeleeWeaponName());
+        if (Name.Contains(TEXT("fist")))
+        {
+            Name = TEXT("Bare hands");
+        }
+    }
+    else if (Gun)
+    {
+        Name = Gun->IsReloading() ? FString(TEXT("Reloading")) : FString::Printf(TEXT("%d"), Gun->GetAmmoInMag());
+        const int32 Mags = Gun->GetSpareMagCount();
+        Note = Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+    }
+    const float Delta = FMath::Min(static_cast<float>(GetWorld()->GetDeltaSeconds()), 0.1f);
+    if (Name != LastHeld)
+    {
+        LastHeld = Name;
+        HeldHold = 3.5f;
+    }
+    HeldHold -= Delta;
+    HeldAlpha = FMath::FInterpTo(HeldAlpha, HeldHold > 0.f ? 1.f : 0.f, Delta, HeldHold > 0.f ? 8.f : 1.5f);
+    const float S = AHType::Scale(Canvas);
+    const float Right = Canvas->SizeX - 60.f * S;
+    AHType::Draw(Canvas, Name, Right, Canvas->SizeY - 112.f * S, 40.f, AHType::EFace::SemiBold, AHType::Bone.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
+    AHType::Draw(Canvas, Note, Right, Canvas->SizeY - 64.f * S, 26.f, AHType::EFace::Italic, AHType::Dim.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
+}
+
+void AMyHUD::DrawHint(const FString& Line, float Alpha)
+{
+    AHType::Draw(Canvas, Line, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.925f, 30.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Alpha), AHType::EAlign::Middle);
+}
+
+void AMyHUD::DrawWall(float Alpha, float Reach)
+{
+    FindFlesh();
+    if (!Wall)
+    {
+        DrawRect(FLinearColor(0.012f, 0.004f, 0.004f, 0.9f * Alpha), 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
+        return;
+    }
+    Wall->SetScalarParameterValue(TEXT("Alpha"), Alpha);
+    Wall->SetScalarParameterValue(TEXT("Reach"), Reach);
+    DrawMaterialSimple(Wall, 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
 }
 
 void AMyHUD::DrawEyelids(float Open)
@@ -463,90 +502,66 @@ void AMyHUD::DrawDeathScreen(float TimeSinceDeath)
 
     if (TimeSinceDeath > 0.6f)
     {
-        UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
-        const FString Msg = TEXT("SIGNAL LOST");
-        float W = 0.f, H = 0.f;
-        GetTextSize(Msg, W, H, Font, 2.f);
-        DrawText(Msg, FLinearColor(0.85f, 0.1f, 0.1f, 1.f),
-            (Canvas->SizeX - W) * 0.5f, (Canvas->SizeY - H) * 0.5f, Font, 2.f);
+        const float S = AHType::Scale(Canvas);
+        const float In = FMath::SmoothStep(0.6f, 2.2f, TimeSinceDeath);
+        AHType::Draw(Canvas, TEXT("You stopped healing"), Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f - 50.f * S, 76.f, AHType::EFace::SemiBold,
+            FLinearColor(0.50f, 0.035f, 0.025f, In), AHType::EAlign::Middle);
     }
 }
 
 void AMyHUD::DrawMenu(AAHPlayerController* MenuPC)
 {
-    UFont* Small = GEngine ? GEngine->GetSmallFont() : nullptr;
-    UFont* Medium = GEngine ? GEngine->GetMediumFont() : nullptr;
-    UFont* Large = GEngine ? GEngine->GetLargeFont() : nullptr;
-    const float W = Canvas->SizeX;
-    const float H = Canvas->SizeY;
+    const float W = Canvas->SizeX, H = Canvas->SizeY;
+    const float S = AHType::Scale(Canvas);
     const EAHMenu Which = MenuPC->GetMenu();
 
-    DrawRect(FLinearColor(0.f, 0.f, 0.f, Which == EAHMenu::Title ? 0.72f : 0.6f), 0.f, 0.f, W, H);
-    // scanlines, like paused footage on a review monitor
-    for (float LineY = 0.f; LineY < H; LineY += 4.f)
-    {
-        DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.18f), 0.f, LineY, W, 1.f);
-    }
+    // The wall covers the title; paused, it has only grown in from the side
+    DrawRect(FLinearColor(0.f, 0.f, 0.f, Which == EAHMenu::Title ? 0.80f : 0.45f), 0.f, 0.f, W, H);
+    DrawWall(1.f, Which == EAHMenu::Title ? 1.f : 0.62f);
 
-    const float Left = W * 0.12f;
-    float Y = H * 0.22f;
-    const FLinearColor Amber(1.f, 0.66f, 0.2f, 0.95f);
-    const FLinearColor Pale(0.92f, 0.92f, 0.88f, 0.9f);
-    const FLinearColor Dim(0.6f, 0.6f, 0.58f, 0.75f);
-
-    float TW = 0.f, TH = 0.f;
+    const float Left = 170.f * S;
+    float Y = 210.f * S;
     if (Which == EAHMenu::Title)
     {
-        DrawText(TEXT("R.S.U. EVIDENCE ARCHIVE  //  BODY-WORN CAMERA FOOTAGE"), Dim, Left, Y - 60.f, Small, 1.2f);
-        DrawText(TEXT("SITE A-17"), Pale, Left, Y - 20.f, Large, 2.6f);
-        GetTextSize(TEXT("SITE A-17"), TW, TH, Large, 2.6f);
-        Y += TH - 10.f;
-        DrawText(TEXT("UNIT AH-BC 0417  |  2ND CONTAINMENT TEAM  |  STATUS: NO CONTACT"), Amber, Left, Y, Small, 1.2f);
-        Y += 70.f;
+        AHType::Draw(Canvas, TEXT("Subject 19"), Left - 6.f * S, Y, 138.f, AHType::EFace::SemiBold);
+        AHType::Draw(Canvas, TEXT("Leave it. It closes on its own."), Left, Y + 158.f * S, 36.f, AHType::EFace::Italic, AHType::Dim);
+        Y += 300.f * S;
     }
     else
     {
-        const TCHAR* Head = Which == EAHMenu::Pause ? TEXT("PLAYBACK PAUSED") : TEXT("SETTINGS");
-        DrawText(Head, Pale, Left, Y - 20.f, Large, 2.f);
-        GetTextSize(Head, TW, TH, Large, 2.f);
-        Y += TH + 30.f;
-        // the familiar pause bars
-        if (Which == EAHMenu::Pause)
-        {
-            DrawRect(Amber, Left - 50.f, H * 0.22f - 12.f, 9.f, 34.f);
-            DrawRect(Amber, Left - 36.f, H * 0.22f - 12.f, 9.f, 34.f);
-        }
+        AHType::Draw(Canvas, Which == EAHMenu::Pause ? TEXT("Held still") : TEXT("Settings"), Left - 4.f * S, Y - 30.f * S, 84.f, AHType::EFace::SemiBold);
+        Y += 120.f * S;
     }
 
     TArray<FAHMenuLine> Lines;
     MenuPC->GetMenuLines(Lines);
     TArray<FBox2D> Rects;
-    const float RowW = FMath::Min(W * 0.5f, 720.f);
-    const float RowH = 44.f;
+    const float RowW = 760.f * S;
+    const float RowH = FMath::Min(62.f * S, (H - Y - 130.f * S) / FMath::Max(Lines.Num(), 1));
+    const float Px = FMath::Min(42.f, RowH / S * 0.70f);
     for (int32 i = 0; i < Lines.Num(); ++i)
     {
-        const bool bSel = (i == MenuPC->GetSelected());
-        const float RowY = Y + i * (RowH + 6.f);
+        const bool bSel = i == MenuPC->GetSelected();
+        const float RowY = Y + i * RowH;
+        const FLinearColor Ink = bSel ? AHType::Bone : AHType::Dim;
+        const float LabelW = AHType::Draw(Canvas, AHType::Sentence(Lines[i].Label), Left + (bSel ? 16.f * S : 0.f), RowY, Px, bSel ? AHType::EFace::SemiBold : AHType::EFace::Regular, Ink);
         if (bSel)
         {
-            DrawRect(FLinearColor(1.f, 0.66f, 0.2f, 0.16f), Left - 14.f, RowY - 6.f, RowW, RowH);
-            DrawRect(Amber, Left - 14.f, RowY - 6.f, 3.f, RowH);
+            // a live nerve under what you're on
+            const float Under = Lines[i].Value.IsEmpty() ? LabelW / S + 34.f : RowW / S;
+            const float NerveY = 1080.f - (H - (RowY + Px * S * 1.12f)) / S;
+            DrawFlesh(1, 1.f, Left / S, NerveY, Under, 13.f, 0.95f, 0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetRealTimeSeconds()) * 4.f), 0.f);
         }
-        DrawText(Lines[i].Label, bSel ? Pale : Dim, Left, RowY, Medium, 1.f);
         if (!Lines[i].Value.IsEmpty())
         {
-            const FString Val = FString::Printf(TEXT("<  %s  >"), *Lines[i].Value);
-            float VW = 0.f, VH = 0.f;
-            GetTextSize(Val, VW, VH, Medium, 1.f);
-            DrawText(Val, bSel ? Amber : Dim, Left - 14.f + RowW - VW - 18.f, RowY, Medium, 1.f);
+            AHType::Draw(Canvas, AHType::Sentence(Lines[i].Value), Left + RowW, RowY, Px, AHType::EFace::Italic, Ink, AHType::EAlign::Right);
         }
-        Rects.Add(FBox2D(FVector2D(Left - 14.f, RowY - 6.f), FVector2D(Left - 14.f + RowW, RowY - 6.f + RowH)));
+        Rects.Add(FBox2D(FVector2D(Left - 14.f * S, RowY), FVector2D(Left + RowW, RowY + RowH)));
     }
     MenuPC->SetMenuRects(Rects);
 
     const TCHAR* Hint = Which == EAHMenu::Settings
-        ? TEXT("UP / DOWN select    LEFT / RIGHT or click a side to change    ESC back")
-        : (Which == EAHMenu::Pause ? TEXT("UP / DOWN select    ENTER or click    ESC (P in the editor) resume")
-                                   : TEXT("UP / DOWN select    ENTER or click"));
-    DrawText(Hint, Dim, Left, H - 70.f, Small, 1.1f);
+        ? TEXT("Left and right to change, Esc to go back")
+        : (Which == EAHMenu::Pause ? TEXT("Enter or click, Esc to go on (P in the editor)") : TEXT("Enter or click"));
+    AHType::Draw(Canvas, Hint, Left, H - 96.f * S, 27.f, AHType::EFace::Italic, AHType::Dim);
 }
