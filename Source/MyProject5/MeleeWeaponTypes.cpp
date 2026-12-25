@@ -251,7 +251,7 @@ AMeleeFists::AMeleeFists()
 	BladeSamples = 3;
 
 	MinDamageSpeed = 300.f;
-	DamagePerMomentum = 0.03f;    // a clean cross ~15 damage, a pipe swing ~30
+	DamagePerMomentum = 0.017f;   // jab and cross ~20 together, a fire axe swing ~40
 	ImpulseScale = 4.5f;
 	HardSurfaceRestitution = 0.15f;
 	FleshVelocityKeep = 0.15f;
