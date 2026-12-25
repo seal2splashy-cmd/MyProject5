@@ -6,11 +6,13 @@
 // The game itself has no body for you to see, only arms, so the mirror brings its own: the player's MetaHuman,
 // visible to mirrors alone. It stands and walks by itself, but the arms are the ones you see in front of you, it looks
 // where you look, and its eyes are exactly where yours are.
+//
+// F leans you in over the sink. The first time, you scream: the jaw drops, the cheeks tear further, and they stay that way.
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "AHInteractable.h"
 #include "AHMirror.generated.h"
 
 class UMaterialInterface;
@@ -25,21 +27,27 @@ class UAnimSequence;
 class AMyFPSPawn;
 
 UCLASS()
-class MYPROJECT5_API AAHMirror : public AActor
+class MYPROJECT5_API AAHMirror : public AAHInteractable
 {
     GENERATED_BODY()
 
 public:
     AAHMirror();
     virtual void Tick(float DeltaTime) override;
+    virtual FString GetPrompt(const AMyFPSPawn* User) const override;
+    virtual void Interact(AMyFPSPawn* User) override;
 
     /** Size of the glass (cm). */
     UPROPERTY(EditAnywhere, Category = "Mirror")
     FVector2D GlassSize = FVector2D(120.f, 80.f);
 
-    /** Pixels per cm of glass. */
-    UPROPERTY(EditAnywhere, Category = "Mirror", meta = (ClampMin = 1, ClampMax = 20))
-    float Sharpness = 9.f;
+    /** Pixels across the part of the glass you can see. */
+    UPROPERTY(EditAnywhere, Category = "Mirror", meta = (ClampMin = 256, ClampMax = 4096))
+    int32 Sharpness = 2048;
+
+    /** How close your eyes come when you lean in (cm). */
+    UPROPERTY(EditAnywhere, Category = "Mirror")
+    float LeanTo = 34.f;
 
     /** Only works with the player this close (cm). */
     UPROPERTY(EditAnywhere, Category = "Mirror")
@@ -74,7 +82,9 @@ protected:
 private:
     void MakeBody();
     void PoseBody(const AMyFPSPawn* Player);
-    void Draw(const FVector& Eye);
+    void Draw(const AMyFPSPawn* Player, const FVector& Eye);
+    void Lean(float DeltaTime);
+    void PushFace();
 
     UPROPERTY(VisibleAnywhere, Category = "Mirror")
     TObjectPtr<UStaticMeshComponent> Glass;
@@ -104,6 +114,22 @@ private:
     TObjectPtr<UAnimSequence> Walk;
 
     bool bWalking = false;
+    // ---- leaning in
+    enum class ELean : uint8 { No, In, Looking, Scream, After, Out };
+    ELean Leaning = ELean::No;
+    float LeanTime = 0.f;
+    TWeakObjectPtr<AMyFPSPawn> Leaner;
+    FVector FromEyes = FVector::ZeroVector, FromFeet = FVector::ZeroVector;
+    FRotator FromView = FRotator::ZeroRotator;
+    FVector2D Gaze = FVector2D::ZeroVector;
+    bool bHasScreamed = false;
+    bool bTorn = false;                 // the sound of it, once
+    float Jaw = 0.f, Tear = 0.f;        // the head's two shapes
+    TWeakObjectPtr<USkeletalMeshComponent> HeadMesh;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> HeadBlood;
+
     TArray<FIntPoint> ArmBones;         // bones below the upper arms: (index in Shown, index in the player's arms)
     TWeakObjectPtr<const UObject> ArmBonesFor;
     FQuat HeadRest = FQuat::Identity;   // the head as modelled, in the mesh's space

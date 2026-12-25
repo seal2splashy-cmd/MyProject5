@@ -5,6 +5,9 @@
 #include "MyFPSPawn.h"
 #include "Animation/AnimSequence.h"
 #include "OperatorArmsComponent.h"
+#include "RealismUtils.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -67,8 +70,9 @@ void AAHMirror::BeginPlay()
     Super::BeginPlay();
     Glass->SetRelativeScale3D(FVector(GlassSize.X / 100.f, GlassSize.Y / 100.f, 1.f));
 
-    const int32 Width = FMath::Clamp(FMath::RoundToInt(GlassSize.X * Sharpness), 64, 2048);
-    const int32 Height = FMath::Clamp(FMath::RoundToInt(GlassSize.Y * Sharpness), 64, 2048);
+    const int32 Width = Sharpness;
+    const int32 Height = FMath::RoundToInt(Sharpness * GlassSize.Y / GlassSize.X);
+    InteractRange = 160.f;
     Picture = NewObject<UTextureRenderTarget2D>(this);
     Picture->RenderTargetFormat = RTF_RGBA16f;
     Picture->ClearColor = FLinearColor::Black;
@@ -80,6 +84,7 @@ void AAHMirror::BeginPlay()
     {
         GlassLook = UMaterialInstanceDynamic::Create(Look, this);
         GlassLook->SetTextureParameterValue(TEXT("Reflection"), Picture);
+        // the dirt stays with the glass, the picture with the part of it you can see (Draw)
         GlassLook->SetVectorParameterValue(TEXT("Centre"), FLinearColor(GetActorLocation()));
         // the eye behind the glass looks the way the glass faces, so its right is the actor's right
         GlassLook->SetVectorParameterValue(TEXT("Right"), FLinearColor(GetActorRightVector() / GlassSize.X));
@@ -137,7 +142,12 @@ void AAHMirror::MakeBody()
                 Skin->SetSkeletalMeshAsset(Torn);
                 Skin->EmptyOverrideMaterials();
                 Skin->SetLeaderPoseComponent(Shown, true);
-                Skin->SetOverlayMaterial(AHMetaHuman::LoadMaterial(FaceOverlay.ToSoftObjectPath()));
+                HeadMesh = Skin;
+                if (UMaterialInterface* Blood = AHMetaHuman::LoadMaterial(FaceOverlay.ToSoftObjectPath()))
+                {
+                    HeadBlood = UMaterialInstanceDynamic::Create(Blood, this);
+                    Skin->SetOverlayMaterial(HeadBlood);
+                }
             }
             else
             {
@@ -165,7 +175,7 @@ void AAHMirror::PoseBody(const AMyFPSPawn* Player)
     {
         return;
     }
-    const FRotator View = Player->GetViewRotation();
+    const FRotator View = Player->GetEyeRotation();
     const FQuat Facing(FRotator(0.f, View.Yaw - 90.f, 0.f));        // the mesh was modelled looking along its +Y
     Body->SetWorldLocationAndRotation(Player->GetFeetLocation(), Facing);
     Shown->SetWorldLocationAndRotation(Player->GetFeetLocation(), Facing);
@@ -229,7 +239,7 @@ void AAHMirror::PoseBody(const AMyFPSPawn* Player)
     Shown->RefreshBoneTransforms();
 }
 
-void AAHMirror::Draw(const FVector& Eye)
+void AAHMirror::Draw(const AMyFPSPawn* Player, const FVector& Eye)
 {
     // Everything in the mirror's own space: x out of the glass, y right, z up
     const FTransform Here(GetActorQuat(), GetActorLocation());
@@ -239,11 +249,42 @@ void AAHMirror::Draw(const FVector& Eye)
     // The eye behind the glass, looking straight out through it
     Capture->SetWorldLocationAndRotation(Here.TransformPositionNoScale(FVector(-Dist, E.Y, E.Z)), GetActorQuat());
 
-    // The rectangle of the glass as that eye sees it. The near plane is the glass itself, so the wall it hangs on
+    // Only the part of the glass that's on screen, so that close up all the pixels go where you're looking
+    FBox2D Seen(ForceInit);
+    const APlayerController* PC = Cast<APlayerController>(Player->GetController());
+    if (PC && PC->PlayerCameraManager)
+    {
+        const FQuat View = GetActorQuat().Inverse() * Player->GetEyeRotation().Quaternion();
+        const float Side = FMath::Tan(FMath::DegreesToRadians(PC->PlayerCameraManager->GetFOVAngle() * 0.5f)) * 1.12f;
+        const float Tall = Side * 0.66f;
+        bool bAll = false;
+        for (int32 k = 0; k < 4; ++k)
+        {
+            const FVector Ray = View.RotateVector(FVector(1.f, k & 1 ? Side : -Side, k & 2 ? Tall : -Tall));
+            if (Ray.X > -0.12)
+            {
+                bAll = true;        // this corner of the screen looks past the glass's plane
+                break;
+            }
+            Seen += FVector2D(E.Y - Ray.Y * E.X / Ray.X, E.Z - Ray.Z * E.X / Ray.X);
+        }
+        if (bAll)
+        {
+            Seen = FBox2D(-GlassSize * 0.5, GlassSize * 0.5);
+        }
+    }
+    const FVector2D Low(FMath::Clamp(Seen.Min.X, -GlassSize.X * 0.5, GlassSize.X * 0.5 - 8.0), FMath::Clamp(Seen.Min.Y, -GlassSize.Y * 0.5, GlassSize.Y * 0.5 - 8.0));
+    const FVector2D High(FMath::Clamp(Seen.Max.X, Low.X + 8.0, GlassSize.X * 0.5), FMath::Clamp(Seen.Max.Y, Low.Y + 8.0, GlassSize.Y * 0.5));
+    const FVector2D Mid = (Low + High) * 0.5, Size = High - Low;
+    GlassLook->SetVectorParameterValue(TEXT("PicCentre"), FLinearColor(Here.TransformPositionNoScale(FVector(0.0, Mid.X, Mid.Y))));
+    GlassLook->SetVectorParameterValue(TEXT("PicRight"), FLinearColor(GetActorRightVector() / Size.X));
+    GlassLook->SetVectorParameterValue(TEXT("PicUp"), FLinearColor(GetActorUpVector() / Size.Y));
+
+    // That rectangle as the eye behind sees it. The near plane is the glass itself, so the wall it hangs on
     // and whatever is behind it are never drawn.
     const float Near = Dist;
-    const float L = static_cast<float>(-GlassSize.X * 0.5 - E.Y), R = static_cast<float>(GlassSize.X * 0.5 - E.Y);
-    const float B = static_cast<float>(-GlassSize.Y * 0.5 - E.Z), T = static_cast<float>(GlassSize.Y * 0.5 - E.Z);
+    const float L = static_cast<float>(Low.X - E.Y), R = static_cast<float>(High.X - E.Y);
+    const float B = static_cast<float>(Low.Y - E.Z), T = static_cast<float>(High.Y - E.Z);
     FMatrix P(ForceInitToZero);
     P.M[0][0] = 2.f * Near / (R - L);
     P.M[1][1] = 2.f * Near / (T - B);
@@ -259,6 +300,10 @@ void AAHMirror::Draw(const FVector& Eye)
 void AAHMirror::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (Leaning != ELean::No)
+    {
+        Lean(DeltaTime);
+    }
     const AMyFPSPawn* Player = Cast<AMyFPSPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
     if (!Player || !GlassLook)
     {
@@ -268,12 +313,175 @@ void AAHMirror::Tick(float DeltaTime)
     const FVector To = Eye - GetActorLocation();
     const float Out = static_cast<float>(FVector::DotProduct(To, GetActorForwardVector()));
     const bool bSeen = Out > 3.f && To.SizeSquared() < FMath::Square(WorksWithin)
-        && FVector::DotProduct(Player->GetViewRotation().Vector(), To.GetSafeNormal()) < 0.35f;
+        && FVector::DotProduct(Player->GetEyeRotation().Vector(), To.GetSafeNormal()) < 0.35f;
     Body->SetComponentTickEnabled(bSeen);
     Shown->SetComponentTickEnabled(bSeen);
     if (bSeen)
     {
         PoseBody(Player);
-        Draw(Eye);
+        Draw(Player, Eye);
     }
+}
+
+// ------------------------------------------------------------------ leaning in
+
+FString AAHMirror::GetPrompt(const AMyFPSPawn* User) const
+{
+    return Leaning == ELean::No ? TEXT("Gaze closer") : FString();
+}
+
+void AAHMirror::Interact(AMyFPSPawn* User)
+{
+    if (!User || Leaning != ELean::No || User->IsInScene() || User->IsDead())
+    {
+        return;
+    }
+    Leaner = User;
+    FromEyes = User->GetPawnViewLocation();
+    FromFeet = User->GetFeetLocation();
+    FromView = User->GetViewRotation();
+    Gaze = FVector2D::ZeroVector;
+    LeanTime = 0.f;
+    Leaning = ELean::In;
+    User->BeginScene();
+    AHRealism::PlayOwn(this, AHRealism::RandomVariant(TEXT("SW_Cloth_Grab"), 2), FromEyes, 0.35f, 0.85f);
+}
+
+void AAHMirror::PushFace()
+{
+    if (USkeletalMeshComponent* Skin = HeadMesh.Get())
+    {
+        Skin->SetMorphTarget(TEXT("Scream"), Jaw);
+        Skin->SetMorphTarget(TEXT("Wider"), Tear);
+    }
+    if (HeadBlood)
+    {
+        HeadBlood->SetScalarParameterValue(TEXT("Fresh"), Tear);
+    }
+}
+
+void AAHMirror::Lean(float DeltaTime)
+{
+    AMyFPSPawn* Player = Leaner.Get();
+    if (!Player || Player->IsDead())
+    {
+        Leaning = ELean::No;
+        return;
+    }
+    LeanTime += DeltaTime;
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const FVector2D Turn = Player->TakeSceneLook();
+    const int32 Clicks = Player->TakeSceneClicks();
+    Gaze.X = FMath::Clamp(Gaze.X + Turn.X * 0.5, -34.0, 34.0);
+    Gaze.Y = FMath::Clamp(Gaze.Y + Turn.Y * 0.5, -20.0, 20.0);
+
+    // Hands on the edge of the sink, swaying a little, breathing on the glass
+    const FVector Close = GetActorTransform().TransformPosition(FVector(LeanTo, 0.f, -7.f)) + FVector(0.f, 0.f, 0.35f * FMath::Sin(Now * 1.9f))
+        + GetActorRightVector() * (0.5f * FMath::Sin(Now * 0.7f));
+    const FRotator Facing = (-GetActorForwardVector()).Rotation();
+    const FRotator CloseView(Gaze.Y + 0.4f * FMath::Sin(Now * 1.9f + 0.6f), Facing.Yaw + Gaze.X, 1.2f * FMath::Sin(Now * 0.5f));
+    float In = 1.f;
+    FVector Shake = FVector::ZeroVector;
+    FString Prompt;
+    auto Voice = [this, &Close](const TCHAR* Sound, float Volume, float Pitch)
+    {
+        AHRealism::PlayOwn(this, AHRealism::RandomVariant(Sound, 4), Close, Volume, Pitch);
+    };
+    auto Go = [this](ELean To)
+    {
+        Leaning = To;
+        LeanTime = 0.f;
+    };
+
+    switch (Leaning)
+    {
+    case ELean::In:
+        In = FMath::SmoothStep(0.f, 1.5f, LeanTime);
+        if (LeanTime > 1.5f)
+        {
+            Go(ELean::Looking);
+        }
+        break;
+
+    case ELean::Looking:
+        if (!bHasScreamed)
+        {
+            // a while to take it in, and the lip starts to go
+            Jaw = 0.05f * FMath::SmoothStep(2.2f, 4.2f, LeanTime) * (0.6f + 0.4f * FMath::Sin(Now * 23.f));
+            if (LeanTime > 4.4f)
+            {
+                Voice(TEXT("SW_Player_Hurt"), 1.f, 0.82f);
+                Voice(TEXT("SW_Enemy_Alert"), 0.55f, 0.72f);
+                bHasScreamed = true;
+                bTorn = false;
+                Go(ELean::Scream);
+            }
+        }
+        else
+        {
+            Prompt = TEXT("Click to step back");
+            if (Clicks > 0)
+            {
+                Go(ELean::Out);
+            }
+        }
+        break;
+
+    case ELean::Scream:
+    {
+        const float Open = FMath::SmoothStep(0.f, 0.22f, LeanTime) * (1.f - FMath::SmoothStep(1.75f, 2.35f, LeanTime));
+        Jaw = Open * (0.92f + 0.08f * FMath::PerlinNoise1D(Now * 17.f));
+        Tear = FMath::Max(Tear, FMath::SmoothStep(0.12f, 0.55f, LeanTime));
+        if (!bTorn && LeanTime > 0.14f)
+        {
+            bTorn = true;
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Close, 1.f, 1500.f);
+            Voice(TEXT("SW_Flesh_Tear"), 1.f, 0.9f);
+        }
+        const float Rattle = Open * 0.55f;
+        Shake = FVector(FMath::PerlinNoise1D(Now * 19.f), FMath::PerlinNoise1D(Now * 21.f + 7.f), FMath::PerlinNoise1D(Now * 17.f + 19.f)) * Rattle;
+        if (LeanTime > 2.6f)
+        {
+            Voice(TEXT("SW_Player_Hurt"), 0.6f, 0.95f);
+            Voice(TEXT("SW_Flesh_Squeeze"), 0.5f, 0.8f);      // it's already closing
+            Go(ELean::After);
+        }
+        break;
+    }
+
+    case ELean::After:
+        // it closes, but not as far as it had been
+        Jaw = 0.10f * FMath::Exp(-LeanTime * 0.8f) * (0.7f + 0.3f * FMath::Sin(Now * 14.f));
+        Tear = FMath::Lerp(1.f, 0.55f, FMath::SmoothStep(0.5f, 4.5f, LeanTime));
+        if (LeanTime > 2.2f)
+        {
+            Prompt = TEXT("Click to step back");
+        }
+        if ((LeanTime > 2.2f && Clicks > 0) || LeanTime > 14.f)
+        {
+            Go(ELean::Out);
+        }
+        break;
+
+    case ELean::Out:
+        In = 1.f - FMath::SmoothStep(0.f, 1.1f, LeanTime);
+        break;
+
+    default:
+        break;
+    }
+
+    PushFace();
+    Player->SetScenePrompt(Prompt);
+    if (Leaning == ELean::Out && LeanTime >= 1.1f)
+    {
+        Leaning = ELean::No;
+        Player->EndScene(FromFeet, FromView.Yaw);
+        return;
+    }
+    // over the edge of the sink, not through it: up first, then forward
+    FVector Eyes = FMath::Lerp(FromEyes, Close, In) + FVector(0.f, 0.f, 5.f * FMath::Sin(In * PI)) + Shake;
+    FRotator View = FMath::Lerp(FromView, CloseView, In);
+    View.Roll += static_cast<float>(Shake.Y) * 2.f;
+    Player->SetSceneView(Eyes, View);
 }

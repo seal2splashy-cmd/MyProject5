@@ -169,6 +169,11 @@ void AMyFPSPawn::BeginPlay()
     }
 }
 
+FRotator AMyFPSPawn::GetEyeRotation() const
+{
+    return CameraComponent ? CameraComponent->GetComponentRotation() : GetViewRotation();
+}
+
 FVector AMyFPSPawn::GetPawnViewLocation() const
 {
     return CameraComponent ? CameraComponent->GetComponentLocation() : GetActorLocation();
@@ -904,6 +909,7 @@ void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
 {
     SetSceneView(Feet + FVector(0.f, 0.f, GetStandingEyeHeight()), FRotator(0.f, Yaw, 0.f));
     bInScene = false;
+    ScenePrompt.Reset();
     Velocity = FVector::ZeroVector;
     PlanarVelocity = FVector::ZeroVector;
     FallTopZ = GetActorLocation().Z;            // getting up off a table isn't a fall

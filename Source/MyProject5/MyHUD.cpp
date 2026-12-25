@@ -62,10 +62,13 @@ void AMyHUD::DrawHUD()
             // Something scripted has the player's head: nothing on screen but eyelids and what to do
             if (FPSPawn->IsInScene())
             {
-                if (const AAHOpening* Opening = AAHOpening::Running(this))
                 {
-                    DrawEyelids(Opening->GetEyesOpen());
-                    const FString Line = Opening->GetPrompt();
+                    const AAHOpening* Opening = AAHOpening::Running(this);
+                    if (Opening)
+                    {
+                        DrawEyelids(Opening->GetEyesOpen());
+                    }
+                    const FString Line = Opening ? Opening->GetPrompt() : FPSPawn->GetScenePrompt();
                     if (!Line.IsEmpty())
                     {
                         // the size of a caption at any resolution, breathing slowly

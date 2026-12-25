@@ -73,6 +73,9 @@ public:
     /** Hands back control, standing at Feet. */
     void EndScene(const FVector& Feet, float Yaw);
     bool IsInScene() const { return bInScene; }
+    /** A line at the bottom of the screen while a scene has you. */
+    void SetScenePrompt(const FString& Line) { ScenePrompt = Line; }
+    const FString& GetScenePrompt() const { return ScenePrompt; }
     FVector2D TakeSceneLook() { const FVector2D Was = SceneLook; SceneLook = FVector2D::ZeroVector; return Was; }
     int32 TakeSceneClicks() { const int32 Was = SceneClicks; SceneClicks = 0; return Was; }
     /** Bare hands and nothing else, until a gun is found (GiveGun). */
@@ -139,6 +142,8 @@ public:
 
     /** The eyes are the camera (so leaning and crouching move where enemies can see you). */
     virtual FVector GetPawnViewLocation() const override;
+    /** Where the camera really points, sway and all. */
+    FRotator GetEyeRotation() const;
 
     virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,
         class AController* EventInstigator, AActor* DamageCauser) override;
@@ -661,6 +666,7 @@ private:
     float BobAmount = 0.f;
     double FallTopZ = 0.0;           // highest point since your feet left the floor: falls hurt by the drop, not by a number that ran away
     bool bInScene = false;
+    FString ScenePrompt;
     bool bHasGun = true;
     bool bHasTorch = true;
     FVector2D SceneLook = FVector2D::ZeroVector;
