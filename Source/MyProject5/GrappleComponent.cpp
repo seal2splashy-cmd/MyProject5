@@ -431,7 +431,7 @@ void UGrappleComponent::Latch()
 		HandPos = Arm->GetGripPoint();
 		HandVel = FVector::ZeroVector;
 		Fist = Arm;
-		Squeeze = FistTime = 0.f;
+		Squeeze = FistTime = CarryTime = 0.f;
 		bPulling = false;
 		Arm->TakeInHand();
 		Phase = EPhase::Carrying;
@@ -1138,6 +1138,7 @@ void UGrappleComponent::Carry(AAHTornLimb* Limb)
 		return;
 	}
 	Carried = Limb;
+	CarryTime = 0.f;
 	Limb->SetHeld(true);
 	HandPos = Limb->GetGripPoint();
 	HandVel = FVector::ZeroVector;
@@ -1173,7 +1174,8 @@ void UGrappleComponent::TickFist(float Dt)
 		HandVel += ((Want - HandPos) * (W * W) - (HandVel - CamVel) * (2.f * 0.8f * W)) * H;
 		HandPos += HandVel * H;
 	}
-	if (FVector::DistSquared(HandPos, Want) > FMath::Square(75.f))
+	CarryTime += Dt;
+	if (CarryTime > 0.7f && FVector::DistSquared(HandPos, Want) > FMath::Square(75.f))
 	{
 		HandPos = Want;
 		HandVel = CamVel;
@@ -1231,13 +1233,15 @@ void UGrappleComponent::TickCarrying(float Dt)
 		HandVel += ((Want - HandPos) * (W * W) - (HandVel - CamVel) * (2.f * 0.8f * W)) * H;
 		HandPos += HandVel * H;
 	}
-	if (FVector::DistSquared(HandPos, Want) > FMath::Square(60.f))
+	CarryTime += Dt;
+	const bool bLifting = CarryTime < 0.7f;     // it's coming up off the floor: that's a metre and more
+	if (!bLifting && FVector::DistSquared(HandPos, Want) > FMath::Square(60.f))
 	{
 		HandPos = Want;
 		HandVel = CamVel;
 	}
 	Handle->SetTargetLocation(HandPos);
-	if (FVector::DistSquared(Limb->GetGripPoint(), HandPos) > FMath::Square(70.f))
+	if (FVector::DistSquared(Limb->GetGripPoint(), HandPos) > FMath::Square(bLifting ? 160.f : 70.f))
 	{
 		Drop(false);        // caught on something
 	}

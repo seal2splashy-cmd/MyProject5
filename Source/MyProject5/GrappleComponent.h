@@ -276,7 +276,7 @@ private:
 
 	TWeakObjectPtr<AAHTornLimb> Carried;
 	TWeakObjectPtr<AAHLeftover> Fist;	// a live one, in your hand
-	float Squeeze = 0.f, FistTime = 0.f;
+	float Squeeze = 0.f, FistTime = 0.f, CarryTime = 0.f;		// (seconds since it left the floor)
 	void TickFist(float Dt);
 	bool bPulling = false;
 	float Torn = 0.f;

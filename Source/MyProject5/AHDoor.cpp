@@ -553,7 +553,7 @@ void AAHDoor::JamWith(AAHTornLimb* Limb, AMyFPSPawn* By)
     Jam = Limb;
     // as long as it is when it's straight, however it was lying
     const FVector Joint = Limb->GetMesh()->GetSocketLocation(Limb->GetGripBone());
-    JamApart = FMath::Clamp(static_cast<float>(FarBone == Limb->GetGripBone() ? FVector::Dist(Near, Far) : (FVector::Dist(Near, Joint) + FVector::Dist(Joint, Far)) * 0.97), 14.f, 60.f);
+    JamApart = FMath::Clamp(static_cast<float>(FarBone == Limb->GetGripBone() ? FVector::Dist(Near, Far) : (FVector::Dist(Near, Joint) + FVector::Dist(Joint, Far)) * 1.05), 14.f, 64.f);        // (pulled tight: it's wedged)
     JamSide = GetActorTransform().InverseTransformPosition(By->GetActorLocation()).X >= 0. ? 1.f : -1.f;
     // whole, half of one, or half eaten: it's as good as the bone that's in it
     JamMax = JamLeft = ArmHolds * (AHLimbs::IsArm(Limb->GetLimb()) ? 1.f : 2.f) * (AHLimbs::IsUpper(Limb->GetLimb()) ? 1.f : 0.62f) / (1.f + 0.2f * Limb->GetBites());
