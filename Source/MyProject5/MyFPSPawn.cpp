@@ -900,7 +900,7 @@ bool AMyFPSPawn::HasArm(bool bLeft) const
     return !Limbs || !Limbs->IsReady() || Limbs->IsArmWhole(bLeft);
 }
 
-bool AMyFPSPawn::LoseArm(const FVector& Velocity, AActor* By)
+bool AMyFPSPawn::LoseArm(const FVector& Leaving, AActor* By)
 {
     UAHArmsSkinComponent* Skin = OperatorArms ? OperatorArms->GetSkin() : nullptr;
     if (!Skin || !Limbs || !Limbs->IsReady() || !Limbs->IsArmWhole(true) || bIsDead)
@@ -910,16 +910,16 @@ bool AMyFPSPawn::LoseArm(const FVector& Velocity, AActor* By)
     if (Grapple) Grapple->LetGo();
     FVector Point = GetPawnViewLocation(), Dir = GetActorForwardVector();
     AHLimbs::Where(Skin, EAHLimb::ForearmL, Point, Dir);
-    if (AAHTornLimb* Off = AAHTornLimb::TearFrom(this, Skin, EAHLimb::ForearmL, Limbs->GetSkin(), false, Velocity))
+    if (AAHTornLimb* Off = AAHTornLimb::TearFrom(this, Skin, EAHLimb::ForearmL, Limbs->GetSkin(), false, Leaving))
     {
-        Off->Throw(Velocity, this);
+        Off->Throw(Leaving, this);
     }
     Limbs->Lose(EAHLimb::ForearmL);
     if (Melee) Melee->SetOffhandBusy(true, nullptr);
     if (UAHFxComponent* Fx = AHLimbs::Fx(this))
     {
         Fx->Blood(Point, Dir * 190.f + FVector(0.f, 0.f, 50.f), 24, 0.7f);
-        Fx->Blood(Point, Velocity * 0.5f, 12, 0.3f);
+        Fx->Blood(Point, Leaving * 0.5f, 12, 0.3f);
     }
     AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Point, 1.f, 2600.f);
     if (USoundBase* S = AHRealism::Best(HurtSound))
