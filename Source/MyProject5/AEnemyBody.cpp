@@ -369,6 +369,17 @@ bool AEnemy::StartBodyPhysics()
         Skel->SetAllPhysicsLinearVelocity(Momentum);
         bBodyPhysics = true;
 
+        // flesh damps itself: joints don't swing on like a string puppet's
+        for (FBodyInstance* Part : Skel->Bodies)
+        {
+            if (Part)
+            {
+                Part->LinearDamping = 0.15f;
+                Part->AngularDamping = 3.f;
+                Part->UpdateDampingProperties();
+            }
+        }
+
         Muscles = NewObject<UPhysicalAnimationComponent>(this);
         Muscles->RegisterComponent();
         Muscles->SetSkeletalMeshComponent(Skel);
@@ -531,8 +542,34 @@ void AEnemy::TickBody(float DeltaTime)
 
     if (BodyState == EAHBodyState::Held && !bDead)
     {
-        // Its own legs carry some of its weight while it has any fight in it
-        Skel->AddForceToAllBodiesBelow(FVector(0.f, 0.f, 980.f * 0.4f * MuscleTone), PelvisBone, true, true);
+        // It keeps its feet under itself. Only the floor can push it up (ground reaction), so this needs a floor
+        // in reach of its legs, and fades out when it's being swung faster than anyone could step.
+        const float Calm = 1.f - FMath::SmoothStep(170.f, 420.f, static_cast<float>(TrackedVel[1].Size()));
+        FHitResult Floor;
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(EnemyFeet), false, this);
+        if (AActor* Holder = BodyHolder.Get()) Q.AddIgnoredActor(Holder);
+        if (Calm > 0.02f && MuscleTone > 0.15f
+            && GetWorld()->LineTraceSingleByChannel(Floor, Hips + FVector(0.f, 0.f, 20.f), Hips - FVector(0.f, 0.f, 115.f), ECC_WorldStatic, Q))
+        {
+            const FVector Chest = Skel->GetSocketLocation(ChestBone);
+            const FVector Head = Skel->GetSocketLocation(HeadBone);
+            const float FloorZ = static_cast<float>(Floor.ImpactPoint.Z);
+            const float K = MuscleTone * Calm;
+            // hips under the shoulders, a little behind (it's leaning away from you), as high as its legs allow
+            FVector Back = Chest - HolderHand;
+            Back.Z = 0.f;
+            const FVector Stand(Head.X + Back.X * 0.35f, Head.Y + Back.Y * 0.35f, FMath::Min(FloorZ + 80.f, Head.Z - 42.f));
+            const FVector Drive = ((Stand - Hips) * 70.f - TrackedVel[2] * 11.f).GetClampedToMaxSize(2600.f);
+            Skel->AddForce(Drive * (3.f * K), PelvisBone, true);        // x3: the hips take the legs with them
+            for (const TCHAR* Name : { TEXT("foot_l"), TEXT("foot_r") })
+            {
+                const FName Foot = FindBodyBone(FName(Name));
+                if (Foot.IsNone() || Foot == PelvisBone) continue;
+                const FVector P = Skel->GetSocketLocation(Foot);
+                const FVector To(Stand.X, Stand.Y, FloorZ + 9.f);
+                Skel->AddForce(((To - P) * FVector(18.f, 18.f, 60.f) - Skel->GetPhysicsLinearVelocity(Foot) * 9.f).GetClampedToMaxSize(2600.f) * K, Foot, true);
+            }
+        }
 
         // Both hands go for the hand that has it (a spring on each, ~11 rad/s)
         if (bClawAtHand && MuscleTone > 0.25f)
@@ -544,15 +581,20 @@ void AEnemy::TickBody(float DeltaTime)
                 const FVector V = Skel->GetPhysicsLinearVelocity(HandBone[i]) - TrackedVel[1];
                 const FVector Accel = ((HolderHand - P) * 120.f - V * 14.f).GetClampedToMaxSize(6500.f) * MuscleTone;
                 Skel->AddForce(Accel, HandBone[i], true);
+                // muscles pull both ways: what drags the hands up drags the chest down
+                if (const FBodyInstance* Palm = Skel->GetBodyInstance(HandBone[i]))
+                {
+                    Skel->AddForce(Accel * -Palm->GetBodyMass(), ChestBone, false);
+                }
             }
         }
         // ...and it throws itself about
         if (Now > NextThrash && MuscleTone > 0.2f)
         {
-            NextThrash = Now + FMath::FRandRange(0.22f, 0.6f);
+            NextThrash = Now + FMath::FRandRange(0.3f, 0.8f);
             const FVector Side = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-0.4f, 0.3f)).GetSafeNormal();
-            Skel->AddImpulse(Side * 170.f * MuscleTone, ChestBone, true);
-            Skel->AddImpulse(Side * -130.f * MuscleTone, PelvisBone, true);
+            Skel->AddImpulse(Side * 130.f * MuscleTone, ChestBone, true);
+            Skel->AddImpulse(Side * -80.f * MuscleTone, PelvisBone, true);
         }
     }
 
@@ -697,6 +739,10 @@ void AEnemy::BeginGetUp(bool bStanding)
         Loc = Floor.ImpactPoint + FVector(0.f, 0.f, Half + 2.f);
     }
 
+    // Room for the capsule there? (You may be standing right over it.) Decide before the pose is converted.
+    Cap->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    World->FindTeleportSpot(this, Loc, Rot);
+
     // Remember exactly how it's lying, in the space it's about to be animated in, so the clip can take over
     // from there instead of popping.
     UGauntAnimInstance* Anim = Cast<UGauntAnimInstance>(Skel->GetAnimInstance());
@@ -740,8 +786,6 @@ void AEnemy::BeginGetUp(bool bStanding)
     Skel->SetCollisionProfileName(TEXT("CharacterMesh"));
     bBodyPhysics = false;
 
-    Cap->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-    World->FindTeleportSpot(this, Loc, Rot);
     SetActorLocationAndRotation(Loc, Rot, false, nullptr, ETeleportType::TeleportPhysics);
     Skel->AttachToComponent(Cap, FAttachmentTransformRules::KeepWorldTransform);
     Skel->SetRelativeTransform(MeshRest, false, nullptr, ETeleportType::TeleportPhysics);

@@ -85,7 +85,7 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 	struct FSpot { EAHHitZone Zone; const TCHAR* Bone; const TCHAR* Next; float Along; float Bonus; bool bDownOnly; };
 	// Bonus (degrees): the throat is the handhold you'd go for; the rest have to be aimed at
 	static const FSpot Spots[] = {
-		{ EAHHitZone::Neck,  TEXT("neck_01"),    TEXT("head"),       0.5f,  7.f, false },
+		{ EAHHitZone::Neck,  TEXT("neck_01"),    TEXT("head"),       0.3f,  7.f, false },
 		{ EAHHitZone::Head,  TEXT("head"),       nullptr,            0.f,   2.f, false },
 		{ EAHHitZone::Torso, TEXT("spine_05"),   nullptr,            0.f,   0.f, false },
 		{ EAHHitZone::ArmL,  TEXT("lowerarm_l"), TEXT("hand_l"),     0.75f, 1.f, false },
