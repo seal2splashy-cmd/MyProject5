@@ -3,21 +3,39 @@
 #include "AHType.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
+#include "Engine/Font.h"
+#include "UObject/Package.h"
 #include "Fonts/CompositeFont.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Misc/Paths.h"
 
 namespace AHType
 {
-    /** The engine keeps the measuring to itself. */
+    /** The engine wants a font asset to ask whether it's drawn from a font file. This one only says yes. */
+    static const UFont* StandIn()
+    {
+        static UFont* Yes = nullptr;
+        if (!Yes)
+        {
+            Yes = NewObject<UFont>(GetTransientPackage());
+            Yes->FontCacheType = EFontCacheType::Runtime;
+            Yes->AddToRoot();
+        }
+        return Yes;
+    }
+
     class FLine : public FCanvasTextItem
     {
     public:
-        using FCanvasTextItem::FCanvasTextItem;
+        FLine(const FVector2D& At, const FString& Words, const FSlateFontInfo& Info, const FLinearColor& Colour)
+            : FCanvasTextItem(At, FText::FromString(Words), Info, Colour)
+        {
+            Font = StandIn();
+        }
         using FCanvasTextItem::GetTextSize;
     };
 
-    static const FSlateFontInfo& Font(EFace Face, float Px)
+    static const FSlateFontInfo& Lettering(EFace Face, float Px)
     {
         static const TCHAR* Files[] = { TEXT("CrimsonText-Regular.ttf"), TEXT("CrimsonText-Italic.ttf"), TEXT("CrimsonText-SemiBold.ttf") };
         static TSharedPtr<const FCompositeFont> Faces[3];
@@ -53,7 +71,7 @@ namespace AHType
 
     FVector2D Size(const UCanvas* Canvas, const FString& Text, float Px, EFace Face)
     {
-        const FLine Item(FVector2D::ZeroVector, FText::FromString(Text), Font(Face, Px * Scale(Canvas)), FLinearColor::White);
+        const FLine Item(FVector2D::ZeroVector, Text, Lettering(Face, Px * Scale(Canvas)), FLinearColor::White);
         return Item.GetTextSize(1.f);
     }
 
@@ -64,7 +82,7 @@ namespace AHType
             return 0.f;
         }
         const float S = Scale(Canvas);
-        FLine Item(FVector2D(X, Y), FText::FromString(Text), Font(Face, Px * S), Colour);
+        FLine Item(FVector2D(X, Y), Text, Lettering(Face, Px * S), Colour);
         const float Width = static_cast<float>(Item.GetTextSize(1.f).X);
         if (Align != EAlign::Left)
         {
