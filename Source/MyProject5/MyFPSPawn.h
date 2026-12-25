@@ -625,6 +625,7 @@ private:
 
     float HeadBobTimer = 0.f;
     float BobAmount = 0.f;
+    double FallTopZ = 0.0;           // highest point since your feet left the floor: falls hurt by the drop, not by a number that ran away
     float StoopWanted = 0.f, StoopLeft = 0.f, StoopNow = 0.f;
 
     // ---- Head on a neck: the eyes sit in front of and above the neck joint, so looking up/down swings them on a

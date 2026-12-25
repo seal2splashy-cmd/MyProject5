@@ -1104,17 +1104,43 @@ void AMyFPSPawn::Tick(float DeltaTime)
 
     // ---- Gravity, landing, fall damage
     bWasOnGround = bIsOnGround;
+    if (bIsOnGround)
+    {
+        FallTopZ = GetActorLocation().Z;
+    }
+    FallTopZ = FMath::Max(FallTopZ, GetActorLocation().Z);
     Velocity.Z += Gravity * DeltaTime;
     Velocity.Z = FMath::Max(Velocity.Z, TerminalVelocity);
 
     FHitResult Hit;
     AddActorWorldOffset(FVector(0.f, 0.f, Velocity.Z * DeltaTime), true, &Hit);
 
-    if (Hit.IsValidBlockingHit())
+    if (Hit.bStartPenetrating)
+    {
+        // Something is standing in the same place (an enemy getting up against you): you get eased apart. You aren't
+        // falling, so no falling speed builds up either.
+        FVector Apart = Hit.Normal;
+        if (const AActor* Other = Hit.GetActor(); Other && Other->IsA<APawn>())
+        {
+            Apart = (GetActorLocation() - Other->GetActorLocation()).GetSafeNormal2D();
+            if (Apart.IsNearlyZero()) Apart = -GetActorForwardVector();
+        }
+        const FVector Step = Apart * FMath::Min(Hit.PenetrationDepth + 0.5f, 220.f * DeltaTime);
+        const FVector Before = GetActorLocation();
+        AddActorWorldOffset(Step, true);
+        if (FVector::DistSquared(Before, GetActorLocation()) < 0.0001f)
+        {
+            AddActorWorldOffset(Step, false);
+        }
+        Velocity.Z = 0.f;
+        bIsOnGround = bWasOnGround;
+    }
+    else if (Hit.IsValidBlockingHit())
     {
         if (Velocity.Z < 0.f)
         {
-            const float ImpactSpeed = -Velocity.Z;
+            const float Drop = static_cast<float>(FMath::Max(FallTopZ - GetActorLocation().Z, 0.0));
+            const float ImpactSpeed = FMath::Min(static_cast<float>(-Velocity.Z), FMath::Sqrt(2.f * FMath::Abs(Gravity) * Drop) + 40.f);
             bIsOnGround = true;
             bIsJumping  = false;
 
