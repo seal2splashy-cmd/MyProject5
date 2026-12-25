@@ -55,7 +55,7 @@ namespace
     };
     constexpr int32 NumRise = UE_ARRAY_COUNT(Rise);
     /** What's left of the lamp once it has gone. */
-    constexpr float LampEmber = 0.05f;
+    constexpr float LampEmber = 0.13f;
     constexpr float RiseSeconds = 10.0f;
 
     /** A smooth curve through the values, however unevenly they're spaced in time. */
@@ -272,8 +272,8 @@ void AAHOpening::UpdateLamp(float DeltaTime)
         {
             const float Struggle = FMath::PerlinNoise1D(LampNoise * 11.f + 7.f);
             Want = PartTime < 2.05f ? (Struggle > 0.f ? 0.35f : 0.f)
-                : PartTime < 5.1f ? FMath::Clamp(0.55f + 0.5f * Struggle, 0.18f, 0.8f)
-                : FMath::Lerp(0.3f, LampEmber, FMath::SmoothStep(5.1f, 7.f, PartTime));
+                : PartTime < 6.5f ? FMath::Clamp(0.55f + 0.5f * Struggle, 0.18f, 0.8f)
+                : FMath::Lerp(0.35f, LampEmber, FMath::SmoothStep(6.5f, 9.f, PartTime));
         }
     }
     LampLevel = FMath::FInterpTo(LampLevel, Want, DeltaTime, Want < LampLevel ? 30.f : 12.f);
