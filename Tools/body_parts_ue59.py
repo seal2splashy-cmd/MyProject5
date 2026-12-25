@@ -74,7 +74,7 @@ def flesh(e, code, noise, out):
     v = dict(VC=e("VertexColor"), A=deep(e, code, .23), B=deep(e, code, .061))
     out(code("""float d = VC.b; float strand = smoothstep(.25, .8, A.a);
 float3 muscle = lerp(float3(.070, .0050, .0040), float3(.215, .0175, .0125), strand) * lerp(.35, 1., smoothstep(.30, .62, d));
-float3 fat = lerp(float3(.42, .205, .070), float3(.235, .052, .022), smoothstep(.35, .8, A.g));
+float3 fat = lerp(float3(.33, .185, .085), float3(.165, .032, .017), smoothstep(.30, .72, A.g * .6 + VC.r * .55));
 float3 skin = lerp(float3(.185, .088, .052), float3(.115, .040, .026), A.r);
 float3 c = lerp(skin, fat, smoothstep(.05, .10, d)); c = lerp(c, muscle, smoothstep(.18, .30, d));
 float3 bone = lerp(float3(.52, .43, .28), float3(.30, .125, .065), smoothstep(.45, .9, B.a)); bone = lerp(float3(.085, .0055, .0042), bone, smoothstep(.70, .95, VC.g));

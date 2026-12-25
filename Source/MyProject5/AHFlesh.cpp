@@ -893,11 +893,21 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     TArray<float> Tall;
     Bundle.Add(FVector2f(0.f, 0.f));
     Tall.Add(0.f);
-    for (int32 k = 0; k < 8; ++k)
+    const int32 Outer = FMath::Clamp(FMath::RoundToInt(Mean * 1.15f), 4, 9), Inner = FMath::Clamp(FMath::RoundToInt(Mean * 0.45f), 0, 4);
+    for (int32 k = 0; k < Outer + Inner; ++k)
     {
-        const float A = 2.f * UE_PI * (k + Rand.FRandRange(-0.28f, 0.28f)) / 8.f, Q = Rand.FRandRange(0.50f, 0.74f);
+        const bool bOut = k < Outer;
+        const float A = 2.f * UE_PI * (bOut ? (k + Rand.FRandRange(-0.33f, 0.33f)) / Outer : (k + Rand.FRandRange(-0.3f, 0.3f)) / Inner), Q = bOut ? Rand.FRandRange(0.56f, 0.86f) : Rand.FRandRange(0.28f, 0.42f);
         Bundle.Add(FVector2f(FMath::Cos(A) * Q, FMath::Sin(A) * Q));
         Tall.Add(Rand.FRandRange(-1.f, 1.f));
+    }
+    // fat isn't the same all the way round, and neither is what the blade left of it
+    TArray<float> Thick;
+    for (int32 i = 0; i < FleshAround; ++i)
+    {
+        const float A = 2.f * UE_PI * i / FleshAround;
+        const FVector P = C + X * (FMath::Cos(A) * Mean) + Y * (FMath::Sin(A) * Mean);
+        Thick.Add(FMath::Clamp(0.62f + 0.75f * FleshRough(P, 0.17f, Seed + 9) + 0.35f * FleshRough(P, 0.7f, Seed + 4), 0.22f, 1.3f) * FMath::Min(1.f, 6.f / FMath::Max(Mean, 1.f)));
     }
     FVector BoneAt[2];
     float BoneR[2];
@@ -916,23 +926,32 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
         for (int32 i = 0; i < FleshAround; ++i)
         {
             const float A = 2.f * UE_PI * i / FleshAround;
-            const FVector2f U(FMath::Cos(A) * L.F, FMath::Sin(A) * L.F);
+            const float Meat = 0.975f - 0.12f * Thick[i];        // where the fat ends
+            const float F = L.F > 0.974f || L.H < -0.5f ? L.F : L.F > 0.856f ? 0.975f - (0.975f - L.F) * Thick[i] : L.F * Meat / 0.855f;
+            const FVector2f U(FMath::Cos(A) * F, FMath::Sin(A) * F);
             FVector P = C + (X * U.X + Y * U.Y) * R[i];
             float H = L.H, Deep = L.Deep, Blood = L.Blood;
             if (Deep < 0.f)
             {
+                // they aren't drawn with a compass
+                const FVector2f W(U.X + 0.20f * FleshRough(P, 0.42f / Size, Seed + 21) + 0.06f * FleshRough(P, 1.3f, Seed), U.Y + 0.20f * FleshRough(P, 0.42f / Size, Seed + 33) + 0.06f * FleshRough(P, 1.3f, Seed + 5));
                 float D1 = 9.f, D2 = 9.f;
                 int32 At = 0;
                 for (int32 k = 0; k < Bundle.Num(); ++k)
                 {
-                    const float D = FVector2f::Distance(U, Bundle[k]);
+                    const float D = FVector2f::Distance(W, Bundle[k]);
                     if (D < D1) { D2 = D1; D1 = D; At = k; }
                     else if (D < D2) { D2 = D; }
                 }
-                const float Seam = 1.f - FleshEase(0.f, 0.13f, D2 - D1);
-                H += Size * (0.30f * Tall[At] * FleshEase(0.f, 0.24f, D2 - D1) - 0.26f * Seam) + 0.13f * FleshRough(P, 0.9f, Seed) + 0.06f * FleshRough(P, 3.1f, Seed);
-                Deep = 0.47f + 0.34f * Seam + 0.11f * Tall[At];
-                Blood = 0.30f + 0.35f * FleshRough(P, 0.35f, Seed + 3) + 0.25f * Seam;
+                const float Seam = 1.f - FleshEase(0.f, 0.10f, D2 - D1), Skin = 1.f - FleshEase(0.012f, 0.045f, D2 - D1);
+                H += Size * (0.34f * Tall[At] * FleshEase(0.f, 0.20f, D2 - D1) - 0.24f * Seam + 0.42f * FleshRough(P, 0.22f / Size, Seed + 8)) + 0.16f * FleshRough(P, 0.9f, Seed) + 0.09f * FleshRough(P, 3.1f, Seed);
+                Deep = 0.50f + 0.30f * Seam + 0.12f * Tall[At] + 0.16f * FleshRough(P, 1.7f, Seed + 2);
+                Blood = 0.50f + 0.65f * FleshRough(P, 0.30f, Seed + 3) + 0.25f * FleshRough(P, 1.1f, Seed + 7) + 0.20f * Seam;
+                if (Skin > 0.5f && Mean > 3.f && FleshRough(P, 0.5f, Seed + 40) > -0.1f)
+                {
+                    Deep = 0.235f;          // the white sheath between two of them, where it shows
+                    Blood *= 0.7f;
+                }
                 for (int32 b = 0; b < NumBones; ++b)
                 {
                     H -= 0.32f * FMath::Exp(-FMath::Square((static_cast<float>(FVector::Dist(P, BoneAt[b])) - BoneR[b]) / 0.55f));       // it's drawn back a little from the bone
@@ -940,7 +959,8 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
             }
             else if (L.H > -0.5f)
             {
-                H += 0.10f * FleshRough(P, 0.8f, Seed);
+                H += 0.16f * FleshRough(P, 0.8f, Seed) + 0.08f * FleshRough(P, 2.6f, Seed);
+                Blood += 0.35f + 0.8f * FleshRough(P, 0.45f, Seed + 12);
             }
             M.Add(P + O * H, Blood, 0.f, Deep);
         }
