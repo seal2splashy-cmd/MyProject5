@@ -5,8 +5,8 @@ The head itself is a MetaHuman and stays out of the repo: export it with Tools/t
 The skin isn't painted on: it's cut along a line from each corner of the mouth, pulled apart, given a raw edge (skin, fat, muscle,
 the wet lining), the lining of the mouth is opened behind it and the rows of teeth are widened to fill the gap. Then it's sewn: the
 back stitches still hold, the front ones have torn through. He was shaved for the operation, a week or so ago: brows, scalp and beard are
-hairs, each one growing out of the skin. Vertex colour R = blood, G = raw and swollen, B = lips (on skin; depth in the wound), A = 1 bare skin,
-.5 stubble, 0 a hair.
+hairs, each one growing out of the skin. Vertex colour R = blood, G = raw and swollen, B on skin: up to .45 stubble, from .55
+lips; in the wound: how deep. The hairs themselves have their UVs at (9, 9).
 Two shapes for the game to push: Scream (the jaw drops, further than a jaw should) and Wider (the tear after it has torn again)."""
 import bpy, bmesh, sys, math, random
 import numpy as np
@@ -14,8 +14,8 @@ from mathutils import Vector, noise, Matrix
 from mathutils.kdtree import KDTree
 from mathutils.bvhtree import BVHTree
 SRC, OUT = sys.argv[1], sys.argv[2]; pi = math.pi
-PS0, PS1, PD = .02, 1.10, .020          # the pocket: from, to (along the tear), how deep
-HAIRS = 21000
+PS0, PS1, PD = .13, 1.10, .020          # the pocket: from, to (along the tear), how deep
+HAIRS = 26000
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(max((x - a) / (b - a), 0), 1))
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=SRC)
 ob = next(o for o in bpy.data.objects if o.type == "MESH"); [ob.data.color_attributes.remove(a) for a in list(ob.data.color_attributes)]; arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); me = ob.data
@@ -23,7 +23,7 @@ W = ob.matrix_world.copy(); Wi = W.inverted(); names = [m.name if m else "none" 
 SKIN = next(i for i, n in enumerate(names) if n.startswith("Fbx Default")); TEETH = next(i for i, n in enumerate(names) if n.startswith("teeth")); SALIVA = next(i for i, n in enumerate(names) if n.startswith("saliva"))
 T0 = BVHTree.FromPolygons([W @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons if p.material_index == SKIN]); LASH = next(i for i, n in enumerate(names) if n.startswith("eyelashes_shader"))
 for i in {i for p in me.polygons if p.material_index == LASH for i in p.vertices}:                      # lashes, not mascara
-    p = W @ me.vertices[i].co; q = T0.find_nearest(p)[0]; me.vertices[i].co = Wi @ (q + (p - q) * .52)
+    p = W @ me.vertices[i].co; q = T0.find_nearest(p)[0]; me.vertices[i].co = Wi @ (q + (p - q) * .36)
 old_normals = [(W.to_3x3() @ n.vector).normalized() for n in me.vertex_normals]; old_pos = [W @ v.co for v in me.vertices]
 
 # ---- where the tear runs: an angle round a vertical axis through the mouth, and a height
@@ -218,8 +218,8 @@ def beard(p):
 skinv = {v for f in bm.faces if f.material_index == SKIN for v in f.verts}; grow = {}
 for v in skinv:
     lips = min(part(v, "LipLower", "LipUpper", "LipCorner"), 1.); red = smooth(.35, .75, lips) * smooth(.011, .007, abs(v.co.z - 1.5355)); c = v[col]
-    k = max(scalp(v.co), beard(v.co) * (1 - smooth(.25, .7, lips) * smooth(.0125, .0095, abs(v.co.z - 1.5355)))) * (1 - min(part(v, "_Ear") * 1.6, 1.)) * (1 - smooth(.15, .5, c[1])); grow[v] = k; v[col] = (c[0], c[1], red, 1 - .5 * k)
-rnd = random.Random(19); hairs = []
+    k = max(scalp(v.co), beard(v.co) * (1 - smooth(.25, .7, lips) * smooth(.0125, .0095, abs(v.co.z - 1.5355)))) * (1 - min(part(v, "_Ear") * 1.6, 1.)) * (1 - smooth(.15, .5, c[1])); grow[v] = k; v[col] = (c[0], c[1], .55 + .45 * red if red > .12 else .45 * k, 1)
+rnd = random.Random(19); hairs = []; UVL = bm.loops.layers.uv.active
 def hair(f, bary, d, L, r, bend=Vector((0, 0, 0)), seg=1):
     """one hair out of face f. It's carried by the three corners it grows between"""
     co = sum((v.co * b for v, b in zip(f.verts, bary)), Vector()); n = sum((v.normal * b for v, b in zip(f.verts, bary)), Vector()).normalized(); d = d.normalized(); X = d.orthogonal().normalized(); Y = d.cross(X); V = []; prev = None
@@ -229,7 +229,9 @@ def hair(f, bary, d, L, r, bend=Vector((0, 0, 0)), seg=1):
             for k in range(3): g = bm.faces.new((prev[k], prev[(k + 1) % 3], q[0]) if len(q) == 1 else (prev[k], prev[(k + 1) % 3], q[(k + 1) % 3], q[k])); g.material_index = SUT + 1; g.smooth = True
         V += q; prev = q
     red = sum(v[col][0] * b for v, b in zip(f.verts, bary))
-    for v in V: v[col] = (red, 0, 0, 0)
+    for v in V: v[col] = (red, 0, 0, 1)
+    for g in {g for v in V for g in v.link_faces}:
+        for l in g.loops: l[UVL].uv = (9, 9)
     for D in (scream, wider):
         m = sum(((D.get(v, v.co) - v.co) * b for v, b in zip(f.verts, bary)), Vector())
         if m.length > 1e-6:
@@ -241,7 +243,7 @@ heavy = [f.calc_area() * sum(grow[v] for v in f.verts) * (2.3 if f.calc_center_m
 for f in rnd.choices(F, heavy, k=HAIRS):
     b = anywhere(); p = f.calc_center_median(); n = f.normal; k = sum(grow[v] * q for v, q in zip(f.verts, b)); top = p.z > 1.60 or p.y > .0
     flow = (p - crown) if top else Vector((p.x * .5, .25 * (p.z < 1.50) * .1, -.06)); flow = (flow - n * flow.dot(n)).normalized(); j = noise.noise_vector(p * 60) * .5 + Vector([rnd.uniform(-.35, .35) for _ in range(3)])
-    hair(f, b, n * (.55 if top else .62) + flow * .75 + j * .6, rnd.uniform(.0011, .0020) * (.6 + .4 * k) * (1 if top else 1.6), rnd.uniform(.000065, .000095) * (1 if top else 1.2))
+    hair(f, b, n * (.55 if top else .62) + flow * .75 + j * .6, rnd.uniform(.0011, .0020) * (.6 + .4 * k) * (1 if top else 1.6), rnd.uniform(.00009, .00013) * (1 if top else 1.15))
 # brows: they start upright by the nose, lie over sideways, and the lower and upper hairs meet in the middle of it
 bm.faces.ensure_lookup_table(); bf = [f for f in bm.faces if f.material_index == SKIN and len(f.verts) == 3 and 1.60 < f.calc_center_median().z < 1.65 and f.calc_center_median().y < -.06]; bt = BVHTree.FromPolygons([v.co for v in bm.verts], [[v.index for v in f.verts] for f in bf]) if not bm.verts.index_update() else None
 brow = lambda s: (.0098 + .0478 * s, 1.6212 + .0066 * math.sin(pi * min(s, 1) ** .95 * .72) - .0030 * smooth(.62, 1., s), .0062 * smooth(-.06, .14, s) * (1 - .80 * smooth(.45, 1.02, s)))       # x, height, half thickness
@@ -253,7 +255,7 @@ for side in (-1, 1):
         if h[0] is None: continue
         f = bf[h[2]]; A_, B_, C_ = (v.co for v in f.verts); m = Matrix((A_ - C_, B_ - C_, (A_ - C_).cross(B_ - C_).normalized())).transposed().inverted() @ (h[0] - C_); b = [max(q, 0) for q in (m.x, m.y, 1 - m.x - m.y)]; b = [q / sum(b) for q in b]; n = h[1]
         up = 1.25 * (1 - smooth(.0, .30, s)) + .22 - .62 * smooth(.45, 1., s) - .42 * u; d = Vector((side * (.35 + .75 * smooth(0, .3, s)), .30 * s, up)); d = (d - n * d.dot(n)).normalized() + n * rnd.uniform(.16, .38) + Vector([rnd.uniform(-.13, .13) for _ in range(3)])
-        hair(f, b, d, rnd.uniform(.0048, .0082) * (1 - .35 * smooth(.7, 1., s)) * (1 - .3 * (1 - smooth(0, .12, s))), rnd.uniform(.00007, .00011), bend=Vector((side * .12, .10 * s, -.18)) - n * .26, seg=3)
+        hair(f, b, d, rnd.uniform(.0048, .0082) * (1 - .35 * smooth(.7, 1., s)) * (1 - .3 * (1 - smooth(0, .12, s))), rnd.uniform(.00009, .00014), bend=Vector((side * .12, .10 * s, -.18)) - n * .26, seg=3)
 print("hairs", len(hairs)); hair_n = {}; bm.verts.index_update()
 HR = [([v.index for v in V], root.index) for V, root, _ in hairs]; hair_n = {v.index: n for V, _, n in hairs for v in V}
 shapes = [(nm, {v.index: q for v, q in D.items()}) for nm, D in (("Scream", scream), ("Wider", wider))]

@@ -119,7 +119,7 @@ float f = smoothstep(.10, .20, r) * (1. - smoothstep(.30, .42, r)) * smoothstep(
 float3 c = lerp(muscle, fat, f * .8); c = lerp(c, float3(.055, .0045, .004), smoothstep(.55, .95, r));
 return lerp(c, float3(.030, .0016, .0012), smoothstep(.62, .85, B.r) * .8);""", v), "BASE_COLOR")
     out(code("return lerp(.14, .42, A.g * A.a * 1.6);", dict(A=v["A"]), 1), "ROUGHNESS")
-    out(code("return float3(.42, .035, .02);", dict(A=v["A"])), "SUBSURFACE_COLOR")
+    out(code("return lerp(float3(.30, .025, .015), float3(.012, .0008, .0006), smoothstep(.35, .8, VC.b));", dict(VC=v["VC"])), "SUBSURFACE_COLOR")
     out(code("return .75;", dict(A=v["A"]), 1), "OPACITY")
 
 
@@ -146,15 +146,15 @@ float face = smoothstep(.40 - .10 * Fresh, .60 - .10 * Fresh, VC.r + fine * .36)
 float down = saturate((153. - P.z) / 65.);                                       // 0 under the chin, 1 at the belly
 float w = lerp(7.5, 3.2, down); float mid = exp(-pow(abs(P.x + 1.6 * (A.r - .5)) / w, 2.));
 float run = smoothstep(.70, .80, R.b * .58 + .20 * A.a + .36 * mid + fine * .24 - .30 * smoothstep(.35, 1., down)) * smoothstep(.02, .30, mid) * smoothstep(154., 150., P.z) * smoothstep(1., 6., P.y);
-float smear = smoothstep(.80, .90, A.r + fine * .22) * .6;
+float smear = smoothstep(.80, .90, A.r + fine * .22) * .6 * smoothstep(1.7, 3.0, length(float2(abs(P.x) - 3.2, P.z - 160.9)) + fine);  // not in the eyes
 return float3(max(max(face, run), smear), F.a, A.a);""", dict(P=P, VC=VC, Use=use, Fresh=fresh, A=A, R=R, F=F))
     # under the blood: grey, and grimy in patches. The head's own skin is lighter and redder than the body's (its skin has been worked on
     # since, Tools/apply_operator_skin_ue59.py), so on the head this layer also brings the two together
     # what else is in the head's vertex colours: hairs themselves (left alone but for the blood), the shadow of stubble under them, and lips
     # with no colour left in them
-    s = code("""float hair = step(VA, .25) * Use; float stubble = saturate((1. - VA) * 2.) * (1. - hair) * Use; float lips = VC.b * (1. - VC.g) * (1. - hair) * Use;
-return float3(hair, stubble * lerp(.16, .46, saturate(F.g * .8 + A.a * .35)), lips * .62);""", dict(VC=VC, VA=(VC, "A"), Use=use, F=F, A=A))
-    k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = lerp(.20, .54, Use); float b = M.x * lerp(.72, .97, M.x);
+    s = code("""float hair = step(4., UV.x) * Use; float skin = (1. - smoothstep(.3, .7, VC.g)) * (1. - hair) * Use; float lips = smoothstep(.50, .75, VC.b) * skin; float stubble = saturate(VC.b / .45) * (1. - smoothstep(.45, .55, VC.b)) * skin;
+return float3(hair, stubble * lerp(.34, .70, saturate(F.g * .8 + A.a * .35)), lips * .60);""", dict(VC=VC, UV=e("TextureCoordinate"), Use=use, F=F, A=A))
+    k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = lerp(.20, .58, Use); float b = M.x * lerp(.72, .97, M.x);
 float under = max(dirt, pale) * (1. - S.x); under = 1. - (1. - under) * (1. - S.y) * (1. - S.z); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F, Use=use, S=s))
     v = dict(M=m, K=k)
     out(code("""float3 b = lerp(float3(.042, .0070, .0048), float3(.0115, .0013, .0010), smoothstep(.45, 1., M.x * (.6 + .6 * M.y)));
