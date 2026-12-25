@@ -292,20 +292,20 @@ public:
 	FVector AnatomicalMaxDegrees = FVector(86.f, 104.f, 78.f);
 
 	/** A closed fist, joint by joint (knuckle, middle, tip, degrees), index to little finger. Solved on the MetaHuman hand's
-	 *  own skin (Tools/meleesim/fist_solve.py): fingertips pressed into the palm, knuckles level, nothing inside anything. */
+	 *  own skin (Tools/meleesim/fist_solve.py), then closed a little further in game: fingertips rolled into the palm, knuckles level. */
 	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Fist")
-	TArray<FVector> FistFingerDegrees = { FVector(87.f, 109.f, 68.f), FVector(88.f, 107.f, 70.f), FVector(86.f, 108.f, 70.f), FVector(84.f, 102.f, 70.f) };
+	TArray<FVector> FistFingerDegrees = { FVector(93.f, 118.f, 94.f), FVector(90.f, 114.f, 84.f), FVector(86.f, 112.f, 80.f), FVector(84.f, 106.f, 76.f) };
 
 	/** ...and how far each leans sideways to close the gaps (degrees). */
 	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Fist")
-	TArray<float> FistFingerSpread = { 3.f, 1.f, -2.5f, 3.f };
+	TArray<float> FistFingerSpread = { 5.f, 1.f, -2.5f, 3.f };
 
 	/** The thumb of a fist lies outside, across the middle bones of the index and middle fingers, below the knuckles that
 	 *  hit: root joint (lifted out of the palm, swung across it, rolled), then the two hinges (degrees). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist")
-	FVector FistThumbRoot = FVector(21.4f, 6.3f, 11.4f);
+	FVector FistThumbRoot = FVector(17.f, 3.f, 8.f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist")
-	FVector2D FistThumbBend = FVector2D(32.9f, 44.7f);
+	FVector2D FistThumbBend = FVector2D(42.f, 46.f);
 
 	/** A fist is only squeezed tight as it lands; in the guard it's closed but loose (fraction it opens). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist", meta = (ClampMin = 0, ClampMax = 0.2))
@@ -540,7 +540,11 @@ public:
 	/** A handle runs diagonally across the palm, not straight across it (degrees): that's what lets the forearm and
 	 *  the handle make a natural angle. The more the two line up, the more of it is used. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
-	FVector2D MeleePalmDiagonal = FVector2D(26.f, 42.f);
+	FVector2D MeleePalmDiagonal = FVector2D(14.f, 46.f);
+
+	/** How quickly the grip and the elbow follow what suits the joints best (1/s). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip", meta = (ClampMin = 1, ClampMax = 60))
+	float MeleeErgoSpeed = 18.f;
 
 	/** Pistol grip: choose the elbow so the forearm runs along the hand (wrist stays near neutral, the hand
 	 *  isn't twisted off the grip by the wrist limits). Natural weight keeps it near the usual elbow pole. */
@@ -859,7 +863,9 @@ private:
 	float MuscleTension[2] = { 0.1f, 0.1f }, MuscleFlex[2] = { 0.f, 0.f };
 	float WristSlack[2] = { 0.f, 0.f };             // 0..1: the extra wrist angle a firm contact grip allows
 	FVector ForeDirCam[2] = { FVector::ForwardVector, FVector::ForwardVector };   // elbow -> wrist, last frame (camera space)
-	float GripTurn[2] = { 0.f, 0.f }, GripDiagonal[2] = { 26.f, 26.f };
+	FVector ShoulderCam[2] = { FVector::ZeroVector, FVector::ZeroVector };       // last frame (camera space)
+	float GripTurn[2] = { 0.f, 0.f }, GripElbow[2] = { 0.f, 0.f };       // eased: hand round the handle, elbow round the arm (radians)
+	double ErgoTurn[2] = { 0.0, 0.0 }, ErgoElbow[2] = { 0.0, 0.0 };      // where the search is
 	bool bHasGripTurn[2] = { false, false };
 	/** Melee: turn each hand round its handle, and the handle across its palm, so the wrist stays as straight as it can. */
 	void FitMeleeHands(FHandTarget Targets[2], const int32 Sources[2], float Dt);

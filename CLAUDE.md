@@ -65,7 +65,7 @@
 - AMeleePipe / AMeleeCrowbar / AMeleeMachete / AMeleeFireAxe (MeleeWeaponTypes) - per-weapon numbers; models from
   Tools/build_melee_weapons_blender.py -> import_melee_weapons_ue59.py (engine shapes until that's been run)
 - AMeleeFists (MeleeWeaponTypes) - bare fists: two physics fists (left simulated by swapping its state into
-  the base's hand sim), boxer's guard, LMB alternates jab / cross that corkscrews over, knuckle hit sweeps;
+  the base's hand sim), boxer's guard, LMB alternates jab / cross, flick = hook / uppercut, hold = heavy; knuckle hit sweeps;
   the arms close real fists (IsUnarmed, anatomical joint limits, thumb wrapped over)
 - UOperatorArmsComponent - PoseableMesh FP arms, two-bone IK + finger curl onto gun/melee grips (no anims).
   With the MetaHuman body it only solves; UAHArmsSkinComponent (AHArmsSkin.h) is the mesh that's drawn: it copies the

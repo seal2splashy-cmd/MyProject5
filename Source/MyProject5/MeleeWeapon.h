@@ -133,6 +133,8 @@ public:
 
 	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
 	virtual bool IsUnarmed() const { return false; }
+	/** 0..1: how far this elbow is swung up and out (a hook; 0 = hanging by the ribs). */
+	virtual float GetElbowLift(bool /*bRightHand*/) const { return 0.f; }
 
 	/** One hand on it while the other holds somebody: heavier and slower if it's a two-handed weapon, and
 	 *  it only touches the one being held when it's actually swung at them. */
@@ -514,4 +516,8 @@ protected:
 	void GatherBladePoints(const FVector& Pos, const FQuat& Rot, TArray<FVector>& Out) const;
 	bool SweepBlade(const TArray<FVector>& From, const TArray<FVector>& To, float StepDt);
 	void HandleHit(const FHitResult& Hit, const FVector& PointVel);
+	/** Damage x this for what's being done right now. */
+	virtual float HitScale() const;
+	/** Hit something that doesn't give. */
+	virtual void OnHardHit();
 };

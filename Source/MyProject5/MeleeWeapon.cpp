@@ -22,27 +22,28 @@
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
 
-// ------------------------------------------------------------------ moves (tuned in Tools/meleesim/swing.py)
+// ------------------------------------------------------------------ moves (Tools/meleesim/tunepath.py)
 // Camera space, cm: X forward, Y right, Z up. Each key: main hand, which way the head points, which way the edge faces.
-// Checked there against his real arm lengths: both hands reach everywhere and the wrists stay within human limits.
+// Solved against his real arms as whole paths, not poses: every wrist and forearm stays inside what a person's can do from
+// the wind-up to the follow-through, for the pipe and the axe alike, with the blow passing through the crosshair.
 
 const FMeleeMoves& FMeleeMoves::TwoHanded()
 {
 	static const FMeleeMoves M = []
 	{
 		FMeleeMoves R;
-		R.Rest   = FMeleeKey(FVector(43, 12, -16.5), FVector(0.36, -0.26, 0.90), FVector(1, 0, -0.3));
+		R.Rest   = FMeleeKey(FVector(44.1, 12.0, -17.3), FVector(0.320, -0.232, 0.919), FVector(0.947, 0.069, -0.312));
 		R.Sprint = FMeleeKey(FVector(37, 11, -24),   FVector(0.10, -0.52, 0.85), FVector(1, 0, 0));
 		R.Tuck   = FMeleeKey(FVector(35, 13, -21),   FVector(-0.06, -0.14, 0.99), FVector(1, 0, 0));
-		R.Swings[0].Wind = FMeleeKey(FVector(31, 24, -9),   FVector(-0.12, 0.50, 0.86),  FVector(0.9, -0.40, 0.1));
-		R.Swings[0].Hit  = FMeleeKey(FVector(47, 7, -18),   FVector(0.88, 0.20, 0.42),   FVector(-0.10, -0.95, -0.30));
-		R.Swings[0].End  = FMeleeKey(FVector(42, -14, -26), FVector(0.66, -0.72, -0.20), FVector(-0.70, -0.62, -0.35));
-		R.Swings[1].Wind = FMeleeKey(FVector(33, -9, -11),  FVector(-0.02, -0.72, 0.69), FVector(0.95, 0.30, -0.1));
-		R.Swings[1].Hit  = FMeleeKey(FVector(47, 8, -17),   FVector(0.88, -0.16, 0.44),  FVector(0.05, 0.97, 0.1));
-		R.Swings[1].End  = FMeleeKey(FVector(38, 25, -17),  FVector(0.45, 0.86, 0.24),   FVector(-0.85, 0.45, -0.1));
-		R.Swings[2].Wind = FMeleeKey(FVector(22, 9, 7),     FVector(-0.55, 0.10, 0.83),  FVector(0.80, -0.05, 0.6));
-		R.Swings[2].Hit  = FMeleeKey(FVector(46, 5, -13),   FVector(0.90, -0.04, 0.42),  FVector(0.4, 0, -0.9));
-		R.Swings[2].End  = FMeleeKey(FVector(42, 2, -33),   FVector(0.82, -0.10, -0.56), FVector(-0.56, 0, -0.83));
+		R.Swings[0].Wind = FMeleeKey(FVector(31.6, 23.5, -9.2), FVector(-0.138, 0.500, 0.855), FVector(0.957, -0.155, 0.246));
+		R.Swings[0].Hit = FMeleeKey(FVector(48.7, 2.9, -21.5), FVector(0.756, 0.127, 0.642), FVector(0.378, -0.886, -0.270));
+		R.Swings[0].End = FMeleeKey(FVector(47.4, -16.6, -30.8), FVector(0.433, -0.888, 0.153), FVector(0.503, 0.097, -0.859));
+		R.Swings[1].Wind = FMeleeKey(FVector(34.5, -9.4, -11.2), FVector(-0.043, -0.695, 0.718), FVector(0.994, 0.045, 0.103));
+		R.Swings[1].Hit = FMeleeKey(FVector(49.1, 10.1, -19.0), FVector(0.771, -0.258, 0.583), FVector(0.323, 0.946, -0.009));
+		R.Swings[1].End = FMeleeKey(FVector(41.4, 25.7, -21.0), FVector(0.212, 0.783, 0.584), FVector(0.578, 0.382, -0.722));
+		R.Swings[2].Wind = FMeleeKey(FVector(22.6, 8.7, 6.8), FVector(-0.570, 0.100, 0.815), FVector(0.819, -0.010, 0.574));
+		R.Swings[2].Hit = FMeleeKey(FVector(48.8, 4.5, -15.8), FVector(0.780, -0.079, 0.621), FVector(0.612, -0.115, -0.782));
+		R.Swings[2].End = FMeleeKey(FVector(45.6, 2.4, -36.0), FVector(0.909, -0.246, 0.335), FVector(0.297, -0.180, -0.938));
 		return R;
 	}();
 	return M;
@@ -53,18 +54,18 @@ const FMeleeMoves& FMeleeMoves::OneHanded()
 	static const FMeleeMoves M = []
 	{
 		FMeleeMoves R;
-		R.Rest   = FMeleeKey(FVector(44, 15, -16), FVector(0.42, -0.30, 0.86), FVector(1, 0, -0.4));
+		R.Rest   = FMeleeKey(FVector(45.2, 15.2, -16.8), FVector(0.380, -0.282, 0.881), FVector(0.918, -0.004, -0.398));
 		R.Sprint = FMeleeKey(FVector(38, 17, -25), FVector(0.28, -0.42, 0.86), FVector(1, 0, 0));
 		R.Tuck   = FMeleeKey(FVector(36, 17, -20), FVector(0.0, -0.18, 0.98), FVector(1, 0, 0));
-		R.Swings[0].Wind = FMeleeKey(FVector(31, 28, -8),   FVector(-0.08, 0.48, 0.87),  FVector(0.9, -0.40, 0.1));
-		R.Swings[0].Hit  = FMeleeKey(FVector(49, 10, -16),  FVector(0.90, 0.16, 0.40),   FVector(-0.10, -0.95, -0.30));
-		R.Swings[0].End  = FMeleeKey(FVector(43, -8, -26),  FVector(0.68, -0.70, -0.22), FVector(-0.68, -0.64, -0.35));
-		R.Swings[1].Wind = FMeleeKey(FVector(36, -4, -10),  FVector(0.0, -0.75, 0.66),   FVector(0.95, 0.30, -0.1));
-		R.Swings[1].Hit  = FMeleeKey(FVector(49, 13, -15),  FVector(0.90, -0.14, 0.41),  FVector(0.05, 0.97, 0.1));
-		R.Swings[1].End  = FMeleeKey(FVector(40, 31, -17),  FVector(0.45, 0.86, 0.24),   FVector(-0.85, 0.45, -0.1));
-		R.Swings[2].Wind = FMeleeKey(FVector(25, 15, 6),    FVector(-0.55, 0.12, 0.83),  FVector(0.80, -0.05, 0.6));
-		R.Swings[2].Hit  = FMeleeKey(FVector(48, 10, -12),  FVector(0.90, -0.06, 0.43),  FVector(0.4, 0, -0.9));
-		R.Swings[2].End  = FMeleeKey(FVector(43, 6, -32),   FVector(0.82, -0.12, -0.56), FVector(-0.56, 0, -0.83));
+		R.Swings[0].Wind = FMeleeKey(FVector(31.7, 27.6, -8.5), FVector(-0.093, 0.478, 0.874), FVector(0.935, -0.259, 0.241));
+		R.Swings[0].Hit = FMeleeKey(FVector(52.7, 4.7, -18.1), FVector(0.828, 0.118, 0.549), FVector(0.281, -0.933, -0.223));
+		R.Swings[0].End = FMeleeKey(FVector(51.3, -9.7, -29.7), FVector(0.339, -0.935, 0.106), FVector(0.602, 0.129, -0.788));
+		R.Swings[1].Wind = FMeleeKey(FVector(37.5, -3.7, -10.4), FVector(-0.038, -0.745, 0.666), FVector(0.997, 0.014, 0.073));
+		R.Swings[1].Hit = FMeleeKey(FVector(52.7, 15.3, -17.1), FVector(0.784, -0.326, 0.528), FVector(0.372, 0.928, 0.020));
+		R.Swings[1].End = FMeleeKey(FVector(43.7, 31.4, -20.5), FVector(0.206, 0.852, 0.481), FVector(0.930, -0.016, -0.368));
+		R.Swings[2].Wind = FMeleeKey(FVector(25.2, 14.9, 5.9), FVector(-0.556, 0.119, 0.822), FVector(0.824, -0.053, 0.565));
+		R.Swings[2].Hit = FMeleeKey(FVector(52.8, 8.0, -15.0), FVector(0.756, -0.104, 0.646), FVector(0.635, -0.121, -0.763));
+		R.Swings[2].End = FMeleeKey(FVector(47.6, 2.4, -35.2), FVector(0.836, 0.504, -0.215), FVector(0.503, -0.862, -0.062));
 		return R;
 	}();
 	return M;
@@ -947,6 +948,20 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 	return false;
 }
 
+float AMeleeWeapon::HitScale() const
+{
+	return Phase == ESwing::Strike || Phase == ESwing::Follow ? SwingDamage * (bHeavy ? HeavyDamage : 1.f) : 1.f;
+}
+
+void AMeleeWeapon::OnHardHit()
+{
+	if (Phase == ESwing::Strike || Phase == ESwing::Follow)
+	{
+		HandSpin *= -HardSurfaceRestitution;      // it rings and jumps back in your hands: that swing is over
+		EnterPhase(ESwing::None);
+	}
+}
+
 void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 {
 	// Blade started inside something (resting against a wall etc.) — just push out, no damage.
@@ -982,7 +997,7 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 			}
 
 			const float Damage = (ImpactSpeed - MinDamageSpeed) * MassKg * DamagePerMomentum
-				* (Phase == ESwing::Strike || Phase == ESwing::Follow ? SwingDamage * (bHeavy ? HeavyDamage : 1.f) : 1.f);
+				* HitScale();
 			UGameplayStatics::ApplyPointDamage(HitActor, Damage, PointVel.GetSafeNormal(), Hit,
 				InstigatorController, this, UDamageType::StaticClass());
 		}
@@ -1001,11 +1016,7 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 			HandVel -= (1.f + HardSurfaceRestitution) * Into * N;
 		}
 		HandPos += N * FMath::Max(0.5f, Hit.PenetrationDepth + 0.5f);
-		if (Phase == ESwing::Strike || Phase == ESwing::Follow)
-		{
-			HandSpin *= -HardSurfaceRestitution;      // it rings and jumps back in your hands: that swing is over
-			EnterPhase(ESwing::None);
-		}
+		OnHardHit();
 	}
 
 	// Shove physics props and ragdolls (BoneName means you can knock a specific limb).

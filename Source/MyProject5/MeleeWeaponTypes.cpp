@@ -1,6 +1,7 @@
 // MeleeWeaponTypes.cpp
 
 #include "MeleeWeaponTypes.h"
+#include "MyFPSPawn.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Camera/CameraComponent.h"
@@ -234,12 +235,10 @@ AMeleeFists::AMeleeFists()
 	GuardPose = FVector(-3.f, -3.f, 5.f);          // RMB: tighter, higher guard
 	ShoulderOffset = FVector(-8.f, 18.f, -22.f);
 
-	// Fist + forearm ~1.6 kg moving mass. v0 = impulse / mass ~ 10.6 m/s (real crosses: 9-12 m/s);
-	// the spring (w ~ 19 rad/s, zeta 0.5) turns it round at ~30 cm and brings it back to guard.
+	// Fist + forearm ~1.6 kg moving mass; the guard is held on a w ~ 19 rad/s spring, punches drive it (Drive).
 	MassKg = 1.6f;
 	Stiffness = 600.f;
-	DampingRatio = 0.5f;
-	ThrustImpulse = 1700.f;
+	DampingRatio = 0.7f;
 	RotationSharpness = 25.f;
 	LookScaleWhileGuarding = 0.5f;
 	SwingSensitivity = 3.f;
@@ -252,11 +251,11 @@ AMeleeFists::AMeleeFists()
 	BladeSamples = 3;
 
 	MinDamageSpeed = 300.f;
-	DamagePerMomentum = 0.012f;   // a clean cross ~15 damage, a pipe swing ~30
-	ImpulseScale = 3.f;
+	DamagePerMomentum = 0.03f;    // a clean cross ~15 damage, a pipe swing ~30
+	ImpulseScale = 4.5f;
 	HardSurfaceRestitution = 0.15f;
 	FleshVelocityKeep = 0.15f;
-	WhooshSpeed = 550.f;
+	WhooshSpeed = 420.f;
 	SwingResetSpeed = 150.f;
 
 	HardHitSounds = FleshHitSounds;   // knuckles on a wall thud, they don't clang
@@ -339,10 +338,17 @@ void AMeleeFists::SnapToTarget(const FTransform& CamXf)
 	bSimLeft = false;
 	SwapLeft();
 	LeftLastCam = CamXf.GetLocation();
+	Punches[0] = Punches[1] = FPunch();
+	ElbowLift[0] = ElbowLift[1] = 0.f;
 }
 
 void AMeleeFists::Tick(float DeltaSeconds)
 {
+	if (bQueued && CanPunch() && !IsHidden())
+	{
+		StartPunch();
+		bAttackHeld = false;
+	}
 	Super::Tick(DeltaSeconds);   // right fist (snaps both when holstered or teleported)
 
 	const UCameraComponent* Cam = Camera.Get();
@@ -398,33 +404,259 @@ void AMeleeFists::Tick(float DeltaSeconds)
 	SwapLeft();
 }
 
-void AMeleeFists::Thrust()
-{
-	const UCameraComponent* Cam = Camera.Get();
-	const UWorld* World = GetWorld();
-	if (!Cam || !World)
-	{
-		return;
-	}
-	const float Now = static_cast<float>(World->GetTimeSeconds());
-	if (Now - LastPunchTime < MinPunchInterval)
-	{
-		return;
-	}
-	LastPunchTime = Now;
+// ------------------------------------------------------------------ punches
 
-	const bool bLeft = bNextLeft && !bOffhandBusy;   // only the one fist while the other hand holds them
-	bNextLeft = !bLeft;
-	const float Side = bLeft ? PunchAimBias.Y : -PunchAimBias.Y;   // in towards the centre line
-	const FVector Dir = (Cam->GetForwardVector() + Cam->GetRightVector() * Side + Cam->GetUpVector() * PunchAimBias.Z).GetSafeNormal();
-	const float Impulse = ThrustImpulse * (bLeft ? JabImpulseScale : 1.f);
-	if (bLeft)
+bool AMeleeFists::CanPunch() const
+{
+	// one-two: the next hand goes as soon as this one is on its way back
+	const FPunch& Last = Punches[LastHand];
+	return Last.Time < 0.f || Last.Time > LoadSeconds + ExtendSeconds + LandSeconds + 0.02f;
+}
+
+void AMeleeFists::PressAttack()
+{
+	bAttackHeld = true;
+	if (CanPunch())
 	{
-		LVel += Dir * (Impulse / MassKg);
+		StartPunch();
 	}
 	else
 	{
-		HandVel += Dir * (Impulse / MassKg);
+		bQueued = true;
+	}
+}
+
+void AMeleeFists::StartPunch()
+{
+	bQueued = false;
+	EPunch Kind = EPunch::Straight;
+	bool bLeft = bNextLeft;
+	if (Flick.Size() > 2.2f)
+	{
+		// flick the mouse the way you want to hit: across = a hook from the other side, up or down = an uppercut
+		if (FMath::Abs(Flick.X) >= FMath::Abs(Flick.Y))
+		{
+			Kind = EPunch::Hook;
+			bLeft = Flick.X > 0.f;
+		}
+		else
+		{
+			Kind = EPunch::Uppercut;
+		}
+	}
+	if (bOffhandBusy)
+	{
+		bLeft = false;           // only the one fist while the other hand holds them
+	}
+	const int32 Hand = bLeft ? 1 : 0;
+	bNextLeft = !bLeft;
+	LastHand = Hand;
+	FPunch& P = Punches[Hand];
+	P = FPunch();
+	P.Kind = Kind;
+	P.Time = 0.f;
+	if (AMyFPSPawn* Pawn = GetPawnOwner())
+	{
+		const float Left = Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f);
+		P.Tired = 1.f + 0.35f * (1.f - FMath::SmoothStep(0.f, 0.35f, Left));
+	}
+}
+
+FVector AMeleeFists::PunchAxis(EPunch Kind, bool bLeft, float Turn) const
+{
+	// which way the fist's thumb side faces, for the right hand (mirrored for the left)
+	const FVector Guard = RightAxisGuard.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	FVector Land = RightAxisPunch;                                     // straight: turned over, palm down
+	if (Kind == EPunch::Hook)
+	{
+		Land = FVector(0.15f, -0.25f, 1.f);                            // hook: thumb up, like holding a mug
+	}
+	else if (Kind == EPunch::Uppercut)
+	{
+		Land = FVector(0.1f, 1.f, 0.15f);                              // uppercut: palm towards you
+	}
+	Land = Land.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	FVector Axis = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Guard, Land), Turn).RotateVector(Guard);
+	if (bLeft)
+	{
+		Axis.Y = -Axis.Y;
+	}
+	return Axis;
+}
+
+void AMeleeFists::Drive(const FTransform& CamXf, float H, const FVector& Target, const FVector& RelVel, FDrive& Out)
+{
+	const int32 Hand = bSimLeft ? 1 : 0;
+	const float Mirror = bSimLeft ? -1.f : 1.f;
+	FPunch& P = Punches[Hand];
+	AMyFPSPawn* Pawn = GetPawnOwner();
+	auto LiftTo = [&](float Want, float Speed) { ElbowLift[Hand] = FMath::FInterpTo(ElbowLift[Hand], Want, H, Speed); };
+	if (P.Time < 0.f)
+	{
+		Super::Drive(CamXf, H, Target, RelVel, Out);
+		if (Pawn && !bGuarding)
+		{
+			FVector SwayLoc;
+			FRotator SwayRot;
+			Pawn->GetCarrySway(SwayLoc, SwayRot);
+			Out.Pos += CamXf.TransformVectorNoScale(SwayLoc * 0.8f);
+		}
+		LiftTo(0.f, 7.f);
+		return;
+	}
+
+	// ---- where in the punch are we
+	const float Load = LoadSeconds * (P.Kind == EPunch::Straight ? 1.f : 1.3f);
+	const float Extend = ExtendSeconds * (P.Kind == EPunch::Straight ? 1.f : 1.2f);
+	P.Time += H * (P.bOut && DragLeft > 0.f ? 0.3f : 1.f) / P.Tired;
+	if (P.bOut)
+	{
+		DragLeft -= H;
+	}
+	if (P.Time >= Load && !P.bOut && bAttackHeld && Hand == LastHand && P.Held < 1.f)
+	{
+		P.Held += H;                 // held back: everything goes into this one
+		P.Time = Load;
+	}
+	const bool bHard = P.Held > 0.12f;
+	if (P.Time > Load && !P.bOut && P.Time < Load + Extend)
+	{
+		P.bOut = true;
+		DragLeft = 0.f;
+		HitThisSwing.Reset();
+		if (Pawn)
+		{
+			const float Cost = (P.Kind == EPunch::Straight ? (bSimLeft ? 1.5f : 2.5f) : 3.5f) * (bHard ? 2.f : 1.f);
+			Pawn->SpendStamina(Cost);
+			if (Pawn->IsOnGround() && !Pawn->IsCrouched())
+			{
+				Pawn->AddBodyPush(Pawn->GetActorForwardVector().GetSafeNormal2D() * (bHard ? 85.f : 45.f));
+			}
+		}
+	}
+	const float Landed = Load + Extend + LandSeconds;
+	if (P.Time >= Landed)
+	{
+		P.bOut = false;
+	}
+	if (P.Time >= Landed + ReturnSeconds)
+	{
+		P.Time = -1.f;
+		P.bHasPrev = false;
+		Super::Drive(CamXf, H, Target, RelVel, Out);
+		return;
+	}
+
+	// ---- the path, for the right hand: drawn back a little, through the middle, out to where the crosshair is
+	const FVector Guard = CamXf.InverseTransformPosition(Target);
+	const FVector G(Guard.X, Guard.Y * Mirror, Guard.Z);
+	const float Deep = 1.f + 1.2f * FMath::Clamp(P.Held / 0.4f, 0.f, 1.f);
+	FVector From, Via, To, Lean;
+	float Lift = 0.f;
+	switch (P.Kind)
+	{
+	case EPunch::Hook:
+		From = FVector(30.f, 18.f, -11.f) + FVector(-3.f, 3.f, 0.f) * (Deep - 1.f);
+		Via = FVector(45.f, 16.f, -6.f);
+		To = FVector(48.f, -8.f, -5.f);
+		Lean = FVector(-6.5f, -0.6f, -2.6f);
+		Lift = 1.f;
+		break;
+	case EPunch::Uppercut:
+		From = FVector(30.f, 12.f, -27.f) + FVector(-1.f, 1.f, -4.f) * (Deep - 1.f);
+		Via = FVector(43.f, 8.f, -21.f);
+		To = FVector(47.f, 1.f, -1.f);
+		Lean = FVector(-3.f, 3.4f, -1.2f);
+		break;
+	default:
+		From = G + FVector(-4.f, 1.5f, -1.f) * Deep;
+		To = FVector(bSimLeft ? 60.f : 58.f, -1.5f, -4.5f);
+		Via = (From + To) * 0.5f + FVector(0.f, 1.f, -1.f);
+		Lean = FVector(bSimLeft ? -2.6f : -4.8f, -0.8f, bSimLeft ? -0.9f : -1.7f);
+		Lift = 0.25f;
+		break;
+	}
+	FVector Local;
+	float Turn = 0.f, Body = 0.f;
+	if (P.Time <= Load)
+	{
+		Local = From;
+		Out.PosRate = 27.f; Out.PosDamp = 0.85f;
+		Out.RotRate = 24.f; Out.RotDamp = 0.9f;
+		Turn = P.Kind == EPunch::Straight ? 0.f : 0.5f;
+		Body = -0.4f * Deep;
+		LiftTo(Lift * 0.7f, 22.f);
+	}
+	else if (P.Time < Landed)
+	{
+		// slow off the shoulder, fastest as it lands; the fist turns over in the last half
+		const float X = FMath::Clamp((P.Time - Load) / Extend, 0.f, 1.f);
+		const float U = FMath::Pow(X, 1.6f);
+		const FVector Ctl = 2.f * Via - (From + To) * 0.5f;
+		Local = From * FMath::Square(1.f - U) + Ctl * (2.f * U * (1.f - U)) + To * FMath::Square(U);
+		Turn = P.Kind == EPunch::Straight ? FMath::SmoothStep(0.3f, 0.95f, X) : FMath::Lerp(0.5f, 1.f, X);
+		Out.PosRate = 72.f; Out.PosDamp = 0.9f;
+		Out.RotRate = 45.f; Out.RotDamp = 0.9f;
+		if (P.bHasPrev && H > 1.e-5f)
+		{
+			FVector V = (Local - P.PrevPos) / H;
+			V.Y *= Mirror;
+			Out.Vel = CamXf.TransformVectorNoScale(V.GetClampedToMaxSize(900.f));
+		}
+		P.PrevPos = Local;
+		P.bHasPrev = true;
+		Body = U;
+		LiftTo(Lift, 30.f);
+	}
+	else
+	{
+		Local = G;                   // home again, to the chin
+		Out.PosRate = 20.f; Out.PosDamp = 0.95f;
+		Out.RotRate = 16.f; Out.RotDamp = 0.95f;
+		Body = 0.f;
+		LiftTo(0.f, 9.f);
+	}
+	Local.Y *= Mirror;
+	Out.Pos = CamXf.TransformPosition(Local);
+
+	const FVector Axis = CamXf.TransformVectorNoScale(PunchAxis(P.Kind, bSimLeft, Turn)).GetSafeNormal();
+	FVector Knuckles = CamXf.GetUnitAxis(EAxis::X);
+	if (P.Kind == EPunch::Hook)
+	{
+		Knuckles = CamXf.TransformVectorNoScale(FVector(0.45f, -0.9f * Mirror, 0.f));
+	}
+	else if (P.Kind == EPunch::Uppercut)
+	{
+		Knuckles = CamXf.TransformVectorNoScale(FVector(0.35f, 0.f, 0.94f));
+	}
+	Knuckles = (Knuckles - Axis * FVector::DotProduct(Knuckles, Axis)).GetSafeNormal(UE_SMALL_NUMBER, CamXf.GetUnitAxis(EAxis::Z));
+	Out.Rot = FRotationMatrix::MakeFromXZ(Axis, Knuckles).ToQuat();
+
+	if (Pawn && P.Time < Landed)
+	{
+		// hips and shoulders: it's thrown with the body, not the arm
+		Pawn->SetMeleeLean(FVector(Lean.X * Mirror, Lean.Y, Lean.Z * Mirror) * (Body * (bHard ? 1.35f : 1.f)));
+	}
+}
+
+float AMeleeFists::HitScale() const
+{
+	const FPunch& P = Punches[bSimLeft ? 1 : 0];
+	if (!P.bOut)
+	{
+		return 1.f;
+	}
+	const double Kind = P.Kind == EPunch::Hook ? PunchDamage.Z : (P.Kind == EPunch::Uppercut ? PunchDamage.W : (bSimLeft ? PunchDamage.X : PunchDamage.Y));
+	return static_cast<float>(Kind) * (P.Held > 0.12f ? HeavyDamage : 1.f);
+}
+
+void AMeleeFists::OnHardHit()
+{
+	FPunch& P = Punches[bSimLeft ? 1 : 0];
+	if (P.bOut)
+	{
+		P.bOut = false;              // that's going to hurt: straight back
+		P.Time = FMath::Max(P.Time, LoadSeconds * 1.3f + ExtendSeconds * 1.2f + LandSeconds);
 	}
 }
 

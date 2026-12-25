@@ -23,13 +23,16 @@ hands, whips through and settles by itself, turning the camera swings the head, 
 throws the weapon back and ends the swing. Speed at the tip comes out at 16-24 m/s; damage is still "speed into the
 surface x mass". The view turns with the body, and you step into the blow.
 
-The poses were tuned in `Tools/meleesim/swing.py`, which runs the same springs against the Operator's real arm lengths
-and draws it from the eye: `python swing.py pipe 4` prints peak speed, reach and wrist angles and writes a film strip.
+The poses are solved, not drawn: `Tools/meleesim/tunepath.py` moves each swing's key poses until no wrist, forearm or
+elbow is asked for more than a person's can do anywhere along it, with the blow still passing through the crosshair.
+`motion.py` plays them through the same springs and counts the frames over the limits (0 for every weapon); `swing.py`
+draws them from the eye.
 
 ## Hands
 
-A handle runs **diagonally** across the palm (`MeleePalmDiagonal`, 26-42 degrees), and each hand may turn round the handle
-by the weapon's `GripSlip`, so the wrist lines up with the forearm. Axe and machete handles are oval
+A handle runs **diagonally** across the palm (`MeleePalmDiagonal`, 26-42 degrees), and each frame `AHErgo` picks how each hand sits round
+the handle (as far as the weapon's `GripSlip` lets it) and where the elbow goes, whichever pair asks least of the wrist
+and the forearm's roll together. Fingers keep the shape of the hold through a swing. Axe and machete handles are oval
 (`ModelGripDeepCm`). Both hands must be within reach: his arms are 56 cm shoulder to wrist and the chest leans at most
 9 cm, so a pose that puts the lead hand more than about 50 cm ahead leaves the fingers closing on air.
 
@@ -39,6 +42,11 @@ straight. That's how boxing and MMA coaches teach it (a thumb inside the fist, o
 closed but loose in the guard and squeezed as the hand speeds up. Each joint turns about its own hinge, read from the bent
 rest pose of the skeleton (`DigitHinge`); the thumb's points across the palm, about 75 degrees away from the axis used
 before. `Tools/meleesim/fist_solve_run.py` finds the angles on the hand's own skin, `handle_thumb.py` the same for handles.
+
+**Punches** are driven the same way (`AMeleeFists::Drive`): the shoulder loads for 55 ms, the fist goes out in 85, turns
+over as it lands, stays 30 ms and comes home to the chin. A click alternates jab and cross; flick across for a hook from the
+other side, up or down for an uppercut; hold to load it up. Hips and shoulders turn the view, and the next hand can go as
+soon as the last one is on its way back.
 
 ## Models
 

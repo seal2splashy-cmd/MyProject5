@@ -2233,6 +2233,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	const FVector AnchorTarget = bContact ? ContactMcp : T.Grip;
 	FVector WristTarget = AnchorTarget - QHand.RotateVector(AnchorRest - A.W0);
 
+	const FQuat QHold = QHand;                         // the hold itself, before easing and wrist limits
+	const FVector HoldPos = WristTarget + QHand.RotateVector(A.H0 - A.W0);
+
 	// A new hold (gun -> magazine, swinging -> wall, wrap -> contact grip): the hand glides over, it never jumps
 	EaseHand(SideIdx, QHand, WristTarget, bHoldChanged[SideIdx] || bContact != bWasContact[SideIdx] || bWrap != bWasWrap[SideIdx]);
 	bWasContact[SideIdx] = bContact;
@@ -2414,6 +2417,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
 	ForeDirCam[SideIdx] = GetRelativeTransform().GetRotation().RotateVector((Wrist - Elbow).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd));
+	ShoulderCam[SideIdx] = GetRelativeTransform().TransformPosition(S);
 
 	// Muscle: how bent the elbow is (biceps) and how hard the hand is working (forearm flexors)
 	const float ElbowBend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(
@@ -2484,9 +2488,10 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	{
 		// While the hand is still on its way (EaseHand) the fingers are worked out for where it's going: they shape
 		// up for the grip on the way there, opened a little like any reaching hand, instead of closing on thin air.
-		const FQuat QThere = (FQuat::MakeFromRotationVector(HandEase[SideIdx].R).Inverse() * QHandSafe).GetNormalized();
+		// (On a melee handle they keep the shape of the hold itself: a hand on a swinging pipe stays shut, whatever the wrist does.)
+		const FQuat QThere = T.bThumbReal ? QHold : (FQuat::MakeFromRotationVector(HandEase[SideIdx].R).Inverse() * QHandSafe).GetNormalized();
 		const FQuat QBack = (QHandSafe * QThere.Inverse()).GetNormalized();
-		const FVector HandPos = Wrist - HandEase[SideIdx].P + QThere.RotateVector(A.H0 - A.W0);
+		const FVector HandPos = T.bThumbReal ? HoldPos : Wrist - HandEase[SideIdx].P + QThere.RotateVector(A.H0 - A.W0);
 		const float ReachOpen = FMath::SmoothStep(1.5f, 9.f, static_cast<float>(HandEase[SideIdx].P.Size()));
 		const float MaxBend[3] = {
 			FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees.X), 10.f, 120.f)),
@@ -2824,6 +2829,132 @@ float UOperatorArmsComponent::OwnLift(int32 SideIdx, int32 Digit) const
 
 // ------------------------------------------------------------------ hands on handles
 
+// What a hold asks of the joints (Tools/meleesim/ergo.c is the same maths; camera space, cm, degrees).
+namespace AHErgo
+{
+	struct FArm
+	{
+		FVector S;                                   // shoulder
+		double L1, L2, Palm, Out, Along;             // bones; wrist to knuckles; handle's axis to the knuckles, and past them
+		double Side;                                 // +1 right, -1 left
+		double SlipDeg, DiagMin, DiagMax;
+	};
+	struct FPose
+	{
+		FVector Fingers = FVector::ForwardVector, ElbowDir = FVector::DownVector;
+		double Diag = 30.0;
+	};
+
+	/** The hand turned Turn round the handle away from its edge, the elbow turned Swing out from hanging: how
+	 *  uncomfortable that is. 1 is about where you'd start to notice; past 5 somebody gets hurt. */
+	static double Conf(const FArm& A, const FVector& Grip, const FVector& Axis, const FVector& Edge, double Turn, double Swing, FPose* Out)
+	{
+		const FVector Sec = FQuat(Axis, Turn * A.Side).RotateVector(Edge);
+		const FVector Off = FVector::CrossProduct(Axis, Sec) * A.Side;              // from the handle to the back of the hand
+		const FVector Tilt = FVector::CrossProduct(Sec, Axis).GetSafeNormal();
+		const FVector Hang(-0.2, 0.55 * A.Side, -1.0);
+		FVector Fore = (Grip - A.S).GetSafeNormal(), Fwd = Sec, P = Hang, Elbow = A.S;
+		double Diag = 30.0, Dist = 0.0;
+		const double Reach = (A.L1 + A.L2) * 0.98;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			if (i > 0)
+			{
+				Diag = FMath::Clamp(90.0 - FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fore, Axis), -1.0, 1.0))), A.DiagMin, A.DiagMax);
+			}
+			Fwd = FQuat(Tilt, FMath::DegreesToRadians(Diag)).RotateVector(Sec);
+			const FVector ToWrist = Grip + Off * A.Out + Sec * A.Along - Fwd * A.Palm - A.S;
+			Dist = FMath::Max(ToWrist.Size(), 1.0);
+			const FVector U = ToWrist / Dist;
+			const double Dc = FMath::Min(Dist, Reach);
+			const double Al = (A.L1 * A.L1 - A.L2 * A.L2 + Dc * Dc) / (2.0 * Dc);
+			const double Hi = FMath::Sqrt(FMath::Max(A.L1 * A.L1 - Al * Al, 0.0));
+			const FVector P0 = (Hang - U * FVector::DotProduct(Hang, U)).GetSafeNormal();
+			P = P0 * FMath::Cos(Swing) + FVector::CrossProduct(U, P0) * (A.Side * FMath::Sin(Swing));
+			Elbow = A.S + U * Al + P * Hi;
+			Fore = (A.S + U * Dc - Elbow).GetSafeNormal();
+		}
+		if (Out)
+		{
+			Out->Fingers = Sec;
+			Out->ElbowDir = P;
+			Out->Diag = Diag;
+		}
+
+		// the elbow's hinge says which way the forearm faces unturned; how far must it roll, and the wrist bend, from there?
+		const FQuat Unbend = FQuat::FindBetweenNormals(Fwd, Fore);
+		FVector Palm = Unbend.RotateVector(-Off);
+		Palm = (Palm - Fore * FVector::DotProduct(Palm, Fore)).GetSafeNormal();
+		FVector Index = Unbend.RotateVector((Axis - Fwd * FVector::DotProduct(Axis, Fwd)).GetSafeNormal());
+		FVector Hinge = FVector::CrossProduct((Elbow - A.S).GetSafeNormal(), Fore) * A.Side;
+		Hinge = (Hinge - Fore * FVector::DotProduct(Hinge, Fore)).GetSafeNormal();
+		const double Roll = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(Hinge, Palm), Fore), FVector::DotProduct(Hinge, Palm)));
+		FVector Radial = FVector::CrossProduct(Fore, Palm);
+		if (FVector::DotProduct(Index, Radial) < 0.0)
+		{
+			Radial = -Radial;
+		}
+		const double Flex = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Fwd, Palm), FVector::DotProduct(Fwd, Fore)));
+		const double Dev = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(FVector::DotProduct(Fwd, Radial), -1.0, 1.0)));
+		const double R = FMath::Abs(Roll), F = Flex / (Flex > 0.0 ? 60.0 : 50.0), D = Dev / (Dev > 0.0 ? 18.0 : 32.0);
+		double Cost = FMath::Square(R / 75.0) + (R > 80.0 ? FMath::Square((R - 80.0) / 12.0) : 0.0);
+		Cost += 0.8 * (F * F + D * D) + 12.0 * FMath::Square(FMath::Max(0.0, FMath::Sqrt(F * F + D * D) - 1.0));
+		Cost += 0.5 * FMath::Square(FMath::RadiansToDegrees(Turn) / A.SlipDeg) + 0.25 * FMath::Square(FMath::RadiansToDegrees(Swing) / 60.0);
+		Cost += 6.25 * FMath::Square(FMath::Max(0.0, P.Z - 0.3)) + FMath::Square(FMath::Max(0.0, Dist - Reach) / 3.0);
+		return Cost;
+	}
+
+	/** The best Turn and Swing: looks round from where they are now (so they never jump), or everywhere. */
+	static double Best(const FArm& A, const FVector& Grip, const FVector& Axis, const FVector& Edge, double& Turn, double& Swing, bool bEverywhere)
+	{
+		double Step = FMath::DegreesToRadians(8.0), Cost = 0.0;
+		if (bEverywhere)
+		{
+			Cost = UE_DOUBLE_BIG_NUMBER;
+			for (int32 i = -5; i <= 5; ++i)
+			{
+				for (int32 j = -3; j <= 6; ++j)
+				{
+					const double T = FMath::DegreesToRadians(20.0 * i), W = FMath::DegreesToRadians(20.0 * j);
+					const double C = Conf(A, Grip, Axis, Edge, T, W, nullptr);
+					if (C < Cost)
+					{
+						Cost = C;
+						Turn = T;
+						Swing = W;
+					}
+				}
+			}
+			Step = FMath::DegreesToRadians(12.0);
+		}
+		else
+		{
+			Cost = Conf(A, Grip, Axis, Edge, Turn, Swing, nullptr);
+		}
+		for (int32 n = 0; n < 14 && Step > FMath::DegreesToRadians(0.7); ++n)
+		{
+			bool bBetter = false;
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const double T = Turn + (k == 0 ? Step : (k == 1 ? -Step : 0.0)), W = Swing + (k == 2 ? Step : (k == 3 ? -Step : 0.0));
+				const double C = Conf(A, Grip, Axis, Edge, T, W, nullptr);
+				if (C < Cost - 1.e-9)
+				{
+					Cost = C;
+					Turn = T;
+					Swing = W;
+					bBetter = true;
+				}
+			}
+			if (!bBetter)
+			{
+				Step *= 0.5;
+			}
+		}
+		return Cost;
+	}
+}
+
 void UOperatorArmsComponent::FitMeleeHands(FHandTarget Targets[2], const int32 Sources[2], float Dt)
 {
 	const UMeleeCombatComponent* MeleeComp = Melee.Get();
@@ -2843,7 +2974,7 @@ void UOperatorArmsComponent::FitMeleeHands(FHandTarget Targets[2], const int32 S
 			// a fist is hit with on a straight wrist: the knuckles simply go where the forearm points
 			T.FwdHint = Fore;
 			T.Axis = (T.Axis - Fore * FVector::DotProduct(T.Axis, Fore)).GetSafeNormal(UE_SMALL_NUMBER, T.Axis);
-			T.ElbowDir = FVector(-0.10f, 0.35f * Out01, -1.f).GetSafeNormal();
+			T.ElbowDir = FMath::Lerp(FVector(-0.10f, 0.35f * Out01, -1.f), FVector(-0.25f, 1.f * Out01, 0.1f), Weapon->GetElbowLift(i == 0)).GetSafeNormal();
 			continue;
 		}
 		if (!T.bContact)
@@ -2852,34 +2983,46 @@ void UOperatorArmsComponent::FitMeleeHands(FHandTarget Targets[2], const int32 S
 		}
 		const FVector Axis = T.Axis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 		const FVector Edge = (T.SecFwd - Axis * FVector::DotProduct(T.SecFwd, Axis)).GetSafeNormal();
-		const FVector Along = (Fore - Axis * FVector::DotProduct(Fore, Axis)).GetSafeNormal();
 		if (Edge.IsNearlyZero())
 		{
 			continue;
 		}
-		// how far round the handle the forearm is from the edge: the hand gives way by the weapon's slip
-		float Want = 0.f;
-		if (!Along.IsNearlyZero())
+		// There are two things a person can choose without letting go: how the hand sits round the handle, and where the
+		// elbow goes. Find the pair that asks least of the wrist and of the forearm's roll together.
+		const FTransform& Rel = GetRelativeTransform();
+		const double Sc = Rel.GetScale3D().X;
+		AHErgo::FArm Arm;
+		Arm.S = ShoulderCam[i].IsNearlyZero() ? Rel.TransformPosition(Arms[i].S) : ShoulderCam[i];
+		Arm.L1 = Arms[i].L1 * Sc;
+		Arm.L2 = Arms[i].L2 * Sc;
+		Arm.Palm = Arms[i].PalmLen * Sc;
+		Arm.Out = T.SecA + T.PalmPad;
+		Arm.Along = T.Knuckle.X;
+		Arm.Side = Out01;
+		Arm.SlipDeg = FMath::Lerp(25.f, 95.f, FMath::Clamp(Weapon->GetGripSlip(), 0.f, 1.f));
+		Arm.DiagMin = MeleePalmDiagonal.X;
+		Arm.DiagMax = MeleePalmDiagonal.Y;
+		double Cost = AHErgo::Best(Arm, T.Grip, Axis, Edge, ErgoTurn[i], ErgoElbow[i], !bHasGripTurn[i]);
+		if (bHasGripTurn[i] && Cost > 7.0)
 		{
-			const float Round = static_cast<float>(FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(Edge, Along), Axis), FVector::DotProduct(Edge, Along)));
-			const float Slip = FMath::Lerp(Weapon->GetGripSlip(), 0.95f, FMath::SmoothStep(1.3f, 2.0f, FMath::Abs(Round)));
-			Want = Round * Slip;
+			// stuck somewhere awkward: is there a much better way to hold it? (it's eased over to, like everything else)
+			double Turn2 = 0.0, Elbow2 = 0.0;
+			const double Cost2 = AHErgo::Best(Arm, T.Grip, Axis, Edge, Turn2, Elbow2, true);
+			if (Cost2 < 0.45 * Cost)
+			{
+				ErgoTurn[i] = Turn2;
+				ErgoElbow[i] = Elbow2;
+			}
 		}
-		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(Fore, Axis)), -1.f, 1.f)));
-		const float Diagonal = FMath::Clamp(90.f - Angle, static_cast<float>(MeleePalmDiagonal.X), static_cast<float>(MeleePalmDiagonal.Y));
-		if (!bHasGripTurn[i])
-		{
-			GripTurn[i] = Want;
-			GripDiagonal[i] = Diagonal;
-			bHasGripTurn[i] = true;
-		}
-		GripTurn[i] += FMath::FindDeltaAngleRadians(GripTurn[i], Want) * (1.f - FMath::Exp(-14.f * Dt));
-		GripDiagonal[i] = FMath::FInterpTo(GripDiagonal[i], Diagonal, Dt, 12.f);
-		T.SecFwd = FQuat(Axis, GripTurn[i]).RotateVector(Edge);
-		T.PalmRoll = GripDiagonal[i];
-		// elbows out to the sides, and up as the hands go up
-		const float Up = FMath::Clamp((static_cast<float>(T.Grip.Z) + 15.f) / 25.f, 0.f, 1.f);
-		T.ElbowDir = FVector(-0.15f, 0.75f * Out01, -0.7f + 0.6f * Up).GetSafeNormal();
+		const float K = bHasGripTurn[i] ? 1.f - FMath::Exp(-MeleeErgoSpeed * Dt) : 1.f;
+		GripTurn[i] += static_cast<float>(FMath::FindDeltaAngleRadians(GripTurn[i], static_cast<float>(ErgoTurn[i]))) * K;
+		GripElbow[i] += static_cast<float>(FMath::FindDeltaAngleRadians(GripElbow[i], static_cast<float>(ErgoElbow[i]))) * K;
+		bHasGripTurn[i] = true;
+		AHErgo::FPose Pose;
+		AHErgo::Conf(Arm, T.Grip, Axis, Edge, GripTurn[i], GripElbow[i], &Pose);
+		T.SecFwd = Pose.Fingers;
+		T.PalmRoll = static_cast<float>(Pose.Diag);
+		T.ElbowDir = Pose.ElbowDir;
 	}
 }
 
@@ -3025,7 +3168,7 @@ FVector UOperatorArmsComponent::GlideElbow(int32 SideIdx, const FVector& WantedP
 	float Left = static_cast<float>(FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(Now, Want), ArmDir), FVector::DotProduct(Now, Want)));
 	float Turned = 0.f;
 	float& Vel = ElbowSideVel[SideIdx];
-	const float W = 2.f * UE_PI * FMath::Clamp(ElbowGlideHz, 0.5f, 20.f);
+	const float W = 2.f * UE_PI * FMath::Clamp(ElbowGlideHz * (Source[SideIdx] == 1 ? 3.f : 1.f), 0.5f, 20.f);   // it has to keep up with a blow
 	const float Dt = FMath::Clamp(LastDt, 0.f, 0.1f);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.006f), 1, 16);
 	const float H = Dt / static_cast<float>(Steps);
