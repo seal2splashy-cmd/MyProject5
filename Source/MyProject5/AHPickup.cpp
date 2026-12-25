@@ -68,8 +68,8 @@ void AAHPickup::OnConstruction(const FTransform& Transform)
 void AAHPickup::BuildLook()
 {
     // The real thing (Tools/build_pickups_blender.py), if it's been imported
-    static const TCHAR* const Real[] = { TEXT("Magazine"), TEXT("Bandage"), TEXT("Battery"), TEXT("Torch"), TEXT("BloodBag"), TEXT("Tin"), TEXT("Organ") };
-    const FString Package = FString(TEXT("/Game/AnomalyHunter/Hospital/Meshes/SM_AH_PU_")) + Real[FMath::Clamp(static_cast<int32>(Type), 0, 6)];
+    static const TCHAR* const Real[] = { TEXT("Magazine"), TEXT("Bandage"), TEXT("Battery"), TEXT("Torch"), TEXT("BloodBag"), TEXT("Tin"), TEXT("Organ"), TEXT("Fuse") };
+    const FString Package = FString(TEXT("/Game/AnomalyHunter/Hospital/Meshes/SM_AH_PU_")) + Real[FMath::Clamp(static_cast<int32>(Type), 0, 7)];
     if (FPackageName::DoesPackageExist(Package))
     {
         if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package))))
@@ -110,6 +110,12 @@ void AAHPickup::BuildLook()
             FLinearColor(0.10f, 0.10f, 0.11f));
         Shape(Detail, CylinderMesh, FVector(4.6f, 4.6f, 5.f), FVector(6.f, 0.f, 2.3f), FRotator(90.f, 0.f, 0.f),
             FLinearColor(0.16f, 0.16f, 0.17f));
+        break;
+
+    case EAHPickupType::Fuse:
+        // A cartridge fuse on its side: china, with brass ends
+        Shape(Body, CylinderMesh, FVector(2.6f, 2.6f, 9.f), FVector(0.f, 0.f, 1.4f), FRotator(90.f, 0.f, 0.f), FLinearColor(0.6f, 0.57f, 0.48f));
+        Shape(Detail, CylinderMesh, FVector(2.8f, 2.8f, 2.f), FVector(4.f, 0.f, 1.4f), FRotator(90.f, 0.f, 0.f), FLinearColor(0.7f, 0.48f, 0.18f));
         break;
 
     case EAHPickupType::Magazine:
@@ -180,6 +186,8 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
         return TEXT("Swap torch battery");
     case EAHPickupType::Torch:
         return TEXT("Take the torch");
+    case EAHPickupType::Fuse:
+        return TEXT("Take the fuse");
     case EAHPickupType::BloodBag:
         return User && User->GetHunger01() > 0.97f ? TEXT("Blood (you're full)") : TEXT("Drink it");
     case EAHPickupType::Tin:
@@ -205,6 +213,7 @@ void AAHPickup::Interact(AMyFPSPawn* User)
     case EAHPickupType::Bandage:  bUsed = User->UseBandage(HealAmount); Sound = TEXT("SW_Pickup_Bandage"); break;
     case EAHPickupType::Battery:  bUsed = User->TakeBattery(BatteryAmount); break;
     case EAHPickupType::Torch:    User->GiveTorch(); bUsed = true; break;
+    case EAHPickupType::Fuse:     User->TakeFuse(); bUsed = true; break;
     default: bUsed = User->GetHunger01() <= 0.97f; break;
     }
     if (bUsed && IsFood())

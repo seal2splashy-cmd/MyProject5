@@ -23,7 +23,8 @@ enum class EAHPickupType : uint8
     Torch,          // lying where somebody dropped it, still on
     BloodBag,       // food, of a kind: growing an arm back takes a lot out of you
     Tin,
-    Organ           // in a steel dish, for somebody who never came
+    Organ,          // in a steel dish, for somebody who never came
+    Fuse            // the lift wants two (AHLift.h)
 };
 
 UCLASS()

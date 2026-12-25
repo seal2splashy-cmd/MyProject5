@@ -660,9 +660,9 @@ public:
 	/** The left forearm and its fingers go on past where they should stop (0-1, AHArmForm.h). */
 	void SetLonger(float Alpha) { LongerWanted = Alpha; }
 	UPROPERTY(EditAnywhere, Category = "Arms|Longer")
-	float LongerForearm = 0.46f;
+	float LongerForearm = 0.62f;
 	UPROPERTY(EditAnywhere, Category = "Arms|Longer")
-	float LongerFingers = 0.38f;
+	float LongerFingers = 0.80f;
 
 	/** Draw the arms with the body's own muscle and skin correctives (AHArmsSkin.h). Off, or if the body has none:
 	 *  the older hand-made version (helper joints and flesh pads below). */

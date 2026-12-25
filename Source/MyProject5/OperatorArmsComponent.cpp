@@ -1116,6 +1116,11 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 	{
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
+			// fingers that long don't make a fist: that hand hangs in front of you, open, until you hit something with it
+			if (Side == 1 && LongerNow > 0.35f && Weapon->IsUnarmed() && !Weapon->IsSwinging())
+			{
+				continue;
+			}
 			FVector P, Axis;
 			if (Weapon->GetHandGrip(Side == 0, P, Axis))
 			{
@@ -1509,6 +1514,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const float Run = FMath::SmoothStep(340.f, 600.f, Speed);
 	const bool bReadyWanted = bGuard || bThreat || Now - LastSwingTime < 2.5f;
 	FreeReady = FMath::FInterpTo(FreeReady, bReadyWanted ? 1.f - 0.75f * Run : 0.f, Dt, bReadyWanted ? 5.f : 1.6f);
+	FreeReady = FMath::Max(FreeReady, 0.82f * LongerNow);
 
 	// The pendulum. Below ~0.8 m/s arms swing twice a stride (once per step) and hardly move; above it,
 	// once a stride and further the faster you go.

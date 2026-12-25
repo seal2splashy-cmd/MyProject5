@@ -54,7 +54,7 @@ LOOKS = dict(
     red=((.30, .02, .015), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2), yellow=((.42, .27, .03), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2), purple=((.12, .05, .16), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2),
     meat=((.155, .028, .020), 0, .20, .15, 0, 0, 0, (.060, .012, .009), .55), bagblood=((.050, .0032, .0030), 0, .11, .35, .1, 0, 0, (.10, .085, .055), .05), paper=((.50, .44, .31), 0, .86, 1, .7, 0, 0, (.12, .085, .045), .25),
     gauze=((.58, .55, .47), 0, .95, .9, .3, 0, 0, (.12, .085, .050), .9), brass=((.62, .42, .15), 1, .28, .8, .2, 0, 0, (.085, .060, .030), .15), tinplate=((.50, .50, .48), 1, .30, .8, .3, 0, 1, (.085, .070, .048), .2),
-    silver=((.80, .83, .81), 1, .025, .42, .35, 0, 0, (.085, .078, .058), 0),
+    silver=((.80, .83, .81), 1, .025, .26, .16, 0, 0, (.085, .078, .058), 0),
     bulb=((.70, .68, .60), 0, .2, .5, 0, 0, 0, (.085, .070, .048), 0), tile=((.44, .51, .43), 0, .13, .8, .62, .75, 0, (.150, .122, .080), .10), grout=((.16, .14, .11), 0, .95, 1, 1, .8, 0, (.050, .040, .024), .9),
     plaster=((.38, .39, .32), 0, .88, 1, 1, .4, 0, (.085, .068, .044), .8), floor=((.20, .165, .13), 0, .26, 1, .5, 0, 0, (.050, .041, .028), .18))
 # pictures and things that glow: texture, glow (nits), how much of it is paint, roughness, tint
@@ -496,6 +496,7 @@ def level():
     light(*RECT, (33.08, 9.9, 3.12), "BankTube", 90., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
     light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 16., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
     light(*RECT, (34.98, 10.25, 2.06), "WashTube", 85., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
+    light(*POINT, (36.9, 14.1, 2.35), "BathGlow", 30., 2700, atten=480., source_radius=6., volumetric_scattering_intensity=2.)
     light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 170., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
     light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
 
@@ -520,6 +521,11 @@ def level():
         for k, v in (("width", 172.), ("height", 211.), ("double_door", True), ("show_frame", False), ("open_angle", 96.), ("leaf_mesh", leaf), ("locked", True), ("bolted", True)):
             put(door, k, v, True)
         door.set_actor_location(world(*Y.SHORT_CUT, .001), False, False)
+    lift, box = X.load_class(None, "/Script/MyProject5.AHLift"), X.load_class(None, "/Script/MyProject5.AHFuseBox")
+    if lift and box:
+        a = spawn(lift, world(*Y.LIFT_DOORS), "Lift", yaw=180., group="Game")
+        b = spawn(box, world(*Y.FUSES), "FuseBox", yaw=180., group="Game")
+        b.set_editor_property("lift", a)
     husk = X.load_class(None, "/Script/MyProject5.Enemy")
     for k, (x, y, yaw) in enumerate(((19.6, 14.9, 200.), (12.6, 9.4, 80.))):          # one watching the television, one waiting for the lift
         if husk:
@@ -540,7 +546,7 @@ def level():
         T = X.AHPickupType
         for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 9.58, 5.46, .887, 35.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 16.35, 1.75, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
                                                (T.MAGAZINE, 29.75, 3.55, .902, 15.),
-                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.))):
+                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.), (T.FUSE, 31.35, 11.62, .902, 25.), (T.FUSE, 38.62, 11.74, .712, 62.))):
             a = spawn(c, world(x, y, z), "Pickup_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", t)
             a.rerun_construction_scripts() if hasattr(a, "rerun_construction_scripts") else a.set_actor_location(world(x, y, z + .001), False, False)

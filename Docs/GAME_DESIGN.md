@@ -106,7 +106,7 @@ show while they have something to say. "Subject 19" on the title screen is a wor
 3. Tearing and regrowing. **Works**: limbs off (by hand; by blade exactly where it went through), growing back, eating, bait, wounds, crawling. Also works: an arm through the door handles
    (it holds until the bone goes; a leg lasts twice as long; one that isn't finished climbs out again), and food lying about.
 4. Enemies, one at a time.
-5. The whole hospital floor. Plan: `Docs/Preview/floor_one_plan.jpg` (agreed; the Hat Man roams the floor and is trapped in the washroom). The rooms are built; the lift has no power yet and most of who lives there is still to come.
+5. The whole hospital floor. Plan: `Docs/Preview/floor_one_plan.jpg` (agreed; the Hat Man roams the floor and is trapped in the washroom). The rooms are built and so is the lift: its two missing fuses are in the washroom (Slit) and the tissue bank (Bloom); once it has power it takes 38 s to come and the whole floor hears it. Most of who lives there is still to come.
 6. Skill tree and story files.
 7. Polish.
 

@@ -87,7 +87,7 @@ def make(B):
     def dewar(name="SM_AH_Dewar", open_=False):
         """a liquid nitrogen store, 72 cm across, waist high. Racks of what was grown, under the lid"""
         p = Prop(name, 7); R, H = .36, .98
-        p.lathe([(0, .10), (R - .05, .10), (R - .012, .12), (R, .17), (R, .34), (R + .006, .345), (R + .006, .365), (R, .37), (R, .66), (R + .006, .665), (R + .006, .685), (R, .69), (R, .82), (R - .03, .90), (R - .10, .945), (.20, .96), (.20, H), (.185, H + .004), (.175, H)] + ([(.170, .70), (0, .70)] if open_ else []), "steel", None, 72)
+        p.lathe([(0, .10), (R - .05, .10), (R - .012, .12), (R, .17), (R, .34), (R + .006, .345), (R + .006, .365), (R, .37), (R, .66), (R + .006, .665), (R + .006, .685), (R, .69), (R, .82), (R - .03, .90), (R - .10, .945), (.20, .96), (.20, H), (.185, H + .004), (.175, H)] + ([(.170, .70), (0, .70)] if open_ else []), "enamel", None, 72)
         for k in range(5): a = k * 2 * pi / 5; x, y = (R - .05) * math.cos(a), (R - .05) * math.sin(a); p.castor((x, y, .105), a + 1., .034)
         lid = lambda M: (p.lathe([(0, .085), (.10, .085), (.19, .07), (.215, .05), (.218, .01), (.205, 0), (.17, 0), (.165, -.10), (0, -.10)], "plastic", M, 48), p.tube([M @ V(-.09, 0, .085), M @ V(-.09, 0, .135), M @ V(.09, 0, .135), M @ V(.09, 0, .085)], .011, "steel", 10, .03))
         if open_:
@@ -252,17 +252,47 @@ def make(B):
 
     # ------------------------------------------------------------------ lift and stairs
     def lift():
-        """a bed lift, shut. In a 2 m stretch of wall, 3.2 high: doors 1.5 x 2.1 with a gap at the middle you could get fingers in. Placed like tile_wall"""
+        """what a bed lift's doors run in. In a 2 m stretch of wall, 3.2 high, opening 1.5 x 2.1. Placed like tile_wall. The doors and the car belong to AAHLift"""
         p = Prop("SM_AH_LiftDoors", 47); D = .22
         for x in (.125, 1.875): p.box((x, -D / 2 + .02, 1.049), (.25, D, 2.098), "steel", .008, cuts=0); p.box((x + (.128 if x < 1 else -.128), -D / 2, 1.05), (.012, D, 2.10), "steel", .002)
         p.box((1, -D / 2 + .02, 2.27), (2.0, D, .34), "steel", .008); p.box((1, -.03, 2.82), (2.0, .06, .76), "plaster", 0, cuts=8)
-        for s, gap in ((-1, .020), (1, .030)):
-            X = 1 + s * (.375 + gap / 2); p.box((X, -.10, 1.055), (.75 - gap, .035, 2.09), "steel", .004, cuts=12); [p.box((X, -.0815, z), (.70 - gap, .003, .006), "dark", 0) for z in (.32, 1.02)]
-            for k in range(7): a, z, L = p.rng.uniform(-.25, .25), p.rng.uniform(.75, 1.5), p.rng.uniform(.05, .22); p.cyl((X - s * .24 + a * .3, -.0826, z), (X - s * .22 + a * .3 + .02, -.0826, z + L), .0014, "dark", 4)                               # scratches near the gap
-        p.box((1, -.16, 1.05), (.20, .02, 2.1), "dark", 0); p.box((1, -.06, .004), (1.5, .16, .008), "steel", .002); [p.box((1, y, .009), (1.48, .012, .004), "dark", 0) for y in (-.09, -.03)]
+        p.box((1, -.10, .004), (1.5, .24, .008), "steel", .002); [p.box((1, y, .009), (1.48, .012, .004), "dark", 0) for y in (-.13, -.07)]
         p.box((1, .034, 2.30), (.52, .02, .15), "dark", .004); letters(p, "B   G   1   2", (1, .045, 2.30), .050, "plastic"); p.box((1.0 + .040, .046, 2.255), (.05, .003, .008), "red", 0)
         p.box((1.875, .036, 1.12), (.11, .012, .24), "steel", .004); [(p.cyl((1.875, .040, z), (1.875, .052, z), .024, "plastic", 24, bev=.003), p.lathe([(.026, .002), (.030, .004), (.034, .002), (.034, 0), (.026, 0)], "chrome", Matrix.Translation((1.875, .042, z)) @ Matrix.Rotation(-pi / 2, 4, "X"), 28)) for z in (1.17, 1.07)]
-        letters(p, "BEDS AND THEATRE CASES ONLY", (1, .0205 + .001, 2.17), .030, "red"); return p.done(1.1, .75, [((1.0, -.08, 1.15), .34, 1), ((.85, -.08, .5), .24, .9), ((1.86, .05, 1.1), .12, .9)])
+        letters(p, "BEDS AND THEATRE CASES ONLY", (1, .0205 + .001, 2.17), .030, "red"); return p.done(1.1, .75, [((1.86, .05, 1.1), .12, .9)])
+    def lift_leaf():
+        """one of its doors, .75 x 2.09, both faces alike. Origin: the bottom of the edge where they meet; it runs to -x"""
+        p = Prop("SM_AH_LiftLeaf", 48); X = -.375; p.box((X, 0, 1.055), (.748, .035, 2.09), "steel", .004, cuts=12); r = p.rng
+        for y in (-1, 1):
+            [p.box((X, y * .0185, z), (.70, .003, .006), "dark", 0) for z in (.32, 1.02)]; p.box((-.006, y * .012, 1.055), (.010, .010, 2.08), "rubber", .001)
+            for k in range(9): a, z, L = r.uniform(.03, .22), r.uniform(.7, 1.5), r.uniform(.05, .24); p.cyl((-a, y * .0182, z), (-a - .02, y * .0182, z + L), .0013, "dark", 4)          # somebody wanted to get in
+        return p.done(1.0, .7, [((-.05, .02, 1.15), .34, 1), ((-.25, .02, .5), .20, .9), ((-.1, -.02, 1.0), .20, .8)])
+    def lift_car():
+        """the car: 1.70 wide, 2.30 deep, 2.24 high. Origin on the floor in the middle of the doorway; it goes back along -y from -.16"""
+        p = Prop("SM_AH_LiftCar", 49); W, D0, D1, H = 1.72, -.15, -2.50, 2.24; Y = (D0 + D1) / 2; L = D0 - D1
+        p.box((0, Y, -.012), (W, L, .024), "rubber", 0, cuts=8); [p.box((x, Y, .002), (.004, L, .004), "dark", 0) for x in lin(-.8, .8, 17)]
+        for s in (-1, 1):
+            for k in range(3): y = D1 + L * (k + .5) / 3; p.box((s * (W / 2), y, H / 2), (.02, L / 3 - .006, H), "steel", .003, cuts=6)
+            p.tube([(s * (W / 2 - .01), D1 + .20, .92), (s * (W / 2 - .06), D1 + .20, .92), (s * (W / 2 - .06), D0 - .35, .92), (s * (W / 2 - .01), D0 - .35, .92)], .018, "chrome", 14, .03); p.box((s * (W / 2 - .018), Y, .28), (.016, L - .1, .16), "vinyl", .004); p.box((s * (.75 + .055), D0 - .012, H / 2), (.11, .024, H), "steel", .003)
+        for k in range(2): p.box((-W / 4 + W / 2 * k, D1, H / 2), (W / 2 - .006, .02, H), "steel", .003, cuts=6)
+        p.box((0, D1 + .06, .92), (1.4, .02, .05), "chrome", .006); [p.box((x, D1 + .035, .92), (.03, .05, .03), "steel", .003) for x in (-.6, .6)]
+        p.box((0, D0 - .012, 2.17), (1.5, .024, .14), "steel", .003); p.box((0, Y, H + .01), (W, L, .02), "enamel", 0, cuts=6); p.box((0, Y, H - .012), (.62, .62, .02), "steel", .004); p.box((0, Y, H - .024), (.56, .56, .006), "panel", 0)
+        M = Matrix.Rotation(-pi / 2, 4, "Z"); X = W / 2 - .012                                                                   # the buttons, on your right as you turn round
+        p.box((-X, D0 - .30, 1.22), (.012, .16, .52), "steel", .004)
+        for k, t in enumerate(("2", "1", "G", "B")): z = 1.38 - .09 * k; p.cyl((-X + .004, D0 - .32, z), (-X + .018, D0 - .32, z), .021, "plastic" if t != "B" else "red", 22, bev=.003); letters(p, t, (-X + .0065, D0 - .265, z), .024, "dark", face=(1, 0, 0))
+        p.box((-X + .006, D0 - .30, 1.02), (.004, .11, .05), "dark", 0)
+        # what was brought up in it last
+        p.sheet(lambda u, v: V(-.35 + .9 * u + .05 * noise.noise(V(u * 5, v * 5, 1)), D1 + .55 + .62 * v + .05 * noise.noise(V(u * 5, v * 4, 7)), .006 + .035 * abs(noise.fractal(V(u * 4, v * 5, 3), 1, 2, 4))), 60, 44, "cloth", .002)
+        return p.done(1.1, .8, [((.1, D1 + .85, .02), .55, 1), ((.3, D1, .9), .42, 1), ((-.86, D1 + .8, 1.0), .30, .9), ((.86, D0 - .7, 1.2), .24, .8), ((-.85, D0 - .30, 1.12), .10, .9)])
+    def fuse():
+        """a cartridge fuse lying down: 11 cm of china with brass ends"""
+        p = Prop("SM_AH_PU_Fuse", 51); R, z = .0135, .0150; p.cyl((-.036, 0, z), (.036, 0, z), R, "paper", 36, bev=.0008)
+        for s in (-1, 1): p.cyl((s * .030, 0, z), (s * .046, 0, z), R + .0012, "brass", 36, bev=.0012); p.box((s * .053, 0, z), (.018, .0035, .017), "brass", .0008)
+        T = Matrix.Translation((0, 0, z)); p.sheet(lambda u, v: T @ V((u - .5) * .040, (R + .0004) * math.sin((v - .5) * 1.7), (R + .0004) * math.cos((v - .5) * 1.7)), 12, 12, "yellow", .0003); [p.sheet(lambda u, v, k=k: T @ V(-.014 + .007 * k + .003 * u, (R + .0008) * math.sin((v - .5) * 1.0), (R + .0008) * math.cos((v - .5) * 1.0)), 2, 8, "dark", .0002) for k in (0, 1, 3)]
+        return p.done(.5, .1)
+    def fuse_switch():
+        """the handle on the box's switch, on its pivot"""
+        p = Prop("SM_AH_FuseSwitch", 52); p.cyl((-.075, 0, 0), (.075, 0, 0), .009, "steel", 16); p.tube([(-.05, 0, 0), (-.05, .085, 0), (.05, .085, 0), (.05, 0, 0)], .010, "red", 12, .022); return p.done(.7, .3)
     def stair_gate():
         """the stairs, behind a folding steel gate somebody chained. Same 2 m stretch; flights going down behind it"""
         p = Prop("SM_AH_StairGate", 53); D = .22
@@ -285,7 +315,7 @@ def make(B):
         for c, d in (((0, .004, 0), (W, .008, H)), ((-W / 2 + .004, D / 2, 0), (.008, D, H)), ((W / 2 - .004, D / 2, 0), (.008, D, H)), ((0, D / 2, H / 2 - .004), (W, D, .008)), ((0, D / 2, -H / 2 + .004), (W, D, .008))): p.box(c, d, "enamel", .002)
         M = Matrix.Translation((-W / 2, D, 0)) @ Matrix.Rotation(1.95, 4, "Z"); p.box(M @ V(W / 2, 0, 0), (W, .010, H), "enamel", .003, M.to_3x3().to_4x4(), cuts=0); f = (M.to_3x3() @ V(0, 1, 0)); letters(p, "LIFT  415 V", M @ V(W / 2, .007, .12), .040, "red", face=tuple(f)); p.box((0, .02, 0), (W - .06, .012, H - .08), "dark", .002)
         for k in range(3): x = -.12 + .12 * k; p.box((x, .045, .10), (.075, .05, .20), "plastic", .006); [p.box((x, .078, .10 + s * .065), (.030, .030, .022), "brass", .002) for s in (-1, 1)]; k == 1 and p.cyl((x, .085, .045), (x, .085, .155), .014, "paper", 18, bev=.002)
-        p.box((0, .05, -.15), (.16, .06, .14), "dark", .006); p.tube([(-.05, .08, -.15), (-.05, .15, -.19), (.05, .15, -.19), (.05, .08, -.15)], .010, "red", 10, .02)
+        p.box((0, .05, -.15), (.16, .06, .14), "dark", .006); p.cyl((0, .10, .255), (0, .115, .255), .012, "glass", 16)
         for k in range(6): x = -.17 + .066 * k; p.tube([(x, .035, .21), (x + .01, .05, .26), (x * .3, .06, .29), (x * .2, .06, .34)], .005, ("dark", "red", "yellow", "purple", "dark", "red")[k], 8, .03)
         p.cyl((0, .06, H / 2), (0, .06, H / 2 + 1.0), .022, "steel", 16); return p.done(1.1, 1.)
 
@@ -293,4 +323,4 @@ def make(B):
     def ceiling_wash(): return B.ceiling("SM_AH_Ceiling_Wash", 4, 6, {(3, 4), (4, 4)}, {(1, 7), (2, 7), (2, 8), (5, 1), (0, 3), (6, 9)}, {(1, 6), (5, 2)}, (((1.3, 4.6, .3), (1.9, 5.2, .3), .7), ((3.4, .8, .3), (2.9, 1.5, .3), .5)), 67, .25)
     S = {"sign_" + k: (lambda n=n, s=s: sign(n, s)) for k, n, s in (("wash", "SM_AH_Sign_Washroom", "WASHROOM"), ("bank", "SM_AH_Sign_TissueBank", "TISSUE BANK"), ("xray", "SM_AH_Sign_XRay", "X-RAY"), ("day", "SM_AH_Sign_DayRoom", "DAY ROOM"), ("lift", "SM_AH_Sign_Lift", "LIFT AND STAIRS"), ("ward", "SM_AH_Sign_Ward", "WARD 1"), ("cold", "SM_AH_Sign_ColdStore", "COLD STORE"))}
     return dict(S, casing=casing, casing_deep=lambda: casing("SM_AH_DoorCasing_Deep", .26), bath=bath, basin=basin, silver=silver, silver_broken=lambda: silver("SM_AH_WashMirror_Broken", True), dewar=dewar, dewar_open=lambda: dewar("SM_AH_Dewar_Open", True), specimens=specimens, bench=bench, xray_table=xray_table, booth=booth, desk=desk, chairs=chairs, chair=stool_chair, chair_down=lambda: stool_chair(True), television=television, speaker=speaker,
-                low_table=low_table, lift=lift, stairgate=stair_gate, fusebox=fuse_box, ceiling_day=ceiling_day, ceiling_wash=ceiling_wash)
+                low_table=low_table, lift=lift, liftleaf=lift_leaf, liftcar=lift_car, fuse=fuse, fuseswitch=fuse_switch, stairgate=stair_gate, fusebox=fuse_box, ceiling_day=ceiling_day, ceiling_wash=ceiling_wash)

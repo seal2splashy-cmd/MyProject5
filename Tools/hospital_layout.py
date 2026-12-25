@@ -65,6 +65,7 @@ def cold_store():
 
 # ---- the back of the floor. The corridor runs behind everything, from the cold store to the lift
 BACK = (14.8, 6.2); LIFT = (8.4, 6.2); DAY = (14.8, 8.4); XRAY = (22.84, 8.4); BANK = (28.88, 8.4); WASH = (34.92, 8.4)
+LIFT_DOORS = (11.4, 12.2); FUSES = (13.15, 12.188, 1.50)
 SHORT_CUT = (11.4, 6.10)                                                   # the bolted doors between the ward and the lift
 
 def back_corridor():
@@ -108,7 +109,7 @@ def washroom():
 def lift_lobby():
     """6 x 6 m. The lift, with no power, and the stairs behind a gate"""
     X, Y = LIFT; o = room(X, Y, 6, 6, doors={("E", 0), ("S", 1)}, seed=73, blood=("W", 0), ceiling="ceiling_theatre", gaps={("N", 1), ("W", 1)})
-    return o + [("lift", X + 4, Y + 6, 0, 180), ("stairgate", X, Y + 4, 0, -90), ("fusebox", X + 4.75, Y + 5.988, 1.50, 180), ("bed_bare", X + 2.7, Y + 4.55, 0, 82), ("wheelchair", X + 5.2, Y + 4.6, 0, 250), ("chairs", X + .42, Y + 1.0, 0, -90), ("trolley_empty", X + 5.5, Y + 2.75, 0, 88), ("speaker", X + 5.988, Y + 3.4, 2.5, 90), ("cabinet", X + 5.55, Y + 3.6, 0, 92),
+    return o + [("lift", X + 4, Y + 6, 0, 180), ("stairgate", X, Y + 4, 0, -90), ("bed_bare", X + 2.7, Y + 4.55, 0, 82), ("wheelchair", X + 5.2, Y + 4.6, 0, 250), ("chairs", X + .42, Y + 1.0, 0, -90), ("trolley_empty", X + 5.5, Y + 2.75, 0, 88), ("speaker", X + 5.988, Y + 3.4, 2.5, 90), ("cabinet", X + 5.55, Y + 3.6, 0, 92),
                 ("debris_a", X + 1.6, Y + 1.7, 0, 0), ("debris_b", X + 4.1, Y + 2.9, 0, 120), ("ceilinglight", X + 1.8, Y + 4.5, 3.195, 0), ("ceilinglight", X + 4.2, Y + 1.5, 3.195, 0), ("sign_ward", X + 3.0, Y + .012, 2.42, 0), ("door", X + 6.03, Y + .14, 0, 90 - 75), ("door", X + 6.03, Y + 1.86, 0, -90 + 20), ("lightbox_dead", X + 1.2, Y + 5.988, 1.62, 180)]
 
 def floor_one(): return theatre() + scrub_room() + ward() + corridor() + cold_store() + back_corridor() + day_room() + xray_room() + tissue_bank() + washroom() + lift_lobby()

@@ -163,6 +163,12 @@ public:
 
     bool CanTakeMagazine() const;
     bool TakeMagazine(int32 Rounds);
+    /** For the lift (AHLift.h). */
+    UFUNCTION(BlueprintPure, Category = "Pickup")
+    int32 GetFuses() const { return Fuses; }
+    UFUNCTION(BlueprintCallable, Category = "Pickup")
+    void TakeFuse() { ++Fuses; }
+    bool UseFuse() { return Fuses > 0 && Fuses-- > 0; }
     bool CanUseBandage() const;
     bool UseBandage(float Amount);
     bool CanTakeBattery() const;
@@ -283,6 +289,7 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Limbs")
     class UAHArmFormComponent* ArmForm;
     float NextBite = 0.f;
+    int32 Fuses = 0;
     void SnapBone();
 
     // Bodycam look: lens post-process on the camera + chest torch (T)
