@@ -8,12 +8,14 @@
 #include "AHWounds.h"
 #include "RealismUtils.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/DamageType.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "PhysicsEngine/BodyInstance.h"
 
 namespace
@@ -272,14 +274,15 @@ void AEnemy::TickLimbs(float DeltaTime)
 
 void AEnemy::DragAlong(float DeltaTime)
 {
-    // No legs to get up on. It comes anyway.
+    // No legs to get up on. It comes anyway: over onto its front, a hand out, dig in, haul, the other hand.
     USkeletalMeshComponent* Skel = GetMesh();
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
-    if (!Skel || bPassive || Now < DownUntil || Stun > 0.35f || !PlayerPawn)
+    if (!Skel || bPassive || Now < DownUntil || Stun > 0.6f || !PlayerPawn || DeltaTime <= 0.f)
     {
+        DragPhase = 0.f;
         return;
     }
-    const FVector Chest = Skel->GetSocketLocation(ChestBone);
+    const FVector Chest = Skel->GetSocketLocation(ChestBone), Hips = Skel->GetSocketLocation(PelvisBone), Head = Skel->GetSocketLocation(HeadBone);
     const FVector To = PlayerPawn->GetActorLocation() - Chest;
     const float Dist = static_cast<float>(To.Size2D());
     if (Dist > 2200.f)
@@ -287,6 +290,51 @@ void AEnemy::DragAlong(float DeltaTime)
         return;
     }
     const FVector Way = To.GetSafeNormal2D();
+    const FVector Spine = (Head - Hips).GetSafeNormal();
+    const FName ShL = FindBone({ TEXT("upperarm_l"), TEXT("LeftArm") }), ShR = FindBone({ TEXT("upperarm_r"), TEXT("RightArm") });
+    if (ShL.IsNone() || ShR.IsNone() || Way.IsNearlyZero() || Spine.IsNearlyZero())
+    {
+        return;
+    }
+    const FVector Front = FVector::CrossProduct(Spine, Skel->GetSocketLocation(ShL) - Skel->GetSocketLocation(ShR)).GetSafeNormal();
+
+    // Everything here nudges how the bodies are already moving rather than putting them anywhere: they still lie on, and catch on, what's there
+    auto Lean = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate)
+    {
+        const FVector Has = Skel->GetPhysicsLinearVelocity(Bone);
+        Skel->SetPhysicsLinearVelocity(FMath::Lerp(Has, Want, FMath::Clamp(Rate * DeltaTime, 0.f, 1.f)), false, Bone);
+    };
+    auto Twist = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate)
+    {
+        const FVector Has = Skel->GetPhysicsAngularVelocityInRadians(Bone);
+        Skel->SetPhysicsAngularVelocityInRadians(FMath::Lerp(Has, Want, FMath::Clamp(Rate * DeltaTime, 0.f, 1.f)), false, Bone);
+    };
+
+    if (Front.Z > -0.35f)
+    {
+        // On its back, or its side
+        FVector Axis = FVector::CrossProduct(Front, FVector::DownVector);
+        Axis = Axis.SizeSquared() < 0.02f ? Spine : Axis.GetSafeNormal();
+        Axis = Spine * (FVector::DotProduct(Axis, Spine) >= 0.f ? 1.f : -1.f);
+        const float Heave = 5.2f * FMath::Clamp(0.5f + 0.5f * static_cast<float>(Front.Z) + 0.35f, 0.4f, 1.f);
+        Twist(ChestBone, Axis * Heave, 9.f);
+        Twist(PelvisBone, Axis * Heave * 0.85f, 7.f);
+        const FVector Up(0.f, 0.f, Chest.Z - GetActorLocation().Z > 45.f ? 0.f : 38.f);
+        Lean(ChestBone, Way * 25.f + Up, 6.f);
+        Lean(PelvisBone, Way * 15.f + Up * 0.6f, 5.f);
+        DragPhase = 0.f;
+        return;
+    }
+
+    // Round to face you
+    const FVector Flat = Spine.GetSafeNormal2D();
+    const float Off = FMath::Atan2(static_cast<float>(FVector::CrossProduct(Flat, Way).Z), static_cast<float>(FVector::DotProduct(Flat, Way)));
+    const FVector Turn(0.f, 0.f, FMath::Clamp(Off * 2.4f, -2.2f, 2.2f));
+    Twist(ChestBone, Turn, 6.f);
+    Twist(PelvisBone, Turn, 4.f);
+    // ...and the head up, to see you
+    Lean(HeadBone, ((Chest + Way * 27.f + FVector(0.f, 0.f, 20.f)) - Head) * 7.f, 12.f);
+
     if (Dist < 115.f)
     {
         if (Now - LastAttackTime > AttackCooldown * 1.5f)
@@ -297,27 +345,82 @@ void AEnemy::DragAlong(float DeltaTime)
         }
         return;
     }
-    if (Now < NextDrag)
+
+    const bool bArms[2] = { !bArmBroken[0] && !HandBone[0].IsNone(), !bArmBroken[1] && !HandBone[1].IsNone() };
+    const int32 Arms = (bArms[0] ? 1 : 0) + (bArms[1] ? 1 : 0);
+    if (Arms == 0)
     {
+        // it squirms, like something on a hook
+        const float Wave = FMath::Sin(Now * 5.5f + GetUniqueID());
+        const FVector Side = FVector::CrossProduct(FVector::UpVector, Way) * Wave * 60.f;
+        Lean(ChestBone, Way * DragSpeed * 0.16f + Side, 5.f);
+        Lean(PelvisBone, Way * DragSpeed * 0.16f - Side, 5.f);
+        Smear(Hips, Way);
         return;
     }
-    // One arm at a time: reach, dig in, haul. With one arm left it's half as often; with none it still squirms.
-    int32 Arms = 0;
-    for (int32 i = 0; i < 2; ++i) Arms += bArmBroken[i] ? 0 : 1;
-    DragSide = 1 - DragSide;
-    if (bArmBroken[DragSide])
+    if (!bArms[DragSide])
     {
         DragSide = 1 - DragSide;
     }
-    NextDrag = Now + DragInterval * FMath::FRandRange(0.8f, 1.25f) * (Arms == 2 ? 1.f : 1.7f);
-    const float Pull = DragSpeed * (Arms == 0 ? 0.3f : 1.f);
-    if (Arms > 0 && !HandBone[DragSide].IsNone())
+    const float Was = DragPhase;
+    DragPhase += DeltaTime / (DragInterval * (Arms == 2 ? 1.f : 1.6f));
+    const FVector Hand = Skel->GetSocketLocation(HandBone[DragSide]);
+    const FVector Across = FVector::CrossProduct(FVector::UpVector, Way) * (DragSide == 0 ? -1.f : 1.f);      // its left is on your right
+    const float Floor = Hips.Z - 11.f;
+    constexpr float Dig = 0.42f;
+    if (DragPhase < Dig)
     {
-        Skel->AddImpulse(Way * 420.f + FVector(0.f, 0.f, 140.f), HandBone[DragSide], true);
+        // reach: up and over, and down flat
+        const float K = DragPhase / Dig;
+        FVector Reach = Chest + Way * 60.f + Across * 20.f;
+        Reach.Z = Floor + 5.f + 22.f * FMath::Sin(K * PI);
+        Lean(HandBone[DragSide], ((Reach - Hand) * 10.f).GetClampedToMaxSize(520.f), 22.f);
+        Lean(ChestBone, Way * 14.f, 5.f);
+        Lean(PelvisBone, Way * 8.f, 4.f);
     }
-    const FVector Across = FVector::CrossProduct(FVector::UpVector, Way) * (DragSide == 0 ? -1.f : 1.f);
-    Skel->AddImpulse(Way * Pull + Across * 25.f + FVector(0.f, 0.f, 55.f), ChestBone, true);
-    Skel->AddImpulse(Way * Pull * 0.8f, PelvisBone, true);
-    Skel->AddImpulse(Way * Pull * 0.9f + FVector(0.f, 0.f, 45.f), HeadBone, true);
-    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Chest, 0.4f, 1600.f);
+    else
+    {
+        if (Was < Dig)
+        {
+            DragPlant = FVector(Hand.X, Hand.Y, Floor + 3.f);
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Hand, 0.45f, 1600.f);
+        }
+        // haul: the hand stays where it's dug in and the rest comes up to it
+        const float K = (DragPhase - Dig) / (1.f - Dig);
+        const float Pull = DragSpeed * FMath::Sin(FMath::Clamp(K, 0.f, 1.f) * PI);
+        Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 26.f);
+        const FVector Lift(0.f, 0.f, 14.f * FMath::Sin(K * PI));
+        Lean(ChestBone, Way * Pull + Across * 10.f + Lift, 13.f);
+        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 11.f);
+        Smear(Hips, Way);
+    }
+    if (DragPhase >= 1.f)
+    {
+        DragPhase = 0.f;
+        DragSide = 1 - DragSide;
+    }
+}
+
+void AEnemy::Smear(const FVector& From, const FVector& Way)
+{
+    if (FVector::DistSquared2D(From, LastSmear) < FMath::Square(26.f))
+    {
+        return;
+    }
+    LastSmear = From;
+    static const TSoftObjectPtr<UMaterialInterface> Mark(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshSmear.MI_AH_HospDecal_FreshSmear")));
+    UMaterialInterface* Look = Mark.LoadSynchronous();
+    FHitResult Floor;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(AEnemySmear), false, this);
+    if (!Look || !GetWorld()->LineTraceSingleByObjectType(Floor, From + FVector(0.f, 0.f, 20.f), From - FVector(0.f, 0.f, 80.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+    {
+        return;
+    }
+    // laid down the way it's going, each a little over the last
+    const FRotator Lie = FRotationMatrix::MakeFromXY(-Floor.ImpactNormal, Way.RotateAngleAxis(FMath::FRandRange(-9.f, 9.f), FVector::UpVector)).Rotator();
+    if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(this, Look, FVector(7.f, 27.f, FMath::FRandRange(11.f, 17.f)), Floor.ImpactPoint, Lie, 150.f))
+    {
+        D->SetFadeScreenSize(0.003f);
+        D->SetFadeIn(0.f, 0.2f);
+    }
 }

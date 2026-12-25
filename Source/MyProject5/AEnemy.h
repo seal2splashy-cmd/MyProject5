@@ -443,9 +443,9 @@ protected:
 
     /** On the floor without its legs: how hard it drags itself along (cm/s a pull), and how often. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
-    float DragSpeed = 175.f;
+    float DragSpeed = 125.f;
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
-    float DragInterval = 0.85f;
+    float DragInterval = 1.05f;
 
     /** MetaHuman body (Husk / Rogue Operator) when one is assembled - visual only (AHMetaHumanBodyComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Enemy|Visual")
@@ -519,6 +519,9 @@ protected:
     void TickBody(float DeltaTime);
     void TickLimbs(float DeltaTime);
     void DragAlong(float DeltaTime);
+    void Smear(const FVector& From, const FVector& Way);
+    float DragPhase = 0.f;
+    FVector DragPlant = FVector::ZeroVector, LastSmear = FVector(1.e6f);
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
     void ApplyMissingLimbs();
     /** A blade in an arm or a leg: does it go through? True if that took it off. */

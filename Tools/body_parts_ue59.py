@@ -124,8 +124,8 @@ OVER(meat, smoothstep(.02, .30, raw))
         u.MaterialEditingLibrary.connect_material_expressions(all_, "", q, "")
         out(q, prop)
     out(code("""float r = lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);
-r = lerp(r, .40, smoothstep(0., .3, W.z)); r = lerp(r, .30 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
-    # on your own arms the light you carry is a hand's breadth away: much less shine, or it burns white
+r = lerp(r, .27, smoothstep(0., .3, W.z)); r = lerp(r, .20 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
+    # on your own arms the light you carry is a hand's breadth away: less shine
     out(code("return lerp(.5, Shine, saturate(max(W.x, W.z) * 4.));", dict(W=w, Shine=e("ScalarParameter", parameter_name="WoundShine", default_value=.5)), 1), "SPECULAR")
 
 
@@ -158,7 +158,7 @@ if (D#.x > .05) { float gx = cos(C#.w), gy = sin(C#.w), dn = x * gx + y0 * gy, s
     float c0 = floor(s2 / col + sd0 + q_ * 5.), h = S.h(float2(c0, sd0 + q_)), h2 = S.h(float2(c0 + 31., sd0 + q_)), mid = abs((c0 + .5 - sd0 - q_ * 5.) * col), len = D#.x * (q_ == 0 ? .25 + .8 * h : .06 + .28 * h * h) + .3, k = u_ / len;
     float w = (q_ == 0 ? .085 + .10 * h2 : .05 + .05 * h2) * (1. - .55 * smoothstep(.0, .8, k)) * (1. + .5 * S.n(float2(c0, u_ * .9))); float rb = min(.055 + .06 * h2, len * .09), e_ = u_ - (len - rb); w = max(e_ > 0. ? 0. : w, sqrt(max(rb * rb - e_ * e_, 0.)));
     float r_ = abs((frac(s2 / col + sd0 + q_ * 5.) - .5) * col + (h2 - .5) * (col - .5)), a_ = smoothstep(w + .03, w - .03, r_) * step(.012, w) * step(q_ == 0 ? .34 : .45, h2) * step(k, 1.) * step(mid, span + .35);
-    run = max(run, a_ * near_ * (.45 + .30 * smoothstep(w, 0., r_) + .25 * wet)); }
+    run = max(run, a_ * near_ * (.45 + .30 * saturate(1. - r_ / max(w, .02)) + .25 * wet)); }
   run = max(run, near_ * step(u_, 1.) * smoothstep(.30 + .25 * slow, .0, u_) * step(abs(sd), span) * .8); } } }
 """.replace("#", str(i))
     return code(t + "return float4(raw + deep * step(.6, raw), rim, run, br);", ins, 4)
@@ -181,7 +181,7 @@ def looks():
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"
     grime = tf.material("M_AH_BloodGrime", filth, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.instance("MI_AH_BloodGrime", grime)
-    tf.instance("MI_AH_PlayerWounds", grime, Amount=0, WoundShine=0)          # nothing on it until something's been at you
+    tf.instance("MI_AH_PlayerWounds", grime, Amount=0, WoundShine=.35)          # nothing on it until something's been at you
     tf.DST = DST
     return L
 
