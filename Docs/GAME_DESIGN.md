@@ -101,8 +101,8 @@ show while they have something to say. "Subject 19" on the title screen is a wor
 ## Order of work
 1. Sound (`Docs/AUDIO.md`). Test: you can tell what's near you with your eyes shut.
 2. First playable slice: operating room, mirror, one ward. **Done.**
-3. Tearing and regrowing. **Works**: limbs off (by hand; by blade exactly where it went through), growing back, eating, bait, wounds, crawling. Still to come: jamming an
-   arm in a door, growing it back as something else.
+3. Tearing and regrowing. **Works**: limbs off (by hand; by blade exactly where it went through), growing back, eating, bait, wounds, crawling. Also works: an arm through the door handles
+   (it holds until the bone goes; a leg lasts twice as long; one that isn't finished climbs out again), and food lying about. Still to come: growing it back as something else.
 4. Enemies, one at a time.
 5. The whole hospital floor.
 6. Skill tree and story files.

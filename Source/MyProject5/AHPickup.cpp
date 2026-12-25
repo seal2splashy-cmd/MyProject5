@@ -67,6 +67,22 @@ void AAHPickup::OnConstruction(const FTransform& Transform)
 
 void AAHPickup::BuildLook()
 {
+    // The real thing (Tools/build_pickups_blender.py), if it's been imported
+    static const TCHAR* const Real[] = { TEXT("Magazine"), TEXT("Bandage"), TEXT("Battery"), TEXT("Torch"), TEXT("BloodBag"), TEXT("Tin"), TEXT("Organ") };
+    const FString Package = FString(TEXT("/Game/AnomalyHunter/Hospital/Meshes/SM_AH_PU_")) + Real[FMath::Clamp(static_cast<int32>(Type), 0, 6)];
+    if (FPackageName::DoesPackageExist(Package))
+    {
+        if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package))))
+        {
+            Body->SetStaticMesh(Mesh);
+            Body->EmptyOverrideMaterials();
+            Body->SetRelativeTransform(FTransform::Identity);
+            Detail->SetStaticMesh(nullptr);
+            Beam->SetVisibility(Type == EAHPickupType::Torch);
+            return;
+        }
+    }
+
     // Engine basic shapes: 100 cm cube / cylinder (cylinder axis = Z), origin at the centre.
     // The actor's origin is the bottom: place it on a floor or a table top.
     auto Shape = [](UStaticMeshComponent* Part, UStaticMesh* Mesh, const FVector& SizeCm, const FVector& Centre,

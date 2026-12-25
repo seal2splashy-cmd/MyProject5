@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 pi = math.pi
 def lin(a, b, n): return [a + (b - a) * k / (n - 1) for k in range(n)]      # plain floats: numpy ones turn a Vector into an array
-SLOTS = ["steel", "chrome", "enamel", "vinyl", "cloth", "rubber", "glass", "plastic", "bulb", "dark", "tile", "grout", "plaster", "floor", "panel", "screen", "lit", "foam", "leather", "red", "yellow", "purple", "film", "board"]
+SLOTS = ["steel", "chrome", "enamel", "vinyl", "cloth", "rubber", "glass", "plastic", "bulb", "dark", "tile", "grout", "plaster", "floor", "panel", "screen", "lit", "foam", "leather", "red", "yellow", "purple", "film", "board", "meat", "bagblood", "paper", "gauze", "brass", "tinplate"]
 
 class Prop:
     def __init__(s, name, seed=0): s.name, s.bm, s.rng = name, bmesh.new(), random.Random(seed or name); s.blood = []; s.smooth_faces = set()

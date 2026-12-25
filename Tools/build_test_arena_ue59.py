@@ -208,9 +208,10 @@ def build():
     # something to eat
     food = unreal.load_class(None, "/Script/MyProject5.AHPickup")
     if food and hasattr(unreal.AHPickupType, "ORGAN"):
-        for i, (k, y) in enumerate((("BLOOD_BAG", 395), ("TIN", 420), ("ORGAN", 445))):
-            a = spawn(food, (-345, y, 80), (0, 15 * i, 0))
+        for i, (k, y) in enumerate((("BLOOD_BAG", 392), ("TIN", 420), ("ORGAN", 450))):
+            a = spawn(food, (-345, y - 8 + 8 * i, 80), (0, 15 * i, 0))
             a.set_editor_property("type", getattr(unreal.AHPickupType, k))
+            a.rerun_construction_scripts() if hasattr(a, "rerun_construction_scripts") else a.set_actor_location(a.get_actor_location() + unreal.Vector(0, 0, 0.01), False, False)
             a.set_actor_label("Food_" + k)
 
     nav = spawn(unreal.NavMeshBoundsVolume, (0, 0, H / 2))

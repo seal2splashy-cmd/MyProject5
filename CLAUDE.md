@@ -57,7 +57,7 @@
 - AAHDoor - single/double hinged door from engine shapes; opens away from you, sprint = slam, enemies open it,
   noises, locked doors block the NavMesh (Docs/DOORS_PICKUPS.md)
   Let go of a carried limb (V) at a shut one and it goes through the handles (JamWith): enemies have to shove until the bone goes. Test: ah.JamDoor
-- AAHPickup - magazine (pouch, max 6) / bandage (heal over time) / torch battery; Tools/place_doors_pickups_ue58.py
+- AAHPickup - magazine (pouch, max 6) / bandage (heal over time) / torch battery / a torch / food (blood bag, tin, organ: AMyFPSPawn::Eat). Models: Tools/build_pickups_blender.py -> Assets/Hospital, imported by build_hospital_ue59.py; Tools/place_doors_pickups_ue58.py
   places doors + pickups in the forest maps
 - AFacilityMissionDirector - the A-07 mission: 8 ordered steps (card, power, security door, decon, observation log,
   containment -> breach, extraction signal, the vehicle bay gate in the loading yard - maps without one end at the
