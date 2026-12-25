@@ -470,6 +470,8 @@ protected:
     float ZoneDamageScale(EAHHitZone Zone) const;
     void SetMuscleTone(float Tone);
 
+    void FeelForStops(float DeltaTime);
+    void TakeSlam(const FHitResult& Hit, float Into, EAHHitZone Zone, FName Bone);
     UFUNCTION()
     void OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
         FVector NormalImpulse, const FHitResult& Hit);
@@ -488,6 +490,7 @@ protected:
     float LastSlamTime = -1000.f;
     float LastBowlTime = -1000.f;
     FName HeadBone, ChestBone, PelvisBone, HandBone[2];
+    FVector PeakVel[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };      // the same, a frame or two ago
     FVector TrackedVel[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };   // head, chest, hips
 
     // ---- Runtime ----

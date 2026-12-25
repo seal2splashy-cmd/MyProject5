@@ -98,6 +98,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Grapple|Strength")
 	float SlamSeconds = 0.36f;
 
+	/** How far down your head goes to follow a slam into the floor (degrees). */
+	UPROPERTY(EditAnywhere, Category="Grapple|Slam")
+	float WatchPitch = -42.f;
+
 	/** Hand + forearm (kg): 2.5% of 80 kg, plus the upper arm that has to move with it. */
 	UPROPERTY(EditAnywhere, Category = "Grapple|Strength")
 	float ArmMassKg = 4.f;
@@ -215,6 +219,7 @@ private:
 
 	float ReachTime = 0.f;
 	float Escape = 0.f;
+	float WatchUntil = -1.f;
 	float SlamUntil = -1.f;
 	FVector SlamDir = FVector::ZeroVector;     // world
 	float StuckTime = 0.f;

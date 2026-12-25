@@ -231,9 +231,13 @@ void UGrappleComponent::Slam()
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(SlamWall), false, GetOwner());
 		Q.AddIgnoredActor(Enemy);
 		const bool bWall = World->LineTraceSingleByChannel(Wall, Xf.GetLocation(), Xf.GetLocation() + Fwd * 150.f, ECC_Visibility, Q);
-		SlamDir = bWall ? (Fwd + Up * 0.1f).GetSafeNormal() : (Fwd * 0.45f - FVector::UpVector).GetSafeNormal();
+		SlamDir = bWall ? (Fwd + Up * 0.1f).GetSafeNormal() : (FVector(Fwd.X, Fwd.Y, 0.f).GetSafeNormal() * 0.85f - FVector::UpVector).GetSafeNormal();   // down in front of you, not onto your own feet
 	}
 	SlamUntil = Now + SlamSeconds;
+	if (SlamDir.Z < -0.5f)
+	{
+		WatchUntil = Now + 0.6f;     // you look where you're putting it
+	}
 	Pawn->SpendStamina(SlamStamina);
 	// your weight goes with it: a step in, hips and shoulders first
 	Pawn->AddBodyPush(FVector(SlamDir.X, SlamDir.Y, 0.f) * 130.f);
@@ -434,6 +438,20 @@ void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	const FVector CamPos = Cam->GetComponentLocation();
 	CamVel = FMath::VInterpTo(CamVel, ((CamPos - LastCam) / DeltaTime).GetClampedToMaxSize(900.f), Dt, 18.f);
 	LastCam = CamPos;
+
+	if (static_cast<float>(GetWorld()->GetTimeSeconds()) < WatchUntil && !Pawn->IsDead())
+	{
+		if (AController* C = Pawn->GetController())
+		{
+			FRotator R = C->GetControlRotation();
+			const float Pitch = static_cast<float>(FRotator::NormalizeAxis(R.Pitch));
+			if (Pitch > WatchPitch)
+			{
+				R.Pitch = FMath::FInterpTo(Pitch, WatchPitch, Dt, 7.f);
+				C->SetControlRotation(R);
+			}
+		}
+	}
 
 	if ((Pawn->IsDead() || Pawn->IsGrabbed()) && Phase != EPhase::Idle)
 	{

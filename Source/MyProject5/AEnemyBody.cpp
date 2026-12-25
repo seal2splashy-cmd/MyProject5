@@ -399,6 +399,7 @@ bool AEnemy::StartBodyPhysics()
     Skel->SetNotifyRigidBodyCollision(true);
     Skel->OnComponentHit.AddUniqueDynamic(this, &AEnemy::OnBodyHit);
     for (FVector& V : TrackedVel) V = FVector::ZeroVector;
+    for (FVector& V : PeakVel) V = FVector::ZeroVector;
     return true;
 }
 
@@ -529,6 +530,7 @@ void AEnemy::TickBody(float DeltaTime)
     TrackedVel[0] = Skel->GetPhysicsLinearVelocity(HeadBone);
     TrackedVel[1] = Skel->GetPhysicsLinearVelocity(ChestBone);
     TrackedVel[2] = Skel->GetPhysicsLinearVelocity(PelvisBone);
+    FeelForStops(DeltaTime);
 
     // The actor goes where the body goes, so the AI, the HUD and noises all know where it is
     const FVector Hips = Skel->GetSocketLocation(PelvisBone);
@@ -566,13 +568,16 @@ void AEnemy::TickBody(float DeltaTime)
             const FVector Stand(Head.X + Back.X * 0.35f, Head.Y + Back.Y * 0.35f, FMath::Min(FloorZ + 80.f, Head.Z - 42.f));
             const FVector Drive = ((Stand - Hips) * 70.f - TrackedVel[2] * 11.f).GetClampedToMaxSize(2600.f);
             Skel->AddForce(Drive * (3.f * K), PelvisBone, true);        // x3: the hips take the legs with them
+            const FVector StepAcross = (Skel->GetSocketLocation(FName(TEXT("thigh_r"))) - Skel->GetSocketLocation(FName(TEXT("thigh_l")))).GetSafeNormal2D();
             for (const TCHAR* Name : { TEXT("foot_l"), TEXT("foot_r") })
             {
                 const FName Foot = FindBodyBone(FName(Name));
                 if (Foot.IsNone() || Foot == PelvisBone) continue;
                 const FVector P = Skel->GetSocketLocation(Foot);
-                const FVector To(Stand.X, Stand.Y, FloorZ + 9.f);
-                Skel->AddForce(((To - P) * FVector(18.f, 18.f, 60.f) - Skel->GetPhysicsLinearVelocity(Foot) * 9.f).GetClampedToMaxSize(2600.f) * K, Foot, true);
+                // one foot either side, on the floor. x6: the foot has the weight of the whole leg to bring down.
+                const float Side = Name[5] == TEXT('l') ? -13.f : 13.f;
+                const FVector To(Stand.X + StepAcross.X * Side, Stand.Y + StepAcross.Y * Side, FloorZ + 9.f);
+                Skel->AddForce(((To - P) * FVector(30.f, 30.f, 70.f) - Skel->GetPhysicsLinearVelocity(Foot) * 11.f).GetClampedToMaxSize(2600.f) * (6.f * K), Foot, true);
             }
         }
 
@@ -586,11 +591,16 @@ void AEnemy::TickBody(float DeltaTime)
             if (!Facing.IsNearlyZero() && !Want2.IsNearlyZero())
             {
                 const float Off = FMath::Atan2(static_cast<float>(FVector::CrossProduct(Facing, Want2).Z), static_cast<float>(FVector::DotProduct(Facing, Want2)));
-                for (const FName Part : { ChestBone, PelvisBone })
+                // the whole body goes round together, about the line from your hand to the floor
+                const float Spin = 0.5f * static_cast<float>(Skel->GetPhysicsAngularVelocityInRadians(ChestBone).Z + Skel->GetPhysicsAngularVelocityInRadians(PelvisBone).Z);
+                const float Turn = FMath::Clamp(Off * 55.f - Spin * 11.f, -45.f, 45.f) * MuscleTone * Calm;
+                const FVector Axis = Skel->GetSocketLocation(HeadBone);
+                for (FBodyInstance* Part : Skel->Bodies)
                 {
-                    const float Spin = static_cast<float>(Skel->GetPhysicsAngularVelocityInRadians(Part).Z);
-                    const float Turn = FMath::Clamp(Off * 90.f - Spin * 14.f, -160.f, 160.f) * MuscleTone * Calm;
-                    Skel->AddTorqueInRadians(FVector(0.f, 0.f, Turn), Part, true);
+                    if (!Part || !Part->IsInstanceSimulatingPhysics()) continue;
+                    const FVector Arm = Part->GetCOMPosition() - Axis;
+                    Part->AddForce(FVector(-Arm.Y, Arm.X, 0.f) * Turn, true, true);
+                    Part->AddTorqueInRadians(FVector(0.f, 0.f, Turn), true, true);
                 }
             }
         }
@@ -661,6 +671,36 @@ void AEnemy::TickBody(float DeltaTime)
     }
 }
 
+void AEnemy::FeelForStops(float DeltaTime)
+{
+    // What injures you isn't the speed, it's how suddenly it stops. Head, chest and hips each remember how fast
+    // they were just going; if that has gone in a frame or two and there's something solid there, that was a slam.
+    const FName Bones[3] = { HeadBone, ChestBone, PelvisBone };
+    const EAHHitZone Zones[3] = { EAHHitZone::Head, EAHHitZone::Torso, EAHHitZone::Torso };
+    for (int32 i = 0; i < 3; ++i)
+    {
+        const FVector Was = PeakVel[i];
+        const FVector Is = TrackedVel[i];
+        PeakVel[i] = Is.SizeSquared() >= Was.SizeSquared() ? Is : FMath::Lerp(Was, Is, 1.f - FMath::Exp(-DeltaTime * 22.f));
+        const float Speed = static_cast<float>(Was.Size());
+        if (Speed < SlamMinSpeed) continue;
+        const FVector Dir = Was / Speed;
+        if (Speed - static_cast<float>(FVector::DotProduct(Is, Dir)) < Speed * 0.45f) continue;
+
+        FHitResult Hit;
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(EnemySlam), false, this);
+        if (AActor* Holder = BodyHolder.Get()) Q.AddIgnoredActor(Holder);
+        FCollisionObjectQueryParams Solid;
+        Solid.AddObjectTypesToQuery(ECC_WorldStatic);
+        Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+        const FVector P = GetMesh()->GetSocketLocation(Bones[i]);
+        if (!GetWorld()->LineTraceSingleByObjectType(Hit, P - Dir * 8.f, P + Dir * 34.f, Solid, Q)) continue;
+        PeakVel[i] = Is;
+        TakeSlam(Hit, static_cast<float>(FMath::Abs(FVector::DotProduct(Was, Hit.ImpactNormal))), Zones[i], Bones[i]);
+        if (!bBodyPhysics) return;
+    }
+}
+
 void AEnemy::OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
     FVector NormalImpulse, const FHitResult& Hit)
 {
@@ -672,12 +712,6 @@ void AEnemy::OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimit
     {
         return;   // you, or another one of them (TickBody deals with bowling them over)
     }
-    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
-    if (Now - LastSlamTime < 0.16f)
-    {
-        return;
-    }
-
     const EAHHitZone Zone = ZoneFromBone(Hit.MyBoneName);
     const bool bLimb = Zone == EAHHitZone::ArmL || Zone == EAHHitZone::ArmR || Zone == EAHHitZone::LegL || Zone == EAHHitZone::LegR;
     const FVector N = Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
@@ -694,7 +728,19 @@ void AEnemy::OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimit
     {
         return;
     }
+    TakeSlam(Hit, Into, Zone, Hit.MyBoneName);
+}
+
+void AEnemy::TakeSlam(const FHitResult& Hit, float Into, EAHHitZone Zone, FName Bone)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (Now - LastSlamTime < 0.16f || Into < SlamMinSpeed)
+    {
+        return;
+    }
     LastSlamTime = Now;
+    const bool bLimb = Zone == EAHHitZone::ArmL || Zone == EAHHitZone::ArmR || Zone == EAHHitZone::LegL || Zone == EAHHitZone::LegR;
+    const FVector N = Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 
     const float Over = (Into - SlamMinSpeed) / 100.f;
     const bool bSkull = Zone == EAHHitZone::Head || Zone == EAHHitZone::Neck;
@@ -711,7 +757,7 @@ void AEnemy::OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimit
     if (!bDead)
     {
         FHitResult Self = Hit;
-        Self.BoneName = Hit.MyBoneName;
+        Self.BoneName = Bone;
         AController* Who = BodyHolder.IsValid() ? BodyHolder->GetInstigatorController() : nullptr;
         UGameplayStatics::ApplyPointDamage(this, Amount, -N, Self, Who, BodyHolder.Get(), UDamageType::StaticClass());
     }
