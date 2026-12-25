@@ -204,5 +204,23 @@ save("SW_Amb_Scrape", [shot(90, 1.7, 3.9, .7, .5, hi=5000), shot(90, .1, 3.9, .6
 wail = events(15, .3, -30, minlen=.8)
 save("SW_Amb_Wail", [shot(15, *wail[k], s=.92, out=.5, hi=3800) for k in (0, 2, 3, 5, 7, 8)] + [shot(12, 0, None, .8, .3, hi=3000)], db=-21)
 save("SW_Stinger", [mix((shot(60, 0, None, .85, 1.5), 0, 0), (shot(2, 0, 4., .7, 1.5), 0, 0)), mix((shot(11, 0, 1.6, .85, .8), 0, 0), (shot(61, .05, 5., .6, 2.), -5, .05)), mix((shot(2, 0, 3.5, .6, 1.5), 0, 0), (shot(66, .05, 2.6, .6, 1.2), -5, .1))])
+# ---------------------------------------------------------------- the woman who was cut in half, and the door
+wd = events(80, .06, -26)
+def tek(k):                                                                # nail, then bone, on a hard floor: two clicks 9-16 ms apart, hardly any ring
+    a = clip(die(hit(shot(75, *tile[k % len(tile)], s=1.55 + .09 * (k % 4), out=.05, lo=900), lo=1500), .018, .006), .10); b = clip(die(hit(shot(80, *wd[(k * 2 + 1) % len(wd)], s=1.45 + .07 * (k % 3), out=.05, lo=350)), .022, .01), .12)
+    return fade(mix((a, 0, 0), (b, -1, .009 + .0035 * (k % 3)), (die(hit(pat(k, 1.3, lo=500)), .02), -10, .004))[:int(.16 * SR)], .0006, .06)
+save("SW_Teke_Tap", [tek(k) for k in range(10)], db=-17)
+save("SW_Teke_Scream", [mix((shot(12, 0, None, .84, .4), 0, 0), (shot(63, .05, 2.2, .7, .6), -7, .03), (shot(73, *gasp[2], s=.6, out=.2), -9, 0)), mix((shot(12, 0, None, .72, .4), 0, 0), (shot(12, 0, None, .97, .3), -4, .02), (shot(20, .05, 1.2, .8, .3), -6, .1))], db=-11)
+save("SW_Teke_Attack", [mix((shot(72, *ow[k % len(ow)], s=.78 + .05 * k, out=.15, thr=-30), 0, 0), (clip(hit(shot(12, 0, None, .8 + .08 * k, .2)), .6, .35), -3, .02)) for k in range(4)], db=-13)
+save("SW_Teke_Hurt", [shot(72, *ow[(k * 2 + 3) % len(ow)], s=.8 + .06 * (k % 3), out=.12, thr=-30) for k in range(5)], db=-16)
+save("SW_Teke_Rasp", [mix((fade(filt(speed(cut(73, gasp[k][0] - .05, gasp[k][1] + .1), .70 + .05 * (k % 3)), 220), .08, .2), 0, 0), (sq(k, .6, lo=300), -14, .15)) for k in range(6)], db=-25)
+save("SW_Teke_Death", [mix((shot(12, 0, None, .66, .8), 0, 0), (crunch[2], -2, 0), (sq(3, .6), -5, .3), (shot(73, *gasp[4], s=.55, out=.5), -8, 1.2))], db=-11)
+save("SW_BlastDoor_Slam", [fade(mix((hit(shot(65, 2.2, 4.2, s, .9)), 0, 0), (thump(k, .42, .3), 2, 0), (hit(shot(95, 0, .3, .4, .25)), -4, .004), (hit(shot(94, .05, .5, .38, .4)), -5, .06), (shot(68, 13.3, 16.5, 1., 1.2), -17, .15)), .0005, .8) for k, s in ((0, .58), (1, .66))], db=-7)
+def motor():
+    n = int(5.9 * SR); y = np.zeros((n, 1)); run = filt(speed(cut(27, 8, 16), .8), 60, 3500)[:n]; saw = shot(92, .05, 8.7, .75, 1.)[:n]
+    y[:len(run)] += norm(run, -20)[:n]; y[:len(saw)] += norm(saw, -24)
+    for t in np.arange(.1, 5.6, .19): c = clip(hit(shot(*rat[int(t * 7) % len(rat)], s=.72 + .06 * R.rand(), out=.1)), .16, .1); o = int(t * SR); c = norm(c, -21 + 2 * R.randn()); m = min(len(c), n - o); y[o:o + m] += c[:m]        # chain over the sprocket
+    return fade(y, .05, .25)
+save("SW_BlastDoor_Motor", [motor()], db=-12)
 print(len(made), "sounds;", "near shots", len(near), "far", len(far))
 if __name__ == "__main__": np.save("/tmp/made.npy", {k: v for k, v in made.items()}, allow_pickle=True)

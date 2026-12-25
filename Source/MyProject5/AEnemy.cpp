@@ -507,14 +507,12 @@ void AEnemy::ReportNoise(const UObject* WorldContext, const FVector& Location, f
     }
 }
 
-void AEnemy::HearNoise(const FVector& Location, float Range, AActor* NoiseMaker)
+float AEnemy::LoudnessHere(const FVector& Location, float Range, const AActor* NoiseMaker) const
 {
-    if (bDead || HearingScale <= 0.f) return;
-
     const FVector Ear = GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
-    const float Dist = FVector::Dist(Ear, Location);
+    const float Dist = static_cast<float>(FVector::Dist(Ear, Location));
     float Effective = Range * HearingScale;
-    if (Dist > Effective) return;
+    if (Dist > Effective) return -1.f;
 
     // Through a wall it's muffled and doesn't carry as far
     FHitResult Hit;
@@ -530,10 +528,18 @@ void AEnemy::HearNoise(const FVector& Location, float Range, AActor* NoiseMaker)
     if (GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, 10.f), Ear, ECC_Visibility, Params))
     {
         Effective *= WallMuffle;
-        if (Dist > Effective) return;
+        if (Dist > Effective) return -1.f;
     }
+    return 1.f - Dist / FMath::Max(Effective, 1.f);   // 1 = right next to it
+}
 
-    const float Loudness = 1.f - Dist / FMath::Max(Effective, 1.f);   // 1 = right next to it
+void AEnemy::HearNoise(const FVector& Location, float Range, AActor* NoiseMaker)
+{
+    if (bDead || HearingScale <= 0.f) return;
+
+    const float Loudness = LoudnessHere(Location, Range, NoiseMaker);
+    if (Loudness < 0.f) return;
+    const float Dist = static_cast<float>(FVector::Dist(GetActorLocation() + FVector(0.f, 0.f, EyeHeight), Location));
     const float Now = GetWorld()->GetTimeSeconds();
 
     if (bDormantNow)

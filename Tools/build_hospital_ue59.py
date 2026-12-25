@@ -36,10 +36,10 @@ MESH = dict(table="OperatingTable", lamp="SurgicalLamp", trolley="InstrumentTrol
             bed_bare="HospitalBed_Bare", cabinet="BedsideCabinet", curtain="PrivacyCurtain", curtain_torn="PrivacyCurtain_Torn", sink="ScrubSink", mirror="MirrorFrame", wheelchair="Wheelchair",
             syringe="Syringe", anaesthesia="AnaesthesiaMachine", lightbox="XRayLightBox", lightbox_dead="XRayLightBox_Dead", board="SwabBoard", services="WallServices", skirting="CovedSkirting",
             debris_a="CeilingDebris_A", debris_b="CeilingDebris_B", debris_c="CeilingDebris_C", ceiling_theatre="Ceiling_Theatre", ceiling_scrub="Ceiling_Scrub", ceiling_ward="Ceiling_Ward",
-            strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
+            strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", blastdoor="BlastDoor", blastframe="BlastDoorFrame", blastpanel="BlastPanel", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
             tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain")
 NO_COLLISION = ("debris", "strip", "mirror", "skirting", "strap_floor", "board", "lightbox", "syringe")
-NOT_NANITE = ("SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
+NOT_NANITE = ("BlastDoor", "SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
 
 # slot: colour (linear), metal, roughness, grime, runs, dirt near the floor, rust, film colour, pits
 LOOKS = dict(

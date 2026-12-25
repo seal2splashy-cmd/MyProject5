@@ -524,7 +524,64 @@ def door_frame():
     p.box((1, -T / 2 + .012, 2.16), (2.0, T, .08), "enamel", .004); p.box((1, -T / 2, 2.70), (2.0, T - .02, 1.0), "plaster", 0, cuts=8)
     p.box((1, .016, 2.16), (2.0, .012, .10), "steel", .003); p.box((1, -T / 2, .003), (1.72, T + .02, .006), "steel", .002); return p.done(1, .6)
 
-ALL = dict(table=operating_table, lamp=surgical_lamp, trolley=instrument_trolley, iv=iv_stand, bed=hospital_bed, bed_bloody=lambda: hospital_bed("SM_AH_HospitalBed_Bloody", 1), bed_bare=lambda: hospital_bed("SM_AH_HospitalBed_Bare", 2), cabinet=bedside_cabinet, curtain=privacy_curtain, curtain_torn=lambda: privacy_curtain("SM_AH_PrivacyCurtain_Torn", 2.2, True), sink=scrub_sink, mirror=wall_mirror, wheelchair=wheelchair, syringe=syringe, anaesthesia=anaesthesia_machine, lightbox=light_box, lightbox_dead=lambda: light_box(False), board=whiteboard, services=services_panel, skirting=skirting, strip=wall_strip, debris_a=lambda: debris('SM_AH_CeilingDebris_A', 1), debris_b=lambda: debris('SM_AH_CeilingDebris_B', 2), debris_c=lambda: debris('SM_AH_CeilingDebris_C', 3), trolley_empty=lambda: instrument_trolley(False), ceiling_theatre=ceiling_theatre, ceiling_scrub=ceiling_scrub, ceiling_ward=ceiling_ward, strap_floor=strap_on_floor, ceilinglight=ceiling_light, door=swing_door, doorframe=door_frame,
+def blast_door():
+    """the leaf of a drop door, 1.84 x 2.30 and 14 cm thick. Steel on steel, and it comes down on an edge. Origin: middle of the bottom edge"""
+    p = Prop("SM_AH_BlastDoor"); W, H, T = 1.84, 2.30, .14
+    p.box((0, 0, H / 2 + .05), (W, T * .52, H - .10), "enamel", 0, cuts=9)
+    for y in (-1, 1):
+        for z, h in ((.29, .10), (.86, .085), (1.43, .085), (2.0, .085), (2.26, .08)): p.box((0, y * T * .37, z), (W - .02, T * .26, h), "steel", .008, cuts=0)
+        for x in (-W / 2 + .06, -W / 6, W / 6, W / 2 - .06): p.box((x, y * T * .34, H / 2 + .12), (.085, T * .20, H - .28), "enamel", .006)
+        for z in (.29, .86, 1.43, 2.0):
+            for k in range(9): p.bolt((-W / 2 + .08 + k * (W - .16) / 8, y * T * .50, z), (0, y, 0), .013)
+        # stripes, chipped by everything that's gone under it
+        n = 13; w = W / n
+        for k in range(n): p.sheet(lambda u, v, k=k: Vector((-W / 2 + .012 + (k + u) * (W - .024) / n + (v - .5) * .085, y * (T * .268), .115 + .115 * v)), 4, 4, "yellow" if k % 2 else "dark", .0016)
+        p.box((0, y * T * .275, .105), (W - .01, .008, .018), "steel", .002)
+    # the edge: a wedge, not a flat
+    b = bmesh.new(); M = 40; A = []
+    for k in range(M + 1):
+        x = -W / 2 + W * k / M; d = .010 * abs(noise.noise(Vector((x * 9, 1, 0)))) + .004 * noise.noise(Vector((x * 40, 2, 0))); A.append([b.verts.new(q) for q in ((x, -T * .40, .11), (x, -T * .40, .072), (x, -.012, .004 + d), (x, .012, .004 + d), (x, T * .40, .072), (x, T * .40, .11))])
+    for a, c in zip(A, A[1:]):
+        for k in range(6): b.faces.new((a[k], a[(k + 1) % 6], c[(k + 1) % 6], c[k]))
+    b.faces.new(A[0][::-1]); b.faces.new(A[-1]); p._take(b, "steel")
+    p.box((0, 0, 1.72), (.44, T * .56, .20), "dark", .01); p.box((0, 0, 1.72), (.36, T * .60, .12), "glass", 0)
+    for x in (-1, 1): p.box((x * (W / 2 + .02), 0, H / 2 + .06), (.05, .05, H - .16), "steel", .006)
+    return p.done(1.1, 1.0, [((.30, .06, .06), .34, 1), ((-.25, -.06, .10), .26, 1), ((.05, .07, .30), .22, .8)])
+
+def blast_frame():
+    """what it runs in: 2 m of wall, 3.2 m high, opening 1.72 x 2.15. Origin on the floor in the middle of the doorway, both faces alike"""
+    p = Prop("SM_AH_BlastDoorFrame"); D = .36
+    for x in (-1, 1):
+        p.box((x * .93, 0, 1.075), (.14, D, 2.15), "enamel", .006, cuts=6)
+        for y in (-1, 1): p.box((x * .905, y * .115, 1.075), (.12, .05, 2.15), "steel", .008); p.box((x * .93, y * (D / 2 + .006), 1.075), (.17, .014, 2.15), "steel", .003)
+        for y in (-1, 1):
+            for k in range(8): p.bolt((x * .93, y * (D / 2 + .012), .16 + k * .27), (0, y, 0), .012)
+            p.tube([(x * .72, y * (D / 2 + .05), 2.62), (x * .72, y * (D / 2 + .05), 2.30), (x * .95, y * (D / 2 + .05), 2.18), (x * .95, y * (D / 2 + .05), 1.50)], .012, "dark", 10, .07)
+    for y in (-1, 1):
+        p.box((0, y * (D / 2 - .05), 2.675), (2.0, .10, 1.05), "enamel", .006, cuts=8); p.box((0, y * (D / 2 + .008), 2.20), (2.0, .018, .13), "steel", .004); n = 15
+        for k in range(n): p.sheet(lambda u, v, k=k: Vector((-.98 + (k + u) * 1.96 / n + (v - .5) * .07, y * (D / 2 + .0195), 2.15 + .10 * v)), 3, 3, "yellow" if k % 2 else "dark", .0015)
+        p.box((0, y * (D / 2 + .07), 2.72), (1.10, .13, .42), "steel", .012)                                  # motor housing, with slots
+        for k in range(9): p.box((-.36 + k * .06, y * (D / 2 + .136), 2.72), (.022, .006, .26), "dark", .001)
+        p.cyl((.36, y * (D / 2 + .10), 2.72), (.36, y * (D / 2 + .19), 2.72), .10, "steel", 28, bev=.006); p.cyl((.36, y * (D / 2 + .19), 2.72), (.36, y * (D / 2 + .215), 2.72), .035, "chrome", 16, bev=.003)
+        for k in range(10): p.tube([(-.62 + .012 * math.cos(t) * (1 if k % 2 else .35), y * (D / 2 + .05) + .012 * math.cos(t) * (.35 if k % 2 else 1), 2.92 - k * .052 + .034 * math.sin(t)) for t in lin(0, 2 * pi, 13)[:-1]], .0045, "steel", 6, 0, True)
+        p.cyl((0, y * (D / 2 + .02), 2.42), (0, y * (D / 2 + .075), 2.42), .055, "dark", 20, bev=.004)
+    for z in (.003,): p.box((0, 0, z), (1.72, D + .06, .006), "steel", .002)
+    for y in (-.07, .07): p.box((0, y, .008), (1.70, .02, .008), "dark", 0)
+    return p.done(1.1, .9, [((.35, .10, .02), .30, .9)])
+
+def blast_panel():
+    """the box on the wall that drops it. Wall at y = 0, facing +y; the button is the origin"""
+    p = Prop("SM_AH_BlastPanel"); p.box((0, .045, 0), (.24, .09, .34), "yellow", .010); p.box((0, .0915, .115), (.18, .003, .05), "dark", .001)
+    p.cyl((0, .09, 0), (0, .100, 0), .072, "dark", 30, bev=.003); p.cyl((0, .10, 0), (0, .128, 0), .026, "steel", 20); p.lathe([(0, .042), (.030, .040), (.046, .030), (.050, .018), (.047, .010), (0, .010)], "red", Matrix.Translation((0, .115, 0)) @ Matrix.Rotation(-pi / 2, 4, "X"), 40)
+    for a in range(4): t = pi / 4 + a * pi / 2; p.tube([(.085 * math.cos(t), .09, .085 * math.sin(t)), (.085 * math.cos(t), .15, .085 * math.sin(t)), (.055 * math.cos(t), .185, .055 * math.sin(t))], .005, "steel", 8, .02)
+    p.tube([(.060 * math.cos(t), .185, .060 * math.sin(t)) for t in lin(0, 2 * pi, 25)[:-1]], .005, "steel", 8, 0, True)
+    for x in (-.09, .09):
+        for z in (-.145, .145): p.bolt((x, .09, z), (0, 1, 0), .008)
+    p.cyl((0, .045, .16), (0, .045, .215), .02, "dark", 14); p.tube([(0, .045, .20), (0, .045, 1.05)], .016, "steel", 12)
+    for z in (.42, .82): p.box((0, .03, z), (.075, .06, .028), "steel", .003)
+    return p.done(1., .8, [((.02, .11, -.06), .10, .9)])
+
+ALL = dict(blastdoor=blast_door, blastframe=blast_frame, blastpanel=blast_panel, table=operating_table, lamp=surgical_lamp, trolley=instrument_trolley, iv=iv_stand, bed=hospital_bed, bed_bloody=lambda: hospital_bed("SM_AH_HospitalBed_Bloody", 1), bed_bare=lambda: hospital_bed("SM_AH_HospitalBed_Bare", 2), cabinet=bedside_cabinet, curtain=privacy_curtain, curtain_torn=lambda: privacy_curtain("SM_AH_PrivacyCurtain_Torn", 2.2, True), sink=scrub_sink, mirror=wall_mirror, wheelchair=wheelchair, syringe=syringe, anaesthesia=anaesthesia_machine, lightbox=light_box, lightbox_dead=lambda: light_box(False), board=whiteboard, services=services_panel, skirting=skirting, strip=wall_strip, debris_a=lambda: debris('SM_AH_CeilingDebris_A', 1), debris_b=lambda: debris('SM_AH_CeilingDebris_B', 2), debris_c=lambda: debris('SM_AH_CeilingDebris_C', 3), trolley_empty=lambda: instrument_trolley(False), ceiling_theatre=ceiling_theatre, ceiling_scrub=ceiling_scrub, ceiling_ward=ceiling_ward, strap_floor=strap_on_floor, ceilinglight=ceiling_light, door=swing_door, doorframe=door_frame,
     tiles_a=lambda: tile_wall("SM_AH_TileWall_A", holes=((.5, .25, .22),), seed=1), tiles_b=lambda: tile_wall("SM_AH_TileWall_B", holes=((1.35, 1.35, .42), (1.7, .2, .25)), loose=.04, seed=2), tiles_c=lambda: tile_wall("SM_AH_TileWall_C", loose=.012, seed=3), tiles_blood=lambda: tile_wall("SM_AH_TileWall_Blood", holes=((1.9, 1.9, .2),), seed=4), tiles_1m=lambda: tile_wall("SM_AH_TileWall_1m", W=1.0, holes=((.8, 1.8, .2),), seed=5),
     plaster_a=lambda: plaster_wall("SM_AH_PlasterWall_A", seed=1), plaster_b=lambda: plaster_wall("SM_AH_PlasterWall_B", seed=2), plaster_1m=lambda: plaster_wall("SM_AH_PlasterWall_1m", W=1.0, seed=3),
     floor_a=lambda: tile_floor("SM_AH_TileFloor_A", seed=1), floor_b=lambda: tile_floor("SM_AH_TileFloor_B", seed=2, gone=((.4, 1.5, .35),)), floor_drain=lambda: tile_floor("SM_AH_TileFloor_Drain", seed=3, drain=True))

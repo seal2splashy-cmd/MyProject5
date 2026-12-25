@@ -84,7 +84,7 @@ public:
     static void ReportNoise(const UObject* WorldContext, const FVector& Location, float Range, AActor* NoiseMaker = nullptr);
 
     /** Called by ReportNoise. */
-    void HearNoise(const FVector& Location, float Range, AActor* NoiseMaker);
+    virtual void HearNoise(const FVector& Location, float Range, AActor* NoiseMaker);
 
     // ---- Ambush (Docs/A07_EXPANSION.md)
     /** Wakes every dormant enemy whose WakeEvent is Event (the mission director sends "Extraction"). */
@@ -168,6 +168,8 @@ protected:
     virtual void HandleState_Attack(float DeltaTime);
     virtual void HandleState_Search(float DeltaTime);
 
+    /** How loud that is from here: 1 right next to it, 0 at the edge of hearing, below 0 = didn't hear it. Walls muffle. */
+    float LoudnessHere(const FVector& Location, float Range, const AActor* NoiseMaker) const;
     /** Go to Center and look around it for SearchDuration. Urgent = hurry there (gunshot, lost a target). */
     void BeginSearch(const FVector& Center, bool bUrgent);
 

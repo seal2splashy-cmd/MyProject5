@@ -165,6 +165,28 @@ def build():
         a.set_editor_property("label", text)
         a.set_actor_label("Spawner_" + text.split("\n")[0].replace(" ", "_"))
 
+    # far right corner: her den, behind a drop door. The button's a few steps off, round the corner
+    dx, dy = 780, 780
+    block((dx, 620, H / 2), (36, 120, H), wall, "Den_WallA")
+    block((dx, 940, H / 2), (36, 120, H), wall, "Den_WallB")
+    block((1040, 560, H / 2), (520, 20, H), wall, "Den_WallC")
+    block((dx, dy, H - 28), (36, 200, 60), wall, "Den_OverDoor")
+    door_class, panel_class = unreal.load_class(None, "/Script/MyProject5.AHBlastDoor"), unreal.load_class(None, "/Script/MyProject5.AHBlastPanel")
+    teke = unreal.load_class(None, "/Script/MyProject5.AHTeke")
+    if door_class and teke:
+        door = spawn(door_class, (dx, dy, 0), (0, 90, 0))
+        door.set_editor_property("start_up", False)
+        door.set_actor_label("BlastDoor")
+        panel = spawn(panel_class, (dx - 20, 610, 118), (0, -90, 0))
+        panel.set_editor_property("door", door)
+        panel.set_actor_label("BlastPanel")
+        a = spawn(cls, (1090, 780, 0), (0, 180, 0))
+        a.set_editor_property("enemy_class", teke)
+        a.set_editor_property("harmless", True)
+        a.set_editor_property("label", "SHE HEARS YOU")
+        a.set_actor_label("Spawner_Teke")
+        sign((dx - 20, 700, 250), 180, "BLAST DOOR\nthe only thing that stops her")
+
     nav = spawn(unreal.NavMeshBoundsVolume, (0, 0, H / 2))
     if nav:
         nav.set_actor_label("NavMeshBounds")
