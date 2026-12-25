@@ -228,10 +228,10 @@ def skins(fresh=True):
     """MetaHuman's skin, with the mask. The bodies' own instances keep every value they have: only their parent changes."""
     mel, MP = u.MaterialEditingLibrary, u.MaterialProperty
     if fresh or not eal.does_asset_exist(SKIN):
-        users = [i for i in bodies() if i.get_editor_property("parent") and i.get_editor_property("parent").get_path_name().startswith(SKIN)]
-        for i in users:
-            mel.set_material_instance_parent(i, u.load_asset(MASTER))
-        if eal.does_asset_exist(SKIN):
+        if eal.does_asset_exist(SKIN):         # (whatever hangs from it goes back to theirs for a moment)
+            for c in [eal.load_asset(p) for p in eal.list_assets("/Game/AnomalyHunter/Characters", recursive=True) if "MI_" in p]:
+                if isinstance(c, u.MaterialInstanceConstant) and c.get_editor_property("parent") == eal.load_asset(SKIN):
+                    mel.set_material_instance_parent(c, u.load_asset(MASTER))
             eal.delete_asset(SKIN)
         m = eal.duplicate_asset(MASTER, SKIN)
         e, code, noise, out = tf.kit(m, "M_AH_SkinCut")
@@ -254,16 +254,34 @@ def skins(fresh=True):
         m.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
         mel.recompile_material(m)
         eal.save_loaded_asset(m)
-    m = eal.load_asset(SKIN)
+    here = SKIN.rsplit("/", 1)[0]
+
+    def ours(p):
+        """the same parent, but one that ends in our skin instead of theirs (their own in-between instances are copied; None: it isn't skin)"""
+        path = p.get_path_name().split(".")[0] if p else ""
+        if path == MASTER:
+            return eal.load_asset(SKIN)
+        if not isinstance(p, u.MaterialInstanceConstant):
+            return None
+        up = ours(p.get_editor_property("parent"))
+        if not up or path.startswith("/Game/"):
+            return p if up else None
+        copy = "%s/%s_Cut" % (here, p.get_name())
+        c = eal.load_asset(copy) if eal.does_asset_exist(copy) else eal.duplicate_asset(path, copy)
+        if c.get_editor_property("parent") != up:
+            mel.set_material_instance_parent(c, up)
+            mel.update_material_instance(c)
+            eal.save_loaded_asset(c)
+            log("skin: %s now under %s" % (c.get_name(), up.get_name()))
+        return c
     for i in bodies():
         p = i.get_editor_property("parent")
-        if p and "skin" in p.get_name().lower() and not p.get_path_name().startswith((MASTER, SKIN)):
-            log("skin: left alone: %s (%s)" % (i.get_path_name(), p.get_path_name()))
-        if p and p.get_path_name().split(".")[0] == MASTER:
-            mel.set_material_instance_parent(i, m)
+        n = ours(p)
+        if n and n != p:
+            mel.set_material_instance_parent(i, n)
             mel.update_material_instance(i)
             eal.save_loaded_asset(i)
-            log("skin: %s" % i.get_path_name())
+            log("skin: %s: %s -> %s" % (i.get_path_name().split(".")[0], p.get_name(), n.get_name()))
 
 
 def bodies():
