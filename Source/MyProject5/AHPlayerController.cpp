@@ -203,7 +203,8 @@ void AAHPlayerController::OpenMenu(EAHMenu NewMenu)
 
 void AAHPlayerController::CloseMenu()
 {
-    MenuClosedAt = FPlatformTime::Seconds();
+    bEatClick = true;
+    EatTicks = 0;
     Menu = EAHMenu::None;
     MenuRects.Reset();
     UGameplayStatics::SetGamePaused(this, false);
@@ -411,6 +412,13 @@ void AAHPlayerController::PlayerTick(float DeltaTime)
         bTitlePending = false;
         OpenMenu(EAHMenu::Title);
         return;
+    }
+
+    if (bEatClick && Menu == EAHMenu::None)
+    {
+        // counted in frames, not seconds: the first frame after the title can take a while
+        EatTicks = IsInputKeyDown(EKeys::LeftMouseButton) ? 0 : EatTicks + 1;
+        bEatClick = EatTicks < 12;
     }
 
     const bool bBack = Pressed(this, { EKeys::Escape, EKeys::P });

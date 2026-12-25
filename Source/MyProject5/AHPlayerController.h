@@ -54,7 +54,7 @@ public:
     void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
 
     /** The click that pressed "Start" or "Resume" is still on its way through: it mustn't fire the gun as well. */
-    bool WasClickForMenu() const { return FPlatformTime::Seconds() - MenuClosedAt < 0.2; }
+    bool WasClickForMenu() const { return Menu != EAHMenu::None || bTitlePending || bEatClick; }
     bool HasCheckpoint() const;
     /** The player's CROSSHAIR setting (off by default: weapons are aimed with the sights). */
     bool ShowCrosshair() const;
@@ -82,5 +82,6 @@ private:
     TArray<FBox2D> MenuRects;
     FVector2D LastMouse = FVector2D::ZeroVector;
     bool bTitlePending = false;
-    double MenuClosedAt = -100.0;
+    bool bEatClick = false;      // a menu was just clicked away and the button hasn't come up again yet
+    int32 EatTicks = 0;
 };

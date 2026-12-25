@@ -1341,27 +1341,67 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		const float Tired = 1.f - Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f);
 		const bool bMayBrace = !bGuard && !bThreat && Now - LastSwingTime > 1.5f && Speed < 330.f && Pawn->IsOnGround()
 			&& (Speed > 40.f || Tired > 0.55f || Pawn->IsCrouched());
+		// where along this wall could the palm go, 'Ahead' cm in front of the shoulder?
+		auto FindWall = [&](float Ahead, FVector& OutAt, FVector& OutNormal) -> bool
+		{
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(BraceHand), false, Pawn);
+			if (AActor* Held = Weapon ? const_cast<AMeleeWeapon*>(Weapon) : nullptr) Q.AddIgnoredActor(Held);
+			const FVector From = ShoulderW + BodyT.TransformVectorNoScale(FVector(Ahead, 0.f, -4.f));
+			// (the way there has to be clear too: no reaching through a door frame)
+			FHitResult Way, Wall;
+			if (World->LineTraceSingleByChannel(Way, ShoulderW, From, ECC_Visibility, Q))
+			{
+				return false;
+			}
+			const FVector Left = BodyT.TransformVectorNoScale(FVector(0.f, -1.f, 0.f));
+			if (!World->LineTraceSingleByChannel(Wall, From, From + Left * BraceReach, ECC_Visibility, Q)
+				|| FMath::Abs(Wall.ImpactNormal.Z) > 0.3f || (Wall.GetActor() && Wall.GetActor()->IsA<APawn>()))
+			{
+				return false;
+			}
+			OutAt = Wall.ImpactPoint + Wall.ImpactNormal * 0.8f;
+			OutNormal = Wall.ImpactNormal;
+			return FVector::Dist(OutAt, ShoulderW) < (UpperLen + ForeLen) * 0.97f;
+		};
 		if (bBracing)
 		{
-			// planted: it stays where it is while you walk past, then lifts off and finds the next spot
-			const FVector FromShoulder = BodyT.InverseTransformVectorNoScale(BraceAt - ShoulderW);
-			if (!bMayBrace || FromShoulder.Size() > BraceReach + 9.f || FromShoulder.X < -12.f || FromShoulder.Size() < 16.f)
+			// planted: you walk past it, then it trails along the wall beside you, and every so often reaches ahead again
+			BraceTime += Dt;
+			const FVector Rel = BodyT.InverseTransformVectorNoScale(BraceAt - ShoulderW);
+			bool bKeep = bMayBrace && Rel.Size() < (UpperLen + ForeLen) * 1.06f && Rel.X < 60.f;
+			if (bKeep && Rel.X < BraceTrailCm)
+			{
+				FVector At, N;
+				bKeep = BraceTime < BraceHold && FindWall(BraceTrailCm, At, N);     // the wall ran out (a doorway), or time for a new reach
+				if (bKeep)
+				{
+					BraceAt = At;
+					BraceNormal = N;
+				}
+			}
+			if (!bKeep)
 			{
 				bBracing = false;
-				BraceCooldown = 0.16f;
+				BraceCooldown = 0.3f;
 			}
 		}
 		else if (bMayBrace && BraceCooldown <= 0.f)
 		{
-			const FVector Dir = BodyT.TransformVectorNoScale(FVector(0.55f, -0.8f, 0.02f).GetSafeNormal());
-			FHitResult Wall;
-			FCollisionQueryParams Q(SCENE_QUERY_STAT(BraceHand), false, Pawn);
-			if (World->LineTraceSingleByChannel(Wall, ShoulderW, ShoulderW + Dir * BraceReach, ECC_Visibility, Q)
-				&& FMath::Abs(Wall.ImpactNormal.Z) < 0.3f && Wall.Distance > 20.f && !(Wall.GetActor() && Wall.GetActor()->IsA<APawn>()))
+			// as far ahead as the arm goes from here, then a bit less if that spot is no good
+			bool bFound = false;
+			for (const float Ahead : { 40.f, 32.f, 24.f, 15.f })
+			{
+				if (FindWall(Ahead, BraceAt, BraceNormal))
+				{
+					bFound = true;
+					break;
+				}
+			}
+			if (bFound)
 			{
 				bBracing = true;
-				BraceAt = Wall.ImpactPoint + Wall.ImpactNormal * 0.8f;
-				BraceNormal = Wall.ImpactNormal;
+				BraceTime = 0.f;
+				BraceHold = FMath::FRandRange(1.3f, 2.4f);
 			}
 			else
 			{
@@ -1383,8 +1423,10 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const float Hz = FMath::Lerp(FMath::Lerp(FreeRelaxedHz, FreeReadyHz, FMath::Max3(FreeReady, Run * 0.7f, bMeasuredSwing ? Gait : 0.f)), 4.5f, BraceAlpha);
 	const float W0 = 2.f * UE_PI * Hz;
 	const float Zeta = FMath::Lerp(FreeDamping, 0.95f, BraceAlpha);
+	const FVector TrailVel = bBracing && Dt > KINDA_SMALL_NUMBER ? ((BraceAt - PrevBraceAt) / Dt).GetClampedToMaxSize(400.f) : FVector::ZeroVector;
+	PrevBraceAt = BraceAt;
 	const FVector Follow = FMath::Lerp(FreeCamVel + HangVel * (bMeasuredSwing ? 1.f - FMath::SmoothStep(0.f, 1.f, FreeReady) : 0.f),
-		FVector::ZeroVector, bBracing ? BraceAlpha : 0.f);
+		TrailVel, bBracing ? BraceAlpha : 0.f);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.008f), 1, 12);
 	const float Sub = Dt / static_cast<float>(Steps);
 	for (int32 i = 0; i < Steps; ++i)
