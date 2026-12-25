@@ -106,6 +106,7 @@ public:
      *  (a standing enemy is hit on its capsule, which has no bones). */
     EAHHitZone ResolveZone(const FHitResult& Hit, const FVector& Dir) const;
 
+    UFUNCTION(BlueprintPure, Category = "Enemy|Body")
     EAHBodyState GetBodyState() const { return BodyState; }
     bool IsHeld() const { return BodyState == EAHBodyState::Held; }
     /** On the way back up off the floor (the body component plays the stand-up clip). */
@@ -127,7 +128,9 @@ public:
     /** Where the holder's hand is, so its own hands can claw at it. */
     void SetHolderHand(const FVector& World, bool bClaw) { HolderHand = World; bClawAtHand = bClaw; }
     /** 0 = limp, 1 = fighting with everything it has. */
+    UFUNCTION(BlueprintPure, Category = "Enemy|Body")
     float GetMuscleTone() const { return MuscleTone; }
+    UFUNCTION(BlueprintPure, Category = "Enemy|Body")
     float GetHealth01() const { return MaxHealth > 0.f ? CurrentHealth / MaxHealth : 0.f; }
     void AddStun(float Seconds) { Stun = FMath::Min(Stun + Seconds, 2.5f); }
     float GetStun() const { return Stun; }
