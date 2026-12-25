@@ -315,7 +315,7 @@ private:
     TSoftObjectPtr<USoundBase> HeartbeatSound;
 
     UPROPERTY(EditAnywhere, Category = "Fear")
-    float HeartbeatVolume = 0.9f;
+    float HeartbeatVolume = 0.32f;
 
     UPROPERTY(Transient)
     UAudioComponent* HeartbeatComponent = nullptr;

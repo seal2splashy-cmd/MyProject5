@@ -21,6 +21,11 @@ namespace
     TAutoConsoleVariable<int32> CVarShowRoom(TEXT("AH.ShowRoom"), 0,
         TEXT("Print the size and echo of the room the player is in."));
 
+    TAutoConsoleVariable<float> CVarEcho(TEXT("AH.Echo"), 1.f,
+        TEXT("Echo loudness, for tuning by ear (1 = as worked out)."));
+    TAutoConsoleVariable<float> CVarEchoRaw(TEXT("AH.EchoRaw"), 0.f,
+        TEXT("Give the reverb this decay setting as it is (0 = off). For measuring what the engine makes of it."));
+
     // How much of the sound each surface soaks up around 1 kHz (0-1), with a bit added for the clutter,
     // dirt and rough edges an abandoned building has and a textbook surface hasn't.
     float AbsorptionOf(AHRealism::ESurface Surface)
@@ -93,7 +98,8 @@ void UAHAcousticsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     const bool bChanged = AppliedSeconds < 0.f
         || FMath::Abs(EchoSeconds - AppliedSeconds) > 0.12f * AppliedSeconds
         || FMath::Abs(Soak - AppliedSoak) > 0.3f * AppliedSoak
-        || FMath::Abs(Openness - AppliedOpenness) > 0.1f;
+        || FMath::Abs(Openness - AppliedOpenness) > 0.1f
+        || CVarEcho.GetValueOnGameThread() + CVarEchoRaw.GetValueOnGameThread() != AppliedLevel;
     if (bChanged && Now >= NextApply)
     {
         NextApply = Now + 0.6f;
@@ -182,18 +188,22 @@ void UAHAcousticsComponent::ApplyEcho()
     const float FirstBounce = MeanPath / SpeedOfSound;
     Echo->Density = FMath::Clamp(Volume / 60.f, 0.5f, 1.f);
     Echo->Diffusion = FMath::Lerp(0.6f, 1.f, FMath::Clamp(Volume / 800.f, 0.f, 1.f));    // small hard rooms flutter
-    Echo->Gain = 0.32f;
+    // The engine's reverb (AudioMixerSubmixEffectReverb.cpp) takes its late level from Gain, ignores
+    // LateGain, and divides ReflectionsGain by 3.16. A small hard room rings louder than a big one.
+    const float Level = EchoLevel * CVarEcho.GetValueOnGameThread();
+    const float Raw = CVarEchoRaw.GetValueOnGameThread();
+    AppliedLevel = CVarEcho.GetValueOnGameThread() + Raw;
+    Echo->Gain = FMath::Clamp(Level * Walled * 0.8f * FMath::Pow(50.f / Soak, 0.25f), 0.f, 1.f);
     Echo->GainHF = FMath::Clamp(0.95f - 2.f * MeanAbsorption, 0.3f, 0.9f);
-    Echo->DecayTime = EchoSeconds;
+    Echo->DecayTime = Raw > 0.f ? Raw : EchoSeconds;
     Echo->DecayHFRatio = FMath::Clamp(0.92f - 0.06f * EchoSeconds, 0.55f, 0.9f);         // air dulls long echoes
-    Echo->ReflectionsGain = 0.45f * Walled * FMath::Clamp(3.f / FMath::Max(MeanPath, 0.5f), 0.25f, 1.f);
+    Echo->ReflectionsGain = Level * 2.4f * Walled * FMath::Clamp(3.f / FMath::Max(MeanPath, 0.5f), 0.25f, 1.f);
     Echo->ReflectionsDelay = FMath::Clamp(0.5f * FirstBounce, 0.002f, 0.1f);
-    Echo->LateGain = Walled * FMath::Clamp(1.3f * FMath::Pow(50.f / Soak, 0.25f), 0.5f, 1.8f);  // small rooms are louder
     Echo->LateDelay = FMath::Clamp(FirstBounce, 0.004f, 0.08f);
 
     AppliedSeconds = EchoSeconds;
     AppliedSoak = Soak;
     AppliedOpenness = Openness;
     UGameplayStatics::ActivateReverbEffect(this, Echo, AcousticsTag, AcousticsPriority,
-        FMath::Clamp(0.5f * EchoLevel, 0.f, 1.f), 0.7f);
+        1.f, 0.7f);
 }

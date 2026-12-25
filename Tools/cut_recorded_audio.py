@@ -163,9 +163,12 @@ near, far = shots(70), shots(71)
 def bang(k):
     a = near[k % len(near)]; b = far[k % len(far)]
     n = fade(cut(70, max(a - .003, 0), a + .5), .0008, .3); f = fade(cut(71, max(b - .003, 0), b + 1.6), .0008, .9)
-    body = thump(1, 1.3, .03)
-    return fade(soft(mix((soft(n, 2.5), 0, 0), (body, -7, 0), (f, -14, .02)), 1.8), .0005, .6)
-save("SW_Gun_Shot", [bang(k) for k in range(min(8, len(near)))])
+    # A microphone at 20 m gets a thin crack. In your own hands it's a blow: the same shot again, slower and
+    # lower, under the crack, all of it driven hard like an overloaded ear.
+    low = fade(filt(speed(n, .55), 40, 900), .0005, .4); body = thump(1, 1.0, .06)
+    y = mix((soft(n, 4), 0, 0), (low, 2, 0), (body, 0, 0), (f, -9, .015)); y = y / np.abs(y).max()
+    return fade(np.tanh(y * 7) * .97 * np.exp(-np.maximum(np.arange(len(y)) / SR - .05, 0) / .22)[:, None], .0003, .6)
+save("SW_Gun_Shot", [bang(k) for k in range(min(8, len(near)))], db=-1)
 # ---------------------------------------------------------------- melee and impacts
 sw = events(69, .3, -30)
 save("SW_Melee_Whoosh", [shot(46, 0, None, 1, .1), shot(46, 0, None, .88, .12)] + [shot(69, *e, s=.8 + .05 * k, out=.12) for k, e in enumerate(sw[:4])])
@@ -189,7 +192,7 @@ save("SW_LightHum_Loop", loop(even(filt(cut(43), 70, 5200)), 8, 1.5))
 save("SW_Machine_Loop", loop(even(cut(27, 5, 45)), 30, 3))
 # ---------------------------------------------------------------- the building
 save("SW_Ambience_BodycamHiss_Loop", loop(even(filt(cut(101, 60, 125, 2), 35), 2, .85), 55, 4))     # a real empty corridor at night
-save("SW_Amb_Drone_Loop", loop(even(filt(mix((cut(9, 37.5, 72, 2), 0, 0), (cut(59, 5, 39, 2), -9, 0)), 28, 3500), 3, .5), 28, 5))
+save("SW_Amb_Drone_Loop", loop(even(filt(mix((cut(9, 37.5, 72, 2), 0, 0), (cut(59, 5, 39, 2), -14, 0)), 40, 900), 3, .5), 28, 5), db=-34)      # felt more than heard
 save("SW_Amb_MetalGroan", [shot(66, .05, 2.6, .5, 1.2, hi=3500), shot(64, .05, 3.1, .45, 1.2, hi=3000), shot(92, .1, 4.2, .42, 1.5, hi=2600), shot(92, 4.4, 8.6, .5, 1.5, hi=2600), shot(67, .05, 4.3, .55, 1.2, hi=4000)])
 knock = lambda s, T: mix(*[(shot(95, 0, .3, s * (1 + .02 * R.randn()), .15, hi=2600), -2.5 * j + R.randn(), t) for j, t in enumerate(T)])
 save("SW_Amb_PipeKnock", [knock(.5, [0, .55, 1.12]), knock(.44, [0, .21, .8, 1.02]), knock(.56, [0, .9]), knock(.48, [0, .3, .61, .93, 1.3]), shot(87, .2, 2.4, .6, .8, hi=2500)])

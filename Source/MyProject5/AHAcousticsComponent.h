@@ -74,6 +74,7 @@ private:
     float AppliedSeconds = -1.f;
     float AppliedSoak = -1.f;
     float AppliedOpenness = -1.f;
+    float AppliedLevel = -1.f;
     float NextApply = 0.f;
 
     /** Used in turn, so the engine always sees a new one and fades to it. */

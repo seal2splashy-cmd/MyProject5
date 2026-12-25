@@ -260,8 +260,8 @@ namespace AHRealism
         // more of what you hear is echo. That's most of how you judge distance indoors.
         S.bEnableReverbSend = true;
         S.ReverbSendMethod = EReverbSendMethod::Linear;
-        S.ReverbWetLevelMin = Heard == EHeard::Own ? 0.35f : 0.25f;
-        S.ReverbWetLevelMax = 0.9f;
+        S.ReverbWetLevelMin = Heard == EHeard::Own ? 0.75f : 0.45f;
+        S.ReverbWetLevelMax = 1.f;
         S.ReverbDistanceMin = 100.f;
         S.ReverbDistanceMax = FMath::Min(Range, 2500.f);
 
