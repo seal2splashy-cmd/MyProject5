@@ -277,6 +277,12 @@ void AEnemy::DragAlong(float DeltaTime)
     // No legs to get up on. It comes anyway: over onto its front, a hand out, dig in, haul, the other hand.
     USkeletalMeshComponent* Skel = GetMesh();
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (Now > NextDrag)
+    {
+        NextDrag = Now + 1.f;
+        UE_LOG(LogTemp, Log, TEXT("[Crawl] %s: passive %d, down for %.1f more, stun %.2f, tone %.2f, phase %.2f, front %.2f, chest %.0f cm/s, spin %.1f"), *GetName(), bPassive ? 1 : 0, DownUntil - Now, Stun, MuscleTone, DragPhase, DragFront,
+            Skel ? Skel->GetPhysicsLinearVelocity(ChestBone).Size() : 0.f, Skel ? Skel->GetPhysicsAngularVelocityInRadians(ChestBone).Size() : 0.f);
+    }
     if (!Skel || bPassive || Now < DownUntil || Stun > 0.6f || !PlayerPawn || DeltaTime <= 0.f)
     {
         DragPhase = 0.f;
@@ -297,6 +303,8 @@ void AEnemy::DragAlong(float DeltaTime)
         return;
     }
     const FVector Front = FVector::CrossProduct(Spine, Skel->GetSocketLocation(ShL) - Skel->GetSocketLocation(ShR)).GetSafeNormal();
+
+    DragFront = static_cast<float>(Front.Z);
 
     // Everything here nudges how the bodies are already moving rather than putting them anywhere: they still lie on, and catch on, what's there
     // (up and down is left to its weight, unless it's holding something up)
