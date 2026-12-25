@@ -196,7 +196,7 @@ void UAHWoundsComponent::Claw(bool bLeft, const FVector& From, float Hard)
         FSpot One = At;
         One.Point = Middle + At.Normal * Thick + Aside * (1.35f * k + FMath::FRandRange(-0.15f, 0.15f)) + Over * FMath::FRandRange(-0.8f, 0.8f);
         Cut(One, Over.RotateAngleAxis(FMath::FRandRange(-5.f, 5.f), At.Normal), FMath::FRandRange(2.4f, 3.6f) * FMath::Lerp(0.8f, 1.3f, Hard) * (k == 0 ? 1.15f : 1.f),
-            FMath::FRandRange(0.13f, 0.20f) * FMath::Lerp(0.8f, 1.7f, Hard), FMath::FRandRange(2.f, 6.5f), 0.6f);
+            FMath::FRandRange(0.13f, 0.20f) * FMath::Lerp(0.8f, 1.7f, Hard), FMath::FRandRange(0.8f, 3.6f), 0.6f);
     }
 }
 

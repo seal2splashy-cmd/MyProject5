@@ -82,16 +82,26 @@ return float3(across * .27 + .35 * sin(along * .11), along * .021, 0);""", dict(
     out(code("return lerp(.11, .34, A.g);", v, 1), "ROUGHNESS")
 
 
+def wrapped(e, code, P, su, sv, u0, v0):
+    """the grime noise read round the trunk and along the arms, so that it doesn't smear down the flanks"""
+    uv = code("float s = abs(P.x), arm = smoothstep(17., 21., s) * smoothstep(80., 88., P.z); return float3((lerp(atan2(P.x, P.y + 2.) * 12., P.x + (P.y - P.z) * .45, arm)) * %f + %f, (-P.z + P.y * .5 * arm) * %f + %f, 0);" % (su, u0, sv, v0), dict(P=P))
+    k = e("ComponentMask", r=True, g=True, b=False, a=False)
+    t = e("TextureSample", texture=eal.load_asset("/Game/AnomalyHunter/Hospital/Textures/T_AH_GrimeNoise"), sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    u.MaterialEditingLibrary.connect_material_expressions(uv, "", k, "")
+    u.MaterialEditingLibrary.connect_material_expressions(k, "", t, "UVs")
+    return (t, "RGBA")
+
+
 def filth(e, code, noise, out):
     """Over a husk's skin and clothes: the colour of something that hasn't seen daylight, dirt, and what it's been eating - down the chin and the
     front, and up to the elbows. (Replaces the old M_AH_BloodGrime, whose noise read a position only the vertex shader has: that was the grain.)"""
     P, amount = e.modelled(), e("ScalarParameter", parameter_name="Amount", default_value=1.)
-    A, B, F, R = noise((.021, .021)), noise((.0075, .0075), (.4, .2)), noise((.17, .17)), noise((.046, .0055), (.2, .3))
+    A, B, F, R = [wrapped(e, code, P, *k) for k in ((.021, .021, 0., 0.), (.0075, .0075, .4, .2), (.17, .17, 0., 0.), (.093, .0060, .2, .3))]
     m = code("""float fine = lerp(F.a, F.g, .4) - .5; float ax = abs(P.x);
 float mouth = exp(-(ax * ax) / 30. - pow((P.z - 153.) / 5.5, 2.)) * smoothstep(4., 9., P.y);
-float mid = exp(-pow(ax / lerp(10., 6., saturate((150. - P.z) / 45.)), 2.)); float run = smoothstep(.71, .84, R.b * .62 + .40 * mid + fine * .3) * smoothstep(.04, .3, mid) * smoothstep(153., 147., P.z) * smoothstep(85., 118., P.z) * smoothstep(0., 5., P.y);
+float mid = exp(-pow(ax / lerp(10., 6., saturate((150. - P.z) / 45.)), 2.)); float run = smoothstep(.72, .82, R.b * .62 + .40 * mid + fine * .10) * smoothstep(.04, .3, mid) * smoothstep(153., 147., P.z) * smoothstep(88., 126., P.z + (R.g - .5) * 40.) * smoothstep(0., 5., P.y);
 float hands = smoothstep(30., 46., ax) * smoothstep(120., 104., P.z) * smoothstep(80., 88., P.z);
-float soaked = smoothstep(.50, .64, max(mouth * 1.12, hands * .80) * .62 + A.a * .34 + fine * .55);
+float soaked = smoothstep(.48, .66, max(mouth * 1.12, hands * .80) * .62 + A.a * .36 + fine * .34);
 float old = smoothstep(.76, .92, B.a + fine * .3) * .6;
 return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R))
     d = code("return float3(saturate(smoothstep(.25, 1.05, A.a * .65 + F.g * .4) * .42), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
@@ -102,10 +112,10 @@ float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x
 float3 bl = lerp(float3(.088, .0135, .0085), float3(.026, .0026, .0017), smoothstep(.4, 1., M.x * (.6 + .6 * M.y))); o.rgb = lerp(u, bl, saturate(b / max(1. - (1. - b) * (1. - un), .001)));
 float raw = saturate(W.x), deep = saturate(W.x - 1.);
 #define OVER(col, al) { float al_ = saturate(al); float t_ = al_ + o.a * (1. - al_); o.rgb = (col * al_ + o.rgb * o.a * (1. - al_)) / max(t_, .001); o.a = t_; }
-OVER(lerp(float3(.060, .030, .050), float3(.030, .0085, .020), W.w), W.w * .72)
+OVER(lerp(float3(.060, .030, .050), float3(.030, .0085, .020), W.w), W.w * .9)
 OVER(float3(.115, .012, .010), W.y * .62)
 OVER(lerp(float3(.120, .0062, .0045), float3(.040, .0024, .0018), smoothstep(.55, 1., W.z)), smoothstep(.0, .35, W.z) * .94)
-float3 meat = lerp(float3(.215, .020, .014), float3(.105, .0065, .0050), F.g); meat = lerp(float3(.36, .150, .070), meat, smoothstep(.30, .62, raw)); meat = lerp(meat, float3(.016, .0011, .0009), deep);
+float3 meat = lerp(float3(.215, .020, .014), float3(.105, .0065, .0050), F.g); meat = lerp(float3(.27, .075, .036), meat, smoothstep(.30, .62, raw)); meat = lerp(meat, float3(.016, .0011, .0009), deep);
 OVER(meat, smoothstep(.02, .30, raw))
 """
     all_ = code(k + "return o;", v, 4)
@@ -124,22 +134,30 @@ def wounds(e, code, P, F):
         for c in "ABCD":
             q = e("VectorParameter", parameter_name="Wound%d%s" % (i, c), default_value=u.LinearColor(0, 0, 0, 0))
             ins["%s%d" % (c, i)] = (q, "RGBA")
-    t = "float raw = 0., deep = 0., rim = 0., run = 0., br = 0.; float n1 = F.a - .5, n2 = F.g;\n"
+    # smooth noise to shape things with (the texture's is too fine for something a millimetre wide), F only for the tone
+    t = """struct Smooth { float h(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+float n(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return lerp(lerp(h(i), h(i + float2(1., 0.)), f.x), lerp(h(i + float2(0., 1.)), h(i + float2(1., 1.)), f.x), f.y) - .5; } } S;
+float raw = 0., deep = 0., rim = 0., run = 0., br = 0.; float n2 = F.g;
+"""
     for i in range(8):
         t += """[branch] if (B#.w != 0.) { float3 d = P - A#.xyz; float z = dot(d, C#.xyz); float H = abs(A#.w), tol = 3. + H * .4;
 [branch] if (dot(d, d) < (H + D#.x + 4.) * (H + D#.x + 4.)) {
-float x = dot(d, B#.xyz), y0 = dot(d, cross(C#.xyz, B#.xyz)), y = y0 + n1 * lerp(.10, .75, D#.w) * saturate(H) + sin(x * .9 + D#.z) * .10 * D#.w; float nr = smoothstep(tol + 1., tol - .5, abs(z)), W = abs(B#.w), wet = D#.y;
-if (A#.w > 0.) { float k = x / H, o = W * sqrt(saturate(1. - k * k)) * (.72 + .56 * n2), s = abs(y) / max(o, .03);
-  raw = max(raw, nr * smoothstep(1.10, .80, s) * step(abs(k), 1.)); deep = max(deep, nr * smoothstep(.72, .10, s) * step(abs(k), 1.) * saturate(W * 2.2));
-  rim = max(rim, nr * smoothstep(o + .35 + W * .9, o, abs(y)) * smoothstep(1.12, .8, abs(k)) * (.5 + .7 * n2)); }
-else { float q = length(float2(x, y)) / H + n1 * .55;
-  if (B#.w > 0.) { raw = max(raw, nr * smoothstep(1.15, .85, q)); deep = max(deep, nr * smoothstep(.85, .45, q)); rim = max(rim, nr * smoothstep(2.7, 1.1, q) * (.5 + .7 * n2)); }
-  else br = max(br, nr * W * smoothstep(1.05, .25, q * (.75 + .6 * n2))); }
+float x = dot(d, B#.xyz), y0 = dot(d, cross(C#.xyz, B#.xyz)), sd0 = D#.z * 17.; float nr = smoothstep(tol + 1., tol - .5, abs(z)), W = abs(B#.w), wet = D#.y;
+float slow = S.n(float2(x * .8 + sd0, y0 * .8)), fast = S.n(float2(x * 3.1, y0 * 3.1 + sd0)) + .5 * S.n(float2(x * 7.3, y0 * 7.3 + sd0));
+if (A#.w > 0.) { float k = x / H, y = y0 + slow * D#.w * min(H * .35, 1.1) + fast * W * .45 * D#.w, e = saturate(1. - k * k), o = W * .5 * sqrt(e) * (1. + 1.1 * S.n(float2(x * 1.7 + sd0, 3.))) + .012, s = abs(y) / o, in_ = step(abs(k), 1.);
+  raw = max(raw, nr * smoothstep(1.12, .78, s + fast * .25) * in_); deep = max(deep, nr * smoothstep(.62, .12, s + fast * .5) * in_ * saturate(W * 2.6));
+  rim = max(rim, nr * smoothstep(o + .18 + W * .8, o * .8, abs(y) + slow * .25) * smoothstep(1.10, .85, abs(k)) * (.55 + .5 * n2)); }
+else { float q = length(float2(x, y0)) / H * (1. + slow * .5) + fast * .30;
+  if (B#.w > 0.) { raw = max(raw, nr * smoothstep(1.12, .85, q)); deep = max(deep, nr * smoothstep(.80, .40, q)); rim = max(rim, nr * smoothstep(2.5, 1.0, q) * (.55 + .5 * n2)); }
+  else br = max(br, nr * W * smoothstep(1.15, .15, length(float2(x, y0)) / H + slow * .9 + S.n(float2(x * .35 + sd0, y0 * .35)) * .8) * (.75 + .5 * n2)); }
 if (D#.x > .05) { float gx = cos(C#.w), gy = sin(C#.w), dn = x * gx + y0 * gy, sd = y0 * gx - x * gy, L = max(A#.w, 0.), g = abs(gy) < .12 ? (gy < 0. ? -.12 : .12) : gy;
-  float from = clamp(-sd / g, -L, L) * gx, span = L * abs(gy) + max(-A#.w, W * .6), u_ = dn - from; float s2 = sd + n1 * .45 * saturate(u_ * .3) + sin(u_ * .55 + D#.z) * .16;
-  float c0 = floor(s2 / .55 + D#.z * 7.), h = frac(sin(c0 * 12.9898 + D#.z * 78.233) * 43758.5453), len = D#.x * (.12 + .95 * h * h) + .3, k = u_ / len, w = (.09 + .14 * h) * (1. - .45 * saturate(k)) + .05 * smoothstep(.80, .95, k);
-  float a = smoothstep(w, w - .08, abs((frac(s2 / .55 + D#.z * 7.) - .5) * .55 + (h - .5) * .12)) * step(.18, h) * smoothstep(-.15, .05, u_) * smoothstep(1., .96, k) * step(abs(sd), span + .12) * smoothstep(tol + 3. + .3 * u_, tol, abs(z));
-  run = max(run, a * (.55 + .45 * wet)); } } }
+  float from = clamp(-sd / g, -L, L) * gx, span = L * abs(gy) + max(-A#.w, W * .5) * .8, u_ = dn - from, near_ = smoothstep(tol + 3. + .3 * u_, tol, abs(z)) * smoothstep(-.12, .05, u_);
+  for (int q_ = 0; q_ < 2; q_++) { float col = q_ == 0 ? 1.35 : .8; float s2 = sd + (S.n(float2(sd * .3 + sd0, u_ * .28 + q_ * 9.)) * 1.1 + S.n(float2(sd0, u_ * 1.1)) * .22) * saturate(u_ * .35);
+    float c0 = floor(s2 / col + sd0 + q_ * 5.), h = S.h(float2(c0, sd0 + q_)), h2 = S.h(float2(c0 + 31., sd0 + q_)), mid = abs((c0 + .5 - sd0 - q_ * 5.) * col), len = D#.x * (q_ == 0 ? .25 + .8 * h : .06 + .28 * h * h) + .3, k = u_ / len;
+    float w = (q_ == 0 ? .085 + .10 * h2 : .05 + .05 * h2) * (1. - .55 * smoothstep(.0, .8, k)) * (1. + .5 * S.n(float2(c0, u_ * .9))); float rb = min(.055 + .06 * h2, len * .09), e_ = u_ - (len - rb); w = max(e_ > 0. ? 0. : w, sqrt(max(rb * rb - e_ * e_, 0.)));
+    float r_ = abs((frac(s2 / col + sd0 + q_ * 5.) - .5) * col + (h2 - .5) * (col - .5)), a_ = smoothstep(w + .03, w - .03, r_) * step(.012, w) * step(q_ == 0 ? .34 : .45, h2) * step(k, 1.) * step(mid, span + .35);
+    run = max(run, a_ * near_ * (.45 + .30 * smoothstep(w, 0., r_) + .25 * wet)); }
+  run = max(run, near_ * step(u_, 1.) * smoothstep(.30 + .25 * slow, .0, u_) * step(abs(sd), span) * .8); } } }
 """.replace("#", str(i))
     return code(t + "return float4(raw + deep * step(.6, raw), rim, run, br);", ins, 4)
 
