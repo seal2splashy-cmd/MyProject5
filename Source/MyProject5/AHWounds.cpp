@@ -265,11 +265,12 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     // Into it: partly the way the blade was going, partly just towards the middle
     FVector In = FVector::VectorPlaneProject(Blow.Dir.GetSafeNormal() * 0.55 - Blow.At.N * 0.75, B).GetSafeNormal();
     if (In.IsNearlyZero()) In = -Blow.At.N;
-    float Through = 60.f;
+    const bool bArm = Blow.Region == EAHRegion::ArmL || Blow.Region == EAHRegion::ArmR;
+    float Through = bArm ? 11.f : Blow.Region == EAHRegion::Neck ? 12.f : 17.f;         // if there's no telling: up by the shoulder, the far side of it is the body
     FAHFlesh::FSpot Far;
     if (bAcross && Flesh->Ray(Blow.At.P + In * 0.3, In, 34.f, Blow.Region, Far, true))
     {
-        Through = FMath::Max(3.f, static_cast<float>(FVector::Dist(Blow.At.P, Far.P)));
+        Through = FMath::Clamp(static_cast<float>(FVector::Dist(Blow.At.P, Far.P)), 3.f, Through * 1.35f);
     }
     const float Most = bAcross ? Through * 0.80f : bLimb ? 2.4f : 3.8f;
 

@@ -151,6 +151,8 @@ namespace AHCut
     void Copy(USkinnedMeshComponent* To, const USkinnedMeshComponent* From);
     /** Cloth doesn't grow back: that stays cut where it was. */
     void SetCut(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& Cut, const FAHCut& Cloth);
+    /** Eyes, teeth, lashes: gone. */
+    void OnlySkin(USkinnedMeshComponent* Head);
     void SetGash(USkinnedMeshComponent* Body, int32 i, const FAHGash* Gash);
     /** This mesh is only what came off: nothing but this limb, past the plane. */
     void SetOnly(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& From);

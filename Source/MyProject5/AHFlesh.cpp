@@ -916,7 +916,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     FAHMeat M;
     struct FLayer { float F, H, Deep, Blood; };
     // up the inside of the skin first, so that there's never a gap; then fat, a groove, and the meat
-    const FLayer Layers[] = { { 0.972f, -2.6f, 0.02f, 0.5f }, { 0.975f, -0.9f, 0.05f, 0.4f }, { 0.975f, -0.12f, 0.12f, 0.15f }, { 0.950f, 0.05f, 0.15f, 0.08f }, { 0.915f, 0.02f, 0.17f, 0.12f }, { 0.885f, -0.22f, 0.55f, 0.6f },
+    const FLayer Layers[] = { { 0.80f, -1.7f, 0.05f, 0.5f }, { 0.945f, -0.55f, 0.08f, 0.4f }, { 0.974f, -0.13f, 0.12f, 0.15f }, { 0.950f, 0.05f, 0.15f, 0.08f }, { 0.915f, 0.02f, 0.17f, 0.12f }, { 0.885f, -0.22f, 0.55f, 0.6f },
         { 0.855f, -0.02f, -1.f, 0.f }, { 0.80f, 0.f, -1.f, 0.f }, { 0.73f, 0.f, -1.f, 0.f }, { 0.65f, 0.f, -1.f, 0.f }, { 0.56f, 0.f, -1.f, 0.f }, { 0.47f, 0.f, -1.f, 0.f }, { 0.38f, 0.f, -1.f, 0.f }, { 0.29f, 0.f, -1.f, 0.f },
         { 0.20f, 0.f, -1.f, 0.f }, { 0.11f, 0.f, -1.f, 0.f }, { 0.04f, 0.f, -1.f, 0.f } };
     int32 Prev = INDEX_NONE;
@@ -927,7 +927,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
         {
             const float A = 2.f * UE_PI * i / FleshAround;
             const float Meat = 0.975f - 0.12f * Thick[i];        // where the fat ends
-            const float F = L.F > 0.974f || L.H < -0.5f ? L.F : L.F > 0.856f ? 0.975f - (0.975f - L.F) * Thick[i] : L.F * Meat / 0.855f;
+            const float F = L.H < -0.1f && L.F > 0.79f && L.Deep > 0.f && L.Deep < 0.13f ? L.F : L.F > 0.856f ? 0.975f - (0.975f - L.F) * Thick[i] : L.F * Meat / 0.855f;
             const FVector2f U(FMath::Cos(A) * F, FMath::Sin(A) * F);
             FVector P = C + (X * U.X + Y * U.Y) * R[i];
             float H = L.H, Deep = L.Deep, Blood = L.Blood;
@@ -1104,4 +1104,23 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
     Out = -G.In;
     M.Finish(-G.In);
     Show(M, G.Region, G.Half + 4.f);
+}
+
+void AHCut::OnlySkin(USkinnedMeshComponent* Head)
+{
+    const USkeletalMesh* Asset = Head ? Cast<USkeletalMesh>(Head->GetSkinnedAsset()) : nullptr;
+    const FSkeletalMeshRenderData* Data = Asset ? Asset->GetResourceForRendering() : nullptr;
+    for (int32 Lod = 0; Data && Lod < Data->LODRenderData.Num(); ++Lod)
+    {
+        const FSkeletalMeshLODInfo* Info = Asset->GetLODInfo(Lod);
+        const int32 Num = Data->LODRenderData[Lod].RenderSections.Num();
+        for (int32 s = 0; s < Num; ++s)
+        {
+            int32 i = Data->LODRenderData[Lod].RenderSections[s].MaterialIndex;
+            if (Info && Info->LODMaterialMap.IsValidIndex(s) && Info->LODMaterialMap[s] != INDEX_NONE) i = Info->LODMaterialMap[s];
+            const UMaterialInterface* Look = Head->GetMaterial(i);
+            float Is = 0.f;
+            if (!Look || !Look->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is)) Head->ShowMaterialSection(i, s, false, Lod);
+        }
+    }
 }

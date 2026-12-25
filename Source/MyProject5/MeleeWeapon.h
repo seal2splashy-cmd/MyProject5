@@ -495,6 +495,7 @@ protected:
 	TWeakObjectPtr<USceneComponent> AimOn;
 	FName AimBone;
 	FVector AimLocal = FVector::ZeroVector;
+	int32 AimSide = 0;                          // 1: it's on their side that's on your right, -1 on your left
 	/** How far to move the swing (camera space) for the edge to go through it. */
 	FVector Steer = FVector::ZeroVector;
 	void TakeAim();

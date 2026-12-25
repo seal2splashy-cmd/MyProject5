@@ -697,9 +697,7 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
     M->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);      // it starts inside the body it came off: not till it's clear of it
     Limb->Root = AHLimbs::BoneAbove(L);
-    const FAHFlesh* Flesh = Cut && Near ? FAHFlesh::Get() : nullptr;
-    const float Along = Flesh ? Flesh->AlongLimb(Region, *Near) : 0.f;
-    if (!M->GetBodyInstance(Limb->Root) || (Flesh && Along - FMath::FloorToFloat(Along) > 0.72f))      // hardly any of that bone came along
+    if (!M->GetBodyInstance(Limb->Root))
     {
         Limb->Root = AHLimbs::BoneBelow(L);
     }

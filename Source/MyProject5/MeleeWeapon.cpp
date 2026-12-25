@@ -471,11 +471,17 @@ int32 AMeleeWeapon::PickSwing() const
 		}
 		return 2;
 	}
+	// an arm that hangs on the right is reached from the right: from the other side the chest is in the way
+	if (AimSide != 0)
+	{
+		return AimSide > 0 ? 0 : 1;
+	}
 	return SinceSwing > 1.6f || SwingIndex != 0 ? 0 : 1;
 }
 
 void AMeleeWeapon::StartSwing()
 {
+	TakeAim();
 	SwingIndex = PickSwing();
 	bQueued = false;
 	bHeavy = false;
@@ -496,6 +502,7 @@ void AMeleeWeapon::StartSwing()
 void AMeleeWeapon::TakeAim()
 {
 	AimOn = nullptr;
+	AimSide = 0;
 	Steer = FVector::ZeroVector;
 	const UCameraComponent* Cam = Camera.Get();
 	const UWorld* World = GetWorld();
@@ -539,6 +546,8 @@ void AMeleeWeapon::TakeAim()
 			AimOn = Best->GetComponent();
 			AimBone = bBone ? Best->BoneName : NAME_None;
 			AimLocal = AimOn->GetSocketTransform(AimBone).InverseTransformPosition(Best->ImpactPoint + Ahead * 3.f);        // the middle of it, more or less
+			const double Aside = FVector::DotProduct(Best->ImpactPoint - Best->GetActor()->GetActorLocation(), Cam->GetRightVector());
+			AimSide = FMath::Abs(Aside) > 13. ? (Aside > 0. ? 1 : -1) : 0;
 			return;
 		}
 	}
@@ -598,7 +607,7 @@ void AMeleeWeapon::EnterPhase(ESwing To)
 				// you step into it: as far as it takes, if that's a step
 				TakeAim();
 				const float Short = Camera.IsValid() ? SteerSwing(Camera->GetComponentTransform()) : 0.f;
-				Pawn->AddBodyPush(Fwd * FMath::Max(bHeavy ? 95.f : 50.f, FMath::Min(Short * 7.f, 330.f)));
+				Pawn->AddBodyPush(Fwd * FMath::Max(bHeavy ? 95.f : 50.f, FMath::Min(Short * 9.f, 430.f)));
 			}
 		}
 	}

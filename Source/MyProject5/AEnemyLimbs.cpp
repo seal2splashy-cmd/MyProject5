@@ -196,8 +196,10 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
     Wounds->Use(Skel);
     FAHFlesh::HasNeck(Wounds->GetHead());
     FTransform Back;            // modelled -> the world, just there
-    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region, Back) || !Limbs->IsThere(Blow.Region, Blow.At.P))
+    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region, Back) || !Limbs->IsThere(Blow.Region, Blow.At.P)
+        || (Blow.Region == EAHRegion::Neck && Flesh->AlongLimb(Blow.Region, Blow.At.P) > 1.75f))        // that's the jaw
     {
+        UE_LOG(LogTemp, Verbose, TEXT("[Flesh] %s: nothing to open where it was hit, %s"), *GetName(), *Hit.BoneName.ToString());
         return false;
     }
     if (Blow.Region == EAHRegion::Neck && NeckStump)
@@ -284,14 +286,7 @@ bool AEnemy::LoseHead(const FAHCut& Cut, const FVector& Near, const FVector& Dir
     AAHTornHead::Off(this, Skel, Head, Cut, Near, Dir.GetSafeNormal() * 120.f + FVector(0.f, 0.f, 130.f));
     AHCut::SetCut(Skel, EAHRegion::Neck, Cut, Cut);
     AHCut::SetCut(Head, EAHRegion::Neck, Cut, Cut);
-    const int32 Num = Head->GetNumMaterials();
-    for (int32 i = 0; i < Num; ++i)
-    {
-        // eyes, teeth, lashes: all of those went with it
-        const UMaterialInterface* Look = Head->GetMaterial(i);
-        float Is = 0.f;
-        if (!Look || !Look->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is)) Head->ShowMaterialSection(i, 0, false, 0);
-    }
+    AHCut::OnlySkin(Head);          // the rest of it went with it
     TArray<USceneComponent*> On;
     Head->GetChildrenComponents(true, On);
     for (USceneComponent* Hair : On)
