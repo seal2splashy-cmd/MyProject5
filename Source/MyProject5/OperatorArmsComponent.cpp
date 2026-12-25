@@ -2417,7 +2417,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
 	ForeDirCam[SideIdx] = GetRelativeTransform().GetRotation().RotateVector((Wrist - Elbow).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd));
-	ShoulderCam[SideIdx] = GetRelativeTransform().TransformPosition(S);
+	ArmRootCam[SideIdx] = GetRelativeTransform().TransformPosition(S);
 
 	// Muscle: how bent the elbow is (biceps) and how hard the hand is working (forearm flexors)
 	const float ElbowBend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(
@@ -2992,7 +2992,7 @@ void UOperatorArmsComponent::FitMeleeHands(FHandTarget Targets[2], const int32 S
 		const FTransform& Rel = GetRelativeTransform();
 		const double Sc = Rel.GetScale3D().X;
 		AHErgo::FArm Arm;
-		Arm.S = ShoulderCam[i].IsNearlyZero() ? Rel.TransformPosition(Arms[i].S) : ShoulderCam[i];
+		Arm.S = ArmRootCam[i].IsNearlyZero() ? Rel.TransformPosition(Arms[i].S) : ArmRootCam[i];
 		Arm.L1 = Arms[i].L1 * Sc;
 		Arm.L2 = Arms[i].L2 * Sc;
 		Arm.Palm = Arms[i].PalmLen * Sc;
