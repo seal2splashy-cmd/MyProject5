@@ -140,11 +140,15 @@ void FAHFlesh::ReadNeck(const USkeletalMesh* Head)
     Taken.Reset();
     const int32 First = Verts.Num();
     TSet<int32> HeadVerts;
-    const TArray<FSkeletalMaterial>& Slots = Head->GetMaterials();
+    const FSkelMeshRenderSection* Most = nullptr;
+    for (const FSkelMeshRenderSection& S : Lod.RenderSections)
+    {
+        if (!Most || S.NumTriangles > Most->NumTriangles) Most = &S;
+    }
     for (const FSkelMeshRenderSection& S : Lod.RenderSections)
     {
         // (eyes, teeth and lashes are in there as well)
-        const bool bSkin = Slots.IsValidIndex(S.MaterialIndex) && Slots[S.MaterialIndex].MaterialSlotName.ToString().Contains(TEXT("head"));
+        const bool bSkin = &S == Most;
         for (uint32 i = S.BaseIndex; i + 2 < S.BaseIndex + S.NumTriangles * 3; i += 3)
         {
             const FVector P(Pos.VertexPosition(Index[i]));

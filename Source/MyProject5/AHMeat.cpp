@@ -643,6 +643,8 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
     {
         const float S = 2.f * i / (Rows - 1) - 1.f;
         const FVector Skin = G.Edge[Rows * Lines + i];
+        // (under a fold the skin faces down: straight in is what's behind it)
+        const FVector Under = bTrunk ? (G.In * 0.75 - Skin * 0.25).GetSafeNormal() : -Skin;
         const float Room = FMath::Max(0.f, 1.f - S * S);
         const float Wide = G.Gape * FMath::Pow(Room, 0.6f), Down = G.Depth * FMath::Pow(Room, 0.55f);
         const int32 First = M.V.Num();
@@ -655,14 +657,14 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
             if (bSkirt)
             {
                 // and on under it, so that there's something behind the edge from wherever you look
-                P = SkinAt(i, FMath::Sign(Q) * (Wide + 1.0f)) - Skin * FMath::Min(1.1f, 0.4f + Down * 0.5f);
+                P = SkinAt(i, FMath::Sign(Q) * (Wide + (bTrunk ? 1.5f : 1.0f))) + Under * FMath::Min(1.1f, 0.4f + Down * 0.5f);
                 Deep = 0.5f;
                 Blood = 0.6f;
             }
             else if (A > 0.95f)
             {
                 // under the skin at either side
-                P = SkinAt(i, FMath::Sign(Q) * (Wide + 0.32f)) - Skin * 0.30;
+                P = SkinAt(i, FMath::Sign(Q) * (Wide + 0.32f)) + Under * 0.30;
                 Deep = 0.02f;
                 Blood = 0.4f;
             }
