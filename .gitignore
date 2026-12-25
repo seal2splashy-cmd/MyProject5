@@ -31,3 +31,5 @@ Assets/ThirdParty/
 
 # Recorded sound packs (licensed for use in the game, not for passing on as sounds)
 Content/Recorded/
+Tools/sonniss.log
+Tools/sonniss_index.tsv

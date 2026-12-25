@@ -1,6 +1,7 @@
 #include "BodycamTorchComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "RealismUtils.h"
 #include "Engine/TextureLightProfile.h"
 #include "Misc/PackageName.h"
 
