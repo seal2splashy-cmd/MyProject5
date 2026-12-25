@@ -1,5 +1,5 @@
 # MyProject5 - Bodycam FPS Horror Game
-## Unreal Engine 5.8 | C++
+## Unreal Engine 5.9 | C++
 
 ## Project Overview
 - Bodycam-style FPS horror/action game - a personal project (it started out as OCR A Level CS coursework)
@@ -89,6 +89,17 @@
 - AHType - all screen lettering, Crimson Text drawn straight from Assets/Fonts (Content/Fonts when packaged)
 - Torn mouth: Tools/torn_face_ue59.py export -> Tools/build_torn_face_blender.py -> torn_face_ue59.py import. The head is a
   MetaHuman, so neither FBX goes in the repo.
+- AHFaceComponent - a head that pulls faces (keeps its own morph list); AHSelfBody - your own body, seen while you wake up on the table
+- AHLimbs (UAHLimbsComponent, UAHLimbMeshComponent, AAHTornLimb) - bodies that come apart in 8 places and grow back. Everybody human wears
+  SKM_AH_BodyParts; a piece is a set of material slots. AEnemyLimbs.cpp: TakeLimb, Chop (blades), DragAlong (no legs: rolls over and crawls).
+  GrappleComponent: hold LMB while holding an arm or leg to pull it off, carry, throw, eat. The pawn: LoseArm, Food, healing by itself
+  Tools/build_body_parts_blender.py + Tools/body_parts_ue59.py (export | import | looks). MetaHuman bodies: no FBX in the repo.
+- AHWounds (UAHWoundsComponent) - up to 8 cuts/holes/bruises per body, kept in the body's modelled space and drawn by the overlay M_AH_BloodGrime
+  (wounds() in Tools/body_parts_ue59.py); they run, dry and close. AEnemy::Mark decides what a blow leaves; Claw() marks your forearms.
+  Tools/skin_bake/preview runs that shader offline on the baked body, to tune it without the editor
+- Husk skin: Tools/skin_bake/bake_husk_skin.py (+ husk_skin.c) -> Saved/dev/skins -> Tools/apply_husk_skin_ue59.py. Re-run after re-assembling a MetaHuman
+- UAHFxComponent::Blood/Pool - drops that fall and mark what they land on; AHLimbs::Fx(this) is the shared one
+- Materials can't be rebuilt while the game is playing in the editor (the script half-empties them): stop first
 - AAHBadLights - lights and lamp meshes sharing a Bad_* tag flicker and fail together
 
 ## Assets
@@ -138,7 +149,8 @@
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
 1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
-V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw.
+V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw. Bare hands on an arm or a leg: hold LMB to pull it off;
+then F eats it, letting go throws it. X (hold) tears off your own left arm and throws it. Test: ah.Tear uarm_l|farm_l|thigh_l|shin_l|..._r
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).
 
 ## Still to do

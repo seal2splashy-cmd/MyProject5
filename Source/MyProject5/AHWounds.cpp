@@ -136,7 +136,7 @@ UAHWoundsComponent::FWound& UAHWoundsComponent::Take(const FSpot& At, const FVec
     const FVector Down = Model.TransformVectorNoScale(FVector::DownVector);
     W.Angle = FMath::Atan2(static_cast<float>(FVector::DotProduct(Down, FVector::CrossProduct(W.N, W.Along))), static_cast<float>(FVector::DotProduct(Down, W.Along)));
     W.Seed = FMath::FRandRange(1.f, 9.f);
-    UE_LOG(LogTemp, Log, TEXT("[Wounds] %s %d on %s at (%.1f %.1f %.1f), out (%.2f %.2f %.2f), drawn with %s"), *GetNameSafe(GetOwner()), i, *At.Bone.ToString(),
+    UE_LOG(LogTemp, Verbose, TEXT("[Wounds] %s %d on %s at (%.1f %.1f %.1f), out (%.2f %.2f %.2f), drawn with %s"), *GetNameSafe(GetOwner()), i, *At.Bone.ToString(),
         W.P.X, W.P.Y, W.P.Z, W.N.X, W.N.Y, W.N.Z, *GetNameSafe(Body.IsValid() ? Body->GetOverlayMaterial() : nullptr));
     return W;
 }

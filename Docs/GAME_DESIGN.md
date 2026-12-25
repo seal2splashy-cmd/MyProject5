@@ -34,6 +34,8 @@ What the first rooms tell you, if you look:
 - A torn-off arm is a tool: thrown as bait, jammed in a door.
 - Grow it back differently: bone spikes, longer reach, a club.
 - The cost is hunger. Eat, or stop healing.
+- Every blow leaves its mark where it landed: cuts, holes, bruises, blood that runs down from them. They close over, on everybody.
+- Without its legs it turns over and drags itself after you, until they've grown back.
 - Two hands on two mouse buttons, to grab, hold and tear.
 - Ammunition is rare. Hands are the main weapon.
 
@@ -83,8 +85,9 @@ show while they have something to say. "Subject 19" on the title screen is a wor
 
 ## Order of work
 1. Sound (`Docs/AUDIO.md`). Test: you can tell what's near you with your eyes shut.
-2. First playable slice: operating room, mirror, one ward.
-3. Tearing and regrowing.
+2. First playable slice: operating room, mirror, one ward. **Done.**
+3. Tearing and regrowing. **Works**: limbs off (by hand, by blade), growing back, eating, bait, wounds, crawling. Still to come: jamming an
+   arm in a door, growing it back as something else.
 4. Enemies, one at a time.
 5. The whole hospital floor.
 6. Skill tree and story files.

@@ -443,7 +443,7 @@ protected:
 
     /** On the floor without its legs: how hard it drags itself along (cm/s a pull), and how often. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
-    float DragSpeed = 125.f;
+    float DragSpeed = 175.f;
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
     float DragInterval = 1.05f;
 

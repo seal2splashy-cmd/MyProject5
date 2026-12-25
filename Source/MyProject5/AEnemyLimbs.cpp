@@ -280,7 +280,7 @@ void AEnemy::DragAlong(float DeltaTime)
     if (Now > NextDrag)
     {
         NextDrag = Now + 1.f;
-        UE_LOG(LogTemp, Log, TEXT("[Crawl] %s: passive %d, down for %.1f more, stun %.2f, tone %.2f, phase %.2f, front %.2f, upright %.2f, away %.0f, chest %.0f cm/s, spin %.1f"), *GetName(), bPassive ? 1 : 0, DownUntil - Now, Stun, MuscleTone, DragPhase, DragFront, DragUp, FVector::Dist2D(PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector, GetActorLocation()),
+        UE_LOG(LogTemp, Verbose, TEXT("[Crawl] %s: passive %d, down for %.1f more, stun %.2f, tone %.2f, phase %.2f, front %.2f, upright %.2f, away %.0f, chest %.0f cm/s, spin %.1f"), *GetName(), bPassive ? 1 : 0, DownUntil - Now, Stun, MuscleTone, DragPhase, DragFront, DragUp, FVector::Dist2D(PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector, GetActorLocation()),
             Skel ? Skel->GetPhysicsLinearVelocity(ChestBone).Size() : 0.f, Skel ? Skel->GetPhysicsAngularVelocityInRadians(ChestBone).Size() : 0.f);
     }
     if (!Skel || bPassive || Now < DownUntil || Stun > 0.6f || !PlayerPawn || DeltaTime <= 0.f)
@@ -445,7 +445,7 @@ void AEnemy::DragAlong(float DeltaTime)
         const float K = (DragPhase - Dig) / (1.f - Dig);
         const float Pull = DragSpeed * FMath::Sin(FMath::Clamp(K, 0.f, 1.f) * PI);
         Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 50.f, true);
-        Haul(Way * Pull + Across * 10.f, 24.f);
+        Haul(Way * Pull + Across * 10.f, 48.f);
         Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 26.f), 16.f, High < 17.f && K < 0.5f);
         Smear(Hips, Way);
     }
