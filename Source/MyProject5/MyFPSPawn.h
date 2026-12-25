@@ -70,7 +70,7 @@ public:
     UGrappleComponent* GetGrapple() const { return Grapple; }
     UMeleeCombatComponent* GetMelee() const { return Melee; }
     /** A shove to the whole body (cm/s, horizontal). */
-    void AddBodyPush(const FVector& Velocity) { PlanarVelocity += FVector(Velocity.X, Velocity.Y, 0.f); }
+    void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
     void AddBodyDip(float CmPerSec) { BodyDipVel += CmPerSec; }
     /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */

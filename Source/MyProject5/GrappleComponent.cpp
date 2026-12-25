@@ -282,8 +282,8 @@ FVector UGrappleComponent::HoldOffset() const
 {
 	switch (Grab.Zone)   // camera space: arm most of the way out, whatever you've got at a height you can control
 	{
-	case EAHHitZone::Neck:  return FVector(52.f, -7.f, -15.f);
-	case EAHHitZone::Head:  return FVector(50.f, -6.f, -7.f);
+	case EAHHitZone::Neck:  return FVector(52.f, -7.f, -21.f);
+	case EAHHitZone::Head:  return FVector(50.f, -6.f, -13.f);
 	case EAHHitZone::Torso: return FVector(47.f, -11.f, -26.f);
 	case EAHHitZone::LegL:
 	case EAHHitZone::LegR:  return FVector(42.f, -18.f, -46.f);

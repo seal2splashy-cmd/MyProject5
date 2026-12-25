@@ -442,7 +442,7 @@ protected:
 
     /** Yaw of the head from the hips in the stand-up clip's first frame, relative to the way the actor faces. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
-    float GetUpHeadYaw = 180.f;
+    float GetUpHeadYaw = 170.f;
 
     EAHBodyState BodyState = EAHBodyState::Animated;
     float StaggerUntil = -1.f;
