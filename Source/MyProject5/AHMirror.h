@@ -19,6 +19,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USceneCaptureComponent2D;
 class UAHFaceComponent;
+class UAHLimbsComponent;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UPoseableMeshComponent;
@@ -131,6 +132,9 @@ private:
     bool bHasScreamed = false;
     bool bTorn = false;                 // the sound of it, once
     float Jaw = 0.f, Tear = 0.f;        // the head's two shapes
+
+    UPROPERTY(VisibleAnywhere, Category = "Mirror")
+    TObjectPtr<UAHLimbsComponent> Limbs;
 
     UPROPERTY(VisibleAnywhere, Category = "Mirror")
     TObjectPtr<UAHFaceComponent> HeadMesh;

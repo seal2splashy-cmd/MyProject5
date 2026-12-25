@@ -17,7 +17,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "AHArmsSkin.generated.h"
 
-/** Plays whatever pose its UAHArmsSkinComponent was last given. */
+/** Plays whatever pose its UAHArmsSkinComponent (or UAHLimbMeshComponent) was last given. */
 UCLASS(Transient, NotBlueprintable)
 class MYPROJECT5_API UAHPoseCopyAnimInstance : public UAnimInstance
 {

@@ -1,0 +1,176 @@
+// AHLimbs.h
+// Bodies that come apart and grow back.
+//
+// Every human in the game wears the same mesh: SKM_AH_BodyParts (Tools/build_body_parts_blender.py), one body with a ragged tear already
+// made in it in eight places and everything that's inside each tear modelled. Whole, you can't see any of it. A piece is a set of material
+// slots, so losing an arm is: hide its slots, show the stump's, and leave the arm itself lying there as an AAHTornLimb.
+//
+// Growing back: what's under the skin comes first. A small raw copy of the limb pushes out of the stump, gets bigger, and closes over.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Actor.h"
+#include "AHLimbs.generated.h"
+
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UPhysicsAsset;
+class USkeletalMesh;
+
+/** Where a body comes apart. The outer half goes with the inner one: no upper arm, no forearm. */
+UENUM(BlueprintType)
+enum class EAHLimb : uint8
+{
+    UpperArmL, ForearmL, ThighL, ShinL,
+    UpperArmR, ForearmR, ThighR, ShinR,
+    None
+};
+constexpr int32 AHNumLimbs = 8;
+
+namespace AHLimbs
+{
+    /** The body that comes apart, or null if it hasn't been imported (Tools/body_parts_ue59.py): everybody keeps their old one. */
+    MYPROJECT5_API USkeletalMesh* Parts();
+
+    inline bool IsUpper(EAHLimb L) { return (static_cast<int32>(L) & 1) == 0; }
+    inline bool IsArm(EAHLimb L) { return (static_cast<int32>(L) & 2) == 0; }
+    inline bool IsLeft(EAHLimb L) { return static_cast<int32>(L) < 4; }
+    /** The other half of the same arm or leg. */
+    inline EAHLimb Other(EAHLimb L) { return static_cast<EAHLimb>(static_cast<int32>(L) ^ 1); }
+    inline EAHLimb Make(bool bArm, bool bLeft, bool bUpper) { return static_cast<EAHLimb>((bLeft ? 0 : 4) + (bArm ? 0 : 2) + (bUpper ? 0 : 1)); }
+
+    /** The bones the tear lies between: upperarm_l -> lowerarm_l, and so on. */
+    MYPROJECT5_API FName BoneAbove(EAHLimb L);
+    MYPROJECT5_API FName BoneBelow(EAHLimb L);
+    /** Where the tear is right now (world), and which way the limb goes from there. */
+    MYPROJECT5_API bool Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPoint, FVector& OutDir);
+
+    /** Whose skin it is: on every slot that's skin. */
+    MYPROJECT5_API void SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin);
+    /** Show only this limb: its skin, its cloth and its torn end. bOuterGone: the outer half had already come off. */
+    MYPROJECT5_API void ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth);
+}
+
+/** A mesh that holds whatever pose it's given (UAHPoseCopyAnimInstance): a torn-off limb keeps the shape it had. */
+UCLASS()
+class MYPROJECT5_API UAHLimbMeshComponent : public USkeletalMeshComponent
+{
+    GENERATED_BODY()
+public:
+    TArray<FTransform> Pose;        // one parent-space transform per bone
+    void TakePose(const USkeletalMeshComponent* From);
+};
+
+/** Which pieces of a body are there. Goes on whatever has the body; Use() says which mesh. */
+UCLASS(ClassGroup = (Body))
+class MYPROJECT5_API UAHLimbsComponent : public UActorComponent
+{
+    GENERATED_BODY()
+
+public:
+    UAHLimbsComponent();
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+    /** Body must already show AHLimbs::Parts(). bArmsOnly: first person, there's nothing else to see. */
+    void Use(USkinnedMeshComponent* Body, UMaterialInterface* Skin, bool bArmsOnly = false);
+    bool IsReady() const { return Mesh.IsValid(); }
+    UMaterialInterface* GetSkin() const { return SkinLook; }
+
+    /** This half isn't there (torn off itself, or it went with the half above). Still true while it's growing. */
+    bool IsGone(EAHLimb L) const;
+    bool IsArmWhole(bool bLeft) const { return !IsGone(AHLimbs::Make(true, bLeft, false)); }
+    bool IsLegWhole(bool bLeft) const { return !IsGone(AHLimbs::Make(false, bLeft, false)); }
+    /** 0 just lost, 1 whole again. */
+    float GetGrown(EAHLimb L) const;
+
+    /** It's off. (Whoever calls this makes the AAHTornLimb first: it takes the pose from the body.) */
+    void Lose(EAHLimb L);
+    /** Straight back to whole. */
+    void Restore();
+    /** The pieces that finished growing since you last asked. */
+    TArray<EAHLimb> TakeGrown();
+
+    /** Grows back by itself, this long after it came off... */
+    UPROPERTY(EditAnywhere, Category = "Limbs")
+    bool bRegrows = true;
+    UPROPERTY(EditAnywhere, Category = "Limbs")
+    float RegrowDelay = 9.f;
+    /** ...and takes this long. */
+    UPROPERTY(EditAnywhere, Category = "Limbs")
+    float RegrowSeconds = 13.f;
+    /** 0 stops it (dead, starving, burned), 2 is twice as fast. */
+    float RegrowRate = 1.f;
+
+    /** Raw flesh over the growing limb: M_AH_RawFlesh, scalar Raw 1 -> 0 as the skin closes. */
+    UPROPERTY(EditAnywhere, Category = "Limbs")
+    TSoftObjectPtr<UMaterialInterface> RawFlesh;
+
+private:
+    struct FPiece
+    {
+        bool bGone = false;         // this is where it came off
+        bool bBare = false;         // the trouser leg went with it, and that doesn't grow
+        float Since = 0.f;          // seconds
+        float Grown = 0.f;
+        float NextSpurt = 0.f;
+    };
+    FPiece Pieces[AHNumLimbs];
+    TWeakObjectPtr<USkinnedMeshComponent> Mesh;
+    TArray<EAHLimb> Finished;
+    bool bOnlyArms = false;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> SkinLook;
+    UPROPERTY(Transient)
+    TObjectPtr<USkeletalMeshComponent> Buds[AHNumLimbs];
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> BudRaw[AHNumLimbs];
+
+    void Refresh();
+    void Grow(EAHLimb L, float DeltaTime);
+    void Bleed(EAHLimb L, float DeltaTime);
+    void DropBud(EAHLimb L);
+};
+
+/** An arm or a leg on its own. It has weight, it bleeds for a bit, it twitches, and the things in here can hear it land. */
+UCLASS()
+class MYPROJECT5_API AAHTornLimb : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AAHTornLimb();
+    virtual void Tick(float DeltaTime) override;
+
+    /** Takes L off From, which is still in the pose it had. Velocity: how it leaves (cm/s). */
+    static AAHTornLimb* TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity);
+
+    UAHLimbMeshComponent* GetMesh() const { return Mesh; }
+    EAHLimb GetLimb() const { return Limb; }
+    /** The bone whose body to hold it by, and where along it (world): the wrist, or the ankle. */
+    FName GetGripBone() const { return Grip; }
+    FVector GetGripPoint() const;
+    /** From the grip towards the torn end. */
+    FVector GetAxis() const;
+    void SetHeld(bool bNow);
+    void Throw(const FVector& Velocity, AActor* By);
+
+    UPROPERTY(EditAnywhere, Category = "Limb")
+    float ThrownDamage = 9.f;
+
+private:
+    UPROPERTY(VisibleAnywhere, Category = "Limb")
+    TObjectPtr<UAHLimbMeshComponent> Mesh;
+
+    EAHLimb Limb = EAHLimb::ForearmL;
+    FName Grip, Root;
+    float Age = 0.f, NextTwitch = 0.6f, NextDrip = 0.1f, LastThud = -10.f, ThrownAt = -10.f;
+    bool bHeld = false;
+    TWeakObjectPtr<AActor> ThrownBy;
+
+    UFUNCTION()
+    void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+};

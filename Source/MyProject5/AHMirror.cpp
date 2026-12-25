@@ -2,6 +2,7 @@
 
 #include "AHMirror.h"
 #include "AHFaceComponent.h"
+#include "AHLimbs.h"
 #include "AHMetaHumanSetup.h"
 #include "MyFPSPawn.h"
 #include "Animation/AnimSequence.h"
@@ -60,6 +61,8 @@ AAHMirror::AAHMirror()
     Shown->SetVisibleInSceneCaptureOnly(true);
     Shown->SetBoundsScale(3.f);
 
+    Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
+
     HeadMesh = CreateDefaultSubobject<UAHFaceComponent>(TEXT("TornHead"));
     HeadMesh->SetupAttachment(Shown);
     HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -115,8 +118,19 @@ void AAHMirror::MakeBody()
     {
         return;
     }
+    UMaterialInterface* Skin = Mesh->GetMaterials().Num() > 0 ? Mesh->GetMaterials()[0].MaterialInterface : nullptr;
+    USkeletalMesh* Parts = AHLimbs::Parts();
+    const bool bParts = Parts && AHMetaHuman::SkeletonsCompatible(Parts->GetSkeleton(), Mesh->GetSkeleton());
+    if (bParts)
+    {
+        Mesh = Parts;           // the soldier's build, the trousers, and arms that come off
+    }
     Body->SetSkeletalMeshAsset(Mesh);
     Shown->SetSkinnedAssetAndUpdate(Mesh);
+    if (bParts)
+    {
+        Limbs->Use(Shown, Skin);
+    }
 
     // Where the eyes sit on the head bone, from the pose it was modelled in
     const FReferenceSkeleton& Bones = Mesh->GetRefSkeleton();

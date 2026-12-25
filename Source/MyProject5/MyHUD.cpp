@@ -148,7 +148,7 @@ void AMyHUD::DrawHUD()
                 if (Hand->IsHolding())
                 {
                     // how solid your grip still is
-                    const float Grip = Hand->GetGrip01();
+                    const float Grip = Hand->GetTorn01() > 0.f ? 1.f - Hand->GetTorn01() : Hand->GetGrip01();      // or how much of the arm is still on
                     DrawFlesh(2, Grip, 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, 0.f, 1.f - Grip);
                 }
             }

@@ -1,0 +1,521 @@
+// AHLimbs.cpp
+
+#include "AHLimbs.h"
+#include "AEnemy.h"
+#include "AHArmsSkin.h"
+#include "AHFxComponent.h"
+#include "AHMetaHumanSetup.h"
+#include "RealismUtils.h"
+#include "Components/SkinnedMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+
+namespace
+{
+    // the same numbers as KIND in Tools/build_body_parts_blender.py
+    struct FCut { const TCHAR* Slot; const TCHAR* Above; const TCHAR* Below; float Along; };
+    const FCut Cuts[AHNumLimbs] = {
+        { TEXT("uarm_l"),  TEXT("upperarm_l"), TEXT("lowerarm_l"), 0.40f },
+        { TEXT("farm_l"),  TEXT("lowerarm_l"), TEXT("hand_l"),     0.30f },
+        { TEXT("thigh_l"), TEXT("thigh_l"),    TEXT("calf_l"),     0.46f },
+        { TEXT("shin_l"),  TEXT("calf_l"),     TEXT("foot_l"),     0.24f },
+        { TEXT("uarm_r"),  TEXT("upperarm_r"), TEXT("lowerarm_r"), 0.40f },
+        { TEXT("farm_r"),  TEXT("lowerarm_r"), TEXT("hand_r"),     0.30f },
+        { TEXT("thigh_r"), TEXT("thigh_r"),    TEXT("calf_r"),     0.46f },
+        { TEXT("shin_r"),  TEXT("calf_r"),     TEXT("foot_r"),     0.24f },
+    };
+    const FCut& CutOf(EAHLimb L) { return Cuts[FMath::Clamp(static_cast<int32>(L), 0, AHNumLimbs - 1)]; }
+
+    void Show(USkinnedMeshComponent* Mesh, const FString& Slot, bool bShow)
+    {
+        const int32 Index = Mesh->GetMaterialIndex(FName(*Slot));
+        if (Index != INDEX_NONE)
+        {
+            Mesh->ShowMaterialSection(Index, 0, bShow, 0);
+        }
+    }
+
+    UAHFxComponent* Fx(const UObject* WorldContext)
+    {
+        const APawn* Player = UGameplayStatics::GetPlayerPawn(WorldContext, 0);
+        return Player ? Player->FindComponentByClass<UAHFxComponent>() : nullptr;
+    }
+}
+
+// ------------------------------------------------------------------ the mesh
+
+USkeletalMesh* AHLimbs::Parts()
+{
+    return AHMetaHuman::LoadSkeletalMesh(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/SKM_AH_BodyParts.SKM_AH_BodyParts")));
+}
+
+FName AHLimbs::BoneAbove(EAHLimb L) { return FName(CutOf(L).Above); }
+FName AHLimbs::BoneBelow(EAHLimb L) { return FName(CutOf(L).Below); }
+
+bool AHLimbs::Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPoint, FVector& OutDir)
+{
+    if (!Body || L == EAHLimb::None || Body->GetBoneIndex(BoneAbove(L)) == INDEX_NONE || Body->GetBoneIndex(BoneBelow(L)) == INDEX_NONE)
+    {
+        return false;
+    }
+    const FVector A = Body->GetSocketLocation(BoneAbove(L)), B = Body->GetSocketLocation(BoneBelow(L));
+    OutPoint = FMath::Lerp(A, B, CutOf(L).Along);
+    OutDir = (B - A).GetSafeNormal(UE_SMALL_NUMBER, FVector::DownVector);
+    return true;
+}
+
+void AHLimbs::SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin)
+{
+    const TArray<FName> Slots = Body->GetMaterialSlotNames();
+    for (int32 i = 0; i < Slots.Num(); ++i)
+    {
+        if (Skin && Slots[i].ToString().StartsWith(TEXT("skin_")))
+        {
+            Body->SetMaterial(i, Skin);
+        }
+    }
+}
+
+void AHLimbs::ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth)
+{
+    Show(Mesh, TEXT("skin_body"), false);
+    Show(Mesh, TEXT("cloth_body"), false);
+    for (int32 i = 0; i < AHNumLimbs; ++i)
+    {
+        const EAHLimb P = static_cast<EAHLimb>(i);
+        const bool bMine = P == L || (IsUpper(L) && P == Other(L) && !bOuterGone);
+        Show(Mesh, FString(TEXT("skin_")) + Cuts[i].Slot, bMine);
+        Show(Mesh, FString(TEXT("cloth_")) + Cuts[i].Slot, bMine && bCloth);
+        Show(Mesh, FString(TEXT("end_")) + Cuts[i].Slot, bEnd && P == L);
+        Show(Mesh, FString(TEXT("stump_")) + Cuts[i].Slot, IsUpper(L) && P == Other(L) && bOuterGone);      // it had already lost the other half
+    }
+}
+
+void UAHLimbMeshComponent::TakePose(const USkeletalMeshComponent* From)
+{
+    const USkeletalMesh* Asset = GetSkeletalMeshAsset();
+    if (!Asset || !From)
+    {
+        return;
+    }
+    const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+    const TArray<FTransform>& CS = From->GetComponentSpaceTransforms();
+    Pose = Ref.GetRefBonePose();
+    for (int32 i = 1; i < Pose.Num(); ++i)
+    {
+        const int32 Theirs = From->GetBoneIndex(Ref.GetBoneName(i));
+        const int32 Parent = From->GetBoneIndex(Ref.GetBoneName(Ref.GetParentIndex(i)));
+        if (CS.IsValidIndex(Theirs) && CS.IsValidIndex(Parent) && CS[Parent].GetScale3D().GetAbsMin() > 0.05 && CS[Theirs].GetScale3D().GetAbsMin() > 0.05)
+        {
+            FTransform T = CS[Theirs].GetRelativeTransform(CS[Parent]);
+            T.SetScale3D(FVector::OneVector);
+            Pose[i] = T;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ what's there and what isn't
+
+UAHLimbsComponent::UAHLimbsComponent()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
+    PrimaryComponentTick.TickGroup = TG_PostUpdateWork;     // after the pose: the bud sits on the stump
+    RawFlesh = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/M_AH_RawFlesh.M_AH_RawFlesh")));
+}
+
+void UAHLimbsComponent::Use(USkinnedMeshComponent* Body, UMaterialInterface* Skin, bool bArmsOnly)
+{
+    Mesh = Body;
+    SkinLook = Skin;
+    bOnlyArms = bArmsOnly;
+    if (Body)
+    {
+        AHLimbs::SetSkin(Body, Skin);
+        Refresh();
+    }
+}
+
+bool UAHLimbsComponent::IsGone(EAHLimb L) const
+{
+    if (L == EAHLimb::None)
+    {
+        return false;
+    }
+    return Pieces[static_cast<int32>(L)].bGone || (!AHLimbs::IsUpper(L) && Pieces[static_cast<int32>(AHLimbs::Other(L))].bGone);
+}
+
+float UAHLimbsComponent::GetGrown(EAHLimb L) const
+{
+    if (!IsGone(L))
+    {
+        return 1.f;
+    }
+    const FPiece& P = Pieces[static_cast<int32>(L)];
+    return P.bGone ? P.Grown : Pieces[static_cast<int32>(AHLimbs::Other(L))].Grown;
+}
+
+void UAHLimbsComponent::Lose(EAHLimb L)
+{
+    if (L == EAHLimb::None || IsGone(L))
+    {
+        return;
+    }
+    if (AHLimbs::IsUpper(L))
+    {
+        const EAHLimb Outer = AHLimbs::Other(L);
+        DropBud(Outer);
+        Pieces[static_cast<int32>(Outer)].bGone = false;        // it's part of this one now
+        Pieces[static_cast<int32>(Outer)].bBare = true;
+    }
+    FPiece& P = Pieces[static_cast<int32>(L)];
+    P = FPiece();
+    P.bGone = true;
+    P.bBare = true;
+    SetComponentTickEnabled(true);
+    Refresh();
+}
+
+void UAHLimbsComponent::Restore()
+{
+    for (int32 i = 0; i < AHNumLimbs; ++i)
+    {
+        DropBud(static_cast<EAHLimb>(i));
+        Pieces[i] = FPiece();
+    }
+    Refresh();
+}
+
+TArray<EAHLimb> UAHLimbsComponent::TakeGrown()
+{
+    TArray<EAHLimb> Out = MoveTemp(Finished);
+    Finished.Reset();
+    return Out;
+}
+
+void UAHLimbsComponent::Refresh()
+{
+    USkinnedMeshComponent* Body = Mesh.Get();
+    if (!Body)
+    {
+        return;
+    }
+    Show(Body, TEXT("skin_body"), !bOnlyArms);
+    Show(Body, TEXT("cloth_body"), !bOnlyArms);
+    for (int32 i = 0; i < AHNumLimbs; ++i)
+    {
+        const EAHLimb L = static_cast<EAHLimb>(i);
+        const bool bMine = !bOnlyArms || AHLimbs::IsArm(L);
+        const bool bThere = !IsGone(L);
+        Show(Body, FString(TEXT("skin_")) + Cuts[i].Slot, bMine && bThere);
+        Show(Body, FString(TEXT("cloth_")) + Cuts[i].Slot, bMine && bThere && !Pieces[i].bBare);
+        Show(Body, FString(TEXT("stump_")) + Cuts[i].Slot, bMine && Pieces[i].bGone);
+        Show(Body, FString(TEXT("end_")) + Cuts[i].Slot, false);
+    }
+    if (bOnlyArms)
+    {
+        // the shoulder the arm hangs from belongs to the body: needed as soon as there's a stump to look at
+        Show(Body, TEXT("skin_body"), true);
+    }
+}
+
+void UAHLimbsComponent::DropBud(EAHLimb L)
+{
+    const int32 i = static_cast<int32>(L);
+    if (Buds[i])
+    {
+        Buds[i]->DestroyComponent();
+        Buds[i] = nullptr;
+        BudRaw[i] = nullptr;
+    }
+}
+
+void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
+{
+    const int32 i = static_cast<int32>(L);
+    FPiece& P = Pieces[i];
+    USkinnedMeshComponent* Body = Mesh.Get();
+    USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
+    if (!Parts || !bRegrows || P.Since < RegrowDelay)
+    {
+        return;
+    }
+    P.Grown = FMath::Min(1.f, P.Grown + DeltaTime * RegrowRate / FMath::Max(RegrowSeconds, 0.1f));
+    FVector Point, Dir;
+    if (!AHLimbs::Where(Body, L, Point, Dir))
+    {
+        return;
+    }
+    if (!Buds[i])
+    {
+        USkeletalMeshComponent* Bud = NewObject<USkeletalMeshComponent>(GetOwner(), NAME_None, RF_Transient);
+        Bud->SetupAttachment(Body);
+        Bud->SetSkeletalMeshAsset(Parts);
+        Bud->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Bud->SetDisablePostProcessBlueprint(true);
+        Bud->SetOnlyOwnerSee(Body->bOnlyOwnerSee);
+        Bud->SetVisibleInSceneCaptureOnly(Body->bVisibleInSceneCaptureOnly);
+        Bud->SetFirstPersonPrimitiveType(Body->FirstPersonPrimitiveType);
+        Bud->LightingChannels = Body->LightingChannels;
+        Bud->CastShadow = Body->CastShadow;
+        Bud->SetForcedLOD(1);
+        Bud->SetBoundsScale(3.f);
+        Bud->RegisterComponent();
+        Bud->SetLeaderPoseComponent(Body, true);
+        AHLimbs::SetSkin(Bud, SkinLook);
+        AHLimbs::ShowLimb(Bud, L, false, false, false);
+        if (UMaterialInterface* Raw = RawFlesh.LoadSynchronous())
+        {
+            BudRaw[i] = UMaterialInstanceDynamic::Create(Raw, this);
+            Bud->SetOverlayMaterial(BudRaw[i]);
+        }
+        Buds[i] = Bud;
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Point, 0.8f, 1200.f);
+    }
+    // Small and in a hurry at first, then slower; it swells with the pulse
+    const float Beat = FMath::Max(0.f, FMath::Sin(P.Since * 8.2f)) * FMath::Max(0.f, FMath::Sin(P.Since * 8.2f));
+    const float Size = FMath::Min(1.f, FMath::Lerp(0.10f, 1.f, FMath::Pow(P.Grown, 0.72f)) * (1.f + 0.035f * Beat * (1.f - P.Grown)));
+    const FVector Local = Body->GetComponentTransform().InverseTransformPosition(Point);
+    Buds[i]->SetRelativeTransform(FTransform(FQuat::Identity, Local * (1.f - Size), FVector(Size)));
+    if (BudRaw[i])
+    {
+        BudRaw[i]->SetScalarParameterValue(TEXT("Raw"), 1.f - FMath::SmoothStep(0.55f, 1.f, P.Grown));
+    }
+    if (P.Grown >= 1.f)
+    {
+        DropBud(L);
+        P.bGone = false;
+        Finished.Add(L);
+        Refresh();
+    }
+}
+
+void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
+{
+    FPiece& P = Pieces[static_cast<int32>(L)];
+    P.NextSpurt -= DeltaTime;
+    if (P.NextSpurt > 0.f || P.Grown > 0.f)
+    {
+        return;
+    }
+    FVector Point, Dir;
+    UAHFxComponent* Out = Fx(this);
+    if (!Out || !AHLimbs::Where(Mesh.Get(), L, Point, Dir))
+    {
+        return;
+    }
+    // An open artery goes with the heart: hard for a few beats, then it closes by itself
+    const float Press = FMath::Exp(-P.Since / 2.6f);
+    if (Press > 0.12f)
+    {
+        Out->Blood(Point + Dir * 3.f, Dir * FMath::Lerp(60.f, 330.f, Press), FMath::RoundToInt(FMath::Lerp(3.f, 13.f, Press)), 0.35f);
+        P.NextSpurt = P.Since < 0.25f ? 0.09f : FMath::FRandRange(0.42f, 0.52f);
+    }
+    else
+    {
+        Out->Blood(Point + Dir * 2.f, FVector(0.f, 0.f, -20.f), 1, 0.3f);
+        P.NextSpurt = FMath::FRandRange(0.5f, 1.4f);
+    }
+}
+
+void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    bool bAny = false;
+    for (int32 i = 0; i < AHNumLimbs; ++i)
+    {
+        if (Pieces[i].bGone)
+        {
+            bAny = true;
+            Pieces[i].Since += DeltaTime;
+            Bleed(static_cast<EAHLimb>(i), DeltaTime);
+            Grow(static_cast<EAHLimb>(i), DeltaTime);
+        }
+    }
+    if (!bAny)
+    {
+        SetComponentTickEnabled(false);
+    }
+}
+
+// ------------------------------------------------------------------ the bit that came off
+
+AAHTornLimb::AAHTornLimb()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    Mesh = CreateDefaultSubobject<UAHLimbMeshComponent>(TEXT("Limb"));
+    RootComponent = Mesh;
+    Mesh->SetDisablePostProcessBlueprint(true);
+    Mesh->SetGenerateOverlapEvents(false);
+    Mesh->SetCanEverAffectNavigation(false);
+    Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+}
+
+AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity)
+{
+    UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+    USkeletalMesh* Parts = AHLimbs::Parts();
+    if (!World || !From || !Parts || L == EAHLimb::None)
+    {
+        return nullptr;
+    }
+    const FTransform At = From->GetComponentTransform();
+    AAHTornLimb* Limb = World->SpawnActorDeferred<AAHTornLimb>(StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!Limb)
+    {
+        return nullptr;
+    }
+    Limb->Limb = L;
+    UAHLimbMeshComponent* M = Limb->Mesh;
+    M->SetSkeletalMeshAsset(Parts);
+    if (UPhysicsAsset* Bodies = From->GetPhysicsAsset())
+    {
+        M->SetPhysicsAsset(Bodies);
+    }
+    M->SetAnimInstanceClass(UAHPoseCopyAnimInstance::StaticClass());
+    M->TakePose(From);
+    Limb->FinishSpawning(At);
+
+    AHLimbs::SetSkin(M, Skin);
+    AHLimbs::ShowLimb(M, L, bOuterGone, true, true);
+    M->SetOverlayMaterial(From->GetOverlayMaterial());
+    M->TickAnimation(0.f, false);
+    M->RefreshBoneTransforms();
+    M->UpdateKinematicBonesToAnim(M->GetComponentSpaceTransforms(), ETeleportType::ResetPhysics, true);
+
+    // Only this limb's bodies exist as far as the world is concerned; the joint to the rest of him is what broke
+    M->SetCollisionProfileName(TEXT("Ragdoll"));
+    M->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+    M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    Limb->Root = AHLimbs::BoneAbove(L);
+    if (!M->GetBodyInstance(Limb->Root))
+    {
+        Limb->Root = AHLimbs::BoneBelow(L);
+    }
+    for (int32 i = 0; i < M->Bodies.Num(); ++i)
+    {
+        FBodyInstance* Body = M->Bodies[i];
+        const FName Bone = Body && Body->GetBodySetup() ? Body->GetBodySetup()->BoneName : NAME_None;
+        const bool bMine = Bone == Limb->Root || M->BoneIsChildOf(Bone, Limb->Root);
+        if (Body && !bMine)
+        {
+            Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+    }
+    M->SetAllBodiesBelowSimulatePhysics(Limb->Root, true, true);
+    M->SetAllBodiesBelowPhysicsBlendWeight(Limb->Root, 1.f, false, true);
+    M->bBlendPhysics = true;
+    M->BreakConstraint(FVector::ZeroVector, M->GetSocketLocation(Limb->Root), Limb->Root);
+    M->SetNotifyRigidBodyCollision(true);
+    M->OnComponentHit.AddDynamic(Limb, &AAHTornLimb::OnHit);
+    M->SetAllPhysicsLinearVelocity(Velocity);
+    for (FBodyInstance* Body : M->Bodies)
+    {
+        if (Body && Body->IsInstanceSimulatingPhysics())
+        {
+            Body->LinearDamping = 0.1f;
+            Body->AngularDamping = 1.5f;
+            Body->UpdateDampingProperties();
+        }
+    }
+    Limb->Grip = AHLimbs::IsArm(L) ? (AHLimbs::IsLeft(L) ? TEXT("lowerarm_l") : TEXT("lowerarm_r")) : (AHLimbs::IsLeft(L) ? TEXT("calf_l") : TEXT("calf_r"));
+    if (bOuterGone)
+    {
+        Limb->Grip = Limb->Root;
+    }
+    Limb->SetLifeSpan(180.f);
+    return Limb;
+}
+
+FVector AAHTornLimb::GetGripPoint() const
+{
+    const FName End = AHLimbs::BoneBelow(AHLimbs::IsUpper(Limb) && Grip != Root ? AHLimbs::Other(Limb) : Limb);
+    return FMath::Lerp(Mesh->GetSocketLocation(Grip), Mesh->GetSocketLocation(End), 0.84f);
+}
+
+FVector AAHTornLimb::GetAxis() const
+{
+    return (Mesh->GetSocketLocation(Grip) - GetGripPoint()).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+}
+
+void AAHTornLimb::SetHeld(bool bNow)
+{
+    bHeld = bNow;
+    SetLifeSpan(bNow ? 0.f : 180.f);
+    Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+}
+
+void AAHTornLimb::Throw(const FVector& Velocity, AActor* By)
+{
+    ThrownBy = By;
+    ThrownAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+    Mesh->SetAllPhysicsLinearVelocity(Velocity);
+    Mesh->SetAllPhysicsAngularVelocityInDegrees(FVector::CrossProduct(FVector::UpVector, Velocity.GetSafeNormal()) * FMath::FRandRange(500.f, 900.f));
+    Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+}
+
+void AAHTornLimb::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const float Speed = static_cast<float>(Mesh->GetPhysicsLinearVelocity(Grip).Size());
+    if (Now - LastThud < 0.22f || Speed < 90.f)
+    {
+        return;
+    }
+    LastThud = Now;
+    const float Hard = FMath::Clamp(Speed / 700.f, 0.1f, 1.f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, Hit.ImpactPoint, Hard, 2000.f);
+    if (UAHFxComponent* Out = Fx(this))
+    {
+        Out->Blood(Hit.ImpactPoint, Hit.ImpactNormal * 90.f, 3, 0.9f);
+    }
+    if (AEnemy* Enemy = Cast<AEnemy>(OtherActor))
+    {
+        if (Now - ThrownAt < 2.f)
+        {
+            UGameplayStatics::ApplyPointDamage(Enemy, ThrownDamage * Hard * (AHLimbs::IsArm(Limb) ? 1.f : 1.6f), Mesh->GetPhysicsLinearVelocity(Grip).GetSafeNormal(), Hit,
+                nullptr, ThrownBy.Get(), UDamageType::StaticClass());
+            Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+        }
+        return;
+    }
+    if (!bHeld)
+    {
+        // They come to look. That's what it's for.
+        AEnemy::ReportNoise(this, Hit.ImpactPoint, FMath::Lerp(250.f, 1500.f, Hard), ThrownBy.Get());
+    }
+}
+
+void AAHTornLimb::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    Age += DeltaTime;
+    NextDrip -= DeltaTime;
+    if (Age < 14.f && NextDrip <= 0.f)
+    {
+        FVector Point, Dir;
+        if (UAHFxComponent* Out = Fx(this); Out && AHLimbs::Where(Mesh, Limb, Point, Dir))
+        {
+            Out->Blood(Point - Dir * 2.f, Dir * -FMath::Lerp(80.f, 8.f, FMath::Min(Age / 3.f, 1.f)), Age < 1.5f ? 3 : 1, 0.5f);
+        }
+        NextDrip = FMath::Lerp(0.12f, 1.6f, FMath::Min(Age / 10.f, 1.f)) * FMath::FRandRange(0.7f, 1.4f);
+    }
+    // the nerves haven't been told yet
+    NextTwitch -= DeltaTime;
+    if (Age < 26.f && NextTwitch <= 0.f)
+    {
+        NextTwitch = FMath::FRandRange(0.25f, 1.1f) * FMath::Lerp(1.f, 4.f, Age / 26.f);
+        const float K = FMath::Lerp(1.f, 0.35f, Age / 26.f);
+        const FName Tip = AHLimbs::BoneBelow(AHLimbs::IsUpper(Limb) ? AHLimbs::Other(Limb) : Limb);
+        if (Mesh->GetBodyInstance(Tip))
+        {
+            Mesh->AddAngularImpulseInDegrees(FMath::VRand() * 700.f * K, Tip, true);
+            Mesh->AddImpulse(FVector(0.f, 0.f, 45.f * K) + FMath::VRand() * 25.f * K, Tip, true);
+        }
+    }
+}

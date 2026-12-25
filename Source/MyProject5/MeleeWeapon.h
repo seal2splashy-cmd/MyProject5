@@ -131,6 +131,9 @@ public:
 	/** 0..1: how freely the hands may sit round the handle to keep the wrists straight (a pipe: anywhere; an axe: near its edge). */
 	float GetGripSlip() const { return GripSlip; }
 
+	/** How well it goes through an arm or a leg: 0 doesn't (a pipe), 1 a machete, more for an axe. */
+	float GetSever() const { return Sever; }
+
 	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
 	virtual bool IsUnarmed() const { return false; }
 	/** 0..1: how far this elbow is swung up and out (a hook; 0 = hanging by the ribs). */
@@ -153,6 +156,9 @@ public:
 	FOnMeleeImpact OnMeleeImpact;
 
 protected:
+	UPROPERTY(EditAnywhere, Category = "Melee")
+	float Sever = 0.f;
+
 	virtual void BeginPlay() override;
 
 	/**

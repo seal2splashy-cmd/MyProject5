@@ -133,6 +133,7 @@ AMeleeCrowbar::AMeleeCrowbar()
 
 AMeleeMachete::AMeleeMachete()
 {
+	Sever = 1.f;
 	using namespace MeleeLook;
 
 	DisplayName = TEXT("Machete");
@@ -176,6 +177,7 @@ AMeleeMachete::AMeleeMachete()
 
 AMeleeFireAxe::AMeleeFireAxe()
 {
+	Sever = 1.5f;
 	using namespace MeleeLook;
 
 	DisplayName = TEXT("Fire Axe");

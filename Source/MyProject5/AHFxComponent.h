@@ -32,6 +32,9 @@ public:
 	void Sparks(const FVector& Loc, const FVector& Normal, int32 Count, float Speed,
 		const FLinearColor& Glow = FLinearColor(6.f, 2.6f, 0.7f));
 
+	/** Blood: Count drops leaving Loc at about Vel (cm/s), spreading by Spread (0 a jet, 1 all over the place). They fall, and mark what they land on. */
+	void Blood(const FVector& Loc, const FVector& Vel, int32 Count, float Spread);
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	UPROPERTY(EditAnywhere, Category = "FX")
@@ -39,6 +42,16 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "FX")
 	TSoftObjectPtr<UMaterialInterface> SparkMaterial;
+
+	UPROPERTY(EditAnywhere, Category = "FX")
+	TSoftObjectPtr<UMaterialInterface> BloodMaterial;
+
+	/** What a drop leaves behind (one of these at random). */
+	UPROPERTY(EditAnywhere, Category = "FX")
+	TArray<TSoftObjectPtr<UMaterialInterface>> BloodMarks;
+
+	UPROPERTY(EditAnywhere, Category = "FX", meta = (ClampMin = 1, ClampMax = 256))
+	int32 MaxDrops = 90;
 
 	UPROPERTY(EditAnywhere, Category = "FX", meta = (ClampMin = 1, ClampMax = 64))
 	int32 MaxPuffs = 24;
@@ -54,6 +67,7 @@ public:
 	float PuffRise = 12.f;
 
 private:
+	enum class EKind : uint8 { Puff, Spark, Blood };
 	struct FPiece
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
@@ -62,12 +76,14 @@ private:
 		float Age = 0.f, Life = 1.f, Size0 = 1.f, Size1 = 1.f, Opacity = 1.f, Spin = 0.f, Roll = 0.f;
 		bool bActive = false;
 	};
-	TArray<FPiece> Puffs, SparkPieces;
-	int32 NextPuff = 0, NextSpark = 0;
+	TArray<FPiece> Puffs, SparkPieces, Drops;
+	int32 NextPuff = 0, NextSpark = 0, NextDrop = 0;
+	float MarkBudget = 0.f;      // decals are dear: a few a second
+	void TickDrops(float Dt);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Owned;
 
 	UStaticMeshComponent* MakePiece(UStaticMesh* Mesh, UMaterialInterface* Mat, UMaterialInstanceDynamic*& OutMID);
-	FPiece* Take(TArray<FPiece>& Pool, int32& Next, int32 Max, bool bSpark);
+	FPiece* Take(TArray<FPiece>& Pool, int32& Next, int32 Max, EKind Kind);
 };

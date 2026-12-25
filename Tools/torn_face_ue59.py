@@ -224,4 +224,5 @@ def bring_in():
     log("bounds %s %s" % (b.origin, b.box_extent))
 
 
-{"export": export, "import": bring_in}[sys.argv[1] if len(sys.argv) > 1 else "import"]()
+if __name__ == "__main__":
+    {"export": export, "import": bring_in}[sys.argv[1] if len(sys.argv) > 1 else "import"]()

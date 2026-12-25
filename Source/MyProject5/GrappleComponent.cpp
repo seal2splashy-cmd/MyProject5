@@ -3,6 +3,7 @@
 #include "GrappleComponent.h"
 
 #include "AGun.h"
+#include "AHLimbs.h"
 #include "MeleeCombatComponent.h"
 #include "MeleeWeapon.h"
 #include "MyFPSPawn.h"
@@ -60,6 +61,10 @@ UCameraComponent* UGrappleComponent::GetCamera() const
 
 FVector UGrappleComponent::GrabPoint(const FGrab& G) const
 {
+	if (const AAHTornLimb* Limb = G.Limb.Get())
+	{
+		return Limb->GetGripPoint();
+	}
 	const AEnemy* Enemy = G.Enemy.Get();
 	const USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
 	if (!Skel || G.Bone.IsNone())
@@ -109,6 +114,14 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 		for (const FSpot& S : Spots)
 		{
 			if (S.bDownOnly && !bLow) continue;
+			// nothing to hold where there's nothing
+			const bool bArm = S.Zone == EAHHitZone::ArmL || S.Zone == EAHHitZone::ArmR, bLeg = S.Zone == EAHHitZone::LegL || S.Zone == EAHHitZone::LegR;
+			if (bArm || bLeg)
+			{
+				const bool bLeft = S.Zone == EAHHitZone::ArmL || S.Zone == EAHHitZone::LegL;
+				const bool bOuter = FString(S.Bone).StartsWith(TEXT("lowerarm")) || bLeg;
+				if (Enemy->HasLost(AHLimbs::Make(bArm, bLeft, !bOuter))) continue;
+			}
 			FGrab G;
 			G.Enemy = Enemy;
 			G.Zone = S.Zone;
@@ -134,6 +147,18 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 			Best = Score;
 			Out = G;
 		}
+	}
+	for (TActorIterator<AAHTornLimb> It(World); It; ++It)
+	{
+		FGrab G;
+		G.Limb = *It;
+		const FVector P = GrabPoint(G);
+		const float Dist = static_cast<float>(FVector::Dist(P, From));
+		const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(View, (P - Eye).GetSafeNormal())), -1.f, 1.f)));
+		const float Score = Off + Dist * 0.06f + 3.f;
+		if (Dist > FloorReach || Off > AimCone * 0.8f || Score >= Best) continue;
+		Best = Score;
+		Out = G;
 	}
 	return Best < 1.e8f;
 }
@@ -185,6 +210,10 @@ void UGrappleComponent::ReleaseGrab()
 	{
 		EndHold(true, false);
 	}
+	else if (Phase == EPhase::Carrying)
+	{
+		Drop(true);
+	}
 }
 
 void UGrappleComponent::LetGo()
@@ -193,6 +222,10 @@ void UGrappleComponent::LetGo()
 	if (Phase == EPhase::Holding)
 	{
 		EndHold(false, false);
+	}
+	if (Phase == EPhase::Carrying)
+	{
+		Drop(false);
 	}
 	Phase = EPhase::Idle;
 }
@@ -273,6 +306,10 @@ float UGrappleComponent::GetMoveScale() const
 	{
 		return 0.8f;
 	}
+	if (bPulling && Torn > 0.f)
+	{
+		return 0.12f;       // feet planted
+	}
 	if (Phase != EPhase::Holding || !Held.IsValid())
 	{
 		return 1.f;
@@ -322,6 +359,12 @@ void UGrappleComponent::SetHandsBusy(bool bBusy)
 void UGrappleComponent::Latch()
 {
 	AMyFPSPawn* Pawn = GetPawn();
+	if (AAHTornLimb* Limb = Grab.Limb.Get())
+	{
+		Phase = EPhase::Idle;
+		Carry(Limb);
+		return;
+	}
 	AEnemy* Enemy = Grab.Enemy.Get();
 	USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
 	Phase = EPhase::Idle;
@@ -359,6 +402,9 @@ void UGrappleComponent::Latch()
 	CamVel = FVector::ZeroVector;
 	Steer = FVector2D::ZeroVector;
 	StuckTime = 0.f;
+	bPulling = false;
+	Torn = 0.f;
+	TearStage = 0;
 	Escape = bFromBehind || bReeling ? 0.f : 0.12f;
 	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
 	SlamUntil = -1.f;
@@ -388,6 +434,8 @@ void UGrappleComponent::EndHold(bool bThrow, bool bBrokeFree)
 	Phase = EPhase::Idle;
 	Cooldown = bBrokeFree ? 0.7f : 0.25f;
 	Held.Reset();
+	bPulling = false;
+	Torn = 0.f;
 	SetHandsBusy(false);
 	if (!Enemy || !Pawn)
 	{
@@ -476,7 +524,7 @@ void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 	if (Phase == EPhase::Reaching)
 	{
-		if (!Grab.Enemy.IsValid() || !Grab.Enemy->CanBeGrabbed())
+		if (!Grab.Limb.IsValid() && (!Grab.Enemy.IsValid() || !Grab.Enemy->CanBeGrabbed()))
 		{
 			Phase = EPhase::Idle;
 			return;
@@ -491,7 +539,7 @@ void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		{
 			const FVector From = Cam->GetComponentTransform().TransformPosition(Shoulder);
 			const float Dist = static_cast<float>(FVector::Dist(GrabPoint(Grab), From));
-			const bool bLow = Grab.Enemy->IsDead() || Grab.Enemy->GetBodyState() != EAHBodyState::Animated || Grab.Enemy->IsLying();
+			const bool bLow = Grab.Limb.IsValid() || Grab.Enemy->IsDead() || Grab.Enemy->GetBodyState() != EAHBodyState::Animated || Grab.Enemy->IsLying();
 			if (Dist <= (bLow ? FloorReach : ArmReach + 26.f))
 			{
 				Latch();
@@ -506,6 +554,11 @@ void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		return;
 	}
 
+	if (Phase == EPhase::Carrying)
+	{
+		TickCarrying(Dt);
+		return;
+	}
 	TickHolding(Dt);
 }
 
@@ -536,6 +589,12 @@ void UGrappleComponent::TickHolding(float Dt)
 	}
 	const FVector2D Reach2 = Steer;
 	FVector Local = HoldOffset() + FVector(-0.12f * static_cast<float>(Reach2.Size()), Reach2.X, Reach2.Y);
+	if (Torn > 0.f)
+	{
+		// both arms and your back into it: in to your chest and away to the side
+		const float Shake = FMath::PerlinNoise1D(Now * 13.f) * Torn;
+		Local += FVector(-17.f * Torn + 2.5f * Shake, -7.f * Torn + 2.f * Shake, 6.f * Torn + 2.f * FMath::PerlinNoise1D(Now * 11.f + 40.f) * Torn);
+	}
 	FVector Target = bSlam ? From + SlamDir * (ArmReach + 14.f) : Xf.TransformPosition(Local);
 	const FVector Arm = Target - From;
 	const float MaxArm = ArmReach + (bSlam ? 14.f : 4.f);   // the shoulder comes round with a slam
@@ -621,6 +680,12 @@ void UGrappleComponent::TickHolding(float Dt)
 	{
 		EndHold(true, false);
 		return;
+	}
+
+	TickPull(Dt);
+	if (Phase != EPhase::Holding)
+	{
+		return;     // it came off
 	}
 
 	// ---- how long you can keep this up
@@ -711,6 +776,24 @@ void UGrappleComponent::OnBodySlammed(AEnemy* Enemy, const FHitResult& Hit, floa
 bool UGrappleComponent::GetHand(FAHGrabHand& Out) const
 {
 	const UCameraComponent* Cam = GetCamera();
+	const AAHTornLimb* Limb = Phase == EPhase::Carrying ? Carried.Get() : (Phase == EPhase::Reaching ? Grab.Limb.Get() : nullptr);
+	if (Limb && Cam)
+	{
+		const FTransform View = Cam->GetComponentTransform();
+		const float T = Phase == EPhase::Reaching ? FMath::Clamp(ReachTime / FMath::Max(ReachSeconds, 0.05f), 0.f, 1.f) : 1.f;
+		Out.Centre = Phase == EPhase::Carrying ? Limb->GetGripPoint() : HandPos;
+		Out.PalmDir = (Out.Centre - View.TransformPosition(Shoulder)).GetSafeNormal(UE_SMALL_NUMBER, View.GetUnitAxis(EAxis::X));
+		Out.LimbAxis = Limb->GetAxis();
+		if (FVector::DotProduct(Out.LimbAxis, View.GetUnitAxis(EAxis::Z)) < 0.f)
+		{
+			Out.LimbAxis = -Out.LimbAxis;
+		}
+		Out.HandDir = FVector::CrossProduct(Out.PalmDir, Out.LimbAxis).GetSafeNormal(UE_SMALL_NUMBER, View.GetUnitAxis(EAxis::Z));
+		Out.Radius = AHLimbs::IsArm(Limb->GetLimb()) ? 3.f : 4.f;
+		Out.Curl = 0.8f * T;
+		Out.bCylinder = T >= 1.f;
+		return true;
+	}
 	const AEnemy* Enemy = Phase == EPhase::Holding ? Held.Get() : Grab.Enemy.Get();
 	const USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
 	if (Phase == EPhase::Idle || !Cam || !Skel)
@@ -783,11 +866,218 @@ FString UGrappleComponent::GetPrompt() const
 {
 	if (Phase == EPhase::Holding)
 	{
+		if (CanPull())
+		{
+			return bPulling ? TEXT("Pull") : TEXT("Hold LMB: pull it off   RMB: swing   let go: drop");
+		}
 		return bSteering ? TEXT("Move mouse: swing   LMB: slam   let go: throw") : TEXT("RMB: swing   LMB: hit   let go: drop");
+	}
+	if (Phase == EPhase::Carrying)
+	{
+		return TEXT("Let go: throw");
+	}
+	if (Phase == EPhase::Idle && Candidate.Limb.IsValid())
+	{
+		return AHLimbs::IsArm(Candidate.Limb->GetLimb()) ? TEXT("[V]  Pick up the arm") : TEXT("[V]  Pick up the leg");
 	}
 	if (Phase == EPhase::Idle && Candidate.Enemy.IsValid())
 	{
 		return FString::Printf(TEXT("[V]  Grab %s"), AEnemy::ZoneName(Candidate.Zone));
 	}
 	return FString();
+}
+
+// ------------------------------------------------------------------ taking pieces off
+
+bool UGrappleComponent::CanPull() const
+{
+	const AMyFPSPawn* Pawn = GetPawn();
+	const AEnemy* Enemy = Held.Get();
+	if (Phase != EPhase::Holding || !Pawn || !Enemy || bSteering)
+	{
+		return false;
+	}
+	const UMeleeCombatComponent* Melee = Pawn->GetMelee();
+	const bool bFree = Pawn->IsMeleeEquipped() ? (Melee && Melee->GetWeapon() && Melee->GetWeapon()->IsUnarmed()) : Pawn->GetCurrentGun() == nullptr;
+	const bool bArm = Grab.Zone == EAHHitZone::ArmL || Grab.Zone == EAHHitZone::ArmR, bLeg = Grab.Zone == EAHHitZone::LegL || Grab.Zone == EAHHitZone::LegR;
+	const bool bLeft = Grab.Zone == EAHHitZone::ArmL || Grab.Zone == EAHHitZone::LegL;
+	return bFree && (bArm || bLeg) && Enemy->CanLose(AHLimbs::Make(bArm, bLeft, true));
+}
+
+bool UGrappleComponent::PressPull()
+{
+	if (!CanPull())
+	{
+		return false;
+	}
+	bPulling = true;
+	return true;
+}
+
+void UGrappleComponent::TickPull(float Dt)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	AEnemy* Enemy = Held.Get();
+	const UCameraComponent* Cam = GetCamera();
+	USkeletalMeshComponent* Skel = Enemy ? Enemy->GetMesh() : nullptr;
+	if (!Pawn || !Skel || !Cam)
+	{
+		return;
+	}
+	if (!bPulling || !CanPull() || Pawn->GetStamina() < 2.f)
+	{
+		bPulling = false;
+		Torn = FMath::Max(0.f, Torn - Dt * 0.9f);
+		if (Torn <= 0.f)
+		{
+			TearStage = 0;
+		}
+		return;
+	}
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	const bool bArm = Grab.Zone == EAHHitZone::ArmL || Grab.Zone == EAHHitZone::ArmR;
+	const bool bLeft = Grab.Zone == EAHHitZone::ArmL || Grab.Zone == EAHHitZone::LegL;
+	const bool bBroken = bArm ? Enemy->IsArmBroken(bLeft) : Enemy->IsLegBroken(bLeft);
+	const float Fresh = FMath::Lerp(0.55f, 1.f, Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f));
+	const float Need = (bArm ? TearArmSeconds : TearLegSeconds) * (bBroken ? 0.55f : 1.f) * (Enemy->IsDead() ? 0.75f : 1.f) / Fresh;
+	Torn += Dt / FMath::Max(Need, 0.2f);
+	Pawn->SpendStamina(TearStaminaPerSecond * Dt);
+	Escape = FMath::Max(0.f, Escape - Dt * 0.12f);       // it's got other things on its mind
+
+	// your boot (or your knee) goes in its ribs: what you pull one way, you push the other
+	const FName Chest = Enemy->FindBodyBone(TEXT("spine_04"));
+	if (!Chest.IsNone())
+	{
+		const FVector Away = (Skel->GetSocketLocation(Chest) - Pawn->GetActorLocation()).GetSafeNormal2D();
+		Skel->AddForce(Away * (900.f * Torn), Chest, true);
+	}
+
+	FVector Point = HandPos, Dir = FVector::DownVector;
+	const EAHLimb Upper = AHLimbs::Make(bArm, bLeft, true), Outer = AHLimbs::Make(bArm, bLeft, false);
+	// Pulled by the wrist it goes at the elbow; already broken, or held higher up, it goes near the shoulder
+	const bool bHigh = Enemy->HasLost(Outer) || bBroken || Grab.Bone.ToString().StartsWith(TEXT("upperarm"));
+	const EAHLimb At = bHigh ? Upper : Outer;
+	AHLimbs::Where(Skel, At, Point, Dir);
+
+	if (Now > NextStrain)
+	{
+		NextStrain = Now + FMath::FRandRange(0.10f, 0.24f);
+		Pawn->AddArmKick(FVector(FMath::FRandRange(-26.f, 6.f), FMath::FRandRange(-16.f, 16.f), FMath::FRandRange(-10.f, 14.f)) * (0.4f + Torn), FVector(FMath::FRandRange(-7.f, 7.f), FMath::FRandRange(-7.f, 7.f), FMath::FRandRange(-9.f, 9.f)) * (0.4f + Torn));
+		Pawn->AddViewKick(0.35f + 0.9f * Torn);
+		if (!Enemy->IsDead())
+		{
+			Enemy->AddStun(0.05f);
+		}
+	}
+	// skin first, then the joint, then all of it at once
+	if (TearStage == 0)
+	{
+		TearStage = 1;
+		AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Point, 1.f, 1500.f);
+	}
+	else if (TearStage == 1 && Torn > 0.34f)
+	{
+		TearStage = 2;
+		AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Flesh_Tear"), 4), Point, 0.55f, 1.25f, 1800.f);
+	}
+	else if (TearStage == 2 && Torn > 0.66f)
+	{
+		TearStage = 3;
+		AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, Point, 1.f, 2600.f);
+		Pawn->AddViewKick(3.f);
+	}
+	if (Torn < 1.f)
+	{
+		return;
+	}
+
+	const FVector Pull = (Pawn->GetActorLocation() - Skel->GetSocketLocation(Chest.IsNone() ? Grab.Bone : Chest)).GetSafeNormal2D() * 210.f + FVector(0.f, 0.f, 60.f);
+	TearStage = 0;
+	EndHold(false, false);
+	AAHTornLimb* Off = Enemy->TearOff(At, Pull, Pawn);
+	// all that pull with nothing on the end of it any more
+	Pawn->AddBodyPush(Pull.GetSafeNormal2D() * 240.f);
+	Pawn->AddArmKick(FVector(-85.f, -20.f, 25.f), FVector(-22.f, -10.f, 14.f));
+	Pawn->AddViewKick(5.f);
+	if (Off && bButton)
+	{
+		Carry(Off);
+	}
+}
+
+void UGrappleComponent::Carry(AAHTornLimb* Limb)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	UAHLimbMeshComponent* Mesh = Limb ? Limb->GetMesh() : nullptr;
+	if (!Pawn || !Mesh || !Handle || !Mesh->GetBodyInstance(Limb->GetGripBone()))
+	{
+		return;
+	}
+	Carried = Limb;
+	Limb->SetHeld(true);
+	HandPos = Limb->GetGripPoint();
+	HandVel = FVector::ZeroVector;
+	Handle->GrabComponentAtLocation(Mesh, Limb->GetGripBone(), HandPos);
+	Handle->SetTargetLocation(HandPos);
+	Phase = EPhase::Carrying;
+	SetHandsBusy(true);
+	AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, HandPos, 0.7f, 700.f);
+}
+
+void UGrappleComponent::TickCarrying(float Dt)
+{
+	const UCameraComponent* Cam = GetCamera();
+	const AAHTornLimb* Limb = Carried.Get();
+	if (!Limb || !Cam)
+	{
+		Drop(false);
+		return;
+	}
+	// a few kilos of dead weight: the hand gets there a little late, and it swings on the end of it
+	const FVector Want = Cam->GetComponentTransform().TransformPosition(FVector(43.f, -17.f, -23.f));
+	const float W = 2.f * UE_PI * 3.2f;
+	const int32 Steps = 4;
+	const float H = Dt / Steps;
+	for (int32 i = 0; i < Steps; ++i)
+	{
+		HandVel += ((Want - HandPos) * (W * W) - (HandVel - CamVel) * (2.f * 0.8f * W)) * H;
+		HandPos += HandVel * H;
+	}
+	if (FVector::DistSquared(HandPos, Want) > FMath::Square(60.f))
+	{
+		HandPos = Want;
+		HandVel = CamVel;
+	}
+	Handle->SetTargetLocation(HandPos);
+	if (FVector::DistSquared(Limb->GetGripPoint(), HandPos) > FMath::Square(70.f))
+	{
+		Drop(false);        // caught on something
+	}
+}
+
+void UGrappleComponent::Drop(bool bThrow)
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	const UCameraComponent* Cam = GetCamera();
+	AAHTornLimb* Limb = Carried.Get();
+	if (Handle)
+	{
+		Handle->ReleaseComponent();
+	}
+	Carried.Reset();
+	Phase = EPhase::Idle;
+	Cooldown = 0.3f;
+	SetHandsBusy(false);
+	if (!Limb)
+	{
+		return;
+	}
+	Limb->SetHeld(false);
+	if (bThrow && Pawn && Cam)
+	{
+		Limb->Throw(Cam->GetForwardVector() * LimbThrowSpeed + FVector(0.f, 0.f, 130.f) + CamVel * 0.6f, Pawn);
+		Pawn->AddArmKick(FVector(55.f, 12.f, 20.f), FVector(14.f, 0.f, 0.f));
+		Pawn->SpendStamina(5.f);
+		AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_Whoosh"), 2), HandPos, 0.6f, 0.8f, 900.f);
+	}
 }

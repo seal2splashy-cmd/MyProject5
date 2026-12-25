@@ -14,7 +14,10 @@
 #include "AEnemy.generated.h"
 
 class UAnimationAsset;
+class AAHTornLimb;
+class UAHLimbsComponent;
 class UAHMetaHumanBodyComponent;
+enum class EAHLimb : uint8;
 class UPhysicalAnimationComponent;
 
 /** Where on the body something landed (or which part a hand has hold of). */
@@ -142,6 +145,17 @@ public:
     bool IsBodyUpright() const;
     float GetAttackDamage() const { return AttackDamage; }
     bool IsArmBroken(bool bLeft) const { return bArmBroken[bLeft ? 0 : 1]; }
+    bool IsLegBroken(bool bLeft) const { return bLegBroken[bLeft ? 0 : 1]; }
+
+    // ---- Coming apart (AHLimbs.h, AEnemyLimbs.cpp) ----
+    /** Has this piece and could lose it. */
+    bool CanLose(EAHLimb Limb) const;
+    bool HasLost(EAHLimb Limb) const;
+    /** Takes an arm or a leg off. Pull: which way it goes (cm/s). By: whoever did it. Null if there's nothing there to take. */
+    AAHTornLimb* TearOff(EAHLimb Limb, const FVector& Pull, AActor* By);
+    /** One leg or none: it's staying on the floor until that grows back. */
+    bool CanStand() const;
+    UAHLimbsComponent* GetLimbs() const { return Limbs; }
 
 protected:
     virtual void BeginPlay() override;
@@ -415,6 +429,20 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Enemy|Animation")
     TSoftObjectPtr<UAnimationAsset> DyingAnim;
 
+    /** Which pieces of it are still on. */
+    UPROPERTY(VisibleAnywhere, Category = "Enemy|Body")
+    TObjectPtr<UAHLimbsComponent> Limbs;
+
+    /** Blade damage one arm / leg takes before it comes off. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float LimbSeverDamage = 24.f;
+
+    /** On the floor without its legs: how hard it drags itself along (cm/s a pull), and how often. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float DragSpeed = 175.f;
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float DragInterval = 0.85f;
+
     /** MetaHuman body (Husk / Rogue Operator) when one is assembled - visual only (AHMetaHumanBodyComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Enemy|Visual")
     TObjectPtr<UAHMetaHumanBodyComponent> HumanBody;
@@ -485,6 +513,15 @@ protected:
     TObjectPtr<UPhysicalAnimationComponent> Muscles;
 
     void TickBody(float DeltaTime);
+    void TickLimbs(float DeltaTime);
+    void DragAlong(float DeltaTime);
+    /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
+    void ApplyMissingLimbs();
+    /** A blade in an arm or a leg: does it go through? True if that took it off. */
+    bool Chop(EAHHitZone Zone, float Amount, float Sever, const FHitResult& Hit, const FVector& Dir, AActor* By);
+    float ChopInjury[4] = { 0.f, 0.f, 0.f, 0.f };     // arm l, arm r, leg l, leg r
+    float NextDrag = 0.f;
+    int32 DragSide = 0;
     void ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool bMelee);
     bool StartBodyPhysics();
     void BeginGetUp(bool bStanding);

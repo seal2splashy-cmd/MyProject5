@@ -10,6 +10,8 @@
 //
 // V or middle mouse (hold) = reach and grab, let go = drop it, or throw it if it's moving.
 // While holding: right mouse + move = swing it, left mouse while swinging = slam, left mouse = hit it.
+// Holding an arm or a leg with nothing in the other hand: hold left mouse to pull it off (AHLimbs.h). It stays in your
+// hand; let go to throw it, and whatever hears it land goes to look. Limbs on the floor can be picked up the same way.
 
 #pragma once
 
@@ -18,6 +20,7 @@
 #include "AEnemy.h"
 #include "GrappleComponent.generated.h"
 
+class AAHTornLimb;
 class AMyFPSPawn;
 class UCameraComponent;
 class UPhysicsHandleComponent;
@@ -53,6 +56,17 @@ public:
 	void SetSteering(bool bOn);
 	UFUNCTION(BlueprintCallable, Category = "Grapple")
 	void Slam();
+	/** Both hands on an arm or a leg, and pull. False if that isn't what's in your hand (or the other one is full). */
+	bool PressPull();
+	void ReleasePull() { bPulling = false; }
+	/** 0..1: how nearly it's off. */
+	float GetTorn01() const { return Torn; }
+	/** Carrying an arm or a leg about. */
+	bool IsCarrying() const { return Phase == EPhase::Carrying; }
+	/** That hand has something in it. */
+	bool IsBusy() const { return IsHolding() || IsCarrying(); }
+	AAHTornLimb* GetCarried() const { return Carried.Get(); }
+
 	/** Drops whatever it has without throwing it (death, being grabbed yourself, level change). */
 	void LetGo();
 
@@ -175,17 +189,30 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Grapple|Hold")
 	float SteerRadius = 55.f;
 
+	/** Seconds of pulling to take an arm / a leg off something that still wants it. Broken or dead: about half. */
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float TearArmSeconds = 1.7f;
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float TearLegSeconds = 2.6f;
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float TearStaminaPerSecond = 13.f;
+
+	/** How hard you throw an arm (cm/s). */
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float LimbThrowSpeed = 820.f;
+
 	/** Let go faster than this (cm/s, relative to you) and it's a throw. */
 	UPROPERTY(EditAnywhere, Category = "Grapple|Hold")
 	float ThrowSpeed = 170.f;
 
 private:
-	enum class EPhase : uint8 { Idle, Reaching, Holding };
+	enum class EPhase : uint8 { Idle, Reaching, Holding, Carrying };
 	EPhase Phase = EPhase::Idle;
 
 	struct FGrab
 	{
 		TWeakObjectPtr<AEnemy> Enemy;
+		TWeakObjectPtr<AAHTornLimb> Limb;  // ...or a limb on the floor
 		EAHHitZone Zone = EAHHitZone::None;
 		FName Bone;        // where the hand goes
 		FName Next;        // the bone after it (limb direction, or the head above a neck)
@@ -200,6 +227,11 @@ private:
 	void EndHold(bool bThrow, bool bBrokeFree);
 	void TickHolding(float Dt);
 	void SetHandsBusy(bool bBusy);
+	bool CanPull() const;
+	void TickPull(float Dt);
+	void Carry(AAHTornLimb* Limb);
+	void TickCarrying(float Dt);
+	void Drop(bool bThrow);
 	FVector HoldOffset() const;
 	float PullNewtons() const;
 
@@ -221,6 +253,12 @@ private:
 	bool bSteering = false;
 	bool bButton = false;
 	bool bFromBehind = false;
+
+	TWeakObjectPtr<AAHTornLimb> Carried;
+	bool bPulling = false;
+	float Torn = 0.f;
+	float NextStrain = 0.f;
+	int32 TearStage = 0;
 
 	float ReachTime = 0.f;
 	float Escape = 0.f;

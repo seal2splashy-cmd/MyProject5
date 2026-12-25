@@ -1,4 +1,5 @@
 #include "AHFxComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -17,6 +18,11 @@ UAHFxComponent::UAHFxComponent()
 	bAutoActivate = true;   // after the camera has moved: sprites face it
 	PuffMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_SmokePuff.M_AH_SmokePuff")));
 	SparkMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_Spark.M_AH_Spark")));
+	BloodMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/M_AH_BloodDrop.M_AH_BloodDrop")));
+	for (const TCHAR* Mark : { TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Drops.MI_AH_Blood_Drops"), TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Spatter.MI_AH_Blood_Spatter") })
+	{
+		BloodMarks.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(Mark)));
+	}
 }
 
 UStaticMeshComponent* UAHFxComponent::MakePiece(UStaticMesh* Mesh, UMaterialInterface* Mat, UMaterialInstanceDynamic*& OutMID)
@@ -42,7 +48,7 @@ UStaticMeshComponent* UAHFxComponent::MakePiece(UStaticMesh* Mesh, UMaterialInte
 	return C;
 }
 
-UAHFxComponent::FPiece* UAHFxComponent::Take(TArray<FPiece>& Pool, int32& Next, int32 Max, bool bSpark)
+UAHFxComponent::FPiece* UAHFxComponent::Take(TArray<FPiece>& Pool, int32& Next, int32 Max, EKind Kind)
 {
 	for (FPiece& P : Pool)
 	{
@@ -53,8 +59,9 @@ UAHFxComponent::FPiece* UAHFxComponent::Take(TArray<FPiece>& Pool, int32& Next, 
 	}
 	if (Pool.Num() < Max)
 	{
-		UMaterialInterface* Mat = bSpark ? SparkMaterial.LoadSynchronous() : PuffMaterial.LoadSynchronous();
-		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, bSpark ? TEXT("/Engine/BasicShapes/Cube.Cube") : TEXT("/Engine/BasicShapes/Plane.Plane"));
+		UMaterialInterface* Mat = (Kind == EKind::Spark ? SparkMaterial : Kind == EKind::Blood ? BloodMaterial : PuffMaterial).LoadSynchronous();
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Kind == EKind::Spark ? TEXT("/Engine/BasicShapes/Cube.Cube")
+			: Kind == EKind::Blood ? TEXT("/Engine/BasicShapes/Sphere.Sphere") : TEXT("/Engine/BasicShapes/Plane.Plane"));
 		UMaterialInstanceDynamic* MID = nullptr;
 		if (UStaticMeshComponent* C = MakePiece(Mesh, Mat, MID))
 		{
@@ -76,7 +83,7 @@ UAHFxComponent::FPiece* UAHFxComponent::Take(TArray<FPiece>& Pool, int32& Next, 
 
 void UAHFxComponent::Puff(const FVector& Loc, const FVector& Vel, float Size0, float Size1, float Life, float Opacity, const FLinearColor& Tint)
 {
-	FPiece* P = Take(Puffs, NextPuff, MaxPuffs, false);
+	FPiece* P = Take(Puffs, NextPuff, MaxPuffs, EKind::Puff);
 	if (!P)
 	{
 		return;
@@ -109,7 +116,7 @@ void UAHFxComponent::Sparks(const FVector& Loc, const FVector& Normal, int32 Cou
 	const FVector N = Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 	for (int32 i = 0; i < Count; ++i)
 	{
-		FPiece* P = Take(SparkPieces, NextSpark, MaxSparks, true);
+		FPiece* P = Take(SparkPieces, NextSpark, MaxSparks, EKind::Spark);
 		if (!P)
 		{
 			return;
@@ -132,10 +139,80 @@ void UAHFxComponent::Sparks(const FVector& Loc, const FVector& Normal, int32 Cou
 	}
 }
 
+void UAHFxComponent::Blood(const FVector& Loc, const FVector& Vel, int32 Count, float Spread)
+{
+	const float Speed = static_cast<float>(Vel.Size());
+	const FVector Way = Vel.GetSafeNormal(UE_SMALL_NUMBER, FVector::DownVector);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		FPiece* P = Take(Drops, NextDrop, MaxDrops, EKind::Blood);
+		if (!P)
+		{
+			return;
+		}
+		P->Pos = Loc + FMath::VRand() * 0.8f;
+		P->Vel = FMath::VRandCone(Way, FMath::DegreesToRadians(8.f + 80.f * Spread)) * Speed * FMath::FRandRange(0.45f, 1.15f) + FMath::VRand() * 12.f;
+		P->Age = 0.f;
+		P->Life = 2.5f;
+		// most of a spray is mist you hardly see, with a few heavy drops in it
+		P->Size0 = FMath::Lerp(0.16f, 0.85f, FMath::Pow(FMath::FRand(), 2.6f));
+		P->bActive = true;
+		if (UStaticMeshComponent* C = P->Comp.Get())
+		{
+			C->SetWorldLocation(P->Pos);
+			C->SetVisibility(true);
+		}
+	}
+}
+
+void UAHFxComponent::TickDrops(float Dt)
+{
+	UWorld* World = GetWorld();
+	MarkBudget = FMath::Min(MarkBudget + Dt * 14.f, 9.f);
+	for (FPiece& P : Drops)
+	{
+		if (!P.bActive)
+		{
+			continue;
+		}
+		UStaticMeshComponent* C = P.Comp.Get();
+		P.Age += Dt;
+		const FVector From = P.Pos;
+		P.Vel += FVector(0.f, 0.f, -980.f) * Dt;
+		P.Vel *= FMath::Exp(-(0.25f / P.Size0) * Dt);      // small drops stop in the air, big ones don't notice it
+		P.Pos += P.Vel * Dt;
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(BloodDrop), false, GetOwner());
+		FCollisionObjectQueryParams Solid(ECC_WorldStatic);
+		const bool bLanded = World && World->LineTraceSingleByObjectType(Hit, From, P.Pos + P.Vel.GetSafeNormal() * 0.5f, Solid, Q);
+		if (!C || bLanded || P.Age >= P.Life)
+		{
+			P.bActive = false;
+			if (C) { C->SetVisibility(false); }
+			if (bLanded && P.Size0 > 0.3f && MarkBudget >= 1.f && BloodMarks.Num() > 0)
+			{
+				MarkBudget -= 1.f;
+				const int32 Which = P.Vel.Size() > 260.f ? BloodMarks.Num() - 1 : 0;
+				const float Size = P.Size0 * FMath::FRandRange(6.f, 12.f) * (Which > 0 ? 1.5f : 1.f);
+				const FRotator R = (-Hit.ImpactNormal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
+				if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(World, BloodMarks[Which].LoadSynchronous(), FVector(4.f, Size, Size), Hit.ImpactPoint, R, 150.f))
+				{
+					D->SetFadeScreenSize(0.002f);
+				}
+			}
+			continue;
+		}
+		const float Stretch = 1.f + FMath::Min(static_cast<float>(P.Vel.Size()) * 0.006f, 3.5f);     // what a drop looks like at this speed
+		C->SetWorldLocationAndRotation(P.Pos, FRotationMatrix::MakeFromX(P.Vel.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)).ToQuat());
+		C->SetWorldScale3D(FVector(P.Size0 * Stretch, P.Size0 / FMath::Sqrt(Stretch), P.Size0 / FMath::Sqrt(Stretch)) * 0.01f);
+	}
+}
+
 void UAHFxComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+	TickDrops(Dt);
 	FVector CamLoc = FVector::ZeroVector;
 	if (APlayerCameraManager* PCM = UGameplayStatics::GetPlayerCameraManager(this, 0))
 	{

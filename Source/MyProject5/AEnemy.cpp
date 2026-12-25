@@ -2,6 +2,7 @@
 // [Rebuilt Oct 2026 from coursework excerpts; senses, hearing, Search and NavMesh added Nov 2026]
 
 #include "AEnemy.h"
+#include "AHLimbs.h"
 #include "AHMetaHumanBodyComponent.h"
 #include "AHMetaHumanSetup.h"
 #include "Animation/AnimSequence.h"
@@ -60,6 +61,7 @@ AEnemy::AEnemy()
 
     // Visual only: puts a MetaHuman body on GetMesh() in BeginPlay if one is assembled
     HumanBody = CreateDefaultSubobject<UAHMetaHumanBodyComponent>(TEXT("HumanBody"));
+    Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
 }
 
 void AEnemy::BeginPlay()
@@ -95,6 +97,7 @@ void AEnemy::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
+    TickLimbs(DeltaTime);
     TickBody(DeltaTime);   // held, thrown, down or getting up (corpses too: you can drag them)
     if (bDead || BodyState != EAHBodyState::Animated) return;
 
@@ -888,7 +891,8 @@ void AEnemy::PerformAttack()
     if (!PlayerPawn) return;
 
     // every broken arm is an arm it can't hit you with
-    const float Blow = AttackDamage * (bArmBroken[0] ? 0.6f : 1.f) * (bArmBroken[1] ? 0.6f : 1.f);
+    const float Blow = AttackDamage * (bArmBroken[0] ? 0.6f : 1.f) * (bArmBroken[1] ? 0.6f : 1.f)
+        * (BodyState == EAHBodyState::Down ? 0.7f : 1.f);
     UGameplayStatics::ApplyDamage(PlayerPawn, Blow, GetController(), this, UDamageType::StaticClass());
     UE_LOG(LogTemp, Log, TEXT("%s hit the player for %.1f"), *GetName(), Blow);
 }
@@ -898,7 +902,17 @@ void AEnemy::PerformAttack()
 float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     AController* EventInstigator, AActor* DamageCauser)
 {
-    if (bDead) return 0.f;
+    const AMeleeWeapon* Blade = Cast<AMeleeWeapon>(DamageCauser);
+    if (bDead)
+    {
+        // A corpse still comes apart
+        if (Blade && Blade->GetSever() > 0.f && DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+        {
+            const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+            Chop(ResolveZone(Point.HitInfo, FVector(Point.ShotDirection)), DamageAmount * 1.5f, Blade->GetSever(), Point.HitInfo, FVector(Point.ShotDirection), DamageCauser->GetOwner());
+        }
+        return 0.f;
+    }
 
     // Which part of it was that?
     EAHHitZone Zone = EAHHitZone::None;
@@ -945,6 +959,11 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     else
     {
         Voice(TEXT("SW_Enemy_Hurt"), FMath::GetMappedRangeValueClamped(FVector2D(5.f, 40.f), FVector2D(0.5f, 1.f), DamageAmount), 2500.f);
+    }
+    if (Blade && Blade->GetSever() > 0.f && Zone != EAHHitZone::None
+        && Chop(Zone, DamageAmount, Blade->GetSever(), static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo, BlowDir, DamageCauser->GetOwner()))
+    {
+        return Applied;
     }
     if (CurrentHealth > 0.f && Zone != EAHHitZone::None)
     {
@@ -1032,6 +1051,7 @@ void AEnemy::EnableRagdoll()
         Skel->bBlendPhysics = true;
         Skel->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);   // a body on the floor never shoves your head
         bBodyPhysics = true;
+        ApplyMissingLimbs();
     }
 }
 

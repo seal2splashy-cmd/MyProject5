@@ -9,6 +9,7 @@
 // animated pose with a strength that follows how much fight it has left (MuscleTone). Stunned or dead = limp.
 
 #include "AEnemy.h"
+#include "AHLimbs.h"
 #include "AHMetaHumanBodyComponent.h"
 #include "GauntAnimInstance.h"
 #include "GrappleComponent.h"
@@ -282,7 +283,8 @@ void AEnemy::ApplyBrokenArms()
     for (int32 i = 0; i < 2; ++i)
     {
         const FName Arm = FindBodyBone(i == 0 ? FindBone({ TEXT("upperarm_l"), TEXT("LeftArm") }) : FindBone({ TEXT("upperarm_r"), TEXT("RightArm") }));
-        if (bArmBroken[i] && !Arm.IsNone() && ZoneFromBone(Arm) != EAHHitZone::Torso)
+        const bool bGone = !AHLimbs::Parts() ? false : HasLost(AHLimbs::Make(true, i == 0, false));      // what's left of that one still works
+        if (bArmBroken[i] && !bGone && !Arm.IsNone() && ZoneFromBone(Arm) != EAHHitZone::Torso)
         {
             Skel->SetAllBodiesBelowSimulatePhysics(Arm, true, true);
             Skel->SetAllBodiesBelowPhysicsBlendWeight(Arm, 1.f, false, true);
@@ -401,6 +403,7 @@ bool AEnemy::StartBodyPhysics()
     Skel->OnComponentHit.AddUniqueDynamic(this, &AEnemy::OnBodyHit);
     for (FVector& V : TrackedVel) V = FVector::ZeroVector;
     for (FVector& V : PeakVel) V = FVector::ZeroVector;
+    ApplyMissingLimbs();
     return true;
 }
 
@@ -468,7 +471,7 @@ void AEnemy::EndHeld(const FVector& ThrowVelocity, float DownSeconds, bool bReco
         SetLifeSpan(15.f);
         return;
     }
-    if (bRecover)
+    if (bRecover && CanStand())
     {
         BeginGetUp(true);
     }
@@ -662,6 +665,11 @@ void AEnemy::TickBody(float DeltaTime)
         return;
     }
 
+    if (BodyState == EAHBodyState::Down && !CanStand())
+    {
+        DragAlong(DeltaTime);
+        return;
+    }
     if (BodyState == EAHBodyState::Down && Now >= DownUntil && Stun < 0.35f)
     {
         // settled (or it has been rolling about long enough): get up
@@ -856,6 +864,7 @@ void AEnemy::BeginGetUp(bool bStanding)
     Skel->bBlendPhysics = false;
     Skel->SetCollisionProfileName(TEXT("CharacterMesh"));
     bBodyPhysics = false;
+    ApplyMissingLimbs();
 
     SetActorLocationAndRotation(Loc, Rot, false, nullptr, ETeleportType::TeleportPhysics);
     Skel->AttachToComponent(Cap, FAttachmentTransformRules::KeepWorldTransform);

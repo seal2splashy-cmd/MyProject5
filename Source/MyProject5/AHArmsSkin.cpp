@@ -4,6 +4,7 @@
 
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimNodeBase.h"
+#include "AHLimbs.h"
 #include "Engine/SkeletalMesh.h"
 #include "ReferenceSkeleton.h"
 
@@ -21,6 +22,10 @@ struct FAHPoseCopyProxy final : public FAnimInstanceProxy
 		if (const UAHArmsSkinComponent* Skin = Cast<UAHArmsSkinComponent>(Instance->GetSkelMeshComponent()))
 		{
 			Pose = Skin->GetWantedPose();
+		}
+		else if (const UAHLimbMeshComponent* Limb = Cast<UAHLimbMeshComponent>(Instance->GetSkelMeshComponent()))
+		{
+			Pose = Limb->Pose;
 		}
 	}
 

@@ -3,6 +3,7 @@
 #include "AHMetaHumanBodyComponent.h"
 
 #include "AEnemy.h"
+#include "AHLimbs.h"
 #include "AHMetaHumanSetup.h"
 #include "ASmartEnemy.h"
 #include "GauntAnimInstance.h"
@@ -76,6 +77,19 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 		return false;
 	}
 
+	// The same body, prepared to come apart (AHLimbs.h)
+	UMaterialInterface* OwnSkin = Body->GetMaterials().Num() > 0 ? Body->GetMaterials()[0].MaterialInterface : nullptr;
+	UAHLimbsComponent* Limbs = Character->FindComponentByClass<UAHLimbsComponent>();
+	USkeletalMesh* Parts = Limbs ? AHLimbs::Parts() : nullptr;
+	if (Parts && AHMetaHuman::SkeletonsCompatible(Parts->GetSkeleton(), Body->GetSkeleton()))
+	{
+		Body = Parts;
+	}
+	else
+	{
+		Parts = nullptr;
+	}
+
 	// The body goes on the Character's own mesh: capsule, hit traces (CharacterMesh profile set by
 	// AEnemy), ragdoll (its physics asset) all keep working. Feet on the capsule bottom.
 	Skel->SetSkeletalMeshAsset(Body);
@@ -88,6 +102,10 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	Skel->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -HalfHeight), FRotator(0.f, MeshYaw, 0.f));
 	Skel->SetRelativeScale3D(FVector::OneVector);
 	Skel->SetVisibility(true);
+	if (Parts)
+	{
+		Limbs->Use(Skel, OwnSkin);
+	}
 	Skel->SetCastShadow(true);
 	Skel->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 

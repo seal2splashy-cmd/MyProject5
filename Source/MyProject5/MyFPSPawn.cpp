@@ -1927,6 +1927,11 @@ void AMyFPSPawn::OnFirePressed()
         return;
     }
 
+    if (Grapple && Grapple->PressPull())
+    {
+        return;               // both hands on its arm
+    }
+
     if (IsMeleeEquipped())
     {
         Melee->DoThrust();
@@ -1966,12 +1971,13 @@ void AMyFPSPawn::OnFirePressed()
 
 void AMyFPSPawn::OnFireReleased()
 {
+    if (Grapple) Grapple->ReleasePull();
     if (Melee) Melee->ReleaseAttack();     // a wound-up blow is let go
 }
 
 void AMyFPSPawn::OnReloadPressed()
 {
-    if (Grapple && Grapple->IsHolding()) return;   // no hand free for the magazine
+    if (Grapple && Grapple->IsBusy()) return;   // no hand free for the magazine
     if (!bIsDead && !IsMeleeEquipped() && CurrentGun) CurrentGun->StartReload();
 }
 
@@ -2146,7 +2152,7 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     // Physiological tremor: always there, tiny, 8-12 Hz; tiredness and fear make it bigger
     TremorTime += DeltaTime;
     {
-        const float Hands = Grapple && Grapple->IsHolding() ? OneHandedWobble : 1.f;
+        const float Hands = Grapple && Grapple->IsBusy() ? OneHandedWobble : 1.f;
         const float Amp = TremorDegrees * Hands * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
         // the slow part: a wander at 1-4 Hz (three octaves), bigger side to side
         const float Slow = WanderDegrees * Hands * (1.f + 1.5f * Fatigue + 1.5f * Fear);
