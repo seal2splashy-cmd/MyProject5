@@ -82,9 +82,18 @@ def material(name, build, **props):
             link(v, o, k)
         return o
 
+    shared = []
+    def modelled():
+        """where this bit of skin was before it was posed (cm). Only the vertex shader knows, so it's handed on to the pixels"""
+        if not shared:
+            v = e("VertexInterpolator")
+            link(e("PreSkinnedPosition"), v, "")
+            shared.append(v)
+        return shared[0]
+
     def noise(scale, offset=(0., 0.)):
         """the grime noise, read across the front of the body as it was modelled, so it moves with the skin. scale: repeats per cm (x, z)"""
-        uv = code("return float3(P.x * %f + P.y * %f + %f, -P.z * %f + %f, 0);" % (scale[0], scale[0] * .6, offset[0], scale[1], offset[1]), dict(P=e("PreSkinnedPosition")))
+        uv = code("return float3(P.x * %f + P.y * %f + %f, -P.z * %f + %f, 0);" % (scale[0], scale[0] * .6, offset[0], scale[1], offset[1]), dict(P=modelled()))
         k = e("ComponentMask", r=True, g=True, b=False, a=False)
         link(uv, k, "")
         t = e("TextureSample", texture=eal.load_asset("/Game/AnomalyHunter/Hospital/Textures/T_AH_GrimeNoise"), sampler_type=ST.SAMPLERTYPE_LINEAR_COLOR)
@@ -94,6 +103,7 @@ def material(name, build, **props):
     def out(a, p):
         if not mel.connect_material_property(a, "", getattr(MP, "MP_" + p)):
             u.log_error("[torn face] %s -> %s" % (name, p))
+    e.modelled = modelled
     build(e, code, noise, out)
     mel.recompile_material(m)
     eal.save_loaded_asset(m)
@@ -120,21 +130,26 @@ def thread(e, code, noise, out):
 
 
 def blood(e, code, noise, out):
-    """face: where the vertex colour says. Body (UsePaint 0: it has no colours of its own): what has run off the chin, plus smears"""
-    P, VC, use = e("PreSkinnedPosition"), e("VertexColor"), e("ScalarParameter", parameter_name="UsePaint", default_value=1.)
-    A, R, F = noise((.022, .022)), noise((.050, .0062), (.37, .1)), noise((.16, .16))
+    """Old blood, dirt and no colour in the skin. The head says where in its vertex colours (UsePaint 1); below the chin it has run down the
+    neck and the breastbone, on the head mesh and the body mesh alike, so the seam between them doesn't show. Fresh: it has just torn again."""
+    P, VC, use, fresh = e.modelled(), e("VertexColor"), e("ScalarParameter", parameter_name="UsePaint", default_value=1.), e("ScalarParameter", parameter_name="Fresh", default_value=0.)
+    A, R, F = noise((.022, .022)), noise((.043, .0050), (.37, .1)), noise((.16, .16))
     m = code("""float fine = lerp(F.a, F.g, .4) - .5;
-float face = smoothstep(.36, .56, VC.r + fine * .34);
-float front = smoothstep(1., 7., P.y);
-float w = lerp(15., 5.5, saturate((150. - P.z) / 55.));                         // narrows as it runs down the chest
-float run = smoothstep(.50, .66, R.b * .62 + .60 * exp(-pow(abs(P.x) / w, 2.)) + fine * .16 - .42 * smoothstep(118., 88., P.z)) * front * smoothstep(153., 148., P.z);
-float smear = smoothstep(.72, .84, A.r + fine * .16) * .75;
-float body = max(run, smear);
-return float3(lerp(body, max(face, smear * .55), Use), F.a, A.a);""", dict(P=P, VC=VC, Use=use, A=A, R=R, F=F))
-    v = dict(M=m)
-    out(code("return lerp(float3(.052, .0085, .0055), float3(.0135, .0014, .0011), smoothstep(.45, 1., M.x * (.6 + .6 * M.y)));", v), "BASE_COLOR")
-    out(code("return M.x * lerp(.70, .97, M.x);", v, 1), "OPACITY")
-    out(code("return lerp(.72, .24, smoothstep(.55, 1., M.x * (.55 + .7 * M.z)));", v, 1), "ROUGHNESS")
+float face = smoothstep(.40 - .10 * Fresh, .60 - .10 * Fresh, VC.r + fine * .36) * Use;
+float down = saturate((153. - P.z) / 65.);                                       // 0 under the chin, 1 at the belly
+float w = lerp(7.5, 3.2, down); float mid = exp(-pow(abs(P.x + 1.6 * (A.r - .5)) / w, 2.));
+float run = smoothstep(.60, .72, R.b * .70 + .42 * mid + fine * .20 - .30 * smoothstep(.35, 1., down)) * smoothstep(.02, .30, mid) * smoothstep(154., 150., P.z) * smoothstep(1., 6., P.y);
+float smear = smoothstep(.80, .90, A.r + fine * .22) * .6;
+return float3(max(max(face, run), smear), F.a, A.a);""", dict(P=P, VC=VC, Use=use, Fresh=fresh, A=A, R=R, F=F))
+    # under the blood: grey, and grimy in patches
+    k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = .20; float b = M.x * lerp(.72, .97, M.x);
+float under = max(dirt, pale); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F))
+    v = dict(M=m, K=k)
+    out(code("""float3 b = lerp(float3(.042, .0070, .0048), float3(.0115, .0013, .0010), smoothstep(.45, 1., M.x * (.6 + .6 * M.y)));
+b = lerp(b, float3(.085, .0040, .0032), Fresh * .75);
+float3 u = lerp(float3(.33, .315, .275), float3(.055, .045, .032), smoothstep(.20, .34, K.y)); return lerp(u, b, saturate(K.x / max(K.z, .001)));""", dict(M=m, K=k, Fresh=fresh)), "BASE_COLOR")
+    out(code("return K.z;", v, 1), "OPACITY")
+    out(code("return lerp(.62, lerp(.70, lerp(.26, .10, Fresh), smoothstep(.5, 1., M.x * (.55 + .7 * M.z))), M.x);", dict(M=m, Fresh=fresh), 1), "ROUGHNESS")
 
 
 def instance(name, parent, **nums):
@@ -163,7 +178,7 @@ def bring_in():
                  ("create_physics_asset", False), ("skeleton", src.get_editor_property("skeleton"))):
         put(o, k, v)
     d = o.get_editor_property("skeletal_mesh_import_data")
-    for k, v in (("import_morph_targets", False), ("update_skeleton_reference_pose", False), ("use_t0_as_ref_pose", False), ("normal_import_method", u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS),
+    for k, v in (("import_morph_targets", True), ("update_skeleton_reference_pose", False), ("use_t0_as_ref_pose", False), ("normal_import_method", u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS),
                  ("vertex_color_import_option", u.VertexColorImportOption.REPLACE)):
         put(d, k, v)
     t = u.AssetImportTask()

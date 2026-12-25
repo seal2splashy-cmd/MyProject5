@@ -38,7 +38,7 @@ MESH = dict(table="OperatingTable", lamp="SurgicalLamp", trolley="InstrumentTrol
             debris_a="CeilingDebris_A", debris_b="CeilingDebris_B", debris_c="CeilingDebris_C", ceiling_theatre="Ceiling_Theatre", ceiling_scrub="Ceiling_Scrub", ceiling_ward="Ceiling_Ward",
             strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
             tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain")
-NO_COLLISION = ("debris", "skirting", "strap_floor", "board", "lightbox", "syringe")
+NO_COLLISION = ("debris", "strip", "mirror", "skirting", "strap_floor", "board", "lightbox", "syringe")
 NOT_NANITE = ("SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
 
 # slot: colour (linear), metal, roughness, grime, runs, dirt near the floor, rust, film colour, pits
@@ -265,7 +265,8 @@ def mirror():
     uv2 = g.mask(uv, "rg")
     d = g.sample(g.mul(uv2, 1.0), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
     d2 = g.sample(g.mul(uv2, 2.7), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
-    rt = g.sample(uv2, tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR, "Reflection")      # a render target is linear too
+    pic = g.code("float3 d = P - C.rgb; return float3(.5 + dot(d, R.rgb), .5 - dot(d, U.rgb), 0);", dict(P=g.e("WorldPosition"), C=g.vec("PicCentre", (0, 0, 0)), R=g.vec("PicRight", (.01, 0, 0)), U=g.vec("PicUp", (0, 0, .01))), 3)
+    rt = g.sample(g.mask(pic, "rg"), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR, "Reflection")      # a render target is linear too
     K = g.code("""float2 e = min(UV.xy, 1. - UV.xy) * float2(1.5, 1.); float edge = min(e.x, e.y);
 float rot = smoothstep(.16, .02, edge + (A.a - .5) * .20);                                  // the silver has gone
 float dust = saturate(smoothstep(.35, 1., A.r) * .30 + smoothstep(.62, .95, B.b) * .22 + smoothstep(.80, 1., B.g) * .15);
@@ -513,6 +514,9 @@ def level():
         wait["t"] += dt
         if wait["t"] > 6.:
             X.unregister_slate_post_tick_callback(wait["h"])
+            for a in sub.get_all_level_actors():                      # and let it follow doors and furniture while the game runs
+                if isinstance(a, X.RecastNavMesh):
+                    put(a, "runtime_generation", X.RuntimeGenerationType.DYNAMIC, True)
             les.save_current_level()
             log("nav mesh saved")
     wait["h"] = X.register_slate_post_tick_callback(later)
