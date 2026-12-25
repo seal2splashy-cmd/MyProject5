@@ -124,7 +124,9 @@ OVER(meat, smoothstep(.02, .30, raw))
         u.MaterialEditingLibrary.connect_material_expressions(all_, "", q, "")
         out(q, prop)
     out(code("""float r = lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);
-r = lerp(r, .20, smoothstep(0., .3, W.z)); r = lerp(r, .13 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
+r = lerp(r, .40, smoothstep(0., .3, W.z)); r = lerp(r, .30 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
+    # on your own arms the light you carry is a hand's breadth away: much less shine, or it burns white
+    out(code("return lerp(.5, Shine, saturate(max(W.x, W.z) * 4.));", dict(W=w, Shine=e("ScalarParameter", parameter_name="WoundShine", default_value=.5)), 1), "SPECULAR")
 
 
 def wounds(e, code, P, F):
@@ -179,7 +181,7 @@ def looks():
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"
     grime = tf.material("M_AH_BloodGrime", filth, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.instance("MI_AH_BloodGrime", grime)
-    tf.instance("MI_AH_PlayerWounds", grime, Amount=0)          # nothing on it until something's been at you
+    tf.instance("MI_AH_PlayerWounds", grime, Amount=0, WoundShine=.05)          # nothing on it until something's been at you
     tf.DST = DST
     return L
 
