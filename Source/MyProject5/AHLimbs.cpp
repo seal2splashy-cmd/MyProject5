@@ -394,6 +394,7 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
     if (P.Grown <= 0.f && Reserve >= 0.f && RegrowRate > 0.f)
     {
         Reserve = FMath::Max(0.f, Reserve - AHLimbs::Costs(L));
+        UE_LOG(LogTemp, Log, TEXT("[Limbs] %s grows one back, %.2f left in it"), *GetNameSafe(GetOwner()), Reserve);
     }
     P.Grown = FMath::Min(1.f, P.Grown + DeltaTime * RegrowRate / FMath::Max(RegrowSeconds, 0.1f));
     PlaceBud(L);

@@ -2,6 +2,7 @@
 // AEnemy losing arms and legs, getting by without them, and growing them back (AHLimbs.h).
 
 #include "AEnemy.h"
+#include "ABullet.h"
 #include "AHFxComponent.h"
 #include "AHGuts.h"
 #include "AHLimbs.h"
@@ -45,6 +46,29 @@ namespace
                     const bool bDone = Best->TakeLimb(static_cast<EAHLimb>(i), Away * 160.f + FVector(0.f, 0.f, 120.f), Player) != nullptr;
                     UE_LOG(LogTemp, Log, TEXT("[Limbs] %s off %s: %s"), Names[i], *Best->GetName(), bDone ? TEXT("yes") : TEXT("no"));
                 }
+            }
+        }));
+
+    // ah.Shoot bone aside up: a pistol bullet into the nearest one, from in front
+    FAutoConsoleCommandWithWorldAndArgs CmdShoot(TEXT("ah.Shoot"), TEXT("Shoots the nearest enemy from in front: bone, cm to its right, cm up"),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            APawn* Player = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+            AEnemy* Best = nullptr;
+            for (TActorIterator<AEnemy> It(World); Player && It; ++It)
+            {
+                if (!Best || It->GetSquaredDistanceTo(Player) < Best->GetSquaredDistanceTo(Player)) Best = *It;
+            }
+            if (!Best || Args.Num() < 1) return;
+            const FVector To = Best->GetMesh()->GetSocketLocation(FName(*Args[0])) + Best->GetActorRightVector() * (Args.IsValidIndex(1) ? FCString::Atof(*Args[1]) : 0.f) + FVector(0.f, 0.f, Args.IsValidIndex(2) ? FCString::Atof(*Args[2]) : 0.f);
+            const FVector From = To + Best->GetActorForwardVector() * 130.f, Dir = (To - From).GetSafeNormal();
+            FActorSpawnParameters Params;
+            Params.Owner = Player;
+            Params.Instigator = Player;
+            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            if (ABullet* Bullet = World->SpawnActor<ABullet>(ABullet::StaticClass(), From, Dir.Rotation(), Params))
+            {
+                Bullet->Init(Dir * 26000.f, 12.f);
             }
         }));
 
