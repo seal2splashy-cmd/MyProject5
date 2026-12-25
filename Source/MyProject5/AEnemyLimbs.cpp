@@ -164,11 +164,11 @@ void AEnemy::Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActo
     }
     UAHFxComponent* Fx = AHLimbs::Fx(this);
     const AMeleeWeapon* Weapon = Cast<AMeleeWeapon>(By);
-    const float Hard = FMath::Clamp(Amount / 40.f, 0.f, 1.f);
+    const float Hard = FMath::Clamp(Amount / 35.f, 0.f, 1.f);
     if (!Weapon)
     {
         // a bullet: a neat hole going in, a mist back out of it, and the rest goes on through
-        Wounds->Hole(At, FMath::FRandRange(0.42f, 0.56f), FMath::FRandRange(7.f, 20.f));
+        Wounds->Hole(At, FMath::FRandRange(0.50f, 0.68f), FMath::FRandRange(12.f, 28.f));
         if (Fx)
         {
             Fx->Blood(At.Point + At.Normal, At.Normal * 130.f, 6, 0.6f);
@@ -183,7 +183,7 @@ void AEnemy::Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActo
         // Drawn across, it opens the way it went; straight in, it's the shape of the edge
         const FVector Edge = FVector::VectorPlaneProject(Weapon->GetActorForwardVector(), At.Normal);
         const FVector Along = Into > 0.8f || Skid.SizeSquared() < 0.05f ? Edge : Skid;
-        Wounds->Cut(At, Along, FMath::Lerp(2.6f, 8.5f, Hard) * (Into > 0.8f ? 0.75f : 1.f), FMath::Lerp(0.22f, 0.95f, Hard) * Weapon->GetSever(), FMath::Lerp(5.f, 26.f, Hard));
+        Wounds->Cut(At, Along, FMath::Lerp(4.5f, 13.f, FMath::Sqrt(Hard)) * (Into > 0.8f ? 0.7f : 1.f), FMath::Lerp(0.40f, 1.7f, Hard) * Weapon->GetSever(), FMath::Lerp(9.f, 32.f, FMath::Sqrt(Hard)), 0.45f);
         if (Fx && Amount > 2.f)
         {
             Fx->Blood(At.Point + At.Normal, Skid * FMath::Lerp(90.f, 260.f, Hard) + At.Normal * 70.f + FVector(0.f, 0.f, 50.f), FMath::RoundToInt(FMath::Lerp(6.f, 24.f, Hard)), 0.4f);
