@@ -113,6 +113,9 @@ public:
     /** Knees: negative = drop (cm/s into the leg spring). */
     void AddBodyDip(float CmPerSec) { BodyDipVel += CmPerSec; }
     /** Bend at the waist: head and shoulders go this far down (cm) and a bit forward for this long, then come back up. */
+    /** Something has your foot: this much of your speed is left. Call it every frame it does. */
+    void Hobble(float Left) { HobbleLeft = FMath::Min(HobbleLeft, Left); }
+    class UAHStampComponent* GetStamp() const { return Stamp; }
     void Stoop(float Cm, float Seconds) { StoopWanted = FMath::Clamp(Cm, 0.f, 60.f); StoopLeft = Seconds; }
     /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */
     void AddArmKick(const FVector& Loc, const FVector& Rot) { SwayLocVel += Loc; SwayRotVel += Rot; }
@@ -263,6 +266,11 @@ private:
     /** The free hand: grabbing, holding and throwing enemies (GrappleComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Melee")
     UGrappleComponent* Grapple;
+
+    /** Your heel (AHStampComponent.h). */
+    UPROPERTY(VisibleAnywhere, Category = "Melee")
+    class UAHStampComponent* Stamp;
+    float HobbleLeft = 1.f;
 
     // Bodycam look: lens post-process on the camera + chest torch (T)
     UPROPERTY(VisibleAnywhere, Category = "Bodycam")

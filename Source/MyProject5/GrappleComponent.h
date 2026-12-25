@@ -20,6 +20,7 @@
 #include "AEnemy.h"
 #include "GrappleComponent.generated.h"
 
+class AAHLeftover;
 class AAHTornLimb;
 class AMyFPSPawn;
 class UCameraComponent;
@@ -68,6 +69,8 @@ public:
 	/** That hand has something in it. */
 	bool IsBusy() const { return IsHolding() || IsCarrying(); }
 	AAHTornLimb* GetCarried() const { return Carried.Get(); }
+	/** The one that has you by the throat, if there is one. */
+	static AAHLeftover* OnThroat(const UWorld* World);
 	/** Meat is meat. */
 	bool CanBite() const;
 	UFUNCTION(BlueprintCallable, Category = "Grapple")
@@ -195,6 +198,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Grapple|Hold")
 	float SteerRadius = 55.f;
 
+	/** Seconds of squeezing before the bones go, and how long you can hold one of those without. */
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float CrushSeconds = 1.05f;
+	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
+	float SlipSeconds = 5.f;
+
 	/** Seconds of pulling to take an arm / a leg off something that still wants it. Broken or dead: about half. */
 	UPROPERTY(EditAnywhere, Category = "Grapple|Tear")
 	float TearArmSeconds = 1.7f;
@@ -219,6 +228,7 @@ private:
 	{
 		TWeakObjectPtr<AEnemy> Enemy;
 		TWeakObjectPtr<AAHTornLimb> Limb;  // ...or a limb on the floor
+		TWeakObjectPtr<AAHLeftover> Crawler;   // ...or one that isn't dead
 		EAHHitZone Zone = EAHHitZone::None;
 		FName Bone;        // where the hand goes
 		FName Next;        // the bone after it (limb direction, or the head above a neck)
@@ -261,6 +271,9 @@ private:
 	bool bFromBehind = false;
 
 	TWeakObjectPtr<AAHTornLimb> Carried;
+	TWeakObjectPtr<AAHLeftover> Fist;	// a live one, in your hand
+	float Squeeze = 0.f, FistTime = 0.f;
+	void TickFist(float Dt);
 	bool bPulling = false;
 	float Torn = 0.f;
 	float NextStrain = 0.f;

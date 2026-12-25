@@ -1,6 +1,8 @@
 // AHDoor.cpp
 
 #include "AHDoor.h"
+#include "AHLeftover.h"
+#include "EngineUtils.h"
 #include "AEnemy.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
@@ -267,6 +269,27 @@ void AAHDoor::Tick(float DeltaTime)
     {
         NextAlpha = 0.f;
         NextVel = (NextVel < -0.5f) ? -NextVel * 0.14f : 0.f;
+    }
+
+    // An arm on its own in the way of a door that's really moving: the door wins
+    if (FMath::Abs(NextVel) > 0.8f)
+    {
+        for (TActorIterator<AAHLeftover> It(GetWorld()); It; ++It)
+        {
+            if (It->IsDead() || FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) > FMath::Square(320.)) continue;
+            for (UStaticMeshComponent* Leaf : { LeafLeft, bDoubleDoor ? LeafRight : nullptr })
+            {
+                if (!Leaf || !Leaf->IsVisible()) continue;
+                const FTransform T = Leaf->GetComponentTransform();
+                const FVector P = It->ClosestPoint(T.GetLocation() - FVector(0.f, 0.f, T.GetScale3D().Z * 50.f)), In = T.InverseTransformPositionNoScale(P);
+                const FVector Half = T.GetScale3D().GetAbs() * 50.f + FVector(5.f, 7.f, 5.f);
+                if (FMath::Abs(In.X) < Half.X && FMath::Abs(In.Y) < Half.Y && FMath::Abs(In.Z) < Half.Z)
+                {
+                    It->Crush(P, (P - T.GetLocation()).GetSafeNormal2D(), this);
+                    break;
+                }
+            }
+        }
     }
 
     const bool bMoving = FMath::Abs(NextAlpha - OpenAlpha) > KINDA_SMALL_NUMBER;

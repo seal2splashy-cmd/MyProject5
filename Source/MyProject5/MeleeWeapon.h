@@ -133,6 +133,8 @@ public:
 
 	/** How well it goes through an arm or a leg: 0 doesn't (a pipe), 1 a machete, more for an axe. */
 	float GetSever() const { return Sever; }
+	/** The swing that's on right now has your whole weight behind it. */
+	bool IsHeavyBlow() const { return bHeavy; }
 
 	/** Where the blade points right now, and which way its flat faces (between frames as well). */
 	FVector GetBladeAxis() const { return HandRot.GetAxisX(); }

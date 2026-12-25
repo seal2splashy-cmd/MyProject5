@@ -10,6 +10,8 @@
 #include "EngineUtils.h"
 #include "AEnemy.h"
 #include "AGun.h"
+#include "AHLeftover.h"
+#include "AHStampComponent.h"
 #include "GrappleComponent.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
@@ -86,6 +88,7 @@ AMyFPSPawn::AMyFPSPawn()
     // Physics melee
     Melee = CreateDefaultSubobject<UMeleeCombatComponent>(TEXT("Melee"));
     Grapple = CreateDefaultSubobject<UGrappleComponent>(TEXT("Grapple"));
+    Stamp = CreateDefaultSubobject<UAHStampComponent>(TEXT("Stamp"));
     Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
     Wounds = CreateDefaultSubobject<UAHWoundsComponent>(TEXT("Wounds"));
     Wounds->CloseSeconds = 32.f;
@@ -487,6 +490,16 @@ void AMyFPSPawn::Interact()
     {
         Thing->Interact(this);
     }
+    else if (Stamp && Stamp->CanStamp())
+    {
+        Stamp->Stamp();
+    }
+    else if (AAHLeftover* On = HasArm(true) ? nullptr : UGrappleComponent::OnThroat(GetWorld()))
+    {
+        On->Struggle(0.2f);         // no hand to take it off with: anything you've got
+        AddArmKick(FVector(-50.f, -10.f, 30.f), FVector(12.f, -14.f, 0.f));
+        AddViewKick(1.8f);
+    }
     else if (Grapple && Grapple->CanBite())
     {
         Grapple->Bite();
@@ -496,6 +509,14 @@ void AMyFPSPawn::Interact()
 FString AMyFPSPawn::GetInteractPrompt() const
 {
     const AAHInteractable* Thing = Focused.Get();
+    if (!Thing && Stamp && Stamp->CanStamp())
+    {
+        return Stamp->GetPrompt();
+    }
+    if (!Thing && !HasArm(true) && UGrappleComponent::OnThroat(GetWorld()))
+    {
+        return TEXT("Claw it off");
+    }
     if (!Thing && Grapple && Grapple->CanBite())
     {
         return TEXT("Eat");
@@ -1273,6 +1294,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
         {
             WishVel *= Grapple->GetMoveScale();
         }
+        WishVel *= HobbleLeft * (Stamp && Stamp->IsStamping() ? 0.35f : 1.f);
+        HobbleLeft = 1.f;
         const FVector VelBefore = PlanarVelocity;
 
         float Rate = AirControl;

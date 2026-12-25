@@ -4,6 +4,8 @@
 #include "AEnemy.h"
 #include "AHArmsSkin.h"
 #include "AHFxComponent.h"
+#include "AHLeftover.h"
+#include "HAL/IConsoleManager.h"
 #include "AHMetaHumanSetup.h"
 #include "RealismUtils.h"
 #include "Components/SkinnedMeshComponent.h"
@@ -727,12 +729,19 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     {
         Limb->Grip = Limb->Root;
     }
+    Limb->SkinLook = Skin;
+    Limb->bWhole = !bOuterGone;
+    // some of them aren't finished
+    Limb->GetsUpAt = FMath::FRand() < 0.4f ? FMath::FRandRange(28.f, 75.f) : -1.f;
     if (Cut && Near)
     {
+        Limb->CutAt = *Cut;
+        Limb->CutMiddle = *Near;
         Limb->Opening = UAHFleshPiece::Stump(M, *Cut, Region, *Near, true, FMath::Rand() % 1000);
         const UAHLimbsComponent* Was = Owner->FindComponentByClass<UAHLimbsComponent>();
         if (Was && Was->GetCut(Region).IsOn())
         {
+            Limb->bWhole = false;
             UAHFleshPiece::Stump(M, Was->GetCut(Region), Region, Was->GetCutMiddle(Region), false, FMath::Rand() % 1000);     // it had already lost the end of it
         }
     }
@@ -835,6 +844,12 @@ void AAHTornLimb::Tick(float DeltaTime)
             Out->Pool(Point + FVector(0.f, 0.f, 12.f), FMath::FRandRange(9.f, 15.f), 5.f);
         }
         NextDrip = FMath::Lerp(0.12f, 1.6f, FMath::Min(Age / 10.f, 1.f)) * FMath::FRandRange(0.7f, 1.4f);
+    }
+    static TAutoConsoleVariable<float> CVarGetUp(TEXT("ah.LimbsGetUp"), 0.f, TEXT("Above 0: every arm on the floor gets up after this many seconds. Below 0: none do"));
+    const float Forced = CVarGetUp.GetValueOnGameThread(), At = Forced > 0.f ? Forced : Forced < 0.f ? -1.f : GetsUpAt;
+    if (At > 0.f && Age > At && CanGetUp() && Mesh->GetPhysicsLinearVelocity(Grip).SizeSquared() < 400. && AAHLeftover::Count(GetWorld()) < 7)
+    {
+        if (AAHLeftover::GetUp(this)) return;
     }
     // the nerves haven't been told yet
     NextTwitch -= DeltaTime;

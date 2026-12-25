@@ -186,6 +186,16 @@ def build():
         a.set_editor_property("label", "SHE HEARS YOU")
         a.set_actor_label("Spawner_Teke")
         sign((dx - 20, 700, 250), 180, "BLAST DOOR\nthe only thing that stops her")
+    left = unreal.load_class(None, "/Script/MyProject5.AHLeftover")
+    if left:
+        # three on the floor (they'll tie themselves together), and one that waits on the ceiling
+        for i, (x, y) in enumerate(((-620, 620), (-700, 700), (-600, 760))):
+            a = spawn(cls, (x, y, 0), (0, 40 * i, 0))
+            a.set_editor_property("enemy_class", left)
+            a.set_editor_property("harmless", True)
+            a.set_editor_property("respawn_seconds", 25.0)
+            a.set_editor_property("label", "LEFTOVERS\nstamp on them" if i == 0 else "")
+            a.set_actor_label("Spawner_Leftover_%d" % i)
 
     nav = spawn(unreal.NavMeshBoundsVolume, (0, 0, H / 2))
     if nav:

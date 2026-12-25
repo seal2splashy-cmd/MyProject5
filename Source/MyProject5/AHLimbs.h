@@ -234,6 +234,11 @@ public:
     /** There's only so much on it. */
     bool CanBite() const { return Bites < (AHLimbs::IsUpper(Limb) ? 5 : 3); }
     void Bite() { ++Bites; }
+    /** Where it was cut (modelled). False if it came apart in one of the old places. */
+    bool GetCut(FAHCut& Out, FVector& Middle) const { Out = CutAt; Middle = CutMiddle; return CutAt.IsOn() && Opening; }
+    UMaterialInterface* GetSkin() const { return SkinLook; }
+    /** It's an arm, all of it's there, and nobody has it. */
+    bool CanGetUp() const { return AHLimbs::IsArm(Limb) && bWhole && !bHeld && Bites == 0; }
 
     UPROPERTY(EditAnywhere, Category = "Limb")
     float ThrownDamage = 9.f;
@@ -252,6 +257,12 @@ private:
     int32 Bites = 0;
     float Age = 0.f, NextTwitch = 0.6f, NextDrip = 0.1f, LastThud = -10.f, ThrownAt = -10.f;
     bool bHeld = false, bSolid = false, bPooled = false;
+    FAHCut CutAt;
+    FVector CutMiddle = FVector::ZeroVector;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> SkinLook;
+    bool bWhole = true;             // to the fingertips
+    float GetsUpAt = -1.f;          // AHLeftover.h
     TWeakObjectPtr<AActor> ThrownBy;
 
     UFUNCTION()
