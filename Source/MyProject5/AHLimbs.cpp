@@ -93,6 +93,15 @@ void AHLimbs::SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin)
     }
 }
 
+void AHLimbs::ShowWhole(USkinnedMeshComponent* Body)
+{
+    for (const FCut& Cut : Cuts)
+    {
+        Show(Body, FString(TEXT("stump_")) + Cut.Slot, false);
+        Show(Body, FString(TEXT("end_")) + Cut.Slot, false);
+    }
+}
+
 void AHLimbs::ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth)
 {
     Show(Mesh, TEXT("skin_body"), false);

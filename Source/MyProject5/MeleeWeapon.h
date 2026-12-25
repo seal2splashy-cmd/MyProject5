@@ -148,6 +148,13 @@ public:
 	}
 	bool IsOffhandBusy() const { return bOffhandBusy; }
 
+	/** Bare hands only: the right one goes there too, and helps. */
+	void SetHelp(bool bOn, const FVector& At = FVector::ZeroVector)
+	{
+		bHelping = bOn;
+		HelpAt = At;
+	}
+
 	/** The gripping hand's velocity relative to the camera (cm/s, world axes): the free arm balances it. */
 	FVector GetHandVelocityRelative() const { return HandVelRel; }
 
@@ -156,6 +163,9 @@ public:
 	FOnMeleeImpact OnMeleeImpact;
 
 protected:
+	bool bHelping = false;
+	FVector HelpAt = FVector::ZeroVector;
+
 	UPROPERTY(EditAnywhere, Category = "Melee")
 	float Sever = 0.f;
 

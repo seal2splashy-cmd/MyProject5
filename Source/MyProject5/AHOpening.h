@@ -18,6 +18,7 @@
 #include "AHOpening.generated.h"
 
 class AMyFPSPawn;
+class UAHSelfBodyComponent;
 
 UCLASS()
 class MYPROJECT5_API AAHOpening : public AActor
@@ -62,6 +63,11 @@ private:
     void Pull();
     void UpdateLamp(float DeltaTime);
     void Say(const TCHAR* Sound, float Volume = 1.f, float Pitch = 1.f) const;
+
+    /** What you see when you look down. */
+    UPROPERTY(VisibleAnywhere, Category = "Opening")
+    TObjectPtr<UAHSelfBodyComponent> Body;
+    void PoseBody(const FVector& Eyes, float T);
 
     TWeakObjectPtr<AMyFPSPawn> Pawn;
     EPart Part = EPart::Waiting;

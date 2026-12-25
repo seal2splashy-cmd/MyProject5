@@ -68,8 +68,15 @@ float b = smoothstep(.45, .62, VC.r * (.55 + .7 * F.a)); return lerp(c, lerp(flo
 def raw(e, code, noise, out):
     """laid over a limb that's growing. Raw 1: no skin at all; it closes in patches as Raw goes to 0"""
     r = e("ScalarParameter", parameter_name="Raw", default_value=1.)
-    v = dict(A=noise((.30, .055)), B=noise((.085, .085)), R=r)
-    out(code("float3 m = lerp(float3(.060, .0042, .0034), float3(.23, .021, .015), smoothstep(.25, .8, A.a)); return lerp(m, float3(.36, .20, .13), smoothstep(.62, .86, B.g) * .55);", v), "BASE_COLOR")
+    # strands of muscle run along the limb, whichever way that lay when it was modelled: arms hang out at an angle, legs straight down
+    uv = code("""float s = abs(P.x); float arm = smoothstep(16., 22., s) * smoothstep(88., 96., P.z); float along = lerp(-P.z, s * .62 - P.z * .78, arm), across = lerp(P.x, s * .78 + P.z * .62, arm) + P.y * .85;
+return float3(across * .27 + .35 * sin(along * .11), along * .021, 0);""", dict(P=e.modelled()))
+    k = e("ComponentMask", r=True, g=True, b=False, a=False)
+    u.MaterialEditingLibrary.connect_material_expressions(uv, "", k, "")
+    t = e("TextureSample", texture=eal.load_asset("/Game/AnomalyHunter/Hospital/Textures/T_AH_GrimeNoise"), sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    u.MaterialEditingLibrary.connect_material_expressions(k, "", t, "UVs")
+    v = dict(A=(t, "RGBA"), B=noise((.085, .085)), R=r)
+    out(code("float3 m = lerp(float3(.050, .0036, .0030), float3(.20, .018, .013), smoothstep(.30, .72, A.a)); return lerp(m, float3(.34, .185, .12), smoothstep(.58, .80, A.g) * smoothstep(.40, .75, B.g) * .75);", v), "BASE_COLOR")
     out(code("return smoothstep(0., .16, R * 1.18 - (B.a * .6 + A.g * .4)) * .97 * step(.001, R);", v, 1), "OPACITY")
     out(code("return lerp(.11, .34, A.g);", v, 1), "ROUGHNESS")
 

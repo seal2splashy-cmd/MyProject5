@@ -19,8 +19,8 @@ UAHFxComponent::UAHFxComponent()
 	PuffMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_SmokePuff.M_AH_SmokePuff")));
 	SparkMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_Spark.M_AH_Spark")));
 	BloodMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/M_AH_BloodDrop.M_AH_BloodDrop")));
-	PoolMark = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Pool.MI_AH_HospDecal_Pool")));
-	for (const TCHAR* Mark : { TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Drops.MI_AH_HospDecal_Drops"), TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Spatter.MI_AH_HospDecal_Spatter") })
+	PoolMark = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshPool.MI_AH_HospDecal_FreshPool")));
+	for (const TCHAR* Mark : { TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshDrops.MI_AH_HospDecal_FreshDrops"), TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshSpatter.MI_AH_HospDecal_FreshSpatter") })
 	{
 		BloodMarks.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(Mark)));
 	}

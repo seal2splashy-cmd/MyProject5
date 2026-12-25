@@ -1,6 +1,7 @@
 // AHOpening.cpp
 
 #include "AHOpening.h"
+#include "AHSelfBody.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 #include "Components/SceneComponent.h"
@@ -68,6 +69,26 @@ namespace
         return FMath::CubicInterp(Get(i), Slope(i) * Span, Get(i + 1), Slope(i + 1) * Span, FMath::Clamp((T - Rise[i].T) / Span, 0.f, 1.f));
     }
 
+    /** What the rest of you is doing meanwhile. Your head is at -X, so lying on your back your left is -Y. */
+    struct FBodyKey { float T; FVector Up, Front; float Length; FVector AnkleL, AnkleR, Knees, HandL, HandR; float Flat; };
+    const FBodyKey BodyKeys[] = {
+        // on your back
+        { 0.0f, FVector(-1.f, 0.f, -.03f), FVector(0.f, 0.f, 1.f), 69.f, FVector(82.f, -13.f, 84.f), FVector(82.f, 13.f, 84.f), FVector(0.f, 0.f, 1.f), FVector(4.f, -31.f, 83.f), FVector(6.f, 30.f, 84.f), 0.f },
+        // up on the right elbow, the left hand coming away from what's left of the strap
+        { 1.2f, FVector(-.72f, 0.f, .70f), FVector(.70f, 0.f, .72f), 66.f, FVector(80.f, -12.f, 84.f), FVector(80.f, 13.f, 84.f), FVector(0.f, 0.f, 1.f), FVector(14.f, -28.f, 94.f), FVector(-34.f, 31.f, 86.f), 0.f },
+        // sitting. That hand works.
+        { 1.9f, FVector(-.14f, 0.f, 1.f), FVector(1.f, 0.f, .12f), 61.f, FVector(76.f, -12.f, 84.f), FVector(78.f, 13.f, 84.f), FVector(0.f, 0.f, 1.f), FVector(24.f, -13.f, 116.f), FVector(-20.f, 32.f, 86.f), 0.f },
+        { 3.1f, FVector(-.05f, -.05f, 1.f), FVector(.95f, -.3f, 0.f), 62.f, FVector(74.f, -16.f, 84.f), FVector(76.f, 9.f, 84.f), FVector(0.f, -.1f, 1.f), FVector(22.f, -19.f, 121.f), FVector(16.f, 9.f, 104.f), 0.f },
+        // legs over the side
+        { 3.9f, FVector(0.f, .05f, 1.f), FVector(.40f, -.92f, 0.f), 62.f, FVector(44.f, -60.f, 50.f), FVector(16.f, -62.f, 48.f), FVector(.30f, -.85f, .45f), FVector(36.f, -20.f, 90.f), FVector(-22.f, -6.f, 88.f), 0.2f },
+        { 4.7f, FVector(.05f, -.22f, 1.f), FVector(.10f, -1.f, 0.f), 62.f, FVector(44.f, -72.f, 16.f), FVector(18.f, -72.f, 16.f), FVector(.05f, -.95f, .3f), FVector(48.f, -36.f, 89.f), FVector(6.f, -34.f, 89.f), 0.6f },
+        // the floor, and then the knees
+        { 5.1f, FVector(.05f, -.36f, .93f), FVector(.10f, -1.f, 0.f), 64.f, FVector(47.f, -80.f, 9.f), FVector(21.f, -82.f, 9.f), FVector(0.f, -1.f, .2f), FVector(54.f, -52.f, 90.f), FVector(6.f, -42.f, 90.f), 1.f },
+        { 5.6f, FVector(.05f, -.30f, .93f), FVector(.15f, -1.f, 0.f), 58.f, FVector(48.f, -80.f, 9.f), FVector(22.f, -84.f, 9.f), FVector(0.f, -1.f, .2f), FVector(62.f, -78.f, 78.f), FVector(8.f, -46.f, 90.f), 1.f },
+        { 6.6f, FVector(.02f, -.12f, 1.f), FVector(.6f, -.8f, 0.f), 66.f, FVector(48.f, -88.f, 9.f), FVector(23.f, -93.f, 9.f), FVector(.5f, -.9f, .1f), FVector(66.f, -92.f, 92.f), FVector(10.f, -50.f, 91.f), 1.f },
+        { 8.6f, FVector(0.f, 0.f, 1.f), FVector(.9f, .4f, 0.f), 69.f, FVector(41.f, -106.f, 9.f), FVector(31.f, -82.f, 9.f), FVector(.9f, .4f, .1f), FVector(50.f, -128.f, 84.f), FVector(20.f, -62.f, 84.f), 1.f },
+    };
+
     /** Eyelids: they fall shut again twice before they stay up. */
     float Lids(float T)
     {
@@ -84,6 +105,8 @@ AAHOpening::AAHOpening()
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickGroup = TG_PostPhysics;
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    Body = CreateDefaultSubobject<UAHSelfBodyComponent>(TEXT("Body"));
+    Body->SetupAttachment(RootComponent);
 }
 
 AAHOpening* AAHOpening::Running(const UObject* WorldContext)
@@ -134,6 +157,10 @@ void AAHOpening::Begin(AMyFPSPawn* Player)
     }
     Part = EPart::Dark;
     PartTime = 0.f;
+    if (Body->Wear())
+    {
+        Body->SetVisibility(true);
+    }
 }
 
 void AAHOpening::Finish()
@@ -144,7 +171,48 @@ void AAHOpening::Finish()
     }
     EyesOpen = 1.f;
     Part = EPart::Done;
+    Body->SetVisibility(false);         // from here on it's the arms you play with
     UpdateLamp(0.f);
+}
+
+void AAHOpening::PoseBody(const FVector& Eyes, float T)
+{
+    constexpr int32 Num = UE_ARRAY_COUNT(BodyKeys);
+    int32 i = 0;
+    while (i < Num - 2 && T > BodyKeys[i + 1].T) ++i;
+    const FBodyKey& A = BodyKeys[i];
+    const FBodyKey& B = BodyKeys[i + 1];
+    const float X = FMath::Clamp((T - A.T) / (B.T - A.T), 0.f, 1.f);
+    const float S = X * X * (3.f - 2.f * X);
+    auto Mix = [S](const FVector& P, const FVector& Q) { return FMath::Lerp(P, Q, S); };
+
+    FAHSelfPose P;
+    P.Eyes = Eyes;
+    P.Up = Mix(A.Up, B.Up);
+    P.Front = Mix(A.Front, B.Front);
+    P.Length = FMath::Lerp(A.Length, B.Length, S);
+    P.Ankle[0] = Mix(A.AnkleL, B.AnkleL);
+    P.Ankle[1] = Mix(A.AnkleR, B.AnkleR);
+    P.Knees = Mix(A.Knees, B.Knees);
+    P.Hand[0] = Mix(A.HandL, B.HandL);
+    P.Hand[1] = Mix(A.HandR, B.HandR);
+    P.Flat = FMath::Lerp(A.Flat, B.Flat, S);
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (Part != EPart::GettingUp || T <= 0.f)
+    {
+        // the wrist comes up as far as the strap lets it; everything else in you pulls the other way
+        const float Up = Part == EPart::GettingUp ? 9.f : FMath::Clamp(Jerk * 1.6f, -1.f, 5.5f);
+        P.Hand[0] += FVector(-0.3f, 0.15f, 1.f) * Up;
+        P.Hand[1] += FVector(0.f, 0.f, FMath::Max(0.f, Jerk) * 0.6f);
+        P.Ankle[0] += FVector(-1.2f, 0.f, 0.5f) * FMath::Max(0.f, Jerk);
+        P.Ankle[1] += FVector(-2.6f, 0.f, 0.8f) * FMath::Max(0.f, Jerk);
+    }
+    // nothing about you is quite steady
+    for (int32 k = 0; k < 2; ++k)
+    {
+        P.Hand[k] += FVector(FMath::PerlinNoise1D(Now * 7.f + k * 9.f), FMath::PerlinNoise1D(Now * 8.f + 20.f + k * 9.f), FMath::PerlinNoise1D(Now * 9.f + 40.f + k * 9.f)) * 0.45f;
+    }
+    Body->Pose(P);
 }
 
 FString AAHOpening::GetPrompt() const
@@ -322,6 +390,8 @@ void AAHOpening::Tick(float DeltaTime)
     View.Pitch -= 1.5f * Jerk;
     View.Yaw -= 1.1f * Jerk;
     View.Roll += 1.4f * Jerk;
+
+    PoseBody(Eyes, Part == EPart::GettingUp ? FMath::Clamp(PartTime, 0.f, RiseSeconds) : 0.f);
 
     const FTransform Here = GetActorTransform();
     Player->SetSceneView(Here.TransformPosition(Eyes), (Here.GetRotation() * View.Quaternion()).Rotator(), FocusCm);

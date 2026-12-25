@@ -265,6 +265,10 @@ AMeleeFists::AMeleeFists()
 
 FVector AMeleeFists::ComputeTargetWorld(const FTransform& CamXf) const
 {
+	if (bHelping && !bSimLeft)
+	{
+		return HelpAt;
+	}
 	FVector Local = bSimLeft ? LeftRestOffset : RestOffset;
 	if (bGuarding)
 	{

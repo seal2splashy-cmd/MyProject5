@@ -441,6 +441,10 @@ void UGrappleComponent::EndHold(bool bThrow, bool bBrokeFree)
 	Held.Reset();
 	bPulling = false;
 	Torn = 0.f;
+	if (Pawn && Pawn->GetMelee() && Pawn->GetMelee()->GetWeapon())
+	{
+		Pawn->GetMelee()->GetWeapon()->SetHelp(false);
+	}
 	SetHandsBusy(false);
 	if (!Enemy || !Pawn)
 	{
@@ -598,7 +602,7 @@ void UGrappleComponent::TickHolding(float Dt)
 	{
 		// both arms and your back into it: in to your chest and away to the side
 		const float Shake = FMath::PerlinNoise1D(Now * 13.f) * Torn;
-		Local += FVector(-17.f * Torn + 2.5f * Shake, -7.f * Torn + 2.f * Shake, 6.f * Torn + 2.f * FMath::PerlinNoise1D(Now * 11.f + 40.f) * Torn);
+		Local += FVector(-13.f * Torn + 2.5f * Shake, 11.f * FMath::Min(Torn * 4.f, 1.f) + 2.f * Shake, 5.f * Torn + 2.f * FMath::PerlinNoise1D(Now * 11.f + 40.f) * Torn);
 	}
 	FVector Target = bSlam ? From + SlamDir * (ArmReach + 14.f) : Xf.TransformPosition(Local);
 	const FVector Arm = Target - From;
@@ -929,8 +933,10 @@ void UGrappleComponent::TickPull(float Dt)
 	{
 		return;
 	}
+	AMeleeWeapon* Hands = Pawn->GetMelee() ? Pawn->GetMelee()->GetWeapon() : nullptr;
 	if (!bPulling || !CanPull() || Pawn->GetStamina() < 2.f)
 	{
+		if (Hands) Hands->SetHelp(false);
 		bPulling = false;
 		Torn = FMath::Max(0.f, Torn - Dt * 0.9f);
 		if (Torn <= 0.f)
@@ -963,6 +969,19 @@ void UGrappleComponent::TickPull(float Dt)
 	const bool bHigh = Enemy->HasLost(Outer) || bBroken || Grab.Bone.ToString().StartsWith(TEXT("upperarm"));
 	const EAHLimb At = bHigh ? Upper : Outer;
 	AHLimbs::Where(Skel, At, Point, Dir);
+
+	// the other hand takes it higher up, and you look at what you're doing
+	if (Hands)
+	{
+		Hands->SetHelp(true, HandPos + (Point - HandPos).GetSafeNormal() * 11.f + Cam->GetRightVector() * 3.5f);
+	}
+	if (AController* C = Pawn->GetController())
+	{
+		const FRotator Look = (FMath::Lerp(HandPos, Point, 0.6f) - Cam->GetComponentLocation()).Rotation();
+		const FRotator Is = C->GetControlRotation();
+		FRotator To = FMath::RInterpTo(Is, FRotator(FMath::Clamp(static_cast<float>(FRotator::NormalizeAxis(Look.Pitch)) + 9.f, -50.f, 10.f), Look.Yaw, Is.Roll), Dt, 2.6f);
+		C->SetControlRotation(To);
+	}
 
 	if (Now > NextStrain)
 	{

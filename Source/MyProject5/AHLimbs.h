@@ -54,6 +54,8 @@ namespace AHLimbs
 
     /** Whose skin it is: on every slot that's skin. */
     MYPROJECT5_API void SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin);
+    /** Everything on, nothing torn. */
+    MYPROJECT5_API void ShowWhole(USkinnedMeshComponent* Body);
     /** Show only this limb: its skin, its cloth and its torn end. bOuterGone: the outer half had already come off. */
     MYPROJECT5_API void ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth);
 }
