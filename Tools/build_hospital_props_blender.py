@@ -168,9 +168,9 @@ def operating_table():
             e = c + d * q + Vector((0, 0, .03)); y = M @ Vector((0, 1, 0))
             p.sheet(lambda u, v, e=e, y=y, d=d: e + y * ((u - .5) * .15) + d * ((v - .5) * .05) + Vector((0, 0, .046 * math.sin(pi * min(max(u * 1.15 - .1, 0), 1)) if q < .3 else .012)), 20, 3, "leather", .004)   # wrist cuffs, one torn open
             p.tube([e + y * a + d * b + Vector((0, 0, .012)) for a, b in ((-.085, -.034), (-.06, -.034), (-.06, .034), (-.085, .034))], .003, "chrome", 8, .006, True)
-    r = H - .057                                                        # chest: cut both sides; hips: hangs off one side, cut on the other; ankles: still done up
+    r = H - .057                                                        # chest: cut both sides; hips and ankles: hangs off one side, cut on the other
     for x, y, st, k in ((-.42, .262, "cut", 1), (-.42, -.262, "cut", 2), (.22, .262, "hang", 3), (.22, -.262, "cut", 4)): p.restraint(x, y, r, state=st, seed=k)
-    p.restraint(.98, .242, r, state="across", zt=H + .016)
+    for y, st, k in ((.242, "hang", 5), (-.242, "cut", 6)): p.restraint(.98, y, r, state=st, seed=k)
     p.split(.36, .13, H + .0155, .17, .25, seed=2); p.split(-.44, -.12, H + .0155, .11, 1.3, .009, 5)
     body = [((-.80, 0, H), (-.72, 0, H), .10), ((-.58, 0, H), (.05, 0, H), .20), ((-.55, .19, H), (-.25, .52, H), .06), ((-.55, -.19, H), (-.42, -.60, H), .06), ((.05, .09, H), (1.1, .12, H), .085), ((.05, -.09, H), (1.1, -.12, H), .085)]
     return p.done(1.25, .28, [((.12, -.10, H + .01), .20, 1), ((.16, -.25, H - .03), .11, 1), ((-.42, -.60, .82), .07, .8)], body)

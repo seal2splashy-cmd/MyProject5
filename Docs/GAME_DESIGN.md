@@ -22,7 +22,7 @@ purpose, so getting out means breaking the seal.
 First floor: a hospital floor, filthy, abandoned and dark. You scavenge to stay alive.
 
 What the first rooms tell you, if you look (*open*: drafted while building them, not agreed yet):
-- All your straps but the ankles and one wrist were already cut, cleanly. Bare footprints that aren't yours lead from
+- All your straps but one wrist were already cut, cleanly. Bare footprints that aren't yours lead from
   the table, through the scrub room, to the far end of the ward.
 - The swab board says subject 19. Eleven clamps went in and ten came out: "Leave it. It closes on its own."
   The chest X-ray next to it shows the eleventh, and a second heart.
