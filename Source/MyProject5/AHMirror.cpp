@@ -125,9 +125,9 @@ void AAHMirror::MakeBody()
     for (USceneComponent* Part : Made)
     {
         BodyParts.Add(Part);
-        if (UPrimitiveComponent* Shown = Cast<UPrimitiveComponent>(Part))
+        if (UPrimitiveComponent* Drawn = Cast<UPrimitiveComponent>(Part))
         {
-            Shown->SetVisibleInSceneCaptureOnly(true);
+            Drawn->SetVisibleInSceneCaptureOnly(true);
         }
         USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(Part);
         if (Skin && Skin->GetSkeletalMeshAsset() && Skin->GetSkeletalMeshAsset()->GetName().Contains(TEXT("Face")))
