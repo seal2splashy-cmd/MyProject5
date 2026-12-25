@@ -52,6 +52,9 @@ public:
     void GetMenuLines(TArray<FAHMenuLine>& Out) const;
     /** The HUD tells us where it drew each line (screen pixels), for the mouse. */
     void SetMenuRects(const TArray<FBox2D>& Rects) { MenuRects = Rects; }
+
+    /** The click that pressed "Start" or "Resume" is still on its way through: it mustn't fire the gun as well. */
+    bool WasClickForMenu() const { return FPlatformTime::Seconds() - MenuClosedAt < 0.2; }
     bool HasCheckpoint() const;
     /** The player's CROSSHAIR setting (off by default: weapons are aimed with the sights). */
     bool ShowCrosshair() const;
@@ -79,4 +82,5 @@ private:
     TArray<FBox2D> MenuRects;
     FVector2D LastMouse = FVector2D::ZeroVector;
     bool bTitlePending = false;
+    double MenuClosedAt = -100.0;
 };

@@ -1,5 +1,6 @@
 #include "MyFPSPawn.h"
 #include "AHGaitData.h"
+#include "AHPlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
@@ -1732,6 +1733,10 @@ void AMyFPSPawn::OnFirePressed()
     LastFireFrame = GFrameCounter;
 
     if (bIsDead) return;
+    if (const AAHPlayerController* Menu = Cast<AAHPlayerController>(GetController()); Menu && Menu->WasClickForMenu())
+    {
+        return;
+    }
 
     if (Grapple && Grapple->IsSteering())
     {

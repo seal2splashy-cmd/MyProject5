@@ -203,6 +203,7 @@ void AAHPlayerController::OpenMenu(EAHMenu NewMenu)
 
 void AAHPlayerController::CloseMenu()
 {
+    MenuClosedAt = FPlatformTime::Seconds();
     Menu = EAHMenu::None;
     MenuRects.Reset();
     UGameplayStatics::SetGamePaused(this, false);
