@@ -46,6 +46,57 @@ namespace
                 }
             }
         }));
+
+    // ah.Cut 0-3 (arm l, arm r, leg l, leg r) along lean depth: a blade in the nearest one, just there. Again: deeper
+    FAutoConsoleCommandWithWorldAndArgs CmdCut(TEXT("ah.Cut"), TEXT("Cuts the nearest enemy: limb 0-3, how far along it 0-2, lean in degrees, depth in cm"),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            APawn* Player = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+            AEnemy* Best = nullptr;
+            for (TActorIterator<AEnemy> It(World); Player && It; ++It)
+            {
+                if (!Best || It->GetSquaredDistanceTo(Player) < Best->GetSquaredDistanceTo(Player)) Best = *It;
+            }
+            auto Arg = [&Args](int32 i, float Else) { return Args.IsValidIndex(i) ? FCString::Atof(*Args[i]) : Else; };
+            if (Best) Best->CutAt(FMath::Clamp(FMath::RoundToInt(Arg(0, 0.f)), 0, 3), Arg(1, 0.6f), Arg(2, 0.f), Arg(3, 4.f), Player);
+        }));
+}
+
+void AEnemy::CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth, AActor* By)
+{
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    if (!Flesh || !Wounds || !GetMesh() || !AHCut::CanCut(GetMesh()))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("[Flesh] can't cut %s: flesh %d, skin %d"), *GetName(), Flesh ? 1 : 0, AHCut::CanCut(GetMesh()) ? 1 : 0);
+        return;
+    }
+    Wounds->Use(GetMesh());
+    UAHWoundsComponent::FSlash Blow;
+    Blow.Region = static_cast<EAHRegion>(LimbIndex);
+    const FVector Mid = Flesh->OnLimb(Blow.Region, Along), Axis = Flesh->LimbDir(Blow.Region, Mid);
+    Blow.Dir = FVector::VectorPlaneProject(-FVector::RightVector, Axis).GetSafeNormal();
+    Blow.N = Axis.RotateAngleAxis(LeanDegrees, Blow.Dir);
+    Blow.Depth = Depth;
+    if (!Flesh->Ray(Mid - Blow.Dir * 25., Blow.Dir, 40.f, Blow.Region, Blow.At))
+    {
+        return;
+    }
+    FAHCut Cut;
+    FSliced Out;
+    if (Wounds->Slash(Blow, Cut, Out.Near))
+    {
+        Out.N = Cut.N;
+        Out.D = Cut.D;
+        Out.Limb = AHLimbs::In(Blow.Region, Flesh->AlongLimb(Blow.Region, Out.Near) < 1.f);
+        FinishCut(Out, GetActorRightVector(), By);
+        return;
+    }
+    const FTransform Back = FAHFlesh::ToModel(GetMesh(), Blow.At.Bone).Inverse();
+    UAHWoundsComponent::FSpot On;
+    On.Point = Back.TransformPosition(Blow.At.P);
+    On.Normal = Back.TransformVectorNoScale(Blow.At.N).GetSafeNormal();
+    On.Bone = Blow.At.Bone;
+    Wounds->Cut(On, Back.TransformVectorNoScale(Blow.Along), Blow.Half + 0.25f, 2.f * Blow.Gape + 0.45f, 20.f, 0.35f);
 }
 
 bool AEnemy::HasLost(EAHLimb Limb) const

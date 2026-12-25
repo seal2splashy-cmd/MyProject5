@@ -156,6 +156,8 @@ public:
     bool HasLost(EAHLimb Limb) const;
     /** Takes an arm or a leg off. Pull: which way it goes (cm/s). By: whoever did it. Null if there's nothing there to take. */
     AAHTornLimb* TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By, const FAHCut* Cut = nullptr, const FVector* Near = nullptr);
+    /** For testing (ah.Cut): opens a limb this far along it (0 shoulder / hip, 1 elbow / knee, 2 wrist / ankle), leaning this much, this deep. */
+    void CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth, AActor* By);
     /** A blow just took something off it: there was nothing left to stop the blade. */
     bool JustCameApart() const;
 
