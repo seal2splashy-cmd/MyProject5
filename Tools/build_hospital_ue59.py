@@ -546,7 +546,7 @@ def level():
         T = X.AHPickupType
         for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 9.58, 5.46, .887, 35.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 16.35, 1.75, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
                                                (T.MAGAZINE, 29.75, 3.55, .902, 15.),
-                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.), (T.FUSE, 32.80, 11.10, .902, 25.), (T.FUSE, 38.63, 11.74, .724, 62.))):
+                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.), (T.FUSE, 32.80, 11.10, .902, 25.), (T.FUSE, 38.853, 11.80, 1.0540, 80.))):
             a = spawn(c, world(x, y, z), "Pickup_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", t)
             a.rerun_construction_scripts() if hasattr(a, "rerun_construction_scripts") else a.set_actor_location(world(x, y, z + .001), False, False)
