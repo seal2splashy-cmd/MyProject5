@@ -357,10 +357,10 @@ void UAHArmFormComponent::Land()
     IgnoreYours(You, Params);
     TArray<FHitResult> All;
     GetWorld()->LineTraceMultiByObjectType(All, Eye, Spot + Way * 22.f, BoneArmBodies(), Params);
-    const FHitResult* Mine = All.FindByPredicate([Who](const FHitResult& One) { return One.GetActor() == Who && !One.bStartPenetrating; });
-    if (Mine)
+    const FHitResult* There = All.FindByPredicate([Who](const FHitResult& One) { return One.GetActor() == Who && !One.bStartPenetrating; });
+    if (There)
     {
-        Hit = *Mine;
+        Hit = *There;
     }
     else
     {
