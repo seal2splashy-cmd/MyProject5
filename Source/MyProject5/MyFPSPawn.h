@@ -13,6 +13,7 @@ class UMeleeCombatComponent;
 class UGrappleComponent;
 class UOperatorArmsComponent;
 class UBodycamLensComponent;
+class UAHAcousticsComponent;
 class UAHAmbienceComponent;
 class UBodycamTorchComponent;
 class UAudioComponent;
@@ -230,6 +231,10 @@ private:
     /** The building's sounds reacting to your fear (AHAmbienceComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Audio")
     UAHAmbienceComponent* Ambience;
+
+    /** Measures the room you're in and sets its echo (AHAcousticsComponent.h). */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    UAHAcousticsComponent* Acoustics;
 
     UPROPERTY(VisibleAnywhere, Category = "Bodycam")
     UBodycamTorchComponent* Torch;

@@ -373,7 +373,7 @@ void UGrappleComponent::Latch()
 	Pawn->OnGrabbedEnemy();
 	Pawn->AddArmKick(FVector(-30.f, 0.f, -12.f), FVector(-12.f, 0.f, 0.f));
 	Pawn->AddViewKick(1.2f);
-	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), Point, 0.45f, 1.25f, 900.f);
+	AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Point, 0.6f, 900.f);
 	AEnemy::ReportNoise(this, Point, 350.f, Pawn);
 }
 
@@ -686,7 +686,7 @@ void UGrappleComponent::OnBodySlammed(AEnemy* Enemy, const FHitResult& Hit, floa
 	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
 
 	// Bone and meat on whatever it was, plus the sound of what it was
-	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), P, FMath::Min(1.f, 0.55f + 0.5f * Hard), FMath::Lerp(0.95f, 0.7f, FMath::Min(Hard, 1.f)), 2600.f);
+	AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, P, Hard, 2600.f);
 	const AHRealism::FSurfaceInfo& Info = AHRealism::Info(AHRealism::SurfaceFromHit(Hit));
 	AHRealism::PlayAt(this, AHRealism::RandomVariant(Info.ImpactSound, Info.ImpactVariants), P, 0.7f * Hard, 0.62f, 2600.f);
 	AEnemy::ReportNoise(this, P, FMath::Lerp(500.f, 1500.f, FMath::Min(Hard, 1.f)), Pawn);

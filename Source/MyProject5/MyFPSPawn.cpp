@@ -30,6 +30,7 @@
 #include "MeleeWeapon.h"
 #include "OperatorArmsComponent.h"
 #include "BodycamLensComponent.h"
+#include "AHAcousticsComponent.h"
 #include "AHAmbienceComponent.h"
 #include "BodycamTorchComponent.h"
 #include "RealismUtils.h"
@@ -84,6 +85,7 @@ AMyFPSPawn::AMyFPSPawn()
     // Bodycam lens look (post-process on the camera) and chest torch
     BodycamLens = CreateDefaultSubobject<UBodycamLensComponent>(TEXT("BodycamLens"));
     Ambience = CreateDefaultSubobject<UAHAmbienceComponent>(TEXT("Ambience"));
+    Acoustics = CreateDefaultSubobject<UAHAcousticsComponent>(TEXT("Acoustics"));
     Torch = CreateDefaultSubobject<UBodycamTorchComponent>(TEXT("Torch"));
     Torch->SetupAttachment(CameraComponent);
 
@@ -276,7 +278,7 @@ void AMyFPSPawn::PlayFootstep(float Volume, bool bLanding)
     }
     if (Sound)
     {
-        UGameplayStatics::PlaySoundAtLocation(this, Sound, Feet, Volume * FootstepVolume * FMath::Clamp(Info.FootstepLoudness, 0.6f, 1.3f),
+        AHRealism::PlayOwn(this, Sound, Feet, Volume * FootstepVolume * FMath::Clamp(Info.FootstepLoudness, 0.6f, 1.3f),
             FMath::FRandRange(0.92f, 1.08f));
     }
 
@@ -377,7 +379,7 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
     AmbienceDuck = FMath::FInterpTo(AmbienceDuck, 1.f, DeltaTime, 1.5f);
     if (AmbienceComponent)
     {
-        AmbienceComponent->SetVolumeMultiplier(AmbienceVolume * AmbienceDuck);
+        AmbienceComponent->SetVolumeMultiplier(AmbienceVolume * AmbienceDuck * AHRealism::Hearing(this));
     }
 }
 
@@ -669,7 +671,7 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 
     if (USoundBase* S = HurtSound.LoadSynchronous())
     {
-        UGameplayStatics::PlaySound2D(this, S, 1.f, FMath::FRandRange(0.9f, 1.05f));
+        AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 1.f, FMath::FRandRange(0.9f, 1.05f));   // your own voice comes back off the walls
     }
     LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 4.f);   // flinch
     AEnemy::ReportNoise(this, GetPawnViewLocation(), 600.f, this);   // a grunt of pain

@@ -1028,6 +1028,10 @@ void AEnemy::Wake(bool bScream)
         {
             AHRealism::PlayAt(this, Sound, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), 1.f,
                 ScreamPitch * FMath::FRandRange(0.95f, 1.05f), 4500.f);
+            if (PlayerPawn && FVector::Dist(PlayerPawn->GetActorLocation(), GetActorLocation()) < 500.f)
+            {
+                AHRealism::DullHearing(this, 0.5f);   // right in your face
+            }
         }
         ReportNoise(this, GetActorLocation(), 2500.f, this);   // the others hear it too
     }

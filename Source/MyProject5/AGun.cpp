@@ -21,6 +21,7 @@
 #include "Engine/HitResult.h"
 #include "GameFramework/Pawn.h"
 #include "AHFxComponent.h"
+#include "RealismUtils.h"
 #include "Components/BoxComponent.h"
 
 #define PATH_GUN_STATIC_MESH TEXT("/Game/Fab/GUN_Pistol_Orange/pistolorange.pistolorange")
@@ -97,7 +98,7 @@ void AGun::PlayGunSound(const TSoftObjectPtr<USoundBase>& Sound, float Volume, f
     if (USoundBase* S = Sound.LoadSynchronous())
     {
         const float FinalPitch = Pitch * (1.f + FMath::FRandRange(-PitchJitter, PitchJitter));
-        UGameplayStatics::PlaySoundAtLocation(this, S, GetActorLocation(), Volume, FinalPitch);
+        AHRealism::PlayOwn(this, S, GetActorLocation(), Volume, FinalPitch, 6000.f);
     }
 }
 
@@ -363,6 +364,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
         bSlideLocked = true;        // last round: the follower pushes the slide stop up, slide stays open
     }
     PlayGunSound(FireSound, 1.f, 0.04f);
+    AHRealism::DullHearing(this, 0.75f);   // a pistol indoors with no ear protection
     EjectCasing();
 
     // Everything within ~45 m hears that (half that through walls).

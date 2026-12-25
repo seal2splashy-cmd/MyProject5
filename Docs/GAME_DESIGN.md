@@ -1,0 +1,84 @@
+# Game design
+
+Working notes for what the game is. Anything marked *open* hasn't been decided.
+
+## The world
+An experiment went wrong and let things through: anomalies (urban legends, internet mysteries) and
+creatures out of folklore. People fought back with human trials. One trial put stem-cell ability into
+every cell of the body, which gives regeneration, strength and control over your own genes.
+
+You are one of the participants. Something went wrong, the facility has been dead for a while, and you
+wake up in it. The goal is to get out. Much later, outside, there is a lush forest that isn't right.
+
+**Why it's dead:** you did it. The last tape shows you. The people outside sealed the building on
+purpose, so getting out means breaking the seal.
+
+## Opening
+1. Dark, sounds of pain. You wake on an operating table in a hospital-like room with broken lights.
+2. A mirror: bloodied, muscular, stitched up, mouth torn wide past the cheeks. When you scream the
+   cheeks tear, then heal slightly wider.
+3. Out of the door, and it's an experimental facility.
+
+First floor: a hospital floor, filthy, abandoned and dark. You scavenge to stay alive.
+
+## Fighting: your body is disposable
+- Limbs come off and grow back, yours and theirs.
+- A torn-off arm is a tool: thrown as bait, jammed in a door.
+- Grow it back differently: bone spikes, longer reach, a club.
+- The cost is hunger. Eat, or stop healing.
+- Two hands on two mouse buttons, to grab, hold and tear.
+- Ammunition is rare. Hands are the main weapon.
+
+Not doing: a "held together by stitches" mechanic. The stitches are only how you look.
+
+## Enemies
+Our own designs. Folklore and legends are the starting point, never somebody else's character.
+
+**Other participants.** They regenerate too, so the fight is stopping them growing back.
+
+| | What it is | How it dies |
+|---|---|---|
+| The Choir | patients fused together, sharing one health | pull them apart |
+| Bloom | keeps growing teeth, eyes, hands | burn or freeze it |
+| Leftovers | a severed arm that carried on growing | crush it |
+| Patient Zero | copies parts of whoever it touches | feed it your own poisoned arm |
+
+**Anomalies.** Each has one rule, and finding the rule is how you kill it.
+
+| | What it does | How it dies |
+|---|---|---|
+| Slit-mouthed woman | asks if she is beautiful | show her your own torn mouth |
+| Teke Teke | a torso that hunts by sound | lure it under a blast door |
+| Hat Man | only there in the corner of your eye | trap it between two mirrors |
+| The Caller | replays sounds you made | lead it with its own recordings |
+
+## Skill tree
+Real biology. Branches are the three layers an embryo is built from, and each is opened by the
+real signal that tells a stem cell to become that layer.
+
+| Ectoderm (syringe: Noggin) | Mesoderm (BMP4) | Endoderm (Activin A) |
+|---|---|---|
+| Myelin: brief slow motion | MSTN knockout: tear things faster | HGF: limbs regrow faster |
+| Rhodopsin: see in the dark | LRP5: bones barely break | Trypsin: digest flesh to heal |
+| PIEZO2: feel footsteps through walls | ACTN3: sprint and leap | CYP450: resist poison and gas |
+| SCN9A block: no pain, no flinch | Ossification: regrow an arm as bone | Surfactant: hold your breath |
+
+Yamanaka factors reset the tree. TERT is the last skill: an extra life, and more tumours each time.
+Your hands look less human the deeper you go.
+
+## Look of the UI
+Made of flesh, lettered like an old anatomy book. Health is a strip of muscle, stamina a nerve,
+hunger a stomach lining; what you lose goes black and dries out. Concepts:
+`Docs/Preview/ui_concept_in_game.jpg`, `Docs/Preview/ui_concept_skill_tree.jpg`
+(made by `Tools/ui`). *Open: waiting for a verdict.*
+
+## Order of work
+1. Sound (`Docs/AUDIO.md`). Test: you can tell what's near you with your eyes shut.
+2. First playable slice: operating room, mirror, one ward.
+3. Tearing and regrowing.
+4. Enemies, one at a time.
+5. The whole hospital floor.
+6. Skill tree and story files.
+7. Polish.
+
+Steady 60 fps, checked at every step. Everything goes through the test arena first.

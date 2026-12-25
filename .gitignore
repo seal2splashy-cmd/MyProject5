@@ -28,3 +28,6 @@ Assets/Anomaly/Gaunt/Mixamo/
 Assets/Meshy/
 # Third-party downloads (licensed for use, not redistribution) - processed into Assets/Weapons
 Assets/ThirdParty/
+
+# Recorded sound packs (licensed for use in the game, not for passing on as sounds)
+Content/Recorded/

@@ -6,6 +6,8 @@
 //    AHRealism's attenuation, and the room reverb picks them up): metal groaning under load, pipes
 //    knocking, settling creaks, heavy thuds somewhere, debris trickling. Rarer when you're calm,
 //    much more frequent when you're afraid or the alarm is going.
+//  - The hush: when something alive and hunting is near, the building goes quiet. No groans, no pipes,
+//    the drone sinks away. Nothing ever says so - you learn that silence is the bad sign.
 //  - Stingers: the first time you actually see something tagged AH_Stinger (the dead operators,
 //    Tools/place_story_ue58.py) - in view, in line of sight, close enough - a sharp sting plays and
 //    the bodycam twitches. Once per thing, with a cooldown between stings.
@@ -52,6 +54,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Ambience")
     FVector2D EventDistance = FVector2D(1200.f, 3500.f);
 
+    /** The building starts going quiet with an enemy this close (cm), and is silent at half that. */
+    UPROPERTY(EditAnywhere, Category = "Ambience")
+    float HushRange = 1600.f;
+
     /** You have to be this close to a tagged thing to be stung by it (cm). */
     UPROPERTY(EditAnywhere, Category = "Ambience")
     float StingerRange = 1100.f;
@@ -67,6 +73,7 @@ private:
     void PlayDistantEvent(const FVector& Listener);
     void CheckStingers(const FVector& Eye, const FVector& Forward);
     bool IsBreached();
+    float NearestThreat(const FVector& Where) const;
 
     UPROPERTY(Transient)
     TObjectPtr<UAudioComponent> Drone;
@@ -74,6 +81,9 @@ private:
     TArray<TWeakObjectPtr<AActor>> StingerActors;
     TSet<TWeakObjectPtr<AActor>> Stung;
     float NextEventTime = 0.f;
+    float NextHushCheck = 0.f;
+    float HushTarget = 0.f;
+    float Hush = 0.f;               // 0 = the building makes its noises, 1 = dead silent
     float NextStingerCheck = 0.f;
     float NextStingerRefresh = 0.f;
     float LastStingTime = -100.f;

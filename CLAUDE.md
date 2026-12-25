@@ -81,6 +81,8 @@
 - AMyFPSPawn also: Grab(By, Seconds) (view dragged to the grabber), hit knockback + glitch, settings setters
 - UBodycamTorchComponent - chest spot light on the camera: lagged aim, shimmer, battery with low-battery stutter
   (Docs/BODYCAM_FX.md)
+- UAHAcousticsComponent - room echo measured from the room (Docs/AUDIO.md); AHRealism::PlayAt/PlayOwn/PlayFlesh for all sounds
+- Design: Docs/GAME_DESIGN.md
 
 ## Assets
 - Assets/ holds generated WAVs/PNGs (Tools/generate_assets.py); Tools/ue_setup_project.py imports them

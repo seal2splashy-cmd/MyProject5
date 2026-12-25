@@ -193,7 +193,7 @@ void AEnemy::ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool
 
     auto Snap = [&](const FVector& Where)
     {
-        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), Where, 1.f, 0.72f, 2500.f);
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, Where, 1.f, 2500.f);
     };
 
     switch (Zone)

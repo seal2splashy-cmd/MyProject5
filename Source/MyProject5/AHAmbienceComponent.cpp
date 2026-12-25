@@ -1,6 +1,7 @@
 // AHAmbienceComponent.cpp
 
 #include "AHAmbienceComponent.h"
+#include "AEnemy.h"
 #include "MyFPSPawn.h"
 #include "BodycamLensComponent.h"
 #include "FacilityMissionDirector.h"
@@ -92,9 +93,18 @@ void UAHAmbienceComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     const bool bBreach = IsBreached();
     const float Tension = FMath::Clamp(Fear + (bBreach ? 0.35f : 0.f), 0.f, 1.f);
 
+    if (Now >= NextHushCheck)
+    {
+        NextHushCheck = Now + 0.5f;
+        // During the breach the alarms are going anyway, and there's no quiet to notice
+        HushTarget = bBreach ? 0.f
+            : 1.f - FMath::SmoothStep(0.5f * HushRange, HushRange, NearestThreat(Pawn->GetActorLocation()));
+    }
+    Hush = FMath::FInterpTo(Hush, HushTarget, DeltaTime, HushTarget > Hush ? 0.8f : 0.25f);   // stops fast, comes back slowly
+
     if (Drone)
     {
-        const float Want = DroneVolume + DroneFearBoost * Tension;
+        const float Want = (DroneVolume + DroneFearBoost * Tension) * (1.f - 0.92f * Hush) * AHRealism::Hearing(this);
         Drone->SetVolumeMultiplier(FMath::FInterpTo(Drone->VolumeMultiplier, Want, DeltaTime, 0.6f));
         Drone->SetPitchMultiplier(1.f - 0.06f * Tension);      // the bed sinks as you get scared
     }
@@ -102,7 +112,10 @@ void UAHAmbienceComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     const FVector Eye = Pawn->GetPawnViewLocation();
     if (Now >= NextEventTime)
     {
-        PlayDistantEvent(Eye);
+        if (Hush < 0.4f)
+        {
+            PlayDistantEvent(Eye);
+        }
         const float Scale = FMath::Lerp(1.f, FearIntervalScale, Tension);
         NextEventTime = Now + FMath::FRandRange(CalmInterval.X, CalmInterval.Y) * Scale;
     }
@@ -112,6 +125,19 @@ void UAHAmbienceComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         NextStingerCheck = Now + 0.25f;
         CheckStingers(Eye, Pawn->GetViewRotation().Vector());
     }
+}
+
+float UAHAmbienceComponent::NearestThreat(const FVector& Where) const
+{
+    float Best = BIG_NUMBER;
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        if (!It->IsDead() && !It->IsDormant() && !It->IsHarmless())
+        {
+            Best = FMath::Min(Best, static_cast<float>(FVector::Dist(It->GetActorLocation(), Where)));
+        }
+    }
+    return Best;
 }
 
 void UAHAmbienceComponent::PlayDistantEvent(const FVector& Listener)

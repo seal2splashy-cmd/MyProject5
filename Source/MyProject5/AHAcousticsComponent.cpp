@@ -1,0 +1,199 @@
+// AHAcousticsComponent.cpp
+
+#include "AHAcousticsComponent.h"
+#include "RealismUtils.h"
+#include "Engine/Engine.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/ReverbEffect.h"
+
+namespace
+{
+    const FName AcousticsTag(TEXT("AH_Room"));
+    constexpr int32 NumRays = 64;
+    constexpr int32 RaysPerTick = 8;            // the whole room every 0.8 s
+    constexpr float AcousticsPriority = 10.f;   // over any reverb volumes placed in the map
+    constexpr float AirSoak = 0.0035f;          // what air itself takes per metre, mid frequencies
+
+    TAutoConsoleVariable<int32> CVarShowRoom(TEXT("AH.ShowRoom"), 0,
+        TEXT("Print the size and echo of the room the player is in."));
+
+    // How much of the sound each surface soaks up around 1 kHz (0-1), with a bit added for the clutter,
+    // dirt and rough edges an abandoned building has and a textbook surface hasn't.
+    float AbsorptionOf(AHRealism::ESurface Surface)
+    {
+        switch (Surface)
+        {
+        case AHRealism::ESurface::Metal:   return 0.10f;
+        case AHRealism::ESurface::Glass:   return 0.10f;
+        case AHRealism::ESurface::Wood:    return 0.18f;
+        case AHRealism::ESurface::Dirt:    return 0.55f;
+        case AHRealism::ESurface::Grass:   return 0.65f;
+        case AHRealism::ESurface::Foliage: return 0.60f;
+        case AHRealism::ESurface::Flesh:   return 0.60f;
+        default:                           return 0.12f;    // concrete, plaster, tile
+        }
+    }
+
+    // Evenly spread over a sphere
+    FVector RayDirection(int32 Index)
+    {
+        const float Z = 1.f - 2.f * (Index + 0.5f) / NumRays;
+        const float Around = Index * 2.399963f;
+        const float R = FMath::Sqrt(FMath::Max(0.f, 1.f - Z * Z));
+        return FVector(R * FMath::Cos(Around), R * FMath::Sin(Around), Z);
+    }
+}
+
+UAHAcousticsComponent::UAHAcousticsComponent()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.TickInterval = 0.1f;
+}
+
+void UAHAcousticsComponent::BeginPlay()
+{
+    Super::BeginPlay();
+    Rays.SetNum(NumRays);
+    for (int32 i = 0; i < 3; ++i)
+    {
+        Effects.Add(NewObject<UReverbEffect>(this));
+    }
+}
+
+void UAHAcousticsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    UGameplayStatics::DeactivateReverbEffect(this, AcousticsTag);
+    Super::EndPlay(EndPlayReason);
+}
+
+void UAHAcousticsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
+    FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    const APawn* Pawn = Cast<APawn>(GetOwner());
+    if (!bEnabled || !Pawn || Rays.Num() != NumRays)
+    {
+        return;
+    }
+    const FVector Head = Pawn->GetPawnViewLocation();
+    // The first time look everywhere at once, after that a few rays a tick
+    const int32 Count = AppliedSeconds < 0.f ? NumRays : RaysPerTick;
+    for (int32 i = 0; i < Count; ++i)
+    {
+        Look(NextRay, Head);
+        NextRay = (NextRay + 7) % NumRays;      // hop about, so half a look isn't half a room
+    }
+    WorkOutRoom();
+
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const bool bChanged = AppliedSeconds < 0.f
+        || FMath::Abs(EchoSeconds - AppliedSeconds) > 0.12f * AppliedSeconds
+        || FMath::Abs(Soak - AppliedSoak) > 0.3f * AppliedSoak
+        || FMath::Abs(Openness - AppliedOpenness) > 0.1f;
+    if (bChanged && Now >= NextApply)
+    {
+        NextApply = Now + 0.6f;
+        ApplyEcho();
+    }
+
+    if (CVarShowRoom.GetValueOnGameThread() != 0 && GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage(0x4148, 0.2f, FColor::Green, FString::Printf(
+            TEXT("Room: %.0f m3, soaks up %.0f m2, %.0f%% open, %.1f m between bounces, echo %.2f s"),
+            Volume, Soak, Openness * 100.f, MeanPath, EchoSeconds));
+    }
+}
+
+void UAHAcousticsComponent::Look(int32 Index, const FVector& From)
+{
+    FRay& Ray = Rays[Index];
+    const FVector Dir = RayDirection(Index);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(AHAcoustics), false, GetOwner());
+    Params.bReturnPhysicalMaterial = true;
+    FHitResult Hit;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, From, From + Dir * MaxDistance, ECC_Visibility, Params))
+    {
+        Ray = FRay();
+        Ray.Distance = MaxDistance * 0.01f;
+        return;
+    }
+    if (Hit.GetActor() && Hit.GetActor()->IsA<APawn>())
+    {
+        return;     // somebody standing in the way isn't a wall: keep what was there
+    }
+    Ray.bOpen = false;
+    Ray.Distance = FMath::Max(Hit.Distance * 0.01f, 0.1f);
+    Ray.Cosine = FMath::Clamp(static_cast<float>(FMath::Abs(FVector::DotProduct(Dir, Hit.ImpactNormal))), 0.2f, 1.f);
+    Ray.Absorption = AbsorptionOf(AHRealism::SurfaceFromHit(Hit));
+}
+
+void UAHAcousticsComponent::WorkOutRoom()
+{
+    // Each ray stands for an equal slice of the view from your head. A slice that ends on a wall at
+    // distance d is a cone of volume d^3/3 with a patch of wall d^2/cos(angle) at its end.
+    const float Slice = 4.f * UE_PI / NumRays;
+    float V = 0.f;
+    float Walls = 0.f;
+    float Soaked = 0.f;
+    int32 Open = 0;
+    float HitDistance = 0.f;
+    for (const FRay& Ray : Rays)
+    {
+        Open += Ray.bOpen ? 1 : 0;
+        HitDistance += Ray.bOpen ? 0.f : Ray.Distance;
+    }
+    // Open sky is a hole in the room about as far off as its walls: sound that goes out doesn't come back
+    const float HoleDistance = Open < NumRays ? HitDistance / (NumRays - Open) : MaxDistance * 0.01f;
+    for (const FRay& Ray : Rays)
+    {
+        const float Distance = Ray.bOpen ? HoleDistance : Ray.Distance;
+        const float Patch = Slice * FMath::Square(Distance) / Ray.Cosine;
+        V += Slice * Distance * Distance * Distance / 3.f;
+        Walls += Patch;
+        Soaked += Patch * Ray.Absorption;
+    }
+    Volume = V;
+    Openness = static_cast<float>(Open) / NumRays;
+    MeanAbsorption = Soaked / FMath::Max(Walls, 1.f);
+    Soak = FMath::Max(Soaked + 4.f * AirSoak * V, 1.f);
+    MeanPath = 4.f * V / FMath::Max(Walls, 1.f);
+    EchoSeconds = FMath::Clamp(0.161f * V / Soak, 0.15f, 6.f);      // Sabine
+}
+
+void UAHAcousticsComponent::ApplyEcho()
+{
+    if (Effects.Num() == 0)
+    {
+        return;
+    }
+    UReverbEffect* Echo = Effects[NextEffect];
+    NextEffect = (NextEffect + 1) % Effects.Num();
+    if (!Echo)
+    {
+        return;
+    }
+
+    constexpr float SpeedOfSound = 343.f;
+    const float Walled = FMath::Square(1.f - Openness);
+    const float FirstBounce = MeanPath / SpeedOfSound;
+    Echo->Density = FMath::Clamp(Volume / 60.f, 0.5f, 1.f);
+    Echo->Diffusion = FMath::Lerp(0.6f, 1.f, FMath::Clamp(Volume / 800.f, 0.f, 1.f));    // small hard rooms flutter
+    Echo->Gain = 0.32f;
+    Echo->GainHF = FMath::Clamp(0.95f - 2.f * MeanAbsorption, 0.3f, 0.9f);
+    Echo->DecayTime = EchoSeconds;
+    Echo->DecayHFRatio = FMath::Clamp(0.92f - 0.06f * EchoSeconds, 0.55f, 0.9f);         // air dulls long echoes
+    Echo->ReflectionsGain = 0.45f * Walled * FMath::Clamp(3.f / FMath::Max(MeanPath, 0.5f), 0.25f, 1.f);
+    Echo->ReflectionsDelay = FMath::Clamp(0.5f * FirstBounce, 0.002f, 0.1f);
+    Echo->LateGain = Walled * FMath::Clamp(1.3f * FMath::Pow(50.f / Soak, 0.25f), 0.5f, 1.8f);  // small rooms are louder
+    Echo->LateDelay = FMath::Clamp(FirstBounce, 0.004f, 0.08f);
+
+    AppliedSeconds = EchoSeconds;
+    AppliedSoak = Soak;
+    AppliedOpenness = Openness;
+    UGameplayStatics::ActivateReverbEffect(this, Echo, AcousticsTag, AcousticsPriority,
+        FMath::Clamp(0.5f * EchoLevel, 0.f, 1.f), 0.7f);
+}
