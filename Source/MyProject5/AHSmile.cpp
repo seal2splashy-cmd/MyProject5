@@ -459,6 +459,10 @@ void AAHSmile::Think(float DeltaTime)
     const float Faced = YouFace(You);
     // her answer to yours: from the moment there's a question until she has you
     const bool bCouldShow = (Mood == EAHSmileMood::Asking && Remembers().Met > 0) || Mood == EAHSmileMood::AskingAgain || Mood == EAHSmileMood::Cutting || Mood == EAHSmileMood::Watching;
+    if (Mood == EAHSmileMood::Unmasking)
+    {
+        You->OfferMouth(this);          // X is about your mouth by now, not your arm
+    }
     if (bCouldShow)
     {
         You->OfferMouth(this);
