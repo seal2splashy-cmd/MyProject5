@@ -335,42 +335,64 @@ void AEnemy::DragAlong(float DeltaTime)
         return;     // still falling
     }
     const float Floor = static_cast<float>(Under.ImpactPoint.Z), High = static_cast<float>(Chest.Z) - Floor;
+    // All of it at once, or the parts that aren't being pulled hold back the parts that are
+    auto Haul = [this, Skel, DeltaTime](const FVector& Want, float Rate)
+    {
+        const FVector Short = (Want - Skel->GetPhysicsLinearVelocity(ChestBone)) * (1.f - FMath::Exp(-Rate * DeltaTime));
+        const FBodyInstance* Dug = DragPhase > 0.f ? Skel->GetBodyInstance(HandBone[DragSide]) : nullptr;
+        for (FBodyInstance* Part : Skel->Bodies)
+        {
+            if (Part && Part != Dug && Part->IsInstanceSimulatingPhysics())
+            {
+                Part->SetLinearVelocity(FVector(Short.X, Short.Y, 0.f), true);
+            }
+        }
+    };
+    FHitResult Under;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(AEnemyDrag), false, this);
+    if (!GetWorld()->LineTraceSingleByObjectType(Under, Chest + FVector(0.f, 0.f, 10.f), Chest - FVector(0.f, 0.f, 70.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+    {
+        return;     // still falling
+    }
+    const float Floor = static_cast<float>(Under.ImpactPoint.Z), High = static_cast<float>(Chest.Z) - Floor;
     auto Twist = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate)
     {
         const FVector Has = Skel->GetPhysicsAngularVelocityInRadians(Bone);
         Skel->SetPhysicsAngularVelocityInRadians(FMath::Lerp(Has, Want, 1.f - FMath::Exp(-Rate * DeltaTime)), false, Bone);
     };
 
-    if (Front.Z > (DragPhase > 0.f ? 0.05f : -0.18f))
+    // Flat, face down, and pointing at you. Until it's over, only over: which way it points can wait.
+    const bool bOver = Front.Z < (DragPhase > 0.f ? -0.15f : -0.45f) && FMath::Abs(Spine.Z) < 0.62f;
+    const FVector Along = bOver ? Way : Spine.GetSafeNormal2D(UE_SMALL_NUMBER, Way);
+    const FQuat Is = FRotationMatrix::MakeFromXZ(Spine, Front).ToQuat();
+    const FQuat Should = FRotationMatrix::MakeFromXZ((Along + FVector(0.f, 0.f, 0.20f)).GetSafeNormal(), FVector::DownVector).ToQuat();
+    FVector Axis;
+    float Angle;
+    (Should * Is.Inverse()).GetNormalized().ToAxisAndAngle(Axis, Angle);
+    if (Angle > PI)
     {
-        // On its back, or its side
-        FVector Axis = FVector::CrossProduct(Front, FVector::DownVector);
-        Axis = Axis.SizeSquared() < 0.02f ? Spine : Axis.GetSafeNormal();
-        Axis = Spine * (FVector::DotProduct(Axis, Spine) >= 0.f ? 1.f : -1.f);
-        const float Heave = 5.2f * FMath::Clamp(0.5f + 0.5f * static_cast<float>(Front.Z) + 0.35f, 0.4f, 1.f);
-        // everything goes round the line of the spine together, the way a throw of the shoulders and hips takes the rest with it
-        const float Spun = static_cast<float>(FVector::DotProduct(Skel->GetPhysicsAngularVelocityInRadians(ChestBone), Axis));
-        const float Add = (Heave - Spun) * (1.f - FMath::Exp(-22.f * DeltaTime));
-        const float Off = High < 24.f ? 60.f * (1.f - FMath::Exp(-14.f * DeltaTime)) : 0.f;       // and off the floor a little: there's an arm under it
-        for (FBodyInstance* Part : Skel->Bodies)
+        Angle -= 2.f * PI;
+    }
+    const FVector Spin = Axis * FMath::Clamp(Angle * (bOver ? 3.f : 4.5f), -5.f, 5.f);
+    // Everything goes round together, the way a throw of the shoulders and hips takes the rest with it
+    const FVector Add = (Spin - Skel->GetPhysicsAngularVelocityInRadians(ChestBone)) * (1.f - FMath::Exp((bOver ? -10.f : -22.f) * DeltaTime));
+    const float Off = !bOver && High < 24.f ? 60.f * (1.f - FMath::Exp(-14.f * DeltaTime)) : 0.f;       // off the floor a little: there's an arm under it
+    for (FBodyInstance* Part : Skel->Bodies)
+    {
+        if (Part && Part->IsInstanceSimulatingPhysics())
         {
-            if (Part && Part->IsInstanceSimulatingPhysics())
-            {
-                const FVector Out = FVector::VectorPlaneProject(Part->GetCOMPosition() - Chest, Spine);
-                Part->SetLinearVelocity(FVector::CrossProduct(Axis * Add, Out) + FVector(0.f, 0.f, Off), true);
-                Part->SetAngularVelocityInRadians(Axis * Add, true);
-            }
+            Part->SetLinearVelocity(FVector::CrossProduct(Add, Part->GetCOMPosition() - Chest) + FVector(0.f, 0.f, Off), true);
+            Part->SetAngularVelocityInRadians(Add, true);
         }
+    }
+    // the hips out straight behind
+    const FVector Behind(Chest.X - Along.X * 44.f, Chest.Y - Along.Y * 44.f, FMath::Min(static_cast<float>(Hips.Z), Floor + 13.f));
+    Lean(PelvisBone, ((Behind - Hips) * 5.f).GetClampedToMaxSize(160.f), 14.f, true);
+    if (!bOver)
+    {
         DragPhase = 0.f;
         return;
     }
-
-    // Round to face you
-    const FVector Flat = Spine.GetSafeNormal2D();
-    const float Off = FMath::Atan2(static_cast<float>(FVector::CrossProduct(Flat, Way).Z), static_cast<float>(FVector::DotProduct(Flat, Way)));
-    const FVector Turn(0.f, 0.f, FMath::Clamp(Off * 2.4f, -2.2f, 2.2f));
-    Twist(ChestBone, Turn, 26.f);
-    Twist(PelvisBone, Turn, 20.f);
     // ...and the head up, to see you
     Lean(HeadBone, ((Chest + Way * 27.f + FVector(0.f, 0.f, 20.f)) - Head) * 7.f, 30.f, true);
 
@@ -415,7 +437,6 @@ void AEnemy::DragAlong(float DeltaTime)
         Reach.Z = Floor + 5.f + 22.f * FMath::Sin(K * PI);
         Lean(HandBone[DragSide], ((Reach - Hand) * 10.f).GetClampedToMaxSize(520.f), 45.f, true);
         Lean(ChestBone, Way * 14.f, 9.f);
-        Lean(PelvisBone, Way * 8.f, 7.f);
     }
     else
     {
@@ -430,7 +451,6 @@ void AEnemy::DragAlong(float DeltaTime)
         Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 50.f, true);
         Haul(Way * Pull + Across * 10.f, 24.f);
         Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 26.f), 16.f, High < 17.f && K < 0.5f);
-        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 12.f);
         Smear(Hips, Way);
     }
     if (DragPhase >= 1.f)
