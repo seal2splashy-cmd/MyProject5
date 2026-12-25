@@ -400,7 +400,7 @@ def level():
         if p == "strip":
             return ("Bad_Mirror",)
         if p == "ceilinglight":
-            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0)):
+            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5)):
                 if math.hypot(x - lx, y - ly) < .1:
                     return (tag,)
         return ()
@@ -474,8 +474,10 @@ def level():
     light(*POINT, (20.15, 3.0, 2.55), "WardExit", 26., colour=(1., .07, .03), atten=600., source_radius=5.)
 
     light(*RECT, (23.3, 3.0, 3.12), "CorridorTube", 150., 6200, tags=("Bad_Corridor",), aim=(23.3, 3.001, 0), atten=800., source_width=50., source_height=110., barn_door_length=0., volumetric_scattering_intensity=1.5)
-    light(*RECT, (38.0, 5.1, 1.55), "StoreMonitor", 5., colour=(.12, 1., .45), aim=(35.5, 3.0, .6), atten=700., source_width=18., source_height=13., barn_door_length=0.)
-    light(*POINT, (33.3, 3.0, 2.75), "StoreDoor", 9., colour=(1., .07, .03), atten=500., source_radius=5.)
+    light(*RECT, (38.0, 5.1, 1.55), "StoreMonitor", 24., colour=(.12, 1., .45), aim=(35.5, 3.0, .6), atten=700., source_width=18., source_height=13., barn_door_length=0.)
+    light(*POINT, (33.3, 3.0, 2.75), "StoreDoor", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
+
+    light(*RECT, (34.6, 4.5, 3.12), "StoreTube", 40., 5600, tags=("Bad_Store",), aim=(34.6, 4.501, 0), atten=700., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)          # nearly gone
 
     # the drop door, its two buttons, and what's behind it
     dc, pc, tc = (X.load_class(None, "/Script/MyProject5." + k) for k in ("AHBlastDoor", "AHBlastPanel", "AHTeke"))

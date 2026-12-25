@@ -62,6 +62,21 @@ Our own designs. Folklore and legends are the starting point, never somebody els
 | Hat Man | only there in the corner of your eye | trap it between two mirrors |
 | The Caller | replays sounds you made | lead it with its own recordings |
 
+### Teke Teke (`AAHTeke`)
+A woman torn off at the waist, long arms, hair to the floor, eyes healed shut. No stitches anywhere. She can't see, so light and hiding
+don't matter; noise does.
+- **Listening**: up on her arms, still, turning her head. Don't move. **Something faint**: she comes to see, slowly.
+  **Something loud**: flat out on her hands, 5.6 m/s. She's half deaf from her own racket while she runs: that's when you move.
+- Where the noise was she feels about with her hands. Within arm's reach she finds you however quiet you are.
+- She jumps at the noise, not at you. Move off the spot and she goes past.
+- Anything works as bait: a door, a bullet into a wall, a thrown arm (she stops to eat it).
+- Weapons put her down for 17 s, no more. A drop door landing on her is the end of her.
+- You hear her nails on the tiles long before you see her.
+
+**Drop door** (`AAHBlastDoor`, `AAHBlastPanel`): the button drops it in about half a second; raising it takes six, and the motor calls her.
+First meeting: the corridor off the ward is a dead end until you raise the door yourself. She comes out under it as soon as there's room.
+Press again while she's in the way.
+
 ## Skill tree
 Real biology. Branches are the three layers an embryo is built from, and each is opened by the
 real signal that tells a stem cell to become that layer.

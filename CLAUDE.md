@@ -36,6 +36,10 @@
 - UGrappleComponent - on the pawn: the free left hand grabs, holds, swings, slams and throws enemies (Docs/GRAPPLE.md)
 - AHGaitData.h - GENERATED: how real people's arms, shoulders and heads move per stride (CMU mocap, Tools/mocap);
   drives camera, gun sway, shoulders and the free arm. Hand numbers from published studies (Docs/REAL_MOTION.md)
+- AAHTeke (AHTeke) - AEnemy, blind, hunts by sound; own small state machine (EAHTekeMood) run from all four state handlers; no
+  animations: UPoseableMeshComponent posed every frame (planted hands -> arm IK -> back), Verlet spine/gut/hair. Only
+  Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git
+- AAHBlastDoor / AAHBlastPanel (AHBlastDoor) - drop door and its button; crushes pawns under it, motor and slam are noises
 - AAHTestSpawner - keeps a harmless/passive enemy on its spot in /Game/Maps/AH_TestArena
   (Tools/build_test_arena_ue59.py, Docs/TEST_ARENA.md); AEnemy::bHarmless / bPassive
 - ASmartEnemy - AEnemy + Q-learning (FQLearningAgent + FPlayerTracker), Saved/QLearning/qtable.json
