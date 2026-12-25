@@ -421,7 +421,24 @@ void AEnemy::Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActo
     if (!Weapon)
     {
         // a bullet: a neat hole going in, a mist back out of it, and the rest goes on through
-        Wounds->Hole(At, FMath::FRandRange(0.50f, 0.68f), FMath::FRandRange(12.f, 28.f));
+        const FAHFlesh* Flesh = FAHFlesh::Get();
+        UAHWoundsComponent::FSlash Pit;
+        if (Flesh && AHCut::CanCut(GetMesh()) && Hit.GetComponent() == GetMesh() && Flesh->Locate(GetMesh(), Hit, Dir, Pit.At, Pit.Region, At.Out))
+        {
+            At.bExact = true;
+            At.Point = At.Out.TransformPosition(Pit.At.P);
+            At.Normal = At.Out.TransformVectorNoScale(Pit.At.N).GetSafeNormal();
+            At.Bone = Pit.At.Bone;
+            Pit.bHole = true;
+            Pit.Half = FMath::FRandRange(0.42f, 0.56f);
+            Pit.Depth = FMath::FRandRange(2.2f, 3.2f);
+            Pit.Dir = At.Out.InverseTransformVectorNoScale(Dir).GetSafeNormal();
+            Pit.N = FVector::CrossProduct(Pit.Dir, FMath::Abs(Pit.Dir.Z) < 0.9 ? FVector::UpVector : FVector::RightVector).GetSafeNormal();
+            FAHCut None;
+            FVector Nowhere;
+            Wounds->Slash(Pit, None, Nowhere);
+        }
+        Wounds->Hole(At, FMath::FRandRange(0.62f, 0.80f), FMath::FRandRange(12.f, 28.f));
         if (Fx)
         {
             Fx->Blood(At.Point + At.Normal, At.Normal * 130.f, 6, 0.6f);

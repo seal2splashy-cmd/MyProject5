@@ -261,7 +261,7 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     const FVector Along = Flesh->LimbDir(Blow.Region, Blow.At.P);
     FVector B = Blow.N.GetSafeNormal(UE_SMALL_NUMBER, Along);
     if (FVector::DotProduct(B, Along) < 0.) B = -B;
-    const bool bAcross = bLimb && FVector::DotProduct(B, Along) > 0.45;
+    const bool bAcross = bLimb && !Blow.bHole && FVector::DotProduct(B, Along) > 0.45;
     // Into it: partly the way the blade was going, partly just towards the middle
     FVector In = FVector::VectorPlaneProject(Blow.Dir.GetSafeNormal() * 0.55 - Blow.At.N * 0.75, B).GetSafeNormal();
     if (In.IsNearlyZero()) In = -Blow.At.N;
@@ -276,7 +276,7 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
 
     // The same cut again? Then it goes in further
     int32 At = INDEX_NONE;
-    for (int32 i = 0; i < Max; ++i)
+    for (int32 i = 0; i < Max && !Blow.bHole; ++i)
     {
         const FAHGash& G = Opens[i].G;
         if (Opens[i].bOn && G.Region == Blow.Region && FMath::Abs(FVector::DotProduct(G.B, B)) > 0.80 && FVector::DotProduct(G.In, In) > 0.1
@@ -321,7 +321,13 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     }
     G.Along = FVector::CrossProduct(G.B, G.In);
     G.Depth = FMath::Min(G.Depth + Blow.Depth, Most);
-    if (bAcross)
+    if (Blow.bHole)
+    {
+        G.Half = Blow.Half;
+        G.Gape = Blow.Half * 0.92f;
+        G.Depth = Blow.Depth;
+    }
+    else if (bAcross)
     {
         // as long as a straight cut that deep into something round would be
         const float R = Through * 0.5f;

@@ -61,6 +61,7 @@ public:
         FVector N = FVector::UpVector;                  // the plane the blade went through in, modelled
         FVector Dir = FVector::ForwardVector;           // which way it was going, modelled
         float Depth = 1.f, Half = 5.f;                  // cm
+        bool bHole = false;                             // round, as wide as it's long (a bullet)
         // and what came of it: as it lies on the skin now
         FVector Along = FVector::ForwardVector;
         float Gape = 0.f;
