@@ -374,7 +374,7 @@ void UAHFxComponent::TickStreams(float Dt)
 				V.Add(B.P + D * R);
 				N.Add(D);
 			}
-			if (LastRing != INDEX_NONE && !B.bFirst && FVector::DistSquared(LastP, B.P) < FMath::Square(16.f))
+			if (LastRing != INDEX_NONE && !B.bFirst && FVector::DistSquared(LastP, B.P) < FMath::Square(16.f) && FMath::Abs(FVector::DotProduct((LastP - B.P).GetSafeNormal(), Way)) > 0.72)
 			{
 				for (int32 k = 0; k < Sides; ++k)
 				{

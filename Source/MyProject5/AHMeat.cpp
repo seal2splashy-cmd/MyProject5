@@ -29,6 +29,12 @@ namespace
         return static_cast<float>(FMath::PerlinNoise3D(P * Scale + FVector(Seed * 3.17f, Seed * 1.31f, Seed * 7.77f)));
     }
 
+    /** How far out the skin is torn here (cm; P in the plane of the tear). The same in HLSL: jag in cutaway() */
+    float Jag(const FVector& P)
+    {
+        return 0.42f * static_cast<float>(FMath::Sin(P.X * 1.9 + P.Z * 1.1) + FMath::Sin(P.Y * 2.3 - P.Z * 1.4 + 1.) + FMath::Sin(P.X * 4.1 - P.Y * 3.7 + P.Z * 3.3) * 0.7 + FMath::Sin(P.X * -6.3 + P.Y * 7.9 + P.Z * 5.2) * 0.45);
+    }
+
     // ---- the same in HLSL: meat() in Tools/body_parts_ue59.py
     constexpr float BellySize = 2.35f;
     uint32 CellHash(int32 X, int32 Y, uint32 S)
@@ -355,7 +361,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
         const float Back = FMath::Lerp(0.06f, 1.0f, Tone * Tone) * 0.62f * Size;
         float H = -Back * MeatEase(0.f, 0.10f, Edge) - 0.20f * Size * (1.f - MeatEase(0.02f, 0.16f, Edge)) + 0.16f * Size * MeatEase(0.05f, 0.55f, Edge);
         H += 0.30f * Size * MeatRough(P, 0.22f / Size, Seed + 8) + 0.07f * MeatRough(P, 2.4f, Seed);
-        H += Rag * (0.9f * MeatRough(P, 0.55f, Seed + 50) + 0.45f * MeatRough(P, 1.7f, Seed + 51)) * Size;
+        H += Rag * (2.6f * MeatRough(P, 0.42f, Seed + 50) + 1.3f * MeatRough(P, 1.5f, Seed + 51) - 0.35f) * Size;
         return H;
     };
 
@@ -381,7 +387,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
         Circle([&](int32 i, const FVector& D)
         {
             const FVector P = C + D * (R[i] * L.F);
-            const float H = L.H + (L.H > -0.5f ? 0.10f * MeatRough(P, 0.8f, Seed) + 0.05f * MeatRough(P, 2.6f, Seed) + Rag * 0.35f * MeatRough(P, 0.9f, Seed + 52) : 0.f);
+            const float H = L.H + (L.H > -0.5f ? 0.10f * MeatRough(P, 0.8f, Seed) + 0.05f * MeatRough(P, 2.6f, Seed) - Rag * 0.15f : 0.f) + (bFar ? -1.f : 1.f) * Rag * FMath::Max(Jag(C + D * R[i]), L.H > -0.5f ? -9.f : -1.f);
             M.Add(P + O * H, L.Blood + 0.5f * MeatRough(P, 0.45f, Seed + 12), 0.f, L.Deep);
         });
     }
@@ -390,7 +396,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
         Circle([&](int32 i, const FVector& D)
         {
             const FVector P = C + D * (R[i] * (0.955f - Thick[i] * (k == 0 ? 0.92f : 1.f)));
-            M.Add(P + O * (k == 0 ? 0.05f * MeatRough(P, 1.4f, Seed) - 0.02f : -0.30f * Size), 0.35f + 0.8f * MeatRough(P, 0.45f, Seed + 12), 0.f, k == 0 ? 0.16f : 0.30f);
+            M.Add(P + O * ((k == 0 ? 0.05f * MeatRough(P, 1.4f, Seed) - 0.02f : -0.30f * Size) + (bFar ? -0.7f : 0.7f) * Rag * Jag(C + D * R[i])), 0.35f + 0.8f * MeatRough(P, 0.45f, Seed + 12), 0.f, k == 0 ? 0.16f : 0.30f);
         });
     }
     for (const float F : Rings)
@@ -417,7 +423,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     {
         constexpr int32 n = 24;
         const bool bPipe = bNeck && b == 1;         // the windpipe: rings of gristle, and nothing in it
-        const float Lean = Rand.FRandRange(0.f, 2.f * UE_PI), Steep = BoneR[b] * Rand.FRandRange(0.12f, 0.45f) * (1.f + 1.6f * Rag), Up = Rand.FRandRange(0.12f, 0.42f) * (bFar ? 0.5f : 1.f) + Rag * Rand.FRandRange(0.2f, 1.1f);
+        const float Lean = Rand.FRandRange(0.f, 2.f * UE_PI), Steep = BoneR[b] * Rand.FRandRange(0.12f, 0.45f) * (1.f + 3.2f * Rag), Up = Rand.FRandRange(0.12f, 0.42f) * (bFar ? 0.5f : 1.f) + Rag * Rand.FRandRange(0.5f, 1.9f);
         struct FRing { float Rad, H, Kind, Blood; bool bTop; };
         const FRing Shape[] = { { 1.06f, -2.0f, 1.f, 0.9f, false }, { 1.03f, -0.5f, 1.f, 0.6f, false }, { 1.f, -0.10f, 1.f, 0.30f, true }, { 0.97f, 0.f, 1.f, 0.15f, true }, { bPipe ? 0.84f : 0.72f, -0.02f, 1.f, 0.2f, true },
             { bPipe ? 0.80f : 0.62f, bPipe ? -0.5f : -0.10f, bPipe ? 0.98f : 0.62f, 0.45f, true }, { bPipe ? 0.76f : 0.45f, bPipe ? -2.2f : -0.24f, 0.5f, 0.8f, true } };
@@ -429,7 +435,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
             {
                 const float A = 2.f * UE_PI * k / n;
                 const FVector Dir2 = X * FMath::Cos(A) + Y * FMath::Sin(A);
-                const float Chip = Up + Steep * FMath::Cos(A - Lean) + 0.16f * MeatRough(Dir2 * 2.f, 1.6f, Seed + b) + (0.07f + 0.5f * Rag) * MeatRough(Dir2 * 2.f, 5.f, Seed + b);
+                const float Chip = Up + Steep * FMath::Cos(A - Lean) + 0.16f * MeatRough(Dir2 * 2.f, 1.6f, Seed + b) + (0.07f + 1.3f * Rag) * MeatRough(Dir2 * 2.f, 2.3f, Seed + b);
                 M.Add(BoneAt[b] + Dir2 * (Ring.Rad * BoneR[b] * (1.f + 0.08f * MeatRough(Dir2 * 3.f, 0.9f, Seed + b))) + O * (Ring.H + (Ring.bTop ? Chip : FMath::Min(Chip, 0.f))), Ring.Blood, Ring.Kind, Ring.Kind < 0.9f ? 0.85f : 0.2f);
             }
             if (Was != INDEX_NONE) M.Band(Was, First, n, true);
@@ -527,7 +533,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     }
     // tendons where the muscles come together, shreds of muscle anywhere
     const float Joint = FMath::Max(1.f - FMath::Abs(Along - 1.f) / 0.24f, bNeck ? 0.f : MeatEase(1.45f, 1.8f, Along));
-    const int32 Cords = FMath::RoundToInt(FMath::Lerp(1.6f, 8.f, FMath::Clamp(Joint, 0.f, 1.f)) * (1.f + 0.7f * Rag)), Shreds = FMath::RoundToInt((3.f + 3.2f * Size) * (1.f + Rag));
+    const int32 Cords = FMath::RoundToInt(FMath::Lerp(1.6f, 8.f, FMath::Clamp(Joint, 0.f, 1.f)) * (1.f + 1.6f * Rag)), Shreds = FMath::RoundToInt((3.f + 3.2f * Size) * (1.f + 2.2f * Rag));
     for (int32 k = 0; k < Cords; ++k)
     {
         const float A = Rand.FRandRange(0.f, 2.f * UE_PI), Q = Mean * Rand.FRandRange(0.40f, 0.72f);
@@ -536,7 +542,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     for (int32 k = 0; k < Shreds; ++k)
     {
         const float A = Rand.FRandRange(0.f, 2.f * UE_PI), Q = Mean * Rand.FRandRange(0.35f, 0.88f);
-        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.25f), Rand.FRandRange(0.35f, 1.3f) * (1.f + 1.3f * Rag), Rand.FRandRange(0.10f, 0.26f) * FMath::Sqrt(Size), Tissue_Body, 0.6f, Rand.FRandRange(0.3f, 0.8f));
+        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.25f), Rand.FRandRange(0.35f, 1.3f) * (1.f + 1.5f * Rag), Rand.FRandRange(0.10f, 0.26f) * (1.f + 0.9f * Rag) * FMath::Sqrt(Size), Tissue_Body, 0.6f, Rand.FRandRange(0.3f, 0.8f));
     }
     Piece->Show(M, Region, Mean * 1.4f + 4.f, Seed);
     return Piece;
@@ -589,7 +595,7 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
             const int32 i = Step % 2 ? Mid + (Step + 1) / 2 : Mid - Step / 2, Last = Step == 0 ? i : i > Mid ? i - 1 : i + 1;
             FAHFlesh::FSpot S;
             const FVector Q = G.P + G.Along * (G.Half * (2.f * i / (Rows - 1) - 1.f)) - G.In * 7.;
-            const float Far = 9.f + G.Depth;
+            const float Far = 12.5f + G.Depth;
             const bool bHere = Flesh->Ray(Here, Q, G.In, Far, S);
             G.Edge[i] = bHere ? S.P : Step == 0 ? G.P : G.Edge[Last];
             G.Edge[Rows * 3 + i] = bHere ? S.N : Step == 0 ? -G.In : G.Edge[Rows * 3 + Last];

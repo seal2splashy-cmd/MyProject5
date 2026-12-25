@@ -60,14 +60,15 @@ def cutaway(e, code, P):
 if (reg > 3.5 && P.z > 136.) reg = 4.; else if (reg > 3.5) reg = 5.;        // the neck and the head
 float r = (sin(P.x * 5.1 + P.z * 3.3) + sin(P.y * 6.7 - P.z * 4.1) + sin(dot(P, float3(11.3, -9.1, 12.7))) * .8) * .075;      // skin tears a little, however sharp it was
 float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : reg < 3.5 ? Cut3 : Cut4; float keep = 1.;
-float jag = (sin(P.x * 1.9 + P.z * 1.1) + sin(P.y * 2.3 - P.z * 1.4 + 1.) + sin(dot(P, float3(4.1, -3.7, 3.3))) * .7 + sin(dot(P, float3(-6.3, 7.9, 5.2))) * .45) * .42;       // (how torn it is: how much longer than 1 the normal is)
+float3 J = P; { float jl = length(K.xyz); float4 E = jl > .5 ? K : From; jl = max(length(E.xyz), .001); J -= E.xyz / jl * (dot(P, E.xyz) / jl - E.w); }       // (looked up in the plane of the tear: an edge, not islands)
+float jag = (sin(J.x * 1.9 + J.z * 1.1) + sin(J.y * 2.3 - J.z * 1.4 + 1.) + sin(dot(J, float3(4.1, -3.7, 3.3))) * .7 + sin(dot(J, float3(-6.3, 7.9, 5.2))) * .45) * .42;       // (how torn it is: how much longer than 1 the normal is)
 float kl = length(K.xyz), fl = length(From.xyz); K.xyz /= max(kl, .001); float3 fn = From.xyz / max(fl, .001);
 if (reg < 4.5 && kl > .5 && dot(P, K.xyz) - K.w > -.20 + r + jag * max(kl - 1., 0.)) keep = 0.;
 if (Only > -.5 && (abs(reg - Only) > .1 || (fl > .5 && dot(P, fn) - From.w < .20 + r + jag * max(fl - 1., 0.)))) keep = 0.;
 """
     for i in range(8):
         t += """[branch] if (Gash#A.w > 0.) { float3 d = P - Gash#A.xyz; float x = dot(d, Gash#C.xyz) / Gash#A.w, y = dot(d, Gash#B.xyz) + r * .45, z = dot(d, cross(Gash#C.xyz, Gash#B.xyz));
-  if (abs(x) < 1. && z > -3.5 && z < Gash#C.w + 1.2 && abs(y) < Gash#B.w * pow(1. - x * x, .6)) keep = 0.; }
+  if (abs(x) < 1. && z > -3.5 && z < Gash#C.w + 1.2 + 4.5 * x * x && abs(y) < Gash#B.w * pow(1. - x * x, .6)) keep = 0.; }
 """.replace("#", str(i))
     return code(t + "return keep;", ins, 1)
 
