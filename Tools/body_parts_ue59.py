@@ -40,9 +40,9 @@ def deep(e, code, scale):
 def brink(e, code, P, F):
     """0 - 1: how near the end of something this is, for the blood round it"""
     ins = dict(P=P, F=F)
-    for n in ["Cut%d" % i for i in range(4)] + ["From"]:
+    for n in ["Cut%d" % i for i in range(5)] + ["From"]:
         ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
-    return code("""float s = abs(P.x), b = 0.; float4 K = 0.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) K = P.x > 0. ? Cut0 : Cut1; else if (P.z < 93.) K = P.x > 0. ? Cut2 : Cut3;
+    return code("""float s = abs(P.x), b = 0.; float4 K = 0.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) K = P.x > 0. ? Cut0 : Cut1; else if (P.z < 93.) K = P.x > 0. ? Cut2 : Cut3; else if (P.z > 136.) K = Cut4;
 float ragged = (F.a - .5) * 3.4 + (F.g - .5) * 2. + sin(P.x * 2.3 + P.y * 1.7) * .5;
 if (dot(K.xyz, K.xyz) > .5) b = max(b, smoothstep(2.6, .4, K.w - dot(P, K.xyz) + ragged));
 if (dot(From.xyz, From.xyz) > .5) b = max(b, smoothstep(2.2, .3, dot(P, From.xyz) - From.w + ragged)); return b;""", ins, 1)
@@ -50,15 +50,16 @@ if (dot(From.xyz, From.xyz) > .5) b = max(b, smoothstep(2.2, .3, dot(P, From.xyz
 
 def cutaway(e, code, P):
     """1 where there still is something, 0 where a blade has taken it: the other half of AHFlesh.h.
-    Cut<0-3> (arm l, arm r, leg l, leg r): nothing past this plane. Only, From: this is just the bit that came off, past that plane.
+    Cut<0-4> (arm l, arm r, leg l, leg r, 4 the neck): nothing past this plane. Only, From: this is just the bit that came off, past that plane.
     Gash<0-7>: A middle, half its length; B across, half its width; C along, how deep."""
     ins = dict(P=P, Only=e("ScalarParameter", parameter_name="Only", default_value=-1.))
-    for n in ["Cut%d" % i for i in range(4)] + ["From"] + ["Gash%d%s" % (i, c) for i in range(8) for c in "ABC"]:
+    for n in ["Cut%d" % i for i in range(5)] + ["From"] + ["Gash%d%s" % (i, c) for i in range(8) for c in "ABC"]:
         ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
     t = """float s = abs(P.x); float reg = 4.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) reg = P.x > 0. ? 0. : 1.; else if (P.z < 93.) reg = P.x > 0. ? 2. : 3.;
+if (reg > 3.5 && P.z > 136.) reg = 4.; else if (reg > 3.5) reg = 5.;        // the neck and the head
 float r = (sin(P.x * 5.1 + P.z * 3.3) + sin(P.y * 6.7 - P.z * 4.1) + sin(dot(P, float3(11.3, -9.1, 12.7))) * .8) * .075;      // skin tears a little, however sharp it was
-float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : Cut3; float keep = 1.;
-if (reg < 3.5 && dot(K.xyz, K.xyz) > .5 && dot(P, K.xyz) - K.w > -.20 + r) keep = 0.;
+float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : reg < 3.5 ? Cut3 : Cut4; float keep = 1.;
+if (reg < 4.5 && dot(K.xyz, K.xyz) > .5 && dot(P, K.xyz) - K.w > -.20 + r) keep = 0.;
 if (Only > -.5 && (abs(reg - Only) > .1 || (dot(From.xyz, From.xyz) > .5 && dot(P, From.xyz) - From.w < .20 + r))) keep = 0.;
 """
     for i in range(8):
@@ -253,7 +254,9 @@ def skins(fresh=True):
     m = eal.load_asset(SKIN)
     for i in bodies():
         p = i.get_editor_property("parent")
-        if p and p.get_path_name().startswith(MASTER):
+        if p and "skin" in p.get_name().lower() and not p.get_path_name().startswith((MASTER, SKIN)):
+            log("skin: left alone: %s (%s)" % (i.get_path_name(), p.get_path_name()))
+        if p and p.get_path_name().split(".")[0] == MASTER:
             mel.set_material_instance_parent(i, m)
             mel.update_material_instance(i)
             eal.save_loaded_asset(i)
@@ -261,9 +264,9 @@ def skins(fresh=True):
 
 
 def bodies():
-    """the skin of every body in the project (not the heads: nothing comes off those)"""
+    """everybody's skin: bodies and heads"""
     root = "/Game/AnomalyHunter/Characters"
-    return [i for i in (eal.load_asset(p) for p in eal.list_assets(root, recursive=True) if "/Body/" in p and "MI_" in p) if isinstance(i, u.MaterialInstanceConstant)]
+    return [i for i in (eal.load_asset(p) for p in eal.list_assets(root, recursive=True) if ("/Body/" in p or "/Face/" in p) and "MI_" in p) if isinstance(i, u.MaterialInstanceConstant)]
 
 
 def export():

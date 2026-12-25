@@ -37,6 +37,7 @@ public:
     /** Whose skin. Look: the overlay to draw them with, if it hasn't one of its own on already. */
     void Use(USkeletalMeshComponent* InBody, UMaterialInterface* InLook = nullptr);
     bool IsReady() const { return Body.IsValid(); }
+    USkeletalMeshComponent* GetHead() const { return Head.Get(); }
 
     /** Where a blow that hit this body really landed: on the skin, whatever was hit first (often it's the capsule). */
     struct FSpot { FVector Point = FVector::ZeroVector, Normal = FVector::UpVector; FName Bone; };
@@ -98,7 +99,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UAHFleshPiece> Pieces[Max];
     void Close(int32 i);
     void Shape(int32 i, bool bAlongIt);
-    TWeakObjectPtr<USkeletalMeshComponent> Body;
+    TWeakObjectPtr<USkeletalMeshComponent> Body, Head;       // the head is a mesh of its own on the same bones
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> Look;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Drawn;
     float Wait = 0.f;

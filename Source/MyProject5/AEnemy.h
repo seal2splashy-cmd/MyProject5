@@ -545,9 +545,15 @@ protected:
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
     void ApplyMissingLimbs();
     /** A blade goes in, just there: opens it up (AHWounds.h). False if it can't be done here. */
-    struct FSliced { bool bThrough = false; EAHLimb Limb = static_cast<EAHLimb>(0); FVector N = FVector::ZeroVector, Near = FVector::ZeroVector; float D = 0.f; };
+    struct FSliced { bool bThrough = false, bHead = false; EAHLimb Limb = static_cast<EAHLimb>(0); FVector N = FVector::ZeroVector, Near = FVector::ZeroVector; float D = 0.f; };
     bool Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const class AMeleeWeapon* Blade, FSliced& Out);
     bool FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By);
+    /** Clean through the neck. That one it doesn't live through. */
+    bool LoseHead(const FAHCut& Cut, const FVector& Near, const FVector& Dir, AActor* By);
+    void TickNeck(float DeltaTime);
+    UPROPERTY(Transient)
+    TObjectPtr<class UAHFleshPiece> NeckStump;
+    float NeckSince = 0.f, NeckSpurt = 0.f;
     float CameApartAt = -100.f;
     /** What a blow leaves on the skin, and in the air. */
     void Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActor* By);

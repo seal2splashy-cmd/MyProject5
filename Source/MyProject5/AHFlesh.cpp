@@ -99,12 +99,13 @@ EAHRegion FAHFlesh::RegionOfBone(FName Bone)
     {
         if (B.StartsWith(K)) return bLeft ? EAHRegion::LegL : EAHRegion::LegR;
     }
-    return EAHRegion::Trunk;
+    return B.StartsWith(TEXT("neck_")) ? EAHRegion::Neck : EAHRegion::Trunk;
 }
+
+namespace { TUniquePtr<FAHFlesh> TheFlesh; }
 
 const FAHFlesh* FAHFlesh::Get()
 {
-    static TUniquePtr<FAHFlesh> One;
     static bool bTried = false;
     if (!bTried && AHLimbs::Parts())
     {
@@ -112,10 +113,43 @@ const FAHFlesh* FAHFlesh::Get()
         TUniquePtr<FAHFlesh> New = MakeUnique<FAHFlesh>();
         if (New->Read())
         {
-            One = MoveTemp(New);
+            TheFlesh = MoveTemp(New);
         }
     }
-    return One.Get();
+    return TheFlesh.Get();
+}
+
+bool FAHFlesh::HasNeck(const USkinnedMeshComponent* Head)
+{
+    if (!Get()) return false;
+    if (TheFlesh->Tris[5].Num() == 0 && Head)
+    {
+        TheFlesh->ReadNeck(Cast<USkeletalMesh>(Head->GetSkinnedAsset()));
+    }
+    return TheFlesh->Tris[5].Num() > 100;
+}
+
+void FAHFlesh::ReadNeck(const USkeletalMesh* Head)
+{
+    const FSkeletalMeshRenderData* Data = Head ? Head->GetResourceForRendering() : nullptr;
+    if (!Data || Data->LODRenderData.Num() == 0) return;
+    const FSkeletalMeshLODRenderData& Lod = Data->LODRenderData[0];
+    const FPositionVertexBuffer& Pos = Lod.StaticVertexBuffers.PositionVertexBuffer;
+    if (Pos.GetNumVertices() == 0 || !Pos.GetVertexData() || !Lod.MultiSizeIndexContainer.IsIndexBufferValid()) return;
+    TArray<uint32> Index;
+    Lod.MultiSizeIndexContainer.GetIndexBuffer(Index);
+    const FVector Low = Joint[4][0], High = Joint[4][2];
+    for (int32 i = 0; i + 2 < Index.Num(); i += 3)
+    {
+        FTri T;
+        T.A = Pos.VertexPosition(Index[i]);
+        T.B = Pos.VertexPosition(Index[i + 1]);
+        T.C = Pos.VertexPosition(Index[i + 2]);
+        T.Bone = INDEX_NONE;
+        const FVector P(T.A);
+        if (P.Z > Low.Z - 5. && P.Z < High.Z + 5. && FVector::Dist2D(P, FMath::ClosestPointOnSegment(P, Low, High)) < 10.5) Tris[5].Add(T);
+    }
+    UE_LOG(LogTemp, Log, TEXT("[Flesh] neck: %d triangles from %s"), Tris[5].Num(), *Head->GetName());
 }
 
 bool FAHFlesh::Read()
@@ -179,6 +213,11 @@ bool FAHFlesh::Read()
         {
             Joint[L][k] = FVector(Mesh->GetComposedRefPoseMatrix(FName(LimbBones[L][k])).GetOrigin());
         }
+    }
+    static const TCHAR* const NeckBones[3] = { TEXT("neck_01"), TEXT("neck_02"), TEXT("head") };
+    for (int32 k = 0; k < 3; ++k)
+    {
+        Joint[4][k] = FVector(Mesh->GetComposedRefPoseMatrix(FName(NeckBones[k])).GetOrigin());
     }
     UE_LOG(LogTemp, Log, TEXT("[Flesh] %d triangles: arms %d %d, legs %d %d, trunk %d"), Count, Tris[0].Num(), Tris[1].Num(), Tris[2].Num(), Tris[3].Num(), Tris[4].Num());
     return Count > 1000;
@@ -320,13 +359,17 @@ bool FAHFlesh::Outline(const FAHCut& Cut, EAHRegion Region, const FVector& Near,
             Bone = BoneNames[V.Key];
         }
     }
+    if (Region == EAHRegion::Neck)
+    {
+        Bone = AlongLimb(Region, Middle) < 1.f ? TEXT("neck_01") : TEXT("neck_02");
+    }
     return true;
 }
 
 float FAHFlesh::AlongLimb(EAHRegion Region, const FVector& P) const
 {
     if (Region == EAHRegion::Trunk) return -1.f;
-    const FVector* J = Joint[static_cast<int32>(Region)];
+    const FVector* J = Joint[JointsOf(Region)];
     const FVector A = J[1] - J[0], B = J[2] - J[1];
     const double a = FVector::DotProduct(P - J[0], A) / A.SizeSquared(), b = FVector::DotProduct(P - J[1], B) / B.SizeSquared();
     return static_cast<float>(b > 0. ? 1. + b : FMath::Min(a, 1.));
@@ -335,14 +378,14 @@ float FAHFlesh::AlongLimb(EAHRegion Region, const FVector& P) const
 FVector FAHFlesh::OnLimb(EAHRegion Region, float Along) const
 {
     if (Region == EAHRegion::Trunk) return FVector::ZeroVector;
-    const FVector* J = Joint[static_cast<int32>(Region)];
+    const FVector* J = Joint[JointsOf(Region)];
     return Along < 1.f ? FMath::Lerp(J[0], J[1], static_cast<double>(Along)) : J[1] + (J[2] - J[1]) * (Along - 1.);
 }
 
 FVector FAHFlesh::LimbDir(EAHRegion Region, const FVector& P) const
 {
     if (Region == EAHRegion::Trunk) return FVector::DownVector;
-    const FVector* J = Joint[static_cast<int32>(Region)];
+    const FVector* J = Joint[JointsOf(Region)];
     const float T = AlongLimb(Region, P);
     return FMath::Lerp((J[1] - J[0]).GetSafeNormal(), (J[2] - J[1]).GetSafeNormal(), FleshEase(0.85f, 1.15f, T)).GetSafeNormal();
 }
@@ -350,13 +393,21 @@ FVector FAHFlesh::LimbDir(EAHRegion Region, const FVector& P) const
 int32 FAHFlesh::Bones(const FAHCut& Cut, EAHRegion Region, const FVector& Middle, FVector OutAt[2], float OutRadius[2]) const
 {
     if (Region == EAHRegion::Trunk) return 0;
-    const FVector* J = Joint[static_cast<int32>(Region)];
+    const FVector* J = Joint[JointsOf(Region)];
     const bool bArm = Region == EAHRegion::ArmL || Region == EAHRegion::ArmR, bUpper = AlongLimb(Region, Middle) < 1.f;
     const FVector A = bUpper ? J[0] : J[1], B = bUpper ? J[1] : J[2], Dir = (B - A).GetSafeNormal();
     const double Slope = FVector::DotProduct(Dir, Cut.N);
     FVector C = FMath::Abs(Slope) > 0.15 ? A + Dir * ((Cut.D - FVector::DotProduct(A, Cut.N)) / Slope) : FVector::PointPlaneProject(Middle, FVector::ZeroVector + Cut.N * Cut.D, Cut.N);
     C = FMath::Lerp(C, Middle, FVector::Dist(C, Middle) > 5. ? 0.8 : 0.35);
     const FVector Side = FVector::VectorPlaneProject(FVector::ForwardVector * (Middle.X > 0. ? 1. : -1.), Cut.N).GetSafeNormal(), Front = FVector::VectorPlaneProject(FVector::RightVector, Cut.N).GetSafeNormal();
+    if (Region == EAHRegion::Neck)
+    {
+        OutAt[0] = Middle - Front * 1.3;        // the spine, and the windpipe in front of it
+        OutAt[1] = Middle + Front * 2.6;
+        OutRadius[0] = 1.55f;
+        OutRadius[1] = 0.95f;
+        return 2;
+    }
     if (bUpper)
     {
         OutAt[0] = C;
@@ -401,7 +452,7 @@ bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, 
         if (!bHere)
         {
             // where an arm or a leg becomes the body, the bone and the skin don't always agree
-            const EAHRegion There = Region != EAHRegion::Trunk ? EAHRegion::Trunk : P.Z > 100. ? (P.X > 0. ? EAHRegion::ArmL : EAHRegion::ArmR) : (P.X > 0. ? EAHRegion::LegL : EAHRegion::LegR);
+            const EAHRegion There = Region != EAHRegion::Trunk ? EAHRegion::Trunk : P.Z > 142. ? EAHRegion::Neck : P.Z > 100. ? (P.X > 0. ? EAHRegion::ArmL : EAHRegion::ArmR) : (P.X > 0. ? EAHRegion::LegL : EAHRegion::LegR);
             FSpot Other;
             if (Ray(P - D * 9., D, 20.f, There, Other) && FVector::Dist(Other.P, P) < 9.)
             {
@@ -413,7 +464,7 @@ bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, 
         if (!bHere && Region != EAHRegion::Trunk)
         {
             // it went past, by a finger's breadth: bend it in towards the middle of the limb
-            const FVector* J = Joint[static_cast<int32>(Region)];
+            const FVector* J = Joint[JointsOf(Region)];
             const FVector Axis = AlongLimb(Region, P) < 1.f ? FMath::ClosestPointOnSegment(P, J[0], J[1]) : FMath::ClosestPointOnSegment(P, J[1], J[1] + (J[2] - J[1]) * 1.35);
             const FVector To = (Axis - P).GetSafeNormal(UE_SMALL_NUMBER, D);
             bHere = Ray(Axis - To * 16., To, 18.f, Region, S);
@@ -439,10 +490,15 @@ bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, 
 bool AHCut::CanCut(const USkinnedMeshComponent* Body)
 {
     if (!Body || !FAHFlesh::Get()) return false;
-    const int32 i = Body->GetMaterialIndex(TEXT("skin_body"));
-    const UMaterialInterface* Skin = i == INDEX_NONE ? nullptr : Body->GetMaterial(i);
-    float Is = 0.f;
-    return Skin && Skin->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is);
+    const int32 Num = Body->GetNumMaterials();
+    for (int32 i = 0; i < Num; ++i)
+    {
+        const UMaterialInterface* Skin = Body->GetMaterial(i);
+        float Is = 0.f;
+        if (Skin && Skin->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is)
+            && !Body->GetMaterialSlotNames()[i].ToString().StartsWith(TEXT("cloth_"))) return true;
+    }
+    return false;
 }
 
 void AHCut::Copy(USkinnedMeshComponent* To, const USkinnedMeshComponent* From)
@@ -474,32 +530,30 @@ void AHCut::Each(USkinnedMeshComponent* Body, TFunctionRef<void(UMaterialInstanc
         return;
     }
     const TArray<FName> Slots = Body->GetMaterialSlotNames();
-    UMaterialInstanceDynamic* Own[2] = { nullptr, nullptr };
+    TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Done;
     for (int32 i = 0; i < Slots.Num(); ++i)
     {
-        const FString S = Slots[i].ToString();
-        const int32 Kind = S.StartsWith(TEXT("skin_")) ? 0 : S.StartsWith(TEXT("cloth_")) ? 1 : -1;
-        UMaterialInterface* Is = Kind >= 0 ? Body->GetMaterial(i) : nullptr;
-        if (!Is)
+        UMaterialInterface* Is = Body->GetMaterial(i);
+        float Knows = 0.f;
+        if (!Is || !Is->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Knows))
         {
             continue;
         }
-        if (!Own[Kind])
+        UMaterialInstanceDynamic** Has = Done.Find(Is);
+        UMaterialInstanceDynamic* Own = Has ? *Has : Cast<UMaterialInstanceDynamic>(Is);
+        if (!Own)
         {
-            Own[Kind] = Cast<UMaterialInstanceDynamic>(Is);
-            if (!Own[Kind])
-            {
-                Own[Kind] = UMaterialInstanceDynamic::Create(Is, Body);
-            }
+            Own = UMaterialInstanceDynamic::Create(Is, Body);
         }
-        if (Is != Own[Kind])
+        if (Own != Is)
         {
-            Body->SetMaterial(i, Own[Kind]);
+            Body->SetMaterial(i, Own);
         }
-    }
-    for (int32 k = 0; k < 2; ++k)
-    {
-        if (Own[k]) Do(Own[k], k == 1 ? EKind::Cloth : EKind::Skin);
+        if (!Has)
+        {
+            Done.Add(Is, Own);
+            Do(Own, Slots[i].ToString().StartsWith(TEXT("cloth_")) ? EKind::Cloth : EKind::Skin);
+        }
     }
     if (UMaterialInterface* Over = Body->GetOverlayMaterial())
     {
@@ -516,13 +570,14 @@ void AHCut::Each(USkinnedMeshComponent* Body, TFunctionRef<void(UMaterialInstanc
 void AHCut::SetCut(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& Cut, const FAHCut& Cloth)
 {
     if (Region == EAHRegion::Trunk) return;
-    static const FName Names[4] = { TEXT("Cut0"), TEXT("Cut1"), TEXT("Cut2"), TEXT("Cut3") };
+    static const FName Names[5] = { TEXT("Cut0"), TEXT("Cut1"), TEXT("Cut2"), TEXT("Cut3"), TEXT("Cut4") };
+    const int32 Which = Region == EAHRegion::Neck ? 4 : static_cast<int32>(Region);
     const bool bLeg = Region == EAHRegion::LegL || Region == EAHRegion::LegR;
     Each(Body, [&](UMaterialInstanceDynamic* M, EKind Kind)
     {
         // the dirt lies on the trousers as well: it can't hang there without them, and a leg that has just grown is clean
         const FAHCut& C = Kind == EKind::Cloth || (Kind == EKind::Dirt && bLeg) ? Cloth : Cut;
-        M->SetVectorParameterValue(Names[static_cast<int32>(Region)], FLinearColor(C.N.X, C.N.Y, C.N.Z, C.D));
+        M->SetVectorParameterValue(Names[Which], FLinearColor(C.N.X, C.N.Y, C.N.Z, C.D));
     });
 }
 
@@ -551,7 +606,7 @@ void AHCut::SetOnly(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut&
 {
     Each(Body, [&](UMaterialInstanceDynamic* M, EKind)
     {
-        M->SetScalarParameterValue(TEXT("Only"), static_cast<float>(Region));
+        M->SetScalarParameterValue(TEXT("Only"), Region == EAHRegion::Neck ? 4.f : static_cast<float>(Region));
         M->SetVectorParameterValue(TEXT("From"), FLinearColor(From.N.X, From.N.Y, From.N.Z, From.D));
     });
 }

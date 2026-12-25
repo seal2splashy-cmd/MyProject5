@@ -48,7 +48,7 @@ namespace
         }));
 
     // ah.Cut 0-3 (arm l, arm r, leg l, leg r) along lean depth: a blade in the nearest one, just there. Again: deeper
-    FAutoConsoleCommandWithWorldAndArgs CmdCut(TEXT("ah.Cut"), TEXT("Cuts the nearest enemy: limb 0-3, how far along it 0-2, lean in degrees, depth in cm"),
+    FAutoConsoleCommandWithWorldAndArgs CmdCut(TEXT("ah.Cut"), TEXT("Cuts the nearest enemy: limb 0-3 or 4 the neck, how far along it 0-2, lean in degrees, depth in cm"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
             APawn* Player = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
@@ -58,7 +58,7 @@ namespace
                 if (!Best || It->GetSquaredDistanceTo(Player) < Best->GetSquaredDistanceTo(Player)) Best = *It;
             }
             auto Arg = [&Args](int32 i, float Else) { return Args.IsValidIndex(i) ? FCString::Atof(*Args[i]) : Else; };
-            if (Best) Best->CutAt(FMath::Clamp(FMath::RoundToInt(Arg(0, 0.f)), 0, 3), Arg(1, 0.6f), Arg(2, 0.f), Arg(3, 4.f), Player);
+            if (Best) Best->CutAt(FMath::Clamp(FMath::RoundToInt(Arg(0, 0.f)), 0, 4), Arg(1, 0.6f), Arg(2, 0.f), Arg(3, 4.f), Player);
         }));
 }
 
@@ -72,7 +72,8 @@ void AEnemy::CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth,
     }
     Wounds->Use(GetMesh());
     UAHWoundsComponent::FSlash Blow;
-    Blow.Region = static_cast<EAHRegion>(LimbIndex);
+    FAHFlesh::HasNeck(Wounds->GetHead());
+    Blow.Region = LimbIndex == 4 ? EAHRegion::Neck : static_cast<EAHRegion>(LimbIndex);
     const FVector Mid = Flesh->OnLimb(Blow.Region, Along), Axis = Flesh->LimbDir(Blow.Region, Mid);
     Blow.Dir = FVector::VectorPlaneProject(-FVector::RightVector, Axis).GetSafeNormal();
     Blow.N = Axis.RotateAngleAxis(LeanDegrees, Blow.Dir);
@@ -87,6 +88,7 @@ void AEnemy::CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth,
     {
         Out.N = Cut.N;
         Out.D = Cut.D;
+        Out.bHead = Blow.Region == EAHRegion::Neck;
         Out.Limb = AHLimbs::In(Blow.Region, Flesh->AlongLimb(Blow.Region, Out.Near) < 1.f);
         FinishCut(Out, GetActorRightVector(), By);
         return;
@@ -141,6 +143,10 @@ void AEnemy::ApplyMissingLimbs()
             Touch(TEXT("ball"), bOuter);
         }
     }
+    if (NeckStump)
+    {
+        if (FBodyInstance* Part = Skel->GetBodyInstance(TEXT("head"))) Part->SetResponseToChannels(FCollisionResponseContainer(ECR_Ignore));
+    }
 }
 
 bool AEnemy::JustCameApart() const
@@ -171,8 +177,9 @@ bool AEnemy::IsFleshThere(const FHitResult& Hit) const
     {
         return true;
     }
+    if (NeckStump && Hit.BoneName == TEXT("head")) return false;
     const EAHRegion Region = FAHFlesh::RegionOfBone(Hit.BoneName);
-    return Region == EAHRegion::Trunk || Limbs->IsThere(Region, FAHFlesh::ToModel(GetMesh(), Hit.BoneName).TransformPosition(Hit.ImpactPoint));
+    return Region >= EAHRegion::Trunk || Limbs->IsThere(Region, FAHFlesh::ToModel(GetMesh(), Hit.BoneName).TransformPosition(Hit.ImpactPoint));
 }
 
 bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const AMeleeWeapon* Blade, FSliced& Out)
@@ -184,15 +191,20 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
         return false;
     }
     UAHWoundsComponent::FSlash Blow;
+    Wounds->Use(Skel);
+    FAHFlesh::HasNeck(Wounds->GetHead());
     if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region) || !Limbs->IsThere(Blow.Region, Blow.At.P))
     {
         return false;
+    }
+    if (Blow.Region == EAHRegion::Neck && NeckStump)
+    {
+        return true;            // there's nothing above that
     }
     if (Raw < 1.5f)
     {
         return true;            // it only touched
     }
-    Wounds->Use(Skel);
     const FTransform In = FAHFlesh::ToModel(Skel, Blow.At.Bone);
     const FTransform Back = In.Inverse();
     const FVector Axis = In.TransformVectorNoScale(Blade->GetBladeAxis());
@@ -211,6 +223,7 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
         Out.bThrough = true;
         Out.N = Cut.N;
         Out.D = Cut.D;
+        Out.bHead = Blow.Region == EAHRegion::Neck;
         Out.Limb = AHLimbs::In(Blow.Region, Flesh->AlongLimb(Blow.Region, Out.Near) < 1.f);
     }
     // the skin round it: raw at the edge, and it runs
@@ -235,6 +248,10 @@ bool AEnemy::FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By)
     FAHCut Plane;
     Plane.N = Cut.N;
     Plane.D = Cut.D;
+    if (Cut.bHead)
+    {
+        return LoseHead(Plane, Cut.Near, Dir, By);
+    }
     const int32 k = static_cast<int32>(AHLimbs::RegionOf(Cut.Limb));
     ChopInjury[k] = 0.f;
     // it goes with the blade a little, and drops
@@ -245,6 +262,67 @@ bool AEnemy::FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By)
         Off->GetMesh()->SetAllPhysicsAngularVelocityInDegrees(FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal() * FMath::FRandRange(90.f, 260.f) + FMath::VRand() * 60.f);
     }
     return Off != nullptr;
+}
+
+bool AEnemy::LoseHead(const FAHCut& Cut, const FVector& Near, const FVector& Dir, AActor* By)
+{
+    USkeletalMeshComponent* Skel = GetMesh();
+    USkeletalMeshComponent* Head = Wounds ? Wounds->GetHead() : nullptr;
+    if (NeckStump || !Skel || !Head || !AHCut::CanCut(Head) || !bGrabbable)
+    {
+        return false;
+    }
+    NeckStump = UAHFleshPiece::Stump(Skel, Cut, EAHRegion::Neck, Near, false, FMath::Rand() % 1000);
+    if (!NeckStump)
+    {
+        return false;
+    }
+    AAHTornHead::Off(this, Skel, Head, Cut, Near, Dir.GetSafeNormal() * 120.f + FVector(0.f, 0.f, 130.f));
+    AHCut::SetCut(Skel, EAHRegion::Neck, Cut, Cut);
+    AHCut::SetCut(Head, EAHRegion::Neck, Cut, Cut);
+    const int32 Num = Head->GetNumMaterials();
+    for (int32 i = 0; i < Num; ++i)
+    {
+        // eyes, teeth, lashes: all of those went with it
+        const UMaterialInterface* Look = Head->GetMaterial(i);
+        float Is = 0.f;
+        if (!Look || !Look->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is)) Head->ShowMaterialSection(i, 0, false, 0);
+    }
+    TArray<USceneComponent*> On;
+    Head->GetChildrenComponents(true, On);
+    for (USceneComponent* Hair : On)
+    {
+        if (!Hair->IsA<UAHFleshPiece>()) Hair->SetVisibility(false);
+    }
+    CameApartAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const FVector At = NeckStump->GetMiddle();
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 1.f, 3200.f);
+    ReportNoise(this, At, 1100.f, By);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+    {
+        Fx->Blood(At, Dir * 170.f + FVector(0.f, 0.f, 160.f), 26, 0.6f);
+    }
+    if (!bDead)
+    {
+        UGameplayStatics::ApplyDamage(this, MaxHealth * 10.f, nullptr, By, UDamageType::StaticClass());
+    }
+    ApplyMissingLimbs();
+    return true;
+}
+
+void AEnemy::TickNeck(float DeltaTime)
+{
+    NeckSince += DeltaTime;
+    NeckSpurt -= DeltaTime;
+    UAHFxComponent* Fx = NeckStump && NeckSpurt <= 0.f && NeckSince < 9.f ? AHLimbs::Fx(this) : nullptr;
+    if (!Fx)
+    {
+        return;
+    }
+    // the heart hasn't been told
+    const float Press = FMath::Exp(-NeckSince / 2.2f);
+    Fx->Blood(NeckStump->GetMiddle() + NeckStump->GetOut() * 2.f, NeckStump->GetOut() * FMath::Lerp(30.f, 420.f, Press), FMath::RoundToInt(FMath::Lerp(1.f, 16.f, Press)), 0.28f);
+    NeckSpurt = NeckSince < 0.4f ? 0.08f : FMath::Lerp(0.9f, 0.38f, Press);
 }
 
 AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By, const FAHCut* Cut, const FVector* Near)
@@ -416,6 +494,7 @@ void AEnemy::TickLimbs(float DeltaTime)
         return;
     }
     Limbs->RegrowRate = bDead ? 0.f : 1.f;
+    if (NeckStump) TickNeck(DeltaTime);
     if (Wounds) Wounds->CloseRate = Limbs->RegrowRate;
     for (const EAHLimb Back : Limbs->TakeGrown())
     {

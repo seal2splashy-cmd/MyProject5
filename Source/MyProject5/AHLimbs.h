@@ -48,7 +48,7 @@ namespace AHLimbs
     inline EAHLimb Make(bool bArm, bool bLeft, bool bUpper) { return static_cast<EAHLimb>((bLeft ? 0 : 4) + (bArm ? 0 : 2) + (bUpper ? 0 : 1)); }
 
     inline EAHRegion RegionOf(EAHLimb L) { return static_cast<EAHRegion>((IsArm(L) ? 0 : 2) + (IsLeft(L) ? 0 : 1)); }
-    inline EAHLimb In(EAHRegion R, bool bUpper) { return R == EAHRegion::Trunk ? EAHLimb::None : Make(static_cast<int32>(R) < 2, (static_cast<int32>(R) & 1) == 0, bUpper); }
+    inline EAHLimb In(EAHRegion R, bool bUpper) { return R >= EAHRegion::Trunk ? EAHLimb::None : Make(static_cast<int32>(R) < 2, (static_cast<int32>(R) & 1) == 0, bUpper); }
 
     /** The bones the tear lies between: upperarm_l -> lowerarm_l, and so on. */
     MYPROJECT5_API FName BoneAbove(EAHLimb L);
@@ -170,6 +170,31 @@ private:
     TWeakObjectPtr<const UAHLimbsComponent> Leader;
     void Bleed(EAHLimb L, float DeltaTime);
     void DropBud(EAHLimb L);
+};
+
+/** A head on its own. It rolls. */
+UCLASS()
+class MYPROJECT5_API AAHTornHead : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AAHTornHead();
+    virtual void Tick(float DeltaTime) override;
+    static AAHTornHead* Off(AActor* Owner, USkeletalMeshComponent* Body, USkeletalMeshComponent* Head, const FAHCut& Cut, const FVector& Near, const FVector& Velocity);
+
+private:
+    UPROPERTY(VisibleAnywhere, Category = "Head")
+    TObjectPtr<class USphereComponent> Ball;
+    UPROPERTY(VisibleAnywhere, Category = "Head")
+    TObjectPtr<USkeletalMeshComponent> Face;
+    UPROPERTY(Transient)
+    TObjectPtr<UAHFleshPiece> Opening;
+    float Age = 0.f, NextDrip = 0.f, LastThud = -10.f;
+    bool bPooled = false, bSolid = false;
+
+    UFUNCTION()
+    void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 };
 
 /** An arm or a leg on its own. It has weight, it bleeds for a bit, it twitches, and the things in here can hear it land. */

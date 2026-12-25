@@ -7,6 +7,7 @@
 #include "AHMetaHumanSetup.h"
 #include "RealismUtils.h"
 #include "Components/SkinnedMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/DamageType.h"
@@ -209,14 +210,14 @@ void UAHLimbsComponent::DropStump(EAHLimb L)
 const FAHCut& UAHLimbsComponent::GetCut(EAHRegion Region) const
 {
     static const FAHCut None;
-    if (Region == EAHRegion::Trunk) return None;
+    if (Region >= EAHRegion::Trunk) return None;
     const FPiece& Upper = Pieces[static_cast<int32>(AHLimbs::In(Region, true))];
     return Upper.bGone ? Upper.Cut : Pieces[static_cast<int32>(AHLimbs::In(Region, false))].Cut;
 }
 
 const FVector& UAHLimbsComponent::GetCutMiddle(EAHRegion Region) const
 {
-    if (Region == EAHRegion::Trunk) return FVector::ZeroVector;
+    if (Region >= EAHRegion::Trunk) return FVector::ZeroVector;
     const FPiece& Upper = Pieces[static_cast<int32>(AHLimbs::In(Region, true))];
     return Upper.bGone ? Upper.Middle : Pieces[static_cast<int32>(AHLimbs::In(Region, false))].Middle;
 }
@@ -224,7 +225,7 @@ const FVector& UAHLimbsComponent::GetCutMiddle(EAHRegion Region) const
 bool UAHLimbsComponent::IsThere(EAHRegion Region, const FVector& Modelled) const
 {
     const FAHFlesh* Flesh = FAHFlesh::Get();
-    if (Region == EAHRegion::Trunk || !Flesh) return true;
+    if (Region >= EAHRegion::Trunk || !Flesh) return true;
     const EAHLimb Upper = AHLimbs::In(Region, true), Outer = AHLimbs::In(Region, false);
     if (!IsGone(Outer)) return true;
     const FAHCut& Cut = GetCut(Region);
@@ -531,6 +532,104 @@ void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
     if (!bAny)
     {
         SetComponentTickEnabled(false);
+    }
+}
+
+// ------------------------------------------------------------------ a head
+
+AAHTornHead::AAHTornHead()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    Ball = CreateDefaultSubobject<USphereComponent>(TEXT("Ball"));
+    RootComponent = Ball;
+    Ball->InitSphereRadius(8.6f);
+    Ball->SetCollisionProfileName(TEXT("Ragdoll"));
+    Ball->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+    Ball->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    Ball->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+    Ball->SetNotifyRigidBodyCollision(true);
+    Ball->SetAngularDamping(1.6f);
+    Ball->SetCanEverAffectNavigation(false);
+    Face = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Face"));
+    Face->SetupAttachment(Ball);
+    Face->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Face->SetGenerateOverlapEvents(false);
+}
+
+AAHTornHead* AAHTornHead::Off(AActor* Owner, USkeletalMeshComponent* Body, USkeletalMeshComponent* Head, const FAHCut& Cut, const FVector& Near, const FVector& Velocity)
+{
+    UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+    USkeletalMesh* Asset = Head ? Head->GetSkeletalMeshAsset() : nullptr;
+    if (!World || !Asset || !Body)
+    {
+        return nullptr;
+    }
+    // it keeps the face it was modelled with: nobody's pulling at it any more
+    const FTransform Out = FAHFlesh::ToModel(Body, TEXT("head")).Inverse();
+    const FVector Middle = FVector(Asset->GetComposedRefPoseMatrix(TEXT("head")).GetOrigin()) + FVector(0.f, 1.5f, 6.5f);
+    const FTransform At(Out.GetRotation(), Out.TransformPosition(Middle));
+    AAHTornHead* New = World->SpawnActorDeferred<AAHTornHead>(StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!New)
+    {
+        return nullptr;
+    }
+    New->Face->SetSkeletalMeshAsset(Asset);
+    New->Face->SetDisablePostProcessBlueprint(true);
+    New->Face->SetRelativeLocation(-Middle);
+    New->FinishSpawning(At);
+    AHCut::Copy(New->Face, Head);
+    AHCut::SetOnly(New->Face, EAHRegion::Neck, Cut);
+    New->Opening = UAHFleshPiece::Stump(New->Face, Cut, EAHRegion::Neck, Near, true, FMath::Rand() % 1000);
+    New->Ball->SetSimulatePhysics(true);
+    New->Ball->SetMassOverrideInKg(NAME_None, 5.f);
+    New->Ball->SetPhysicsLinearVelocity(Velocity);
+    New->Ball->SetPhysicsAngularVelocityInDegrees(FVector::CrossProduct(FVector::UpVector, Velocity).GetSafeNormal() * FMath::FRandRange(160.f, 380.f) + FMath::VRand() * 80.f);
+    New->Ball->OnComponentHit.AddDynamic(New, &AAHTornHead::OnHit);
+    New->SetLifeSpan(180.f);
+    return New;
+}
+
+void AAHTornHead::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const float Hard = FMath::Clamp(static_cast<float>(NormalImpulse.Size()) / 5.f / 450.f, 0.f, 1.f);
+    if (Now - LastThud < 0.18f || Hard < 0.12f)
+    {
+        return;
+    }
+    LastThud = Now;
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, Hit.ImpactPoint, Hard, 2000.f);
+    if (UAHFxComponent* Out = AHLimbs::Fx(this))
+    {
+        Out->Blood(Hit.ImpactPoint, Hit.ImpactNormal * 80.f, 3, 0.9f);
+    }
+    AEnemy::ReportNoise(this, Hit.ImpactPoint, FMath::Lerp(200.f, 1200.f, Hard), nullptr);
+}
+
+void AAHTornHead::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    Age += DeltaTime;
+    if (!bSolid && Age > 0.4f)
+    {
+        bSolid = true;
+        Ball->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
+    }
+    NextDrip -= DeltaTime;
+    if (!Opening || Age > 14.f || NextDrip > 0.f)
+    {
+        return;
+    }
+    NextDrip = FMath::Lerp(0.10f, 1.4f, FMath::Min(Age / 9.f, 1.f)) * FMath::FRandRange(0.7f, 1.4f);
+    if (UAHFxComponent* Out = AHLimbs::Fx(this))
+    {
+        const FVector P = Opening->GetMiddle();
+        Out->Blood(P, Opening->GetOut() * FMath::Lerp(90.f, 10.f, FMath::Min(Age / 3.f, 1.f)), Age < 1.5f ? 4 : 1, 0.5f);
+        if (!bPooled && Age > 2.f && Ball->GetPhysicsLinearVelocity().SizeSquared() < 400.f)
+        {
+            bPooled = true;
+            Out->Pool(P + FVector(0.f, 0.f, 12.f), FMath::FRandRange(12.f, 19.f), 6.f);
+        }
     }
 }
 

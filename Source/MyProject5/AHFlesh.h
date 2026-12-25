@@ -21,7 +21,7 @@ class USkinnedMeshComponent;
 struct FHitResult;
 
 /** Which part of a body: the shader splits it up the same way. */
-enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk };
+enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk, Neck };
 
 /** The plane something came off along (modelled). N points towards what came off. */
 struct FAHCut
@@ -46,6 +46,9 @@ class FAHFlesh
 public:
     /** Null without the body mesh (or if its triangles can't be read in this build). */
     static const FAHFlesh* Get();
+
+    /** The neck belongs to the head, and that's a mesh of its own: read from the first one that turns up. */
+    static bool HasNeck(const USkinnedMeshComponent* Head = nullptr);
 
     static EAHRegion RegionOf(const FVector& P);
     static EAHRegion RegionOfBone(FName Bone);
@@ -75,9 +78,11 @@ public:
 
 private:
     bool Read();
-    TArray<FTri> Tris[5];
+    void ReadNeck(const class USkeletalMesh* Head);
+    TArray<FTri> Tris[6];
     TArray<FName> BoneNames;
-    FVector Joint[4][3];
+    FVector Joint[5][3];
+    static int32 JointsOf(EAHRegion Region) { return Region == EAHRegion::Neck ? 4 : static_cast<int32>(Region); }
 };
 
 /** Meat, made to measure. Sits on a bone, its vertices where they'd be on the body as it was modelled. */

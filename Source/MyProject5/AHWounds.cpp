@@ -17,6 +17,12 @@ void UAHWoundsComponent::Use(USkeletalMeshComponent* InBody, UMaterialInterface*
     {
         Body = InBody;
         Drawn = nullptr;
+        Head = nullptr;
+        TInlineComponentArray<USkeletalMeshComponent*> All(GetOwner());
+        for (USkeletalMeshComponent* Other : All)
+        {
+            if (Other != InBody && Other->GetSkeletalMeshAsset() && Other->GetSkeletalMeshAsset()->GetName().Contains(TEXT("Face"))) Head = Other;
+        }
     }
     Look = InLook;
 }
@@ -219,6 +225,7 @@ void UAHWoundsComponent::Close(int32 i)
         Pieces[i] = nullptr;
     }
     AHCut::SetGash(Body.Get(), i, nullptr);
+    AHCut::SetGash(Head.Get(), i, nullptr);
 }
 
 void UAHWoundsComponent::Shape(int32 i, bool bAlongIt)
@@ -238,6 +245,7 @@ void UAHWoundsComponent::Shape(int32 i, bool bAlongIt)
         Pieces[i]->Reshape(O.G, O.Seed);
     }
     AHCut::SetGash(Mesh, i, Pieces[i] ? &O.G : nullptr);
+    AHCut::SetGash(Head.Get(), i, Pieces[i] ? &O.G : nullptr);
 }
 
 bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
@@ -352,8 +360,8 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     const EAHRegion Region = G.Region;
     FVector Mid = G.P + G.In * (Through * 0.5f);
     float Up = Flesh->AlongLimb(Region, Mid);
-    const float Top = Region == EAHRegion::ArmL || Region == EAHRegion::ArmR ? 0.30f : 0.27f;
-    const float Keep = FMath::Clamp(Up, Top, 2.02f);
+    const float Top = Region == EAHRegion::Neck ? 0.35f : Region == EAHRegion::ArmL || Region == EAHRegion::ArmR ? 0.30f : 0.27f;
+    const float Keep = FMath::Clamp(Up, Top, Region == EAHRegion::Neck ? 1.55f : 2.02f);
     if (!FMath::IsNearlyEqual(Up, Keep))
     {
         Mid += Flesh->OnLimb(Region, Keep) - Flesh->OnLimb(Region, Up);

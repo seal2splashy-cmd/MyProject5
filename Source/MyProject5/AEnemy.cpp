@@ -983,7 +983,7 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 
     if (CurrentHealth <= 0.f)
     {
-        Voice(TEXT("SW_Enemy_Death"), 1.f, 3000.f, true);
+        if (!NeckStump) Voice(TEXT("SW_Enemy_Death"), 1.f, 3000.f, true);      // nothing left to scream with
         OnDeath();
     }
     else
