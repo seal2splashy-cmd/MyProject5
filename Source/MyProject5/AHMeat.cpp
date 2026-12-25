@@ -577,17 +577,18 @@ bool FAHGash::IsBelly(const FVector& P)
 
 void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
 {
-    constexpr int32 Rows = 35, Columns = 25;
+    constexpr int32 Rows = 35, Columns = 27, Steps = 3;
     const FAHFlesh* Flesh = FAHFlesh::Get();
     if (!Flesh)
     {
         return;
     }
-    constexpr float Aside = 2.4f;
-    if (G.Edge.Num() != Rows * 4)
+    constexpr float Aside[Steps] = { 0.7f, 1.6f, 3.4f };        // how far to either side
+    constexpr int32 Lines = 1 + 2 * Steps;
+    if (G.Edge.Num() != Rows * (Lines + 1))
     {
         // Where the skin is all the way along it and to either side. Past the end of something round there isn't any: it stops at the last there was
-        G.Edge.SetNum(Rows * 4);
+        G.Edge.SetNum(Rows * (Lines + 1));
         const TArray<FAHFlesh::FTri> Here = Flesh->Around(G.Region, G.P, G.Half + 7.f);
         const int32 Mid = Rows / 2;
         for (int32 Step = 0; Step < Rows; ++Step)
@@ -598,44 +599,67 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
             const float Far = 12.5f + G.Depth;
             const bool bHere = Flesh->Ray(Here, Q, G.In, Far, S);
             G.Edge[i] = bHere ? S.P : Step == 0 ? G.P : G.Edge[Last];
-            G.Edge[Rows * 3 + i] = bHere ? S.N : Step == 0 ? -G.In : G.Edge[Rows * 3 + Last];
-            for (int32 Side = 1; Side <= 2; ++Side)
+            G.Edge[Rows * Lines + i] = bHere ? S.N : Step == 0 ? -G.In : G.Edge[Rows * Lines + Last];
+            for (int32 Side = 0; Side < 2; ++Side)
             {
-                const FVector To = G.B * (Side == 1 ? -Aside : Aside);
-                G.Edge[Rows * Side + i] = bHere && Flesh->Ray(Here, Q + To, G.In, Far, S) && FVector::Dist(S.P, G.Edge[i]) < 4.5 ? S.P : G.Edge[i] + To;
+                FVector Was = G.Edge[i];
+                for (int32 n = 0; n < Steps; ++n)
+                {
+                    const float Off = Side == 0 ? -Aside[n] : Aside[n], Step2 = Aside[n] - (n > 0 ? Aside[n - 1] : 0.f);
+                    // (round the edge of something it can go in a long way: under the breast, say)
+                    const bool bOn = bHere && Flesh->Ray(Here, Q + G.B * Off, G.In, Far, S) && FVector::Dist(S.P, Was) < Step2 * 3.f + 1.f;
+                    Was = bOn ? S.P : Was + G.B * (Side == 0 ? -Step2 : Step2);
+                    G.Edge[Rows * (1 + Side * Steps + n) + i] = Was;
+                }
             }
         }
     }
-    auto SkinAt = [&](int32 i, float Off) { return FMath::Lerp(G.Edge[i], G.Edge[(Off < 0.f ? Rows : Rows * 2) + i], FMath::Min(FMath::Abs(Off) / Aside, 1.f)); };
+    auto SkinAt = [&](int32 i, float Off)
+    {
+        const float A = FMath::Min(FMath::Abs(Off), Aside[Steps - 1]);
+        int32 n = 0;
+        while (n < Steps - 1 && A > Aside[n]) ++n;
+        const float From = n > 0 ? Aside[n - 1] : 0.f;
+        const int32 First = 1 + (Off < 0.f ? 0 : Steps);
+        return FMath::Lerp(n > 0 ? G.Edge[Rows * (First + n - 1) + i] : G.Edge[i], G.Edge[Rows * (First + n) + i], (A - From) / (Aside[n] - From));
+    };
     FAHCut Plane;
     Plane.N = G.B;
     Plane.D = static_cast<float>(FVector::DotProduct(G.B, G.P));
     FVector BoneAt[2];
     float BoneR[2];
     const int32 NumBones = Flesh->Bones(Plane, G.Region, G.P + G.In * G.Depth, BoneAt, BoneR);
-    const bool bTrunk = G.Region == EAHRegion::Trunk, bBelly = bTrunk && FAHGash::IsBelly(G.P);
+    const bool bTrunk = G.Region == EAHRegion::Trunk, bSkull = G.Region == EAHRegion::Head, bBelly = bTrunk && FAHGash::IsBelly(G.P);
     const FVector Axis = Flesh->LimbDir(G.Region, G.P);
     Middle = G.P;
     Out = -G.In;
     Frame(!bTrunk ? Axis : bBelly ? FVector(FMath::Abs(G.P.X) > 6. ? (G.P.X > 0. ? -0.55 : 0.55) : 0.05, 0., 1.) : FVector(G.P.X > 0. ? 0.9 : -0.9, 0., 0.42));
     // how thick the fat is here
-    const float Fat = (bBelly ? 1.05f : bTrunk ? 0.62f : G.Region == EAHRegion::LegL || G.Region == EAHRegion::LegR ? 0.55f : 0.34f);
+    const float Fat = (bSkull ? 0.16f : bBelly ? 1.05f : bTrunk ? 0.62f : G.Region == EAHRegion::LegL || G.Region == EAHRegion::LegR ? 0.55f : 0.34f);
 
     FAHMeat M;
     int32 Prev = INDEX_NONE;
     for (int32 i = 0; i < Rows; ++i)
     {
         const float S = 2.f * i / (Rows - 1) - 1.f;
-        const FVector Skin = G.Edge[Rows * 3 + i];
+        const FVector Skin = G.Edge[Rows * Lines + i];
         const float Room = FMath::Max(0.f, 1.f - S * S);
         const float Wide = G.Gape * FMath::Pow(Room, 0.6f), Down = G.Depth * FMath::Pow(Room, 0.55f);
         const int32 First = M.V.Num();
         for (int32 j = 0; j < Columns; ++j)
         {
-            const float Q = 2.f * j / (Columns - 1) - 1.f, A = FMath::Abs(Q);
+            const bool bSkirt = j == 0 || j == Columns - 1;
+            const float Q = FMath::Clamp(2.f * (j - 1) / (Columns - 3) - 1.f, -1.f, 1.f), A = FMath::Abs(Q);
             FVector P;
             float Deep, Blood, Kind = 0.f, What = 0.f;
-            if (A > 0.95f)
+            if (bSkirt)
+            {
+                // and on under it, so that there's something behind the edge from wherever you look
+                P = SkinAt(i, FMath::Sign(Q) * (Wide + 1.0f)) - Skin * FMath::Min(1.1f, 0.4f + Down * 0.5f);
+                Deep = 0.5f;
+                Blood = 0.6f;
+            }
+            else if (A > 0.95f)
             {
                 // under the skin at either side
                 P = SkinAt(i, FMath::Sign(Q) * (Wide + 0.32f)) - Skin * 0.30;
@@ -671,6 +695,13 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
                         Deep = 0.2f;
                         Blood = 0.25f + 0.4f * MeatRough(P, 2.f, Seed);
                     }
+                }
+                if (bSkull && In > 0.45f)
+                {
+                    // through the bone, and it's dark in there
+                    Kind = In < 1.15f ? 1.f : 0.5f;
+                    Deep = In < 1.15f ? 0.2f : 0.95f;
+                    Blood = In < 1.15f ? 0.35f + 0.5f * MeatRough(P, 2.f, Seed) : 1.f;
                 }
                 if (bTrunk && !bBelly && In > Lard + 0.55f)
                 {

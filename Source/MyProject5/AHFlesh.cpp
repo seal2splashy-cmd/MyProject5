@@ -56,6 +56,7 @@ EAHRegion FAHFlesh::RegionOfBone(FName Bone)
     {
         if (B.StartsWith(K)) return bLeft ? EAHRegion::LegL : EAHRegion::LegR;
     }
+    if (B == TEXT("head")) return EAHRegion::Head;
     return B.StartsWith(TEXT("neck_")) ? EAHRegion::Neck : EAHRegion::Trunk;
 }
 
@@ -138,11 +139,27 @@ void FAHFlesh::ReadNeck(const USkeletalMesh* Head)
     const FVector Low = Joint[4][0], High = Joint[4][2];
     Taken.Reset();
     const int32 First = Verts.Num();
+    TSet<int32> HeadVerts;
+    const TArray<FSkeletalMaterial>& Slots = Head->GetMaterials();
     for (const FSkelMeshRenderSection& S : Lod.RenderSections)
     {
+        // (eyes, teeth and lashes are in there as well)
+        const bool bSkin = Slots.IsValidIndex(S.MaterialIndex) && Slots[S.MaterialIndex].MaterialSlotName.ToString().Contains(TEXT("head"));
         for (uint32 i = S.BaseIndex; i + 2 < S.BaseIndex + S.NumTriangles * 3; i += 3)
         {
             const FVector P(Pos.VertexPosition(Index[i]));
+            if (bSkin && P.Z > High.Z - 2.)
+            {
+                FTri T;
+                for (int32 k = 0; k < 3; ++k) T.V[k] = Take(Lod, S, Index[i + k], ToOurs);
+                T.A = Verts[T.V[0]].P;
+                T.B = Verts[T.V[1]].P;
+                T.C = Verts[T.V[2]].P;
+                Tris[6].Add(T);
+                HeadVerts.Add(T.V[0]);
+                HeadVerts.Add(T.V[1]);
+                HeadVerts.Add(T.V[2]);
+            }
             if (P.Z < Low.Z - 5. || P.Z > High.Z + 5. || FVector::Dist2D(P, FMath::ClosestPointOnSegment(P, Low, High)) > 10.5) continue;
             FTri T;
             for (int32 k = 0; k < 3; ++k) T.V[k] = Take(Lod, S, Index[i + k], ToOurs);
@@ -153,8 +170,9 @@ void FAHFlesh::ReadNeck(const USkeletalMesh* Head)
         }
     }
     for (int32 i = First; i < Verts.Num(); ++i) Mine[5].Add(i);
+    Mine[6] = HeadVerts.Array();
     Taken.Empty();
-    UE_LOG(LogTemp, Log, TEXT("[Flesh] neck: %d triangles from %s"), Tris[5].Num(), *Head->GetName());
+    UE_LOG(LogTemp, Log, TEXT("[Flesh] neck: %d triangles, head: %d, from %s"), Tris[5].Num(), Tris[6].Num(), *Head->GetName());
 }
 
 bool FAHFlesh::Read()
@@ -400,7 +418,7 @@ FVector FAHFlesh::LimbDir(EAHRegion Region, const FVector& P) const
 
 int32 FAHFlesh::Bones(const FAHCut& Cut, EAHRegion Region, const FVector& Middle, FVector OutAt[2], float OutRadius[2]) const
 {
-    if (Region == EAHRegion::Trunk) return 0;
+    if (Region == EAHRegion::Trunk || Region == EAHRegion::Head) return 0;
     const FVector* J = Joint[JointsOf(Region)];
     const bool bArm = Region == EAHRegion::ArmL || Region == EAHRegion::ArmR, bUpper = AlongLimb(Region, Middle) < 1.f;
     const FVector A = bUpper ? J[0] : J[1], B = bUpper ? J[1] : J[2], Dir = (B - A).GetSafeNormal();
@@ -641,6 +659,7 @@ bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, 
     FAHPose Pose(Body);
     const EAHRegion First = RegionOfBone(Hit.BoneName);
     TArray<EAHRegion> Try = { First };
+    if (First == EAHRegion::Head) Try = { EAHRegion::Neck, EAHRegion::Head };
     if (First == EAHRegion::Trunk) Try.Append({ EAHRegion::ArmL, EAHRegion::ArmR, EAHRegion::LegL, EAHRegion::LegR, EAHRegion::Neck });
     else Try.Add(EAHRegion::Trunk);
     TArray<FVector3f> Now;
@@ -664,7 +683,7 @@ bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, 
         {
             // it went past, by a finger's breadth: bend it in towards the middle of the limb
             const TCHAR* const NeckBones[3] = { TEXT("neck_01"), TEXT("neck_02"), TEXT("head") };
-            const TCHAR* const* Names = R == EAHRegion::Neck ? NeckBones : LimbBones[r];
+            const TCHAR* const* Names = R >= EAHRegion::Neck ? NeckBones : LimbBones[r];
             FVector J[3];
             for (int32 k = 0; k < 3; ++k) J[k] = Body->GetSocketTransform(FName(Names[k]), RTS_Component).GetLocation();
             const FVector A = FMath::ClosestPointOnSegment(P, J[0], J[1]), B = FMath::ClosestPointOnSegment(P, J[1], J[1] + (J[2] - J[1]) * 1.35);
@@ -775,7 +794,7 @@ void AHCut::SetCut(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& 
 {
     if (Region == EAHRegion::Trunk) return;
     static const FName Names[5] = { TEXT("Cut0"), TEXT("Cut1"), TEXT("Cut2"), TEXT("Cut3"), TEXT("Cut4") };
-    const int32 Which = Region == EAHRegion::Neck ? 4 : static_cast<int32>(Region);
+    const int32 Which = Region >= EAHRegion::Neck ? 4 : static_cast<int32>(Region);
     const bool bLeg = Region == EAHRegion::LegL || Region == EAHRegion::LegR;
     Each(Body, [&](UMaterialInstanceDynamic* M, EKind Kind)
     {

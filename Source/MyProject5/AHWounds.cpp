@@ -257,7 +257,7 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
         return false;
     }
     Draw();
-    const bool bLimb = Blow.Region != EAHRegion::Trunk;
+    const bool bLimb = Blow.Region != EAHRegion::Trunk && Blow.Region != EAHRegion::Head;
     const FVector Along = Flesh->LimbDir(Blow.Region, Blow.At.P);
     FVector B = Blow.N.GetSafeNormal(UE_SMALL_NUMBER, Along);
     if (FVector::DotProduct(B, Along) < 0.) B = -B;
@@ -399,7 +399,7 @@ void UAHWoundsComponent::Give(USkinnedMeshComponent* To, EAHRegion Region, const
     for (int32 i = 0; i < Max; ++i)
     {
         FAHGash& G = Opens[i].G;
-        if (Opens[i].bOn && G.Region == Region && FVector::DotProduct(G.P, Cut.N) > Cut.D - 0.5)
+        if (Opens[i].bOn && (G.Region == Region || (Region == EAHRegion::Neck && G.Region == EAHRegion::Head)) && FVector::DotProduct(G.P, Cut.N) > Cut.D - 0.5)
         {
             if (To)
             {

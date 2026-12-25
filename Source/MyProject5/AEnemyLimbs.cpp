@@ -252,7 +252,7 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
     Wounds->Use(Skel);
     FAHFlesh::HasNeck(Wounds->GetHead());
     FTransform Back;            // modelled -> the world, just there
-    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region, Back) || !Limbs->IsThere(Blow.Region, Blow.At.P)
+    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region, Back) || Blow.Region == EAHRegion::Head || !Limbs->IsThere(Blow.Region, Blow.At.P)
         || (Blow.Region == EAHRegion::Neck && Flesh->AlongLimb(Blow.Region, Blow.At.P) > 1.75f))        // that's the jaw
     {
         UE_LOG(LogTemp, Verbose, TEXT("[Flesh] %s: nothing to open where it was hit, %s"), *GetName(), *Hit.BoneName.ToString());
@@ -511,6 +511,7 @@ void AEnemy::Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActo
     {
         // a bullet: a neat hole going in, a mist back out of it, and the rest goes on through
         const FAHFlesh* Flesh = FAHFlesh::Get();
+        FAHFlesh::HasNeck(Wounds->GetHead());
         UAHWoundsComponent::FSlash Pit;
         if (Flesh && AHCut::CanCut(GetMesh()) && Hit.GetComponent() == GetMesh() && Flesh->Locate(GetMesh(), Hit, Dir, Pit.At, Pit.Region, At.Out))
         {

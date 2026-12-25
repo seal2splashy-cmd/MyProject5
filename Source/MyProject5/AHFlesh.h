@@ -23,7 +23,7 @@ struct FHitResult;
 /** Which part of a body: the shader splits it up the same way. */
 constexpr int32 AHFleshAround = 88;        // how many directions the outline of a limb is measured in
 
-enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk, Neck };
+enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk, Neck, Head };
 
 /** The plane something came off along (modelled). N points towards what came off. */
 struct FAHCut
@@ -46,7 +46,7 @@ struct FAHGash
     static float RibAt(const FVector& P);
     /** Nothing in front of it but skin and muscle. */
     static bool IsBelly(const FVector& P);
-    TArray<FVector> Edge;       // the skin along it, looked up once: middle, one side, the other, which way is out
+    TArray<FVector> Edge;       // the skin along it, looked up once: middle, one side further and further, the other, which way is out
 };
 
 class FAHFlesh
@@ -105,13 +105,13 @@ private:
     int32 Take(const class FSkeletalMeshLODRenderData& Lod, const struct FSkelMeshRenderSection& Section, uint32 Vertex, const TArray<int32>& ToOurs);
     TMap<uint32, int32> Taken;
     TArray<FVert> Verts;
-    TArray<int32> Mine[6];              // the vertices of each region
+    TArray<int32> Mine[7];              // the vertices of each region
     TArray<FMatrix44f> Undo;            // out of the pose it was modelled in, per bone
     friend class FAHPose;
-    TArray<FTri> Tris[6];
+    TArray<FTri> Tris[7];
     TArray<FName> BoneNames;
     FVector Joint[5][3];
-    static int32 JointsOf(EAHRegion Region) { return Region == EAHRegion::Neck ? 4 : static_cast<int32>(Region); }
+    static int32 JointsOf(EAHRegion Region) { return Region >= EAHRegion::Neck ? 4 : static_cast<int32>(Region); }
 };
 
 /** What the bones of a body are doing to the skin right now. */

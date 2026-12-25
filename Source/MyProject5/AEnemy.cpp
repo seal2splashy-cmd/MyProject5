@@ -76,6 +76,15 @@ void AEnemy::BeginPlay()
     bDormantNow = bDormant;
     CurrentPatrolTarget = PickNewPatrolPoint();
     PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+    {
+        // read the shapes now, not in the middle of the first blow
+        if (Wounds && GetMesh())
+        {
+            Wounds->Use(GetMesh());
+            FAHFlesh::HasNeck(Wounds->GetHead());
+        }
+    }));
     if (Limbs) Limbs->Reserve = FMath::FRandRange(static_cast<float>(RegrowReserve.X), static_cast<float>(RegrowReserve.Y));
 
     // No body at all (no skeletal mesh, and no static mesh a subclass might use instead)?
