@@ -551,7 +551,9 @@ void AAHDoor::JamWith(AAHTornLimb* Limb, AMyFPSPawn* By)
     FName FarBone;
     const FVector Near = Limb->GetGripPoint(), Far = Limb->GetFarPoint(FarBone);
     Jam = Limb;
-    JamApart = FMath::Clamp(static_cast<float>(FVector::Dist(Near, Far)), 14.f, 52.f);
+    // as long as it is when it's straight, however it was lying
+    const FVector Joint = Limb->GetMesh()->GetSocketLocation(Limb->GetGripBone());
+    JamApart = FMath::Clamp(static_cast<float>(FarBone == Limb->GetGripBone() ? FVector::Dist(Near, Far) : (FVector::Dist(Near, Joint) + FVector::Dist(Joint, Far)) * 0.97), 14.f, 60.f);
     JamSide = GetActorTransform().InverseTransformPosition(By->GetActorLocation()).X >= 0. ? 1.f : -1.f;
     // whole, half of one, or half eaten: it's as good as the bone that's in it
     JamMax = JamLeft = ArmHolds * (AHLimbs::IsArm(Limb->GetLimb()) ? 1.f : 2.f) * (AHLimbs::IsUpper(Limb->GetLimb()) ? 1.f : 0.62f) / (1.f + 0.2f * Limb->GetBites());
@@ -587,7 +589,7 @@ void AAHDoor::TickJam(float Dt)
     const FTransform T = GetActorTransform();
     const float X = JamSide * (Thickness * 0.5f + 6.5f) + PushSide * JamKick * 3.f * FMath::Sin(JamKick * 14.f);
     JamNear->SetTargetLocation(T.TransformPosition(FVector(X, Middle - JamApart * 0.5f - 3.f, 105.f - 2.f * Worn)));
-    JamFar->SetTargetLocation(T.TransformPosition(FVector(X, Middle + JamApart * 0.5f - 3.f, 105.f - 7.f * Worn)));
+    JamFar->SetTargetLocation(T.TransformPosition(FVector(X, Middle + JamApart * 0.5f - 3.f, 106.f - 6.f * Worn)));
     NextShove -= Dt;
     if (NextShove > 0.f)
     {
