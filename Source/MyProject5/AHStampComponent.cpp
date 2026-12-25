@@ -113,6 +113,7 @@ bool UAHStampComponent::Stamp()
         Leg->RegisterComponent();
         if (Leg->Wear())
         {
+            Leg->SetOverlayMaterial(nullptr);       // (the blood on you doesn't know about cuts)
             // the whole of the leg from the hip down: cut there, like anybody else's (AHFlesh.h)
             const FAHFlesh* Flesh = FAHFlesh::Get();
             if (Flesh && AHCut::CanCut(Leg))

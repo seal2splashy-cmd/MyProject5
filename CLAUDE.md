@@ -39,6 +39,11 @@
 - AAHTeke (AHTeke) - AEnemy, blind, hunts by sound; own small state machine (EAHTekeMood) run from all four state handlers; no
   animations: UPoseableMeshComponent posed every frame (planted hands -> arm IK -> back), Verlet spine/gut/hair. Only
   Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git
+- AAHLeftover (AHLeftover) - AEnemy, a severed arm that crawls: feels you through the floor (FeelRange: still/creeping/walking/running), plays dead till you look
+  away, runs on its fingers, leaps for the throat or takes an ankle and climbs, waits on ceilings (bOverhead), three or more tie into a knot. Cuts and bullets only
+  put it down for a while; Crush() ends it: UAHStampComponent (your heel, F, shows your own leg), UGrappleComponent's fist (V, hold LMB), a door that's really
+  moving, a blunt or heavy blow. Posed in Animate() with a UPoseableMeshComponent, no anims. Arms that come off anybody can get up (AAHTornLimb::GetsUpAt).
+  Test: ah.Leftover [n] [ceiling], ah.LimbsGetUp <seconds>
 - AAHBlastDoor / AAHBlastPanel (AHBlastDoor) - drop door and its button; crushes pawns under it, motor and slam are noises
 - AAHTestSpawner - keeps a harmless/passive enemy on its spot in /Game/Maps/AH_TestArena
   (Tools/build_test_arena_ue59.py, Docs/TEST_ARENA.md); AEnemy::bHarmless / bPassive
@@ -163,7 +168,7 @@
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
 1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
 V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw. Bare hands on an arm or a leg: hold LMB to pull it off;
-then F eats it, letting go throws it. X (hold) tears off your own left arm and throws it. Test: ah.Tear uarm_l|farm_l|thigh_l|shin_l|..._r
+then F eats it, letting go throws it. V on a crawling arm: hold LMB to crush it. F stamps on whatever's at your feet. X (hold) tears off your own left arm and throws it. Test: ah.Tear uarm_l|farm_l|thigh_l|shin_l|..._r
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).
 
 ## Still to do

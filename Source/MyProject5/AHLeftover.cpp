@@ -1073,23 +1073,23 @@ void AAHLeftover::Burst(const FVector& Where, const FVector& Dir)
         {
             // and out of it comes what was inside: the end nearer the elbow points at the hand, the other one back at it
             const double Skin = FVector::Dist(Mid, Spot.P);
-            Splinter(Mid - From * 0.4, (From + Bone * (i == 0 ? -0.72 : 0.62)).GetSafeNormal(), static_cast<float>(Skin) * 1.24f + (i == 0 ? 2.4f : 1.5f), i == 0 ? 0.74f : 0.62f);
+            Splinter(Twist[i], Mid - From * 0.4, (From + Bone * (i == 0 ? -0.72 : 0.62)).GetSafeNormal(), static_cast<float>(Skin) * 1.24f + (i == 0 ? 2.4f : 1.5f), i == 0 ? 0.74f : 0.62f);
         }
     }
 }
 
 /** A long bone doesn't break square: a tube, and the wall of it runs up to a point on one side. */
-void AAHLeftover::Splinter(const FVector& From, const FVector& Way, float Long, float Radius)
+void AAHLeftover::Splinter(int32 Bone, const FVector& From, const FVector& Way, float Long, float Radius)
 {
-    if (Twist[0] == INDEX_NONE || !Opening)
+    if (Bone == INDEX_NONE || !Opening)
     {
         return;
     }
     UProceduralMeshComponent* Shard = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
     Shard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Shard->SetCanEverAffectNavigation(false);
-    Shard->SetupAttachment(Body, Body->GetBoneName(Twist[0]));
-    Shard->SetRelativeTransform(FTransform(RestTurn[Twist[0]], Rest[Twist[0]]).Inverse());         // made where it was modelled
+    Shard->SetupAttachment(Body, Body->GetBoneName(Bone));
+    Shard->SetRelativeTransform(FTransform(RestTurn[Bone], Rest[Bone]).Inverse());         // made where it was modelled
     Shard->RegisterComponent();
     constexpr int32 Sides = 18, Rings = 7;
     const FVector X = FVector::CrossProduct(Way, FMath::Abs(Way.Z) < 0.9 ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), Y = FVector::CrossProduct(Way, X);

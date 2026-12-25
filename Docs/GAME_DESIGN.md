@@ -109,3 +109,16 @@ show while they have something to say. "Subject 19" on the title screen is a wor
 7. Polish.
 
 Steady 60 fps, checked at every step. Everything goes through the test arena first.
+
+## The Leftovers (built)
+An arm that didn't stop when the person did. There's no head on it, so shooting it is a way of buying time.
+
+| | |
+|---|---|
+| Where from | some were already in the hospital; and arms you cut off can get up 28 - 75 s later (4 in 10 do), so what you leave behind matters |
+| How it finds you | through the floor: standing still 1.3 m, creeping 3.3 m, walking 6.2 m, running 9.5 m |
+| What it does | lies there until you've looked and turned away; runs on its fingers; leaps for the throat (one at a time) or takes an ankle, trips you and climbs; drops from ceilings (a drip is the warning) |
+| Together | three or more tie themselves together by the nerves and run at you on their hands; one good blow scatters them |
+| What doesn't work | blades and bullets: it lies there 6 - 10 s and gets up again |
+| What does | your heel (F), your fist (V, hold LMB: about a second, longer when you're tired), a door you slam or a blast door, anything heavy |
+| With no left arm | F, over and over: claw it off |
