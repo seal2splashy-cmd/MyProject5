@@ -19,6 +19,8 @@ class UAHLimbsComponent;
 class UAHWoundsComponent;
 class UAHMetaHumanBodyComponent;
 enum class EAHLimb : uint8;
+struct FAHCut;
+struct FCollisionQueryParams;
 class UPhysicalAnimationComponent;
 
 /** Where on the body something landed (or which part a hand has hold of). */
@@ -153,7 +155,17 @@ public:
     bool CanLose(EAHLimb Limb) const;
     bool HasLost(EAHLimb Limb) const;
     /** Takes an arm or a leg off. Pull: which way it goes (cm/s). By: whoever did it. Null if there's nothing there to take. */
-    AAHTornLimb* TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By);
+    AAHTornLimb* TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By, const FAHCut* Cut = nullptr, const FVector* Near = nullptr);
+    /** A blow just took something off it: there was nothing left to stop the blade. */
+    bool JustCameApart() const;
+
+    // ---- Being hit: on the body, not on the capsule round it (which is 30 cm out from the ribs and has no arms) ----
+    /** Its body has shapes a trace can find: then the capsule doesn't count. */
+    bool HasBodyShapes() const;
+    /** For anything that wants to know what it really hit. */
+    static void SeePastCapsules(const UWorld* World, FCollisionQueryParams& Params);
+    /** That hit is on a part that's still there. */
+    bool IsFleshThere(const FHitResult& Hit) const;
     /** One leg or none: it's staying on the floor until that grows back. */
     bool CanStand() const;
     UAHLimbsComponent* GetLimbs() const { return Limbs; }
@@ -439,7 +451,10 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Body")
     TObjectPtr<UAHWoundsComponent> Wounds;
 
-    /** Blade damage one arm / leg takes before it comes off. */
+    /** How far a blade goes in for each point of damage it does (cm); a limb comes off when it's three quarters through. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float BladeDepth = 0.20f;
+    /** Where the exact cuts can't be made (no flesh to look at): blade damage one arm / leg takes before it comes off. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
     float LimbSeverDamage = 24.f;
 
@@ -527,9 +542,14 @@ protected:
     FVector DragPlant = FVector::ZeroVector, LastSmear = FVector(1.e6f);
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
     void ApplyMissingLimbs();
-    /** A blade in an arm or a leg: does it go through? True if that took it off. */
+    /** A blade goes in, just there: opens it up (AHWounds.h). False if it can't be done here. */
+    struct FSliced { bool bThrough = false; EAHLimb Limb = static_cast<EAHLimb>(0); FVector N = FVector::ZeroVector, Near = FVector::ZeroVector; float D = 0.f; };
+    bool Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const class AMeleeWeapon* Blade, FSliced& Out);
+    bool FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By);
+    float CameApartAt = -100.f;
     /** What a blow leaves on the skin, and in the air. */
     void Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActor* By);
+    /** A blade in an arm or a leg: does it go through? True if that took it off. */
     bool Chop(EAHHitZone Zone, float Amount, float Sever, const FHitResult& Hit, const FVector& Dir, AActor* By);
     float ChopInjury[4] = { 0.f, 0.f, 0.f, 0.f };     // arm l, arm r, leg l, leg r
     float NextDrag = 0.f;

@@ -8,6 +8,8 @@
 #include "AHWounds.h"
 #include "RealismUtils.h"
 
+#include "CollisionQueryParams.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -90,19 +92,140 @@ void AEnemy::ApplyMissingLimbs()
     }
 }
 
-AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By)
+bool AEnemy::JustCameApart() const
+{
+    return GetWorld() && GetWorld()->GetTimeSeconds() - CameApartAt < 0.02;
+}
+
+bool AEnemy::HasBodyShapes() const
+{
+    const USkeletalMeshComponent* Skel = GetMesh();
+    return Skel && Skel->GetSkeletalMeshAsset() && Skel->GetPhysicsAsset() && Skel->Bodies.Num() > 5 && Skel->IsQueryCollisionEnabled();
+}
+
+void AEnemy::SeePastCapsules(const UWorld* World, FCollisionQueryParams& Params)
+{
+    for (TActorIterator<AEnemy> It(World); It; ++It)
+    {
+        if (It->HasBodyShapes())
+        {
+            Params.AddIgnoredComponent(It->GetCapsuleComponent());
+        }
+    }
+}
+
+bool AEnemy::IsFleshThere(const FHitResult& Hit) const
+{
+    if (!Limbs || !Limbs->IsReady() || Hit.BoneName.IsNone() || Hit.GetComponent() != GetMesh())
+    {
+        return true;
+    }
+    const EAHRegion Region = FAHFlesh::RegionOfBone(Hit.BoneName);
+    return Region == EAHRegion::Trunk || Limbs->IsThere(Region, FAHFlesh::ToModel(GetMesh(), Hit.BoneName).TransformPosition(Hit.ImpactPoint));
+}
+
+bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const AMeleeWeapon* Blade, FSliced& Out)
 {
     USkeletalMeshComponent* Skel = GetMesh();
-    if (!CanLose(Limb) || !Skel)
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    if (!Wounds || !Limbs || !Limbs->IsReady() || !Flesh || !AHCut::CanCut(Skel) || Hit.GetComponent() != Skel)
+    {
+        return false;
+    }
+    UAHWoundsComponent::FSlash Blow;
+    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region) || !Limbs->IsThere(Blow.Region, Blow.At.P))
+    {
+        return false;
+    }
+    if (Raw < 1.5f)
+    {
+        return true;            // it only touched
+    }
+    Wounds->Use(Skel);
+    const FTransform In = FAHFlesh::ToModel(Skel, Blow.At.Bone);
+    const FTransform Back = In.Inverse();
+    const FVector Axis = In.TransformVectorNoScale(Blade->GetBladeAxis());
+    Blow.Dir = In.TransformVectorNoScale(Dir).GetSafeNormal();
+    // The plane it goes through in: along the blade, and the way it's moving. Straight in on the point: the flat of the blade
+    const FVector Swept = FVector::CrossProduct(Axis, Blow.Dir);
+    const bool bStab = Swept.Size() < 0.35;
+    Blow.N = bStab ? In.TransformVectorNoScale(Blade->GetBladeFlat()) : Swept.GetSafeNormal();
+    const float Hard = FMath::Clamp(Raw / 35.f, 0.f, 1.f);
+    Blow.Depth = Raw * Blade->GetSever() * BladeDepth;
+    Blow.Half = bStab ? 2.4f : FMath::Lerp(4.f, 11.f, FMath::Sqrt(Hard));
+    FAHCut Cut;
+    const bool bThrough = Wounds->Slash(Blow, Cut, Out.Near);
+    if (bThrough && bGrabbable)
+    {
+        Out.bThrough = true;
+        Out.N = Cut.N;
+        Out.D = Cut.D;
+        Out.Limb = AHLimbs::In(Blow.Region, Flesh->AlongLimb(Blow.Region, Out.Near) < 1.f);
+    }
+    // the skin round it: raw at the edge, and it runs
+    UAHWoundsComponent::FSpot On;
+    On.Point = Back.TransformPosition(Blow.At.P);
+    On.Normal = Back.TransformVectorNoScale(Blow.At.N).GetSafeNormal();
+    On.Bone = Blow.At.Bone;
+    if (!bThrough)
+    {
+        Wounds->Cut(On, Back.TransformVectorNoScale(Blow.Along), Blow.Half + 0.25f, 2.f * Blow.Gape + 0.45f, FMath::Lerp(9.f, 34.f, FMath::Sqrt(Hard)), 0.35f);
+    }
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+    {
+        const FVector Skid = FVector::VectorPlaneProject(Dir, On.Normal);
+        Fx->Blood(On.Point + On.Normal, Skid * FMath::Lerp(110.f, 280.f, Hard) + On.Normal * 80.f + FVector(0.f, 0.f, 50.f), FMath::RoundToInt(FMath::Lerp(8.f, 28.f, Hard)), 0.4f);
+    }
+    return true;
+}
+
+bool AEnemy::FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By)
+{
+    FAHCut Plane;
+    Plane.N = Cut.N;
+    Plane.D = Cut.D;
+    const int32 k = static_cast<int32>(AHLimbs::RegionOf(Cut.Limb));
+    ChopInjury[k] = 0.f;
+    // it goes with the blade a little, and drops
+    AAHTornLimb* Off = TakeLimb(Cut.Limb, Dir.GetSafeNormal() * 150.f + FVector(0.f, 0.f, 45.f), By, &Plane, &Cut.Near);
+    if (Off)
+    {
+        CameApartAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+        Off->GetMesh()->SetAllPhysicsAngularVelocityInDegrees(FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal() * FMath::FRandRange(90.f, 260.f) + FMath::VRand() * 60.f);
+    }
+    return Off != nullptr;
+}
+
+AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By, const FAHCut* Cut, const FVector* Near)
+{
+    USkeletalMeshComponent* Skel = GetMesh();
+    // (a blade can take another slice off what's left of one)
+    const bool bCan = Cut ? bGrabbable && Limbs && Limbs->IsReady() && Limb != EAHLimb::None && !(!AHLimbs::IsUpper(Limb) && Limbs->IsGone(AHLimbs::Other(Limb))) : CanLose(Limb);
+    if (!bCan || !Skel)
     {
         return nullptr;
     }
     FVector Point = GetActorLocation(), Dir = FVector::DownVector;
     AHLimbs::Where(Skel, Limb, Point, Dir);
     const bool bArm = AHLimbs::IsArm(Limb), bLeft = AHLimbs::IsLeft(Limb);
-    const bool bOuterGone = AHLimbs::IsUpper(Limb) && Limbs->IsGone(AHLimbs::Other(Limb));
-    AAHTornLimb* Torn = AAHTornLimb::TearFrom(this, Skel, Limb, Limbs->GetSkin(), bOuterGone, Pull);
-    Limbs->Lose(Limb);
+    const EAHRegion Region = AHLimbs::RegionOf(Limb);
+    const bool bWas = Limbs->IsGone(AHLimbs::Make(bArm, bLeft, false));
+    // the end of it had been torn off already (cut off, the skin knows by itself)
+    const bool bOuterGone = bWas && !Limbs->GetCut(Region).IsOn() && (Cut || AHLimbs::IsUpper(Limb));
+    AAHTornLimb* Torn = AAHTornLimb::TearFrom(this, Skel, Limb, Limbs->GetSkin(), bOuterGone, Pull, Cut, Near);
+    if (Wounds && AHCut::CanCut(Skel))
+    {
+        Wounds->Give(Torn && Cut ? Torn->GetMesh() : nullptr, Region, Cut ? *Cut : AHLimbs::TearPlane(Limb));
+    }
+    if (Cut)
+    {
+        Limbs->Lose(Limb, *Cut, *Near);
+        Limbs->GetStump(Limb, Point, Dir);
+    }
+    else
+    {
+        Limbs->Lose(Limb);
+    }
     ApplyMissingLimbs();
 
     AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Point, 1.f, 3200.f);

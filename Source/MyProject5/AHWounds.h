@@ -8,11 +8,15 @@
 //   C  out of the skin, the angle the blood runs at (from B towards C x B)
 //   D  how far the blood has run (cm), how wet it is, a number of its own, how torn its edges are
 //
+// A blade goes deeper than paint: Slash() parts the skin and what's under it is modelled (AHFlesh.h). Another blow into the same cut goes in
+// further, and Slash says when there's nothing left holding the limb on.
+//
 // Things here heal. A husk's cuts draw shut in under a minute; yours as fast as you've eaten well.
 
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AHFlesh.h"
 #include "Components/ActorComponent.h"
 #include "AHWounds.generated.h"
 
@@ -43,6 +47,22 @@ public:
     void Hole(const FSpot& At, float Radius, float Run);
     void Bruise(const FSpot& At, float Radius);
 
+    struct FSlash
+    {
+        FAHFlesh::FSpot At;                             // modelled (FAHFlesh::Locate)
+        EAHRegion Region = EAHRegion::Trunk;
+        FVector N = FVector::UpVector;                  // the plane the blade went through in, modelled
+        FVector Dir = FVector::ForwardVector;           // which way it was going, modelled
+        float Depth = 1.f, Half = 5.f;                  // cm
+        // and what came of it: as it lies on the skin now
+        FVector Along = FVector::ForwardVector;
+        float Gape = 0.f;
+    };
+    /** Open it. True if that's the limb through: OutCut is where, OutNear the middle of it. */
+    bool Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear);
+    /** What's open on the far side of this goes with it. To: the bit that came off. */
+    void Give(USkinnedMeshComponent* To, EAHRegion Region, const FAHCut& Cut);
+
     /** Three nails, down a forearm: whatever side of it faces From. */
     void Claw(bool bLeft, const FVector& From, float Hard);
 
@@ -67,6 +87,17 @@ private:
         bool bOn = false;
     };
     FWound Wounds[Max];
+    struct FOpen
+    {
+        FAHGash G;
+        float Age = 0.f, Rest = 0.f, Total = 0.f;       // Total: how deep, with the blows from the other side
+        int32 Seed = 0;
+        bool bOn = false;
+    };
+    FOpen Opens[Max];
+    UPROPERTY(Transient) TObjectPtr<UAHFleshPiece> Pieces[Max];
+    void Close(int32 i);
+    void Shape(int32 i, bool bAlongIt);
     TWeakObjectPtr<USkeletalMeshComponent> Body;
     UPROPERTY(Transient) TObjectPtr<UMaterialInterface> Look;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Drawn;

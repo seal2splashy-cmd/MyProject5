@@ -1,0 +1,115 @@
+// AHFlesh.h
+// Real cuts. A blade is a plane: where it goes through somebody decides where the skin opens and what you see inside, so nothing here is picked
+// from a list of places a body can come apart.
+//
+//  - FAHFlesh is the body everybody wears (SKM_AH_BodyParts) as plain triangles, as it was modelled: what does this ray go into, what's the
+//    outline of a leg just there.
+//  - Skin, clothes and dirt all read the same numbers (Tools/body_parts_ue59.py, cutaway()): past Cut<0-3> a limb isn't drawn, and inside
+//    Gash<0-7> the skin has parted.
+//  - What shows then is built on the spot from that outline: fat under the skin, bundles of muscle, bone (UAHFleshPiece).
+//
+// "Modelled" is always centimetres, standing, facing +Y, its left at +X.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ProceduralMeshComponent.h"
+#include "AHFlesh.generated.h"
+
+class UMaterialInstanceDynamic;
+class USkinnedMeshComponent;
+struct FHitResult;
+
+/** Which part of a body: the shader splits it up the same way. */
+enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk };
+
+/** The plane something came off along (modelled). N points towards what came off. */
+struct FAHCut
+{
+    FVector N = FVector::ZeroVector;
+    float D = 0.f;
+    bool IsOn() const { return !N.IsNearlyZero(); }
+};
+
+/** An open cut (modelled). B across it, Along it, In into the body: In = Along x B, the shader counts on it. */
+struct FAHGash
+{
+    FVector P = FVector::ZeroVector, B = FVector::RightVector, Along = FVector::ForwardVector, In = FVector::DownVector;
+    float Half = 0.f, Gape = 0.f, Depth = 0.f;      // half its length, half its width, cm
+    EAHRegion Region = EAHRegion::Trunk;
+    FName Bone;
+    TArray<FVector> Edge;       // the skin along it, looked up once
+};
+
+class FAHFlesh
+{
+public:
+    /** Null without the body mesh (or if its triangles can't be read in this build). */
+    static const FAHFlesh* Get();
+
+    static EAHRegion RegionOf(const FVector& P);
+    static EAHRegion RegionOfBone(FName Bone);
+
+    struct FSpot { FVector P = FVector::ZeroVector, N = FVector::UpVector; FName Bone; };
+    /** First skin a ray goes into (or out of: bBack). */
+    bool Ray(const FVector& From, const FVector& Dir, float Length, EAHRegion Region, FSpot& Out, bool bBack = false) const;
+    /** The outline a plane makes through a limb: how far the skin is from Middle in Num directions, starting at X and turning towards Y. */
+    bool Outline(const FAHCut& Cut, EAHRegion Region, const FVector& Near, FVector& Middle, FVector& X, FVector& Y, TArray<float>& Radius, FName& Bone) const;
+    /** The bones of a limb: where a plane crosses them, and how thick they are. */
+    int32 Bones(const FAHCut& Cut, EAHRegion Region, const FVector& Middle, FVector OutAt[2], float OutRadius[2]) const;
+    /** 0 at the shoulder / hip, 1 at the elbow / knee, 2 at the wrist / ankle. */
+    float AlongLimb(EAHRegion Region, const FVector& P) const;
+    /** The place along it where a limb is this far along. */
+    FVector OnLimb(EAHRegion Region, float Along) const;
+    /** The limb's own direction there, away from the body. */
+    FVector LimbDir(EAHRegion Region, const FVector& P) const;
+
+    /** From the world to modelled space by what this bone has done. */
+    static FTransform ToModel(const USkinnedMeshComponent* Body, FName Bone);
+    /** Where a blow that hit this body really went into the skin. */
+    bool Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, const FVector& Dir, FSpot& Model, EAHRegion& Region) const;
+
+private:
+    bool Read();
+    struct FTri { FVector3f A, B, C; int32 Bone; };
+    TArray<FTri> Tris[5];
+    TArray<FName> BoneNames;
+    FVector Joint[4][3];
+};
+
+/** Meat, made to measure. Sits on a bone, its vertices where they'd be on the body as it was modelled. */
+UCLASS()
+class MYPROJECT5_API UAHFleshPiece : public UProceduralMeshComponent
+{
+    GENERATED_BODY()
+public:
+    UAHFleshPiece(const FObjectInitializer& Init);
+    /** The end of what's left (bFar false), or of what came off. */
+    static UAHFleshPiece* Stump(USkinnedMeshComponent* Body, const FAHCut& Cut, EAHRegion Region, const FVector& Near, bool bFar, int32 Seed);
+    static UAHFleshPiece* Open(USkinnedMeshComponent* Body, FAHGash& Gash, int32 Seed);
+    /** It's healing, or it's got deeper. */
+    void Reshape(FAHGash& Gash, int32 Seed);
+    /** The middle of the stump, and which way it faces, in the world. */
+    FVector GetMiddle() const { return GetComponentTransform().TransformPosition(Middle); }
+    FVector GetOut() const { return GetComponentTransform().TransformVectorNoScale(Out); }
+
+private:
+    FVector Middle = FVector::ZeroVector, Out = FVector::UpVector;
+    static UAHFleshPiece* Make(USkinnedMeshComponent* Body, FName Bone);
+};
+
+namespace AHCut
+{
+    enum class EKind : uint8 { Skin, Cloth, Dirt };
+    /** Whether its skin knows how to be cut away (Tools/body_parts_ue59.py cutaway). Without, it comes apart in the old places. */
+    bool CanCut(const USkinnedMeshComponent* Body);
+    /** The materials of this body that can be cut away: made its own the first time. */
+    void Each(USkinnedMeshComponent* Body, TFunctionRef<void(UMaterialInstanceDynamic*, EKind)> Do);
+    /** Look like that one, as it is right now, without sharing anything with it. */
+    void Copy(USkinnedMeshComponent* To, const USkinnedMeshComponent* From);
+    /** Cloth doesn't grow back: that stays cut where it was. */
+    void SetCut(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& Cut, const FAHCut& Cloth);
+    void SetGash(USkinnedMeshComponent* Body, int32 i, const FAHGash* Gash);
+    /** This mesh is only what came off: nothing but this limb, past the plane. */
+    void SetOnly(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& From);
+}

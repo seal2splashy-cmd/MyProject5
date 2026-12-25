@@ -913,6 +913,13 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     const AMeleeWeapon* Blade = Cast<AMeleeWeapon>(DamageCauser);
     if (bDead)
     {
+        FSliced Cut;
+        if (Blade && Blade->GetSever() > 0.f && DamageEvent.IsOfType(FPointDamageEvent::ClassID)
+            && Slice(static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo, FVector(static_cast<const FPointDamageEvent&>(DamageEvent).ShotDirection), DamageAmount, Blade, Cut))
+        {
+            if (Cut.bThrough) FinishCut(Cut, FVector(static_cast<const FPointDamageEvent&>(DamageEvent).ShotDirection), DamageCauser->GetOwner());
+            return 0.f;
+        }
         if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
         {
             const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
@@ -931,16 +938,25 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     EAHHitZone Zone = EAHHitZone::None;
     FVector BlowDir = FVector::ZeroVector;
     const bool bMelee = Cast<AMeleeWeapon>(DamageCauser) != nullptr;
+    FSliced Cut;
+    bool bSliced = false;
     if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
     {
         const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
         BlowDir = FVector(Point.ShotDirection);
         Zone = ResolveZone(Point.HitInfo, BlowDir);
+        if (Blade && Blade->GetSever() > 0.f)
+        {
+            bSliced = Slice(Point.HitInfo, BlowDir, DamageAmount, Blade, Cut);
+        }
         if (bMelee)
         {
             DamageAmount *= ZoneDamageScale(Zone);
         }
-        Mark(Point.HitInfo, BlowDir, DamageAmount, DamageCauser);
+        if (!bSliced)
+        {
+            Mark(Point.HitInfo, BlowDir, DamageAmount, DamageCauser);
+        }
     }
 
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
@@ -974,7 +990,11 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     {
         Voice(TEXT("SW_Enemy_Hurt"), FMath::GetMappedRangeValueClamped(FVector2D(5.f, 40.f), FVector2D(0.5f, 1.f), DamageAmount), 2500.f);
     }
-    if (Blade && Blade->GetSever() > 0.f && Zone != EAHHitZone::None
+    if (Cut.bThrough && FinishCut(Cut, BlowDir, DamageCauser->GetOwner()))
+    {
+        return Applied;
+    }
+    if (!bSliced && Blade && Blade->GetSever() > 0.f && Zone != EAHHitZone::None
         && Chop(Zone, DamageAmount, Blade->GetSever(), static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo, BlowDir, DamageCauser->GetOwner()))
     {
         return Applied;

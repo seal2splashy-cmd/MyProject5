@@ -81,6 +81,19 @@ bool AHLimbs::Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPo
     return true;
 }
 
+FAHCut AHLimbs::TearPlane(EAHLimb L)
+{
+    FAHCut Cut;
+    if (const FAHFlesh* Flesh = L == EAHLimb::None ? nullptr : FAHFlesh::Get())
+    {
+        const EAHRegion Region = RegionOf(L);
+        const FVector P = Flesh->OnLimb(Region, CutOf(L).Along + (IsUpper(L) ? 0.f : 1.f));
+        Cut.N = Flesh->LimbDir(Region, P);
+        Cut.D = static_cast<float>(FVector::DotProduct(Cut.N, P));
+    }
+    return Cut;
+}
+
 void AHLimbs::SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin)
 {
     const TArray<FName> Slots = Body->GetMaterialSlotNames();
@@ -102,18 +115,20 @@ void AHLimbs::ShowWhole(USkinnedMeshComponent* Body)
     }
 }
 
-void AHLimbs::ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth)
+void AHLimbs::ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth, bool bExact)
 {
     Show(Mesh, TEXT("skin_body"), false);
     Show(Mesh, TEXT("cloth_body"), false);
     for (int32 i = 0; i < AHNumLimbs; ++i)
     {
         const EAHLimb P = static_cast<EAHLimb>(i);
-        const bool bMine = P == L || (IsUpper(L) && P == Other(L) && !bOuterGone);
+        // (an exact cut can go through either side of the place it would have torn: the skin decides, not the slots)
+        const bool bPair = P == L || P == Other(L);
+        const bool bMine = bExact ? bPair && (IsUpper(P) || !bOuterGone) : P == L || (IsUpper(L) && P == Other(L) && !bOuterGone);
         Show(Mesh, FString(TEXT("skin_")) + Cuts[i].Slot, bMine);
         Show(Mesh, FString(TEXT("cloth_")) + Cuts[i].Slot, bMine && bCloth);
         Show(Mesh, FString(TEXT("end_")) + Cuts[i].Slot, bEnd && P == L);
-        Show(Mesh, FString(TEXT("stump_")) + Cuts[i].Slot, IsUpper(L) && P == Other(L) && bOuterGone);      // it had already lost the other half
+        Show(Mesh, FString(TEXT("stump_")) + Cuts[i].Slot, bOuterGone && bPair && !IsUpper(P) && (IsUpper(L) || bExact));      // it had already lost the other half
     }
 }
 
@@ -181,6 +196,95 @@ float UAHLimbsComponent::GetGrown(EAHLimb L) const
     return P.bGone ? P.Grown : Pieces[static_cast<int32>(AHLimbs::Other(L))].Grown;
 }
 
+void UAHLimbsComponent::DropStump(EAHLimb L)
+{
+    TObjectPtr<UAHFleshPiece>& Piece = Stumps[static_cast<int32>(L)];
+    if (Piece)
+    {
+        Piece->DestroyComponent();
+        Piece = nullptr;
+    }
+}
+
+const FAHCut& UAHLimbsComponent::GetCut(EAHRegion Region) const
+{
+    static const FAHCut None;
+    if (Region == EAHRegion::Trunk) return None;
+    const FPiece& Upper = Pieces[static_cast<int32>(AHLimbs::In(Region, true))];
+    return Upper.bGone ? Upper.Cut : Pieces[static_cast<int32>(AHLimbs::In(Region, false))].Cut;
+}
+
+const FVector& UAHLimbsComponent::GetCutMiddle(EAHRegion Region) const
+{
+    if (Region == EAHRegion::Trunk) return FVector::ZeroVector;
+    const FPiece& Upper = Pieces[static_cast<int32>(AHLimbs::In(Region, true))];
+    return Upper.bGone ? Upper.Middle : Pieces[static_cast<int32>(AHLimbs::In(Region, false))].Middle;
+}
+
+bool UAHLimbsComponent::IsThere(EAHRegion Region, const FVector& Modelled) const
+{
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    if (Region == EAHRegion::Trunk || !Flesh) return true;
+    const EAHLimb Upper = AHLimbs::In(Region, true), Outer = AHLimbs::In(Region, false);
+    if (!IsGone(Outer)) return true;
+    const FAHCut& Cut = GetCut(Region);
+    if (Cut.IsOn()) return FVector::DotProduct(Modelled, Cut.N) < Cut.D + 0.5;
+    const float Along = Flesh->AlongLimb(Region, Modelled);
+    return Along < (IsGone(Upper) ? CutOf(Upper).Along : 1.f + CutOf(Outer).Along);
+}
+
+bool UAHLimbsComponent::GetStump(EAHLimb L, FVector& OutPoint, FVector& OutDir) const
+{
+    if (L == EAHLimb::None || !IsGone(L)) return false;
+    const EAHLimb At = Pieces[static_cast<int32>(L)].bGone ? L : AHLimbs::Other(L);
+    if (const UAHFleshPiece* Piece = Stumps[static_cast<int32>(At)])
+    {
+        OutPoint = Piece->GetMiddle();
+        OutDir = Piece->GetOut();
+        return true;
+    }
+    return AHLimbs::Where(Mesh.Get(), At, OutPoint, OutDir);
+}
+
+void UAHLimbsComponent::Lose(EAHLimb L, const FAHCut& Cut, const FVector& Near)
+{
+    USkinnedMeshComponent* Body = Mesh.Get();
+    if (L == EAHLimb::None || !Body || (!AHLimbs::IsUpper(L) && IsGone(AHLimbs::Other(L))))
+    {
+        return;
+    }
+    const EAHRegion Region = AHLimbs::RegionOf(L);
+    UAHFleshPiece* Stump = UAHFleshPiece::Stump(Body, Cut, Region, Near, false, FMath::Rand() % 1000);
+    if (!Stump)
+    {
+        Lose(L);
+        return;
+    }
+    if (AHLimbs::IsUpper(L))
+    {
+        const EAHLimb Outer = AHLimbs::Other(L);
+        DropBud(Outer);
+        DropStump(Outer);
+        Pieces[static_cast<int32>(Outer)] = FPiece();
+    }
+    DropBud(L);
+    DropStump(L);
+    FPiece& P = Pieces[static_cast<int32>(L)];
+    P = FPiece();
+    P.bGone = true;
+    P.Cut = Cut;
+    P.Middle = Near;
+    Stumps[static_cast<int32>(L)] = Stump;
+    // whatever's left of the trouser leg by now, whichever cut was higher
+    FAHCut& Leg = Cloth[static_cast<int32>(Region)];
+    if (!Leg.IsOn() || FVector::DotProduct(Near, Leg.N) < Leg.D)
+    {
+        Leg = Cut;
+    }
+    SetComponentTickEnabled(true);
+    Refresh();
+}
+
 void UAHLimbsComponent::Lose(EAHLimb L)
 {
     if (L == EAHLimb::None || IsGone(L))
@@ -191,7 +295,8 @@ void UAHLimbsComponent::Lose(EAHLimb L)
     {
         const EAHLimb Outer = AHLimbs::Other(L);
         DropBud(Outer);
-        Pieces[static_cast<int32>(Outer)].bGone = false;        // it's part of this one now
+        DropStump(Outer);
+        Pieces[static_cast<int32>(Outer)] = FPiece();           // it's part of this one now
         Pieces[static_cast<int32>(Outer)].bBare = true;
     }
     FPiece& P = Pieces[static_cast<int32>(L)];
@@ -207,8 +312,10 @@ void UAHLimbsComponent::Restore()
     for (int32 i = 0; i < AHNumLimbs; ++i)
     {
         DropBud(static_cast<EAHLimb>(i));
+        DropStump(static_cast<EAHLimb>(i));
         Pieces[i] = FPiece();
     }
+    for (FAHCut& Leg : Cloth) Leg = FAHCut();
     Refresh();
 }
 
@@ -232,11 +339,20 @@ void UAHLimbsComponent::Refresh()
     {
         const EAHLimb L = static_cast<EAHLimb>(i);
         const bool bMine = !bOnlyArms || AHLimbs::IsArm(L);
-        const bool bThere = !IsGone(L);
+        const bool bExact = GetCut(AHLimbs::RegionOf(L)).IsOn();        // the skin knows where it ends
+        const bool bThere = !IsGone(L) || bExact;
         Show(Body, FString(TEXT("skin_")) + Cuts[i].Slot, bMine && bThere);
         Show(Body, FString(TEXT("cloth_")) + Cuts[i].Slot, bMine && bThere && !Pieces[i].bBare);
-        Show(Body, FString(TEXT("stump_")) + Cuts[i].Slot, bMine && Pieces[i].bGone);
+        Show(Body, FString(TEXT("stump_")) + Cuts[i].Slot, bMine && Pieces[i].bGone && !Pieces[i].Cut.IsOn());
         Show(Body, FString(TEXT("end_")) + Cuts[i].Slot, false);
+    }
+    if (!bOnlyArms && !Leader.IsValid() && AHCut::CanCut(Body))
+    {
+        for (int32 r = 0; r < 4; ++r)
+        {
+            const EAHRegion Region = static_cast<EAHRegion>(r);
+            AHCut::SetCut(Body, Region, GetCut(Region), Cloth[r]);
+        }
     }
     if (bOnlyArms)
     {
@@ -271,7 +387,9 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
     if (P.Grown >= 1.f)
     {
         DropBud(L);
+        DropStump(L);
         P.bGone = false;
+        P.Cut = FAHCut();
         Finished.Add(L);
         Refresh();
     }
@@ -284,7 +402,7 @@ void UAHLimbsComponent::PlaceBud(EAHLimb L)
     USkinnedMeshComponent* Body = Mesh.Get();
     USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
     FVector Point, Dir;
-    if (!Parts || !AHLimbs::Where(Body, L, Point, Dir))
+    if (!Parts || !GetStump(L, Point, Dir))
     {
         return;
     }
@@ -305,10 +423,19 @@ void UAHLimbsComponent::PlaceBud(EAHLimb L)
         Bud->RegisterComponent();
         Bud->SetLeaderPoseComponent(Body, true);
         AHLimbs::SetSkin(Bud, SkinLook);
-        AHLimbs::ShowLimb(Bud, L, false, false, false);
+        AHLimbs::ShowLimb(Bud, L, false, false, false, P.Cut.IsOn());
+        if (P.Cut.IsOn())
+        {
+            AHCut::SetOnly(Bud, AHLimbs::RegionOf(L), P.Cut);
+        }
         if (UMaterialInterface* Raw = RawFlesh.LoadSynchronous())
         {
             BudRaw[i] = UMaterialInstanceDynamic::Create(Raw, this);
+            if (P.Cut.IsOn())
+            {
+                BudRaw[i]->SetScalarParameterValue(TEXT("Only"), static_cast<float>(AHLimbs::RegionOf(L)));
+                BudRaw[i]->SetVectorParameterValue(TEXT("From"), FLinearColor(P.Cut.N.X, P.Cut.N.Y, P.Cut.N.Z, P.Cut.D));
+            }
             Bud->SetOverlayMaterial(BudRaw[i]);
         }
         Buds[i] = Bud;
@@ -344,7 +471,7 @@ void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
     }
     FVector Point, Dir;
     UAHFxComponent* Out = AHLimbs::Fx(this);
-    if (!Out || !AHLimbs::Where(Mesh.Get(), L, Point, Dir))
+    if (!Out || !GetStump(L, Point, Dir))
     {
         return;
     }
@@ -420,7 +547,8 @@ AAHTornLimb::AAHTornLimb()
     Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 }
 
-AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity)
+AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity,
+    const FAHCut* Cut, const FVector* Near)
 {
     UWorld* World = Owner ? Owner->GetWorld() : nullptr;
     USkeletalMesh* Parts = AHLimbs::Parts();
@@ -445,9 +573,21 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     M->TakePose(From);
     Limb->FinishSpawning(At);
 
-    AHLimbs::SetSkin(M, Skin);
-    AHLimbs::ShowLimb(M, L, bOuterGone, true, true);
-    M->SetOverlayMaterial(From->GetOverlayMaterial());
+    const EAHRegion Region = AHLimbs::RegionOf(L);
+    if (Cut)
+    {
+        // every cut and all the blood that was on it goes with it
+        AHLimbs::ShowWhole(M);
+        AHCut::Copy(M, From);
+        AHLimbs::ShowLimb(M, L, bOuterGone, false, true, true);
+        AHCut::SetOnly(M, Region, *Cut);
+    }
+    else
+    {
+        AHLimbs::SetSkin(M, Skin);
+        AHLimbs::ShowLimb(M, L, bOuterGone, true, true);
+        M->SetOverlayMaterial(From->GetOverlayMaterial());
+    }
     M->TickAnimation(0.f, false);
     M->RefreshBoneTransforms();
     M->UpdateKinematicBonesToAnim(M->GetComponentSpaceTransforms(), ETeleportType::ResetPhysics, true);
@@ -458,7 +598,9 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
     M->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);      // it starts inside the body it came off: not till it's clear of it
     Limb->Root = AHLimbs::BoneAbove(L);
-    if (!M->GetBodyInstance(Limb->Root))
+    const FAHFlesh* Flesh = Cut && Near ? FAHFlesh::Get() : nullptr;
+    const float Along = Flesh ? Flesh->AlongLimb(Region, *Near) : 0.f;
+    if (!M->GetBodyInstance(Limb->Root) || (Flesh && Along - FMath::FloorToFloat(Along) > 0.72f))      // hardly any of that bone came along
     {
         Limb->Root = AHLimbs::BoneBelow(L);
     }
@@ -489,12 +631,32 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
         }
     }
     Limb->Grip = AHLimbs::IsArm(L) ? (AHLimbs::IsLeft(L) ? TEXT("lowerarm_l") : TEXT("lowerarm_r")) : (AHLimbs::IsLeft(L) ? TEXT("calf_l") : TEXT("calf_r"));
-    if (bOuterGone)
+    if (bOuterGone || !M->GetBodyInstance(Limb->Grip) || (Limb->Root != Limb->Grip && !M->BoneIsChildOf(Limb->Grip, Limb->Root)))
     {
         Limb->Grip = Limb->Root;
     }
+    if (Cut && Near)
+    {
+        Limb->End = UAHFleshPiece::Stump(M, *Cut, Region, *Near, true, FMath::Rand() % 1000);
+        const UAHLimbsComponent* Was = Owner->FindComponentByClass<UAHLimbsComponent>();
+        if (Was && Was->GetCut(Region).IsOn())
+        {
+            UAHFleshPiece::Stump(M, Was->GetCut(Region), Region, Was->GetCutMiddle(Region), false, FMath::Rand() % 1000);     // it had already lost the end of it
+        }
+    }
     Limb->SetLifeSpan(180.f);
     return Limb;
+}
+
+bool AAHTornLimb::GetEnd(FVector& OutPoint, FVector& OutDir) const
+{
+    if (End)
+    {
+        OutPoint = End->GetMiddle();
+        OutDir = -End->GetOut();
+        return true;
+    }
+    return AHLimbs::Where(Mesh, Limb, OutPoint, OutDir);
 }
 
 FVector AAHTornLimb::GetGripPoint() const
@@ -570,7 +732,7 @@ void AAHTornLimb::Tick(float DeltaTime)
     {
         FVector Point, Dir;
         UAHFxComponent* Out = AHLimbs::Fx(this);
-        const bool bWhere = AHLimbs::Where(Mesh, Limb, Point, Dir);
+        const bool bWhere = GetEnd(Point, Dir);
         if (Out && bWhere)
         {
             Out->Blood(Point - Dir * 2.f, Dir * -FMath::Lerp(80.f, 8.f, FMath::Min(Age / 3.f, 1.f)), Age < 1.5f ? 3 : 1, 0.5f);

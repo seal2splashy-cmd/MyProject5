@@ -5,11 +5,15 @@
 // made in it in eight places and everything that's inside each tear modelled. Whole, you can't see any of it. A piece is a set of material
 // slots, so losing an arm is: hide its slots, show the stump's, and leave the arm itself lying there as an AAHTornLimb.
 //
+// That's how one is torn off by hand. A blade is exact (AHFlesh.h): the limb is there up to the plane it went through and what's inside is
+// made for that place, so an arm can come off anywhere along it, at any angle.
+//
 // Growing back: what's under the skin comes first. A small raw copy of the limb pushes out of the stump, gets bigger, and closes over.
 
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AHFlesh.h"
 #include "Components/ActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -43,11 +47,17 @@ namespace AHLimbs
     inline EAHLimb Other(EAHLimb L) { return static_cast<EAHLimb>(static_cast<int32>(L) ^ 1); }
     inline EAHLimb Make(bool bArm, bool bLeft, bool bUpper) { return static_cast<EAHLimb>((bLeft ? 0 : 4) + (bArm ? 0 : 2) + (bUpper ? 0 : 1)); }
 
+    inline EAHRegion RegionOf(EAHLimb L) { return static_cast<EAHRegion>((IsArm(L) ? 0 : 2) + (IsLeft(L) ? 0 : 1)); }
+    inline EAHLimb In(EAHRegion R, bool bUpper) { return R == EAHRegion::Trunk ? EAHLimb::None : Make(static_cast<int32>(R) < 2, (static_cast<int32>(R) & 1) == 0, bUpper); }
+
     /** The bones the tear lies between: upperarm_l -> lowerarm_l, and so on. */
     MYPROJECT5_API FName BoneAbove(EAHLimb L);
     MYPROJECT5_API FName BoneBelow(EAHLimb L);
     /** Where the tear is right now (world), and which way the limb goes from there. */
     MYPROJECT5_API bool Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPoint, FVector& OutDir);
+
+    /** The place it tears, as a plane (modelled). */
+    MYPROJECT5_API FAHCut TearPlane(EAHLimb L);
 
     /** Whoever draws the blood: one pool, on the player. */
     MYPROJECT5_API UAHFxComponent* Fx(const UObject* WorldContext);
@@ -57,7 +67,7 @@ namespace AHLimbs
     /** Everything on, nothing torn. */
     MYPROJECT5_API void ShowWhole(USkinnedMeshComponent* Body);
     /** Show only this limb: its skin, its cloth and its torn end. bOuterGone: the outer half had already come off. */
-    MYPROJECT5_API void ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth);
+    MYPROJECT5_API void ShowLimb(USkinnedMeshComponent* Mesh, EAHLimb L, bool bOuterGone, bool bEnd, bool bCloth, bool bExact = false);
 }
 
 /** A mesh that holds whatever pose it's given (UAHPoseCopyAnimInstance): a torn-off limb keeps the shape it had. */
@@ -96,6 +106,16 @@ public:
 
     /** It's off. (Whoever calls this makes the AAHTornLimb first: it takes the pose from the body.) */
     void Lose(EAHLimb L);
+    /** It's off exactly there. Near: the middle of where it was cut (modelled). Another piece of the same arm can go after it, nearer the body. */
+    void Lose(EAHLimb L, const FAHCut& Cut, const FVector& Near);
+    /** Where it ends and which way the end faces, in the world; false if it's whole. */
+    bool GetStump(EAHLimb L, FVector& OutPoint, FVector& OutDir) const;
+    /** The exact cut, if that's how it went. */
+    const FAHCut& GetCut(EAHRegion Region) const;
+    /** ...and the middle of it (modelled). */
+    const FVector& GetCutMiddle(EAHRegion Region) const;
+    /** Whether this bit of the body (modelled) is still on it. */
+    bool IsThere(EAHRegion Region, const FVector& Modelled) const;
     /** Straight back to whole. */
     void Restore();
     /** The pieces that finished growing since you last asked. */
@@ -125,7 +145,13 @@ private:
         float Grown = 0.f;
         float NextSpurt = 0.f;
         bool bPooled = false;
+        FAHCut Cut;                 // on: a blade did it
+        FVector Middle = FVector::ZeroVector;
     };
+    FAHCut Cloth[4];                // how much of each trouser leg is left
+    UPROPERTY(Transient)
+    TObjectPtr<UAHFleshPiece> Stumps[AHNumLimbs];
+    void DropStump(EAHLimb L);
     FPiece Pieces[AHNumLimbs];
     TWeakObjectPtr<USkinnedMeshComponent> Mesh;
     TArray<EAHLimb> Finished;
@@ -157,7 +183,8 @@ public:
     virtual void Tick(float DeltaTime) override;
 
     /** Takes L off From, which is still in the pose it had. Velocity: how it leaves (cm/s). */
-    static AAHTornLimb* TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity);
+    static AAHTornLimb* TearFrom(AActor* Owner, USkeletalMeshComponent* From, EAHLimb L, UMaterialInterface* Skin, bool bOuterGone, const FVector& Velocity,
+        const FAHCut* Cut = nullptr, const FVector* Near = nullptr);
 
     UAHLimbMeshComponent* GetMesh() const { return Mesh; }
     EAHLimb GetLimb() const { return Limb; }
@@ -178,6 +205,11 @@ public:
 private:
     UPROPERTY(VisibleAnywhere, Category = "Limb")
     TObjectPtr<UAHLimbMeshComponent> Mesh;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UAHFleshPiece> End;
+    /** Where it came off, and which way the rest of it goes from there. */
+    bool GetEnd(FVector& OutPoint, FVector& OutDir) const;
 
     EAHLimb Limb = EAHLimb::ForearmL;
     FName Grip, Root;

@@ -78,6 +78,7 @@ void ABullet::DoCollisionSweep(const FVector& Start, const FVector& End)
     if (AActor* OwnerActor = GetOwner()) Params.AddIgnoredActor(OwnerActor);
     if (APawn* IP = GetInstigator()) Params.AddIgnoredActor(IP);
     if (UPrimitiveComponent* Prev = LastPenetrated.Get()) Params.AddIgnoredComponent(Prev);
+    AEnemy::SeePastCapsules(GetWorld(), Params);        // past its arm is past its arm
 
     FCollisionObjectQueryParams ObjQuery;
     ObjQuery.AddObjectTypesToQuery(ECC_Pawn);
@@ -85,11 +86,21 @@ void ABullet::DoCollisionSweep(const FVector& Start, const FVector& End)
     ObjQuery.AddObjectTypesToQuery(ECC_WorldDynamic);
     ObjQuery.AddObjectTypesToQuery(ECC_PhysicsBody);
 
-    const bool bHit = GetWorld()->SweepSingleByObjectType(
-        Hit, Start, End, FQuat::Identity,
-        ObjQuery, FCollisionShape::MakeSphere(CollisionRadius), Params);
+    TArray<FHitResult> All;         // nearest first
+    GetWorld()->SweepMultiByObjectType(All, Start, End, FQuat::Identity, ObjQuery, FCollisionShape::MakeSphere(CollisionRadius), Params);
+    bool bHit = false;
+    for (const FHitResult& One : All)
+    {
+        const AEnemy* Enemy = Cast<AEnemy>(One.GetActor());
+        if (!Enemy || Enemy->IsFleshThere(One))         // not through an arm that isn't there any more
+        {
+            Hit = One;
+            bHit = true;
+            break;
+        }
+    }
 
-    if (bHit && Hit.bBlockingHit)
+    if (bHit)
     {
         SetActorLocation(Hit.Location);
         if (!OnImpact(Hit))

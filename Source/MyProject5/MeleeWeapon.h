@@ -134,6 +134,10 @@ public:
 	/** How well it goes through an arm or a leg: 0 doesn't (a pipe), 1 a machete, more for an axe. */
 	float GetSever() const { return Sever; }
 
+	/** Where the blade points right now, and which way its flat faces (between frames as well). */
+	FVector GetBladeAxis() const { return HandRot.GetAxisX(); }
+	FVector GetBladeFlat() const { return HandRot.GetAxisY(); }
+
 	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
 	virtual bool IsUnarmed() const { return false; }
 	/** 0..1: how far this elbow is swung up and out (a hook; 0 = hanging by the ribs). */
@@ -414,6 +418,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Combat", meta = (ClampMin = 2, ClampMax = 12))
 	int32 BladeSamples = 4;
 
+	/** How far to either side of the edge flesh still counts (cm): the whole length of it is swept, not just some points on it. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Combat")
+	float FleshRadius = 3.5f;
+
+	/** You look at where you want to hit and your arms know the rest: a swing is steered through what's under the crosshair, by at most this
+	 *  far (cm) from where it would have gone. 0: only where you swing it. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float SwingSteer = 30.f;
+	/** ...if it's within this far of your eyes (cm). */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float SwingReach = 230.f;
+
 	/** Object types the blade can hit (same idea as ABullet). The default Pawn profile
 	 *  ignores the Visibility channel, so an object-type sweep is what actually hits enemies. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Combat")
@@ -475,6 +491,18 @@ protected:
 	void StartSwing();
 	void EnterPhase(ESwing To);
 	int32 PickSwing() const;
+	// what this swing is meant for: a place on somebody's body, and it goes where that goes
+	TWeakObjectPtr<USceneComponent> AimOn;
+	FName AimBone;
+	FVector AimLocal = FVector::ZeroVector;
+	/** How far to move the swing (camera space) for the edge to go through it. */
+	FVector Steer = FVector::ZeroVector;
+	void TakeAim();
+	bool GetAim(FVector& OutWorld) const;
+	/** Follows the target; out: how much too far away it still is (cm). */
+	float SteerSwing(const FTransform& CamXf);
+	/** The flesh the edge has gone through in this step. */
+	bool SweepFlesh(const FVector& A0, const FVector& B0, const FVector& A1, const FVector& B1, const struct FCollisionQueryParams& Params, float StepDt);
 	const FMeleeMoves& Moves() const;
 	/** Carried, right now: at rest, running, or drawn in from a wall. */
 	FMeleeKey CarryKey() const;

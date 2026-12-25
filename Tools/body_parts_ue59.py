@@ -4,6 +4,7 @@ body_parts_ue59.py - the body that comes apart (AHLimbs.h), inside the Unreal Ed
     (outside) python Tools/build_body_parts_blender.py Saved/dev/body.fbx Saved/dev/SKM_AH_BodyParts.fbx
     py ".../body_parts_ue59.py" import     -> /Game/AnomalyHunter/Characters/Parts: the mesh, wet flesh, trousers, blood
     py ".../body_parts_ue59.py" looks      only the materials
+    py ".../body_parts_ue59.py" skins      everybody's skin learns to be cut away (a copy of MetaHuman's own skin material with a mask in it)
 Every enemy and the mirror use it by themselves once it's there; whose skin it wears is set when they spawn.
 """
 import importlib
@@ -36,6 +37,26 @@ def deep(e, code, scale):
     return (t, "RGBA")
 
 
+def cutaway(e, code, P):
+    """1 where there still is something, 0 where a blade has taken it: the other half of AHFlesh.h.
+    Cut<0-3> (arm l, arm r, leg l, leg r): nothing past this plane. Only, From: this is just the bit that came off, past that plane.
+    Gash<0-7>: A middle, half its length; B across, half its width; C along, how deep."""
+    ins = dict(P=P, Only=e("ScalarParameter", parameter_name="Only", default_value=-1.))
+    for n in ["Cut%d" % i for i in range(4)] + ["From"] + ["Gash%d%s" % (i, c) for i in range(8) for c in "ABC"]:
+        ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
+    t = """float s = abs(P.x); float reg = 4.; if (s > 18.3 + max(0., 136. - P.z) * .40 && P.z > 70.) reg = P.x > 0. ? 0. : 1.; else if (P.z < 93.) reg = P.x > 0. ? 2. : 3.;
+float r = (sin(P.x * 5.1 + P.z * 3.3) + sin(P.y * 6.7 - P.z * 4.1) + sin(dot(P, float3(11.3, -9.1, 12.7))) * .8) * .075;      // skin tears a little, however sharp it was
+float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : Cut3; float keep = 1.;
+if (reg < 3.5 && dot(K.xyz, K.xyz) > .5 && dot(P, K.xyz) - K.w > -.20 + r) keep = 0.;
+if (Only > -.5 && (abs(reg - Only) > .1 || (dot(From.xyz, From.xyz) > .5 && dot(P, From.xyz) - From.w < .20 + r))) keep = 0.;
+"""
+    for i in range(8):
+        t += """[branch] if (Gash#A.w > 0.) { float3 d = P - Gash#A.xyz; float x = dot(d, Gash#C.xyz) / Gash#A.w, y = dot(d, Gash#B.xyz) + r * .45, z = dot(d, cross(Gash#C.xyz, Gash#B.xyz));
+  if (abs(x) < 1. && z > -3.5 && z < Gash#C.w + 1.2 && abs(y) < Gash#B.w * pow(1. - x * x, .6)) keep = 0.; }
+""".replace("#", str(i))
+    return code(t + "return keep;", ins, 1)
+
+
 # Vertex colour (Tools/build_body_parts_blender.py): R blood, G bone 1 / marrow .5, B how deep: 0 skin, .15 fat, .3 - 1 muscle
 def flesh(e, code, noise, out):
     v = dict(VC=e("VertexColor"), A=deep(e, code, .23), B=deep(e, code, .061))
@@ -64,6 +85,7 @@ return lerp(c, lerp(float3(.052, .0078, .0052), float3(.018, .0021, .0015), smoo
     out(code("return smoothstep(-.1, .55, VC.b);", dict(VC=v["VC"]), 1), "AMBIENT_OCCLUSION")
     # woven, close up; it fades out before the threads get smaller than a pixel
     out(code("float2 q = UV * 74.; float f = saturate(1.4 - 1.6 * max(fwidth(q.x), fwidth(q.y))); return normalize(float3(cos(q.x * 6.2832) * .30 * f, cos(q.y * 6.2832) * .30 * f, 1.));", dict(UV=e("TextureCoordinate"))), "NORMAL")
+    out(cutaway(e, code, e.modelled()), "OPACITY_MASK")
 
 
 def raw(e, code, noise, out):
@@ -78,7 +100,7 @@ return float3(across * .27 + .35 * sin(along * .11), along * .021, 0);""", dict(
     u.MaterialEditingLibrary.connect_material_expressions(k, "", t, "UVs")
     v = dict(A=(t, "RGBA"), B=noise((.085, .085)), R=r)
     out(code("float3 m = lerp(float3(.050, .0036, .0030), float3(.20, .018, .013), smoothstep(.30, .72, A.a)); return lerp(m, float3(.34, .185, .12), smoothstep(.58, .80, A.g) * smoothstep(.40, .75, B.g) * .75);", v), "BASE_COLOR")
-    out(code("return smoothstep(0., .16, R * 1.18 - (B.a * .6 + A.g * .4)) * .97 * step(.001, R);", v, 1), "OPACITY")
+    out(code("return smoothstep(0., .16, R * 1.18 - (B.a * .6 + A.g * .4)) * .97 * step(.001, R) * Keep;", dict(v, Keep=cutaway(e, code, e.modelled())), 1), "OPACITY")
     out(code("return lerp(.11, .34, A.g);", v, 1), "ROUGHNESS")
 
 
@@ -122,7 +144,7 @@ OVER(meat, smoothstep(.02, .30, raw))
     for prop, ch in (("BASE_COLOR", "rgb"), ("OPACITY", "a")):
         q = e("ComponentMask", **{c: c in ch for c in "rgba"})
         u.MaterialEditingLibrary.connect_material_expressions(all_, "", q, "")
-        out(q, prop)
+        out(code("return A * Keep;", dict(A=q, Keep=cutaway(e, code, P)), 1) if ch == "a" else q, prop)
     out(code("""float r = lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);
 r = lerp(r, .27, smoothstep(0., .3, W.z)); r = lerp(r, .20 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
     # on your own arms the light you carry is a hand's breadth away: less shine
@@ -175,7 +197,7 @@ def looks():
     if not eal.does_directory_exist(DST):
         eal.make_directory(DST)
     L = dict(flesh=tf.material("M_AH_LimbFlesh", flesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE),
-             cloth=tf.material("M_AH_Trousers", cloth, two_sided=True))
+             cloth=tf.material("M_AH_Trousers", cloth, two_sided=True, blend_mode=u.BlendMode.BLEND_MASKED))
     tf.material("M_AH_RawFlesh", raw, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.material("M_AH_BloodDrop", drop)
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"
@@ -184,6 +206,52 @@ def looks():
     tf.instance("MI_AH_PlayerWounds", grime, Amount=0, WoundShine=.35)          # nothing on it until something's been at you
     tf.DST = DST
     return L
+
+
+MASTER, SKIN = "/MetaHumanCharacter/Lookdev_UHM/Skin/Materials/M_skin_unified_baked", "/Game/AnomalyHunter/Characters/Materials/M_AH_SkinCut"
+
+
+def skins(fresh=True):
+    """MetaHuman's skin, with the mask. The bodies' own instances keep every value they have: only their parent changes."""
+    mel, MP = u.MaterialEditingLibrary, u.MaterialProperty
+    if fresh or not eal.does_asset_exist(SKIN):
+        users = [i for i in bodies() if i.get_editor_property("parent") and i.get_editor_property("parent").get_path_name().startswith(SKIN)]
+        for i in users:
+            mel.set_material_instance_parent(i, u.load_asset(MASTER))
+        if eal.does_asset_exist(SKIN):
+            eal.delete_asset(SKIN)
+        m = eal.duplicate_asset(MASTER, SKIN)
+        e, code, noise, out = tf.kit(m, "M_AH_SkinCut")
+        attributes = m.get_editor_property("use_material_attributes")
+        log("skin: attributes %s, blend %s, two sided %s" % (attributes, m.get_editor_property("blend_mode"), m.get_editor_property("two_sided")))
+        keep = cutaway(e, code, e.modelled())
+        if attributes:
+            node, pin = mel.get_material_property_input_node(m, MP.MP_MATERIAL_ATTRIBUTES), mel.get_material_property_input_node_output_name(m, MP.MP_MATERIAL_ATTRIBUTES)
+            s = e("SetMaterialAttributes")
+            s.set_editor_property("attribute_set_types", [u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51")[0] if isinstance(u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51"), tuple) else u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51")])
+            log("skin: pins %s" % mel.get_material_expression_input_names(s))
+            names = [str(x) for x in mel.get_material_expression_input_names(s)]
+            log("skin: %s %s" % (mel.connect_material_expressions(node, pin, s, names[0]), mel.connect_material_expressions(keep, "", s, names[-1])))
+            mel.connect_material_property(s, "", MP.MP_MATERIAL_ATTRIBUTES)
+        else:
+            out(keep, "OPACITY_MASK")
+        m.set_editor_property("blend_mode", u.BlendMode.BLEND_MASKED)
+        mel.recompile_material(m)
+        eal.save_loaded_asset(m)
+    m = eal.load_asset(SKIN)
+    for i in bodies():
+        p = i.get_editor_property("parent")
+        if p and p.get_path_name().startswith(MASTER):
+            mel.set_material_instance_parent(i, m)
+            mel.update_material_instance(i)
+            eal.save_loaded_asset(i)
+            log("skin: %s" % i.get_path_name())
+
+
+def bodies():
+    """the skin of every body in the project (not the heads: nothing comes off those)"""
+    root = "/Game/AnomalyHunter/Characters"
+    return [i for i in (eal.load_asset(p) for p in eal.list_assets(root, recursive=True) if "/Body/" in p and "MI_" in p) if isinstance(i, u.MaterialInstanceConstant)]
 
 
 def export():
@@ -228,4 +296,4 @@ def bring_in():
 
 
 if __name__ == "__main__":
-    {"export": export, "import": bring_in, "looks": looks}[sys.argv[1] if len(sys.argv) > 1 else "import"]()
+    {"export": export, "import": bring_in, "looks": looks, "skins": skins}[sys.argv[1] if len(sys.argv) > 1 else "import"]()

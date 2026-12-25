@@ -54,6 +54,14 @@ def material(name, build, **props):
     for k, v in props.items():
         put(m, k, v)
     put(m, "used_with_skeletal_mesh", True)
+    build(*kit(m, name))
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    return m
+
+
+def kit(m, name):
+    """what the materials here are written with: nodes, code, the noise, the material's own pins"""
     n = [0]
 
     def e(cls, **kw):
@@ -104,10 +112,7 @@ def material(name, build, **props):
         if not mel.connect_material_property(a, "", getattr(MP, "MP_" + p)):
             u.log_error("[torn face] %s -> %s" % (name, p))
     e.modelled = modelled
-    build(e, code, noise, out)
-    mel.recompile_material(m)
-    eal.save_loaded_asset(m)
-    return m
+    return e, code, noise, out
 
 
 def flesh(e, code, noise, out):

@@ -8,7 +8,8 @@ public class MyProject5 : ModuleRules
 
         PublicDependencyModuleNames.AddRange(new string[] {
             "Core", "CoreUObject", "Engine",
-            "InputCore", "EnhancedInput" });
+            "InputCore", "EnhancedInput",
+            "ProceduralMeshComponent" });       // what's inside a cut (AHFlesh.h)
 
         PrivateDependencyModuleNames.AddRange(new string[] {
             "SlateCore",                       // the lettering on the HUD

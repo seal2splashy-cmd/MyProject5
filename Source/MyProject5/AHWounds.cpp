@@ -36,7 +36,15 @@ bool UAHWoundsComponent::Draw()
         {
             return false;
         }
-        Drawn = UMaterialInstanceDynamic::Create(From, this);
+        Drawn = Cast<UMaterialInstanceDynamic>(From);       // it may have been given one of its own already (AHCut)
+        if (Drawn)
+        {
+            Was = Drawn->Parent;
+        }
+        else
+        {
+            Drawn = UMaterialInstanceDynamic::Create(From, this);
+        }
         // the head and the clothes are meshes of their own under the same dirt: a cut across the neck is one cut
         TInlineComponentArray<USkeletalMeshComponent*> All(GetOwner());
         for (USkeletalMeshComponent* Other : All)
@@ -202,8 +210,185 @@ void UAHWoundsComponent::Claw(bool bLeft, const FVector& From, float Hard)
     }
 }
 
+void UAHWoundsComponent::Close(int32 i)
+{
+    Opens[i] = FOpen();
+    if (Pieces[i])
+    {
+        Pieces[i]->DestroyComponent();
+        Pieces[i] = nullptr;
+    }
+    AHCut::SetGash(Body.Get(), i, nullptr);
+}
+
+void UAHWoundsComponent::Shape(int32 i, bool bAlongIt)
+{
+    USkeletalMeshComponent* Mesh = Body.Get();
+    FOpen& O = Opens[i];
+    if (bAlongIt)
+    {
+        O.G.Edge.Reset();       // it's longer now, or it lies differently
+    }
+    if (!Pieces[i])
+    {
+        Pieces[i] = UAHFleshPiece::Open(Mesh, O.G, O.Seed);
+    }
+    else
+    {
+        Pieces[i]->Reshape(O.G, O.Seed);
+    }
+    AHCut::SetGash(Mesh, i, Pieces[i] ? &O.G : nullptr);
+}
+
+bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
+{
+    USkeletalMeshComponent* Mesh = Body.Get();
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    if (!Mesh || !Flesh || !AHCut::CanCut(Mesh))
+    {
+        return false;
+    }
+    Draw();
+    const bool bLimb = Blow.Region != EAHRegion::Trunk;
+    const FVector Along = Flesh->LimbDir(Blow.Region, Blow.At.P);
+    FVector B = Blow.N.GetSafeNormal(UE_SMALL_NUMBER, Along);
+    if (FVector::DotProduct(B, Along) < 0.) B = -B;
+    const bool bAcross = bLimb && FVector::DotProduct(B, Along) > 0.45;
+    // Into it: partly the way the blade was going, partly just towards the middle
+    FVector In = FVector::VectorPlaneProject(Blow.Dir.GetSafeNormal() * 0.55 - Blow.At.N * 0.75, B).GetSafeNormal();
+    if (In.IsNearlyZero()) In = -Blow.At.N;
+    float Through = 60.f;
+    FAHFlesh::FSpot Far;
+    if (bAcross && Flesh->Ray(Blow.At.P + In * 0.3, In, 34.f, Blow.Region, Far, true))
+    {
+        Through = FMath::Max(3.f, static_cast<float>(FVector::Dist(Blow.At.P, Far.P)));
+    }
+    const float Most = bAcross ? Through * 0.80f : bLimb ? 2.4f : 3.8f;
+
+    // The same cut again? Then it goes in further
+    int32 At = INDEX_NONE;
+    for (int32 i = 0; i < Max; ++i)
+    {
+        const FAHGash& G = Opens[i].G;
+        if (Opens[i].bOn && G.Region == Blow.Region && FMath::Abs(FVector::DotProduct(G.B, B)) > 0.80 && FVector::DotProduct(G.In, In) > 0.1
+            && FMath::Abs(FVector::DotProduct(Blow.At.P - G.P, G.B)) < 4.5 && FVector::Dist(Blow.At.P, G.P) < G.Half + 5.f)
+        {
+            At = i;
+            break;
+        }
+    }
+    const bool bNew = At == INDEX_NONE;
+    if (bNew)
+    {
+        float Least = BIG_NUMBER;
+        for (int32 i = 0; i < Max; ++i)
+        {
+            const float Worth = Opens[i].bOn ? Opens[i].G.Depth * Opens[i].G.Half / (1.f + 0.03f * Opens[i].Age) : -1.f;
+            if (Worth < Least)
+            {
+                Least = Worth;
+                At = i;
+            }
+        }
+        Close(At);
+        FOpen& O = Opens[At];
+        O.bOn = true;
+        O.Seed = FMath::Rand() % 1000;
+        O.G.P = Blow.At.P;
+        O.G.B = B;
+        O.G.In = In;
+        O.G.Region = Blow.Region;
+        O.G.Bone = Blow.At.Bone;
+    }
+    FOpen& O = Opens[At];
+    FAHGash& G = O.G;
+    if (!bNew)
+    {
+        // it widens towards the new one
+        const FVector To = FVector::DotProduct(G.B, B) < 0. ? -B : B;
+        G.B = FMath::Lerp(G.B, To, 0.3).GetSafeNormal();
+        G.In = FVector::VectorPlaneProject(FMath::Lerp(G.In, In, 0.35), G.B).GetSafeNormal();
+        O.Age = 0.f;
+    }
+    G.Along = FVector::CrossProduct(G.B, G.In);
+    G.Depth = FMath::Min(G.Depth + Blow.Depth, Most);
+    if (bAcross)
+    {
+        // as long as a straight cut that deep into something round would be
+        const float R = Through * 0.5f;
+        G.Half = FMath::Clamp(FMath::Sqrt(FMath::Max(0.f, 2.f * R * G.Depth - G.Depth * G.Depth)) + 0.35f, 1.2f, R * 1.04f);
+        G.Gape = FMath::Clamp(0.34f + 0.115f * G.Depth, 0.3f, 1.35f);
+    }
+    else
+    {
+        G.Half = FMath::Clamp(FMath::Max(G.Half, Blow.Half), 1.5f, 12.f);
+        G.Gape = FMath::Clamp(0.24f + 0.24f * G.Depth, 0.25f, 1.15f) * FMath::Clamp(G.Half / 5.f, 0.5f, 1.f);
+    }
+    Shape(At, true);
+    Blow.Along = G.Along;
+    Blow.Half = G.Half;
+    Blow.Gape = G.Gape;
+    SetComponentTickEnabled(true);
+    UE_LOG(LogTemp, Log, TEXT("[Flesh] %s: %s cut on %s, %.1f cm deep of %.1f, %.1f long, across %d"), *GetNameSafe(GetOwner()), bNew ? TEXT("new") : TEXT("deeper"), *G.Bone.ToString(), G.Depth, Through, G.Half * 2.f, bAcross ? 1 : 0);
+    if (!bAcross)
+    {
+        return false;
+    }
+    // everything that's been cut there, from whichever side
+    O.Total = (bNew ? 0.f : O.Total) + Blow.Depth;
+    float Sum = O.Total;
+    for (int32 i = 0; i < Max; ++i)
+    {
+        if (i != At && Opens[i].bOn && Opens[i].G.Region == G.Region && FMath::Abs(FVector::DotProduct(Opens[i].G.P - G.P, Along)) < 4.f)
+        {
+            Sum += Opens[i].G.Depth * 0.8f;
+        }
+    }
+    if (Sum < Through * 0.74f)
+    {
+        return false;
+    }
+    // Through. Not so slanting that it would come off like a slice of bread, nor so high that it takes the shoulder with it
+    const EAHRegion Region = G.Region;
+    FVector Mid = G.P + G.In * (Through * 0.5f);
+    float Up = Flesh->AlongLimb(Region, Mid);
+    const float Top = Region == EAHRegion::ArmL || Region == EAHRegion::ArmR ? 0.30f : 0.27f;
+    const float Keep = FMath::Clamp(Up, Top, 2.02f);
+    if (!FMath::IsNearlyEqual(Up, Keep))
+    {
+        Mid += Flesh->OnLimb(Region, Keep) - Flesh->OnLimb(Region, Up);
+    }
+    const FVector Dir = Flesh->LimbDir(Region, Mid);
+    const double Lean = FVector::DotProduct(G.B, Dir);
+    OutCut.N = (Lean < 0.72 ? G.B + Dir * (0.72 - Lean) * 1.6 : G.B).GetSafeNormal();
+    OutCut.D = static_cast<float>(FVector::DotProduct(OutCut.N, Mid));
+    OutNear = Mid;
+    Close(At);
+    return true;
+}
+
+void UAHWoundsComponent::Give(USkinnedMeshComponent* To, EAHRegion Region, const FAHCut& Cut)
+{
+    for (int32 i = 0; i < Max; ++i)
+    {
+        FAHGash& G = Opens[i].G;
+        if (Opens[i].bOn && G.Region == Region && FVector::DotProduct(G.P, Cut.N) > Cut.D - 0.5)
+        {
+            if (To)
+            {
+                UAHFleshPiece::Open(To, G, Opens[i].Seed);
+            }
+            Close(i);
+        }
+    }
+}
+
 void UAHWoundsComponent::Forget(FName Bone)
 {
+    for (int32 i = 0; i < Max; ++i)
+    {
+        if (Opens[i].bOn && Body.IsValid() && (Opens[i].G.Bone == Bone || Body->BoneIsChildOf(Opens[i].G.Bone, Bone))) Close(i);
+    }
     const USkeletalMeshComponent* Mesh = Body.Get();
     for (int32 i = 0; i < Max; ++i)
     {
@@ -221,6 +406,7 @@ void UAHWoundsComponent::ForgetAll()
     {
         Wounds[i].bOn = false;
         Show(i);
+        if (Opens[i].bOn) Close(i);
     }
 }
 
@@ -281,6 +467,32 @@ void UAHWoundsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
             W.bOn = W.Width > 0.025f;
         }
         Show(i);
+    }
+    for (int32 i = 0; i < Max; ++i)
+    {
+        FOpen& O = Opens[i];
+        if (!O.bOn) continue;
+        bAny = true;
+        O.Age += Dt;
+        O.Rest += Dt;
+        if (O.Age < 5.f || O.Rest < 0.3f || CloseSeconds <= 0.f || CloseRate <= 0.f)
+        {
+            continue;
+        }
+        // from the bottom up, and the lips draw together
+        const float K = CloseRate * O.Rest / CloseSeconds;
+        O.Rest = 0.f;
+        O.G.Depth -= K * FMath::Max(O.G.Depth, 2.f) * 1.5f;
+        O.G.Gape -= K * FMath::Max(O.G.Gape, 0.5f) * 1.1f;
+        O.Total = FMath::Min(O.Total, O.G.Depth);
+        if (O.G.Depth < 0.25f || O.G.Gape < 0.05f)
+        {
+            Close(i);
+        }
+        else
+        {
+            Shape(i, false);
+        }
     }
     if (!bAny)
     {

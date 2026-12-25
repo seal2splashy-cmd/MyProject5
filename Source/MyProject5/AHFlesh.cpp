@@ -1,0 +1,770 @@
+// AHFlesh.cpp
+
+#include "AHFlesh.h"
+#include "AHLimbs.h"
+#include "Components/SkinnedMeshComponent.h"
+#include "Engine/HitResult.h"
+#include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Rendering/SkeletalMeshLODRenderData.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+
+namespace
+{
+    constexpr int32 Around = 72;
+    const TCHAR* const LimbBones[4][3] = {
+        { TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l") }, { TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r") },
+        { TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l") }, { TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r") } };
+
+    float Ease(float A, float B, float X)
+    {
+        const float T = FMath::Clamp((X - A) / (B - A), 0.f, 1.f);
+        return T * T * (3.f - 2.f * T);
+    }
+    float Rough(const FVector& P, float Scale, int32 Seed)
+    {
+        return static_cast<float>(FMath::PerlinNoise3D(P * Scale + FVector(Seed * 3.17f, Seed * 1.31f, Seed * 7.77f)));
+    }
+
+    /** Collects a mesh: colour is blood, bone, how deep (as everywhere, Tools/build_body_parts_blender.py). */
+    struct FMade
+    {
+        TArray<FVector> V, N;
+        TArray<int32> I;
+        TArray<FLinearColor> C;
+        int32 Add(const FVector& P, float Blood, float Bone, float Deep)
+        {
+            V.Add(P);
+            C.Add(FLinearColor(FMath::Clamp(Blood, 0.f, 1.f), Bone, FMath::Clamp(Deep, 0.f, 1.f), 1.f));
+            return V.Num() - 1;
+        }
+        void Tri(int32 A, int32 B, int32 D) { I.Add(A); I.Add(B); I.Add(D); }
+        void Band(int32 A, int32 B, int32 Num, bool bClosed)
+        {
+            for (int32 k = 0; k < (bClosed ? Num : Num - 1); ++k)
+            {
+                const int32 Next = (k + 1) % Num;
+                Tri(A + k, A + Next, B + Next);
+                Tri(A + k, B + Next, B + k);
+            }
+        }
+        /** Facing the side Towards is on: whichever way round the triangles came out. */
+        void Finish(UProceduralMeshComponent* Into, const FVector& Towards)
+        {
+            N.Init(FVector::ZeroVector, V.Num());
+            for (int32 i = 0; i + 2 < I.Num(); i += 3)
+            {
+                const FVector F = FVector::CrossProduct(V[I[i + 2]] - V[I[i]], V[I[i + 1]] - V[I[i]]);
+                N[I[i]] += F; N[I[i + 1]] += F; N[I[i + 2]] += F;
+            }
+            FVector All = FVector::ZeroVector;
+            for (const FVector& One : N) All += One;
+            if (FVector::DotProduct(All, Towards) < 0.f)
+            {
+                for (int32 i = 0; i + 2 < I.Num(); i += 3) Swap(I[i + 1], I[i + 2]);
+                for (FVector& One : N) One = -One;
+            }
+            for (FVector& One : N) One = One.GetSafeNormal(UE_SMALL_NUMBER, Towards);
+            Into->CreateMeshSection_LinearColor(0, V, I, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false, false);
+        }
+    };
+}
+
+// ------------------------------------------------------------------ the body as triangles
+
+EAHRegion FAHFlesh::RegionOf(const FVector& P)
+{
+    // the same lines as cutaway() in Tools/body_parts_ue59.py
+    const double Side = FMath::Abs(P.X);
+    if (Side > 18.3 + FMath::Max(0., 136. - P.Z) * 0.40 && P.Z > 70.)
+    {
+        return P.X > 0. ? EAHRegion::ArmL : EAHRegion::ArmR;
+    }
+    if (P.Z < 93.)
+    {
+        return P.X > 0. ? EAHRegion::LegL : EAHRegion::LegR;
+    }
+    return EAHRegion::Trunk;
+}
+
+EAHRegion FAHFlesh::RegionOfBone(FName Bone)
+{
+    const FString B = Bone.ToString();
+    const bool bLeft = B.Contains(TEXT("_l"));
+    for (const TCHAR* K : { TEXT("upperarm"), TEXT("lowerarm"), TEXT("hand"), TEXT("wrist"), TEXT("thumb"), TEXT("index"), TEXT("middle"), TEXT("ring_"), TEXT("pinky") })
+    {
+        if (B.StartsWith(K)) return bLeft ? EAHRegion::ArmL : EAHRegion::ArmR;
+    }
+    for (const TCHAR* K : { TEXT("thigh"), TEXT("calf"), TEXT("foot"), TEXT("ball"), TEXT("ankle"), TEXT("bigtoe") })
+    {
+        if (B.StartsWith(K)) return bLeft ? EAHRegion::LegL : EAHRegion::LegR;
+    }
+    return EAHRegion::Trunk;
+}
+
+const FAHFlesh* FAHFlesh::Get()
+{
+    static TUniquePtr<FAHFlesh> One;
+    static bool bTried = false;
+    if (!bTried && AHLimbs::Parts())
+    {
+        bTried = true;
+        TUniquePtr<FAHFlesh> New = MakeUnique<FAHFlesh>();
+        if (New->Read())
+        {
+            One = MoveTemp(New);
+        }
+    }
+    return One.Get();
+}
+
+bool FAHFlesh::Read()
+{
+    const USkeletalMesh* Mesh = AHLimbs::Parts();
+    const FSkeletalMeshRenderData* Data = Mesh ? Mesh->GetResourceForRendering() : nullptr;
+    if (!Data || Data->LODRenderData.Num() == 0)
+    {
+        return false;
+    }
+    const FSkeletalMeshLODRenderData& Lod = Data->LODRenderData[0];
+    const FPositionVertexBuffer& Pos = Lod.StaticVertexBuffers.PositionVertexBuffer;
+    const FSkinWeightVertexBuffer* Skin = Lod.GetSkinWeightVertexBuffer();
+    if (Pos.GetNumVertices() == 0 || !Pos.GetVertexData() || !Lod.MultiSizeIndexContainer.IsIndexBufferValid() || !Skin || !Skin->GetDataVertexBuffer())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("[Flesh] can't read the body's triangles: cuts are only painted on"));
+        return false;
+    }
+    TArray<uint32> Index;
+    Lod.MultiSizeIndexContainer.GetIndexBuffer(Index);
+    const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+    for (int32 i = 0; i < Ref.GetNum(); ++i)
+    {
+        BoneNames.Add(Ref.GetBoneName(i));
+    }
+    const TArray<FSkeletalMaterial>& Slots = Mesh->GetMaterials();
+    int32 Count = 0;
+    for (const FSkelMeshRenderSection& S : Lod.RenderSections)
+    {
+        if (!Slots.IsValidIndex(S.MaterialIndex) || !Slots[S.MaterialIndex].MaterialSlotName.ToString().StartsWith(TEXT("skin_")))
+        {
+            continue;
+        }
+        for (uint32 t = 0; t < S.NumTriangles; ++t)
+        {
+            const uint32 a = Index[S.BaseIndex + t * 3], b = Index[S.BaseIndex + t * 3 + 1], c = Index[S.BaseIndex + t * 3 + 2];
+            FTri T;
+            T.A = Pos.VertexPosition(a);
+            T.B = Pos.VertexPosition(b);
+            T.C = Pos.VertexPosition(c);
+            // whoever has most say in where this bit of skin goes
+            int32 Best = 0;
+            uint32 Most = 0;
+            for (uint32 k = 0; k < Skin->GetMaxBoneInfluences(); ++k)
+            {
+                const uint32 W = Skin->GetBoneWeight(a, k);
+                if (W > Most)
+                {
+                    Most = W;
+                    Best = static_cast<int32>(Skin->GetBoneIndex(a, k));
+                }
+            }
+            T.Bone = S.BoneMap.IsValidIndex(Best) ? S.BoneMap[Best] : 0;
+            Tris[static_cast<int32>(RegionOf(FVector((T.A + T.B + T.C) / 3.f)))].Add(T);
+            ++Count;
+        }
+    }
+    for (int32 L = 0; L < 4; ++L)
+    {
+        for (int32 k = 0; k < 3; ++k)
+        {
+            Joint[L][k] = FVector(Mesh->GetComposedRefPoseMatrix(FName(LimbBones[L][k])).GetOrigin());
+        }
+    }
+    UE_LOG(LogTemp, Log, TEXT("[Flesh] %d triangles: arms %d %d, legs %d %d, trunk %d"), Count, Tris[0].Num(), Tris[1].Num(), Tris[2].Num(), Tris[3].Num(), Tris[4].Num());
+    return Count > 1000;
+}
+
+bool FAHFlesh::Ray(const FVector& From, const FVector& Dir, float Length, EAHRegion Region, FSpot& Out, bool bBack) const
+{
+    const FVector3f O(From), D(Dir);
+    float Best = Length;
+    const FTri* Hit = nullptr;
+    for (const FTri& T : Tris[static_cast<int32>(Region)])
+    {
+        const FVector3f E1 = T.B - T.A, E2 = T.C - T.A, H = FVector3f::CrossProduct(D, E2);
+        const float Det = FVector3f::DotProduct(E1, H);
+        if (FMath::Abs(Det) < 1.e-7f) continue;
+        const float Inv = 1.f / Det;
+        const FVector3f S = O - T.A;
+        const float U = Inv * FVector3f::DotProduct(S, H);
+        if (U < 0.f || U > 1.f) continue;
+        const FVector3f Q = FVector3f::CrossProduct(S, E1);
+        const float V = Inv * FVector3f::DotProduct(D, Q);
+        if (V < 0.f || U + V > 1.f) continue;
+        const float R = Inv * FVector3f::DotProduct(E2, Q);
+        if (R > 0.f && R < Best)
+        {
+            Best = R;
+            Hit = &T;
+        }
+    }
+    if (!Hit)
+    {
+        return false;
+    }
+    Out.P = From + Dir * Best;
+    Out.N = FVector(FVector3f::CrossProduct(Hit->B - Hit->A, Hit->C - Hit->A)).GetSafeNormal(UE_SMALL_NUMBER, -Dir);
+    if ((FVector::DotProduct(Out.N, Dir) > 0.) != bBack)
+    {
+        Out.N = -Out.N;
+    }
+    Out.Bone = BoneNames.IsValidIndex(Hit->Bone) ? BoneNames[Hit->Bone] : NAME_None;
+    return true;
+}
+
+bool FAHFlesh::Outline(const FAHCut& Cut, EAHRegion Region, const FVector& Near, FVector& Middle, FVector& X, FVector& Y, TArray<float>& Radius, FName& Bone) const
+{
+    if (Region == EAHRegion::Trunk)
+    {
+        return false;
+    }
+    struct FLine { FVector A, B; };
+    TArray<FLine> Lines;
+    TMap<int32, int32> Votes;
+    FVector Sum = FVector::ZeroVector;
+    double Long = 0.;
+    for (const FTri& T : Tris[static_cast<int32>(Region)])
+    {
+        const FVector P[3] = { FVector(T.A), FVector(T.B), FVector(T.C) };
+        if (FVector::DistSquared(P[0], Near) > 900.) continue;      // a slanting plane goes on into the other leg
+        const double S[3] = { FVector::DotProduct(P[0], Cut.N) - Cut.D, FVector::DotProduct(P[1], Cut.N) - Cut.D, FVector::DotProduct(P[2], Cut.N) - Cut.D };
+        FVector E[2];
+        int32 n = 0;
+        for (int32 k = 0; k < 3 && n < 2; ++k)
+        {
+            const int32 j = (k + 1) % 3;
+            if ((S[k] < 0.) != (S[j] < 0.))
+            {
+                E[n++] = FMath::Lerp(P[k], P[j], S[k] / (S[k] - S[j]));
+            }
+        }
+        if (n == 2)
+        {
+            const double L = FVector::Dist(E[0], E[1]);
+            Lines.Add({ E[0], E[1] });
+            Sum += (E[0] + E[1]) * 0.5 * L;
+            Long += L;
+            ++Votes.FindOrAdd(T.Bone);
+        }
+    }
+    if (Lines.Num() < 8 || Long < 4.)
+    {
+        return false;
+    }
+    Middle = Sum / Long;
+    X = FVector::VectorPlaneProject(FMath::Abs(Cut.N.X) < 0.8 ? FVector::ForwardVector : FVector::UpVector, Cut.N).GetSafeNormal();
+    Y = FVector::CrossProduct(Cut.N, X).GetSafeNormal();
+    Radius.Init(0.f, Around);
+    const float Step = 2.f * UE_PI / Around;
+    for (const FLine& L : Lines)
+    {
+        const FVector2D A(FVector::DotProduct(L.A - Middle, X), FVector::DotProduct(L.A - Middle, Y)), B(FVector::DotProduct(L.B - Middle, X), FVector::DotProduct(L.B - Middle, Y));
+        // every direction this bit of the outline covers
+        const float a0 = static_cast<float>(FMath::Atan2(A.Y, A.X));
+        const float Sweep = FMath::FindDeltaAngleRadians(a0, static_cast<float>(FMath::Atan2(B.Y, B.X)));
+        const int32 n = FMath::CeilToInt(FMath::Abs(Sweep) / Step * 2.f) + 1;
+        for (int32 k = 0; k <= n; ++k)
+        {
+            const FVector2D Q = FMath::Lerp(A, B, static_cast<double>(k) / n);
+            const int32 i = ((FMath::RoundToInt(static_cast<float>(FMath::Atan2(Q.Y, Q.X)) / Step) % Around) + Around) % Around;
+            Radius[i] = FMath::Max(Radius[i], static_cast<float>(Q.Size()));
+        }
+    }
+    // the odd gap: from its neighbours
+    for (int32 Pass = 0; Pass < Around; ++Pass)
+    {
+        bool bGap = false;
+        for (int32 i = 0; i < Around; ++i)
+        {
+            if (Radius[i] <= 0.f)
+            {
+                const float a = Radius[(i + 1) % Around], b = Radius[(i + Around - 1) % Around];
+                Radius[i] = a > 0.f && b > 0.f ? (a + b) * 0.5f : FMath::Max(a, b);
+                bGap |= Radius[i] <= 0.f;
+            }
+        }
+        if (!bGap) break;
+    }
+    int32 Most = 0;
+    for (const TPair<int32, int32>& V : Votes)
+    {
+        if (V.Value > Most && BoneNames.IsValidIndex(V.Key))
+        {
+            Most = V.Value;
+            Bone = BoneNames[V.Key];
+        }
+    }
+    return true;
+}
+
+float FAHFlesh::AlongLimb(EAHRegion Region, const FVector& P) const
+{
+    if (Region == EAHRegion::Trunk) return -1.f;
+    const FVector* J = Joint[static_cast<int32>(Region)];
+    const FVector A = J[1] - J[0], B = J[2] - J[1];
+    const double a = FVector::DotProduct(P - J[0], A) / A.SizeSquared(), b = FVector::DotProduct(P - J[1], B) / B.SizeSquared();
+    return static_cast<float>(b > 0. ? 1. + b : FMath::Min(a, 1.));
+}
+
+FVector FAHFlesh::OnLimb(EAHRegion Region, float Along) const
+{
+    if (Region == EAHRegion::Trunk) return FVector::ZeroVector;
+    const FVector* J = Joint[static_cast<int32>(Region)];
+    return Along < 1.f ? FMath::Lerp(J[0], J[1], static_cast<double>(Along)) : J[1] + (J[2] - J[1]) * (Along - 1.);
+}
+
+FVector FAHFlesh::LimbDir(EAHRegion Region, const FVector& P) const
+{
+    if (Region == EAHRegion::Trunk) return FVector::DownVector;
+    const FVector* J = Joint[static_cast<int32>(Region)];
+    const float T = AlongLimb(Region, P);
+    return FMath::Lerp((J[1] - J[0]).GetSafeNormal(), (J[2] - J[1]).GetSafeNormal(), Ease(0.85f, 1.15f, T)).GetSafeNormal();
+}
+
+int32 FAHFlesh::Bones(const FAHCut& Cut, EAHRegion Region, const FVector& Middle, FVector OutAt[2], float OutRadius[2]) const
+{
+    if (Region == EAHRegion::Trunk) return 0;
+    const FVector* J = Joint[static_cast<int32>(Region)];
+    const bool bArm = Region == EAHRegion::ArmL || Region == EAHRegion::ArmR, bUpper = AlongLimb(Region, Middle) < 1.f;
+    const FVector A = bUpper ? J[0] : J[1], B = bUpper ? J[1] : J[2], Dir = (B - A).GetSafeNormal();
+    const double Slope = FVector::DotProduct(Dir, Cut.N);
+    FVector C = FMath::Abs(Slope) > 0.15 ? A + Dir * ((Cut.D - FVector::DotProduct(A, Cut.N)) / Slope) : FVector::PointPlaneProject(Middle, FVector::ZeroVector + Cut.N * Cut.D, Cut.N);
+    C = FMath::Lerp(C, Middle, FVector::Dist(C, Middle) > 5. ? 0.8 : 0.35);
+    const FVector Side = FVector::VectorPlaneProject(FVector::ForwardVector * (Middle.X > 0. ? 1. : -1.), Cut.N).GetSafeNormal(), Front = FVector::VectorPlaneProject(FVector::RightVector, Cut.N).GetSafeNormal();
+    if (bUpper)
+    {
+        OutAt[0] = C;
+        OutRadius[0] = bArm ? 1.15f : 1.55f;
+        return 1;
+    }
+    OutAt[0] = C + (bArm ? Side * -1.15 : Side * -0.5 + Front * 1.0);
+    OutAt[1] = C + (bArm ? Side * 1.15 : Side * 1.9 - Front * 1.3);
+    OutRadius[0] = bArm ? 0.70f : 1.35f;
+    OutRadius[1] = bArm ? 0.78f : 0.64f;
+    return 2;
+}
+
+FTransform FAHFlesh::ToModel(const USkinnedMeshComponent* Body, FName Bone)
+{
+    const USkeletalMesh* Asset = Body ? Cast<USkeletalMesh>(Body->GetSkinnedAsset()) : nullptr;
+    if (!Asset || Body->GetBoneIndex(Bone) == INDEX_NONE)
+    {
+        return FTransform::Identity;
+    }
+    return Body->GetSocketTransform(Bone, RTS_World).Inverse() * FTransform(Asset->GetComposedRefPoseMatrix(Bone));
+}
+
+bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, const FVector& Dir, FSpot& Model, EAHRegion& Region) const
+{
+    if (!Body || Hit.BoneName.IsNone() || Body->GetBoneIndex(Hit.BoneName) == INDEX_NONE)
+    {
+        return false;
+    }
+    const FVector Way = Dir.GetSafeNormal(UE_SMALL_NUMBER, -Hit.ImpactNormal);
+    FName Bone = Hit.BoneName;
+    Region = RegionOfBone(Bone);
+    bool bFound = false;
+    // The shape that was hit is a rough one. Follow the blow in to the skin itself, first by the bone that was hit, then by the one this skin hangs on
+    for (int32 Pass = 0; Pass < 2; ++Pass)
+    {
+        const FTransform In = ToModel(Body, Bone);
+        const FVector P = In.TransformPosition(Hit.ImpactPoint);
+        const FVector D = In.TransformVectorNoScale(Way).GetSafeNormal();
+        FSpot S;
+        bool bHere = Ray(P - D * 9., D, 34.f, Region, S);
+        if (!bHere && Region != EAHRegion::Trunk)
+        {
+            // it went past, by a finger's breadth: bend it in towards the middle of the limb
+            const FVector* J = Joint[static_cast<int32>(Region)];
+            const FVector Axis = AlongLimb(Region, P) < 1.f ? FMath::ClosestPointOnSegment(P, J[0], J[1]) : FMath::ClosestPointOnSegment(P, J[1], J[1] + (J[2] - J[1]) * 1.35);
+            const FVector To = (Axis - P).GetSafeNormal(UE_SMALL_NUMBER, D);
+            bHere = Ray(Axis - To * 16., To, 18.f, Region, S);
+        }
+        if (!bHere)
+        {
+            break;
+        }
+        bFound = true;
+        Model = S;
+        if (S.Bone.IsNone() || S.Bone == Bone || Body->GetBoneIndex(S.Bone) == INDEX_NONE)
+        {
+            Model.Bone = Bone;
+            break;
+        }
+        Bone = S.Bone;
+    }
+    return bFound;
+}
+
+// ------------------------------------------------------------------ the shader's half of it
+
+bool AHCut::CanCut(const USkinnedMeshComponent* Body)
+{
+    if (!Body || !FAHFlesh::Get()) return false;
+    const int32 i = Body->GetMaterialIndex(TEXT("skin_body"));
+    const UMaterialInterface* Skin = i == INDEX_NONE ? nullptr : Body->GetMaterial(i);
+    float Is = 0.f;
+    return Skin && Skin->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Only")), Is);
+}
+
+void AHCut::Copy(USkinnedMeshComponent* To, const USkinnedMeshComponent* From)
+{
+    if (!To || !From) return;
+    TMap<UMaterialInterface*, UMaterialInterface*> Done;
+    auto Own = [&](UMaterialInterface* Is) -> UMaterialInterface*
+    {
+        UMaterialInstanceDynamic* Theirs = Cast<UMaterialInstanceDynamic>(Is);
+        if (!Theirs) return Is;
+        if (UMaterialInterface** Has = Done.Find(Is)) return *Has;
+        UMaterialInstanceDynamic* Mine = UMaterialInstanceDynamic::Create(Theirs->Parent, To);
+        Mine->CopyParameterOverrides(Theirs);
+        Done.Add(Is, Mine);
+        return Mine;
+    };
+    const int32 Num = FMath::Min(To->GetNumMaterials(), From->GetNumMaterials());
+    for (int32 i = 0; i < Num; ++i)
+    {
+        To->SetMaterial(i, Own(From->GetMaterial(i)));
+    }
+    To->SetOverlayMaterial(Own(From->GetOverlayMaterial()));
+}
+
+void AHCut::Each(USkinnedMeshComponent* Body, TFunctionRef<void(UMaterialInstanceDynamic*, EKind)> Do)
+{
+    if (!Body)
+    {
+        return;
+    }
+    const TArray<FName> Slots = Body->GetMaterialSlotNames();
+    UMaterialInstanceDynamic* Own[2] = { nullptr, nullptr };
+    for (int32 i = 0; i < Slots.Num(); ++i)
+    {
+        const FString S = Slots[i].ToString();
+        const int32 Kind = S.StartsWith(TEXT("skin_")) ? 0 : S.StartsWith(TEXT("cloth_")) ? 1 : -1;
+        UMaterialInterface* Is = Kind >= 0 ? Body->GetMaterial(i) : nullptr;
+        if (!Is)
+        {
+            continue;
+        }
+        if (!Own[Kind])
+        {
+            Own[Kind] = Cast<UMaterialInstanceDynamic>(Is);
+            if (!Own[Kind])
+            {
+                Own[Kind] = UMaterialInstanceDynamic::Create(Is, Body);
+            }
+        }
+        if (Is != Own[Kind])
+        {
+            Body->SetMaterial(i, Own[Kind]);
+        }
+    }
+    for (int32 k = 0; k < 2; ++k)
+    {
+        if (Own[k]) Do(Own[k], k == 1 ? EKind::Cloth : EKind::Skin);
+    }
+    if (UMaterialInterface* Over = Body->GetOverlayMaterial())
+    {
+        UMaterialInstanceDynamic* Mine = Cast<UMaterialInstanceDynamic>(Over);
+        if (!Mine)
+        {
+            Mine = UMaterialInstanceDynamic::Create(Over, Body);
+            Body->SetOverlayMaterial(Mine);
+        }
+        Do(Mine, EKind::Dirt);
+    }
+}
+
+void AHCut::SetCut(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& Cut, const FAHCut& Cloth)
+{
+    if (Region == EAHRegion::Trunk) return;
+    static const FName Names[4] = { TEXT("Cut0"), TEXT("Cut1"), TEXT("Cut2"), TEXT("Cut3") };
+    const bool bLeg = Region == EAHRegion::LegL || Region == EAHRegion::LegR;
+    Each(Body, [&](UMaterialInstanceDynamic* M, EKind Kind)
+    {
+        // the dirt lies on the trousers as well: it can't hang there without them, and a leg that has just grown is clean
+        const FAHCut& C = Kind == EKind::Cloth || (Kind == EKind::Dirt && bLeg) ? Cloth : Cut;
+        M->SetVectorParameterValue(Names[static_cast<int32>(Region)], FLinearColor(C.N.X, C.N.Y, C.N.Z, C.D));
+    });
+}
+
+void AHCut::SetGash(USkinnedMeshComponent* Body, int32 i, const FAHGash* G)
+{
+    static const auto Names = []()
+    {
+        TArray<FName> L;
+        for (int32 k = 0; k < 8; ++k)
+        {
+            for (const TCHAR* P : { TEXT("A"), TEXT("B"), TEXT("C") }) L.Add(FName(*FString::Printf(TEXT("Gash%d%s"), k, P)));
+        }
+        return L;
+    }();
+    if (i < 0 || i >= 8) return;
+    Each(Body, [&](UMaterialInstanceDynamic* M, EKind Kind)
+    {
+        const bool bCloth = Kind == EKind::Cloth;
+        M->SetVectorParameterValue(Names[i * 3 + 0], G ? FLinearColor(G->P.X, G->P.Y, G->P.Z, G->Half) : FLinearColor(0.f, 0.f, 0.f, 0.f));
+        M->SetVectorParameterValue(Names[i * 3 + 1], G ? FLinearColor(G->B.X, G->B.Y, G->B.Z, G->Gape * (bCloth ? 1.35f : 1.f)) : FLinearColor(0.f, 0.f, 0.f, 0.f));
+        M->SetVectorParameterValue(Names[i * 3 + 2], G ? FLinearColor(G->Along.X, G->Along.Y, G->Along.Z, G->Depth) : FLinearColor(0.f, 0.f, 0.f, 0.f));
+    });
+}
+
+void AHCut::SetOnly(USkinnedMeshComponent* Body, EAHRegion Region, const FAHCut& From)
+{
+    Each(Body, [&](UMaterialInstanceDynamic* M, EKind)
+    {
+        M->SetScalarParameterValue(TEXT("Only"), static_cast<float>(Region));
+        M->SetVectorParameterValue(TEXT("From"), FLinearColor(From.N.X, From.N.Y, From.N.Z, From.D));
+    });
+}
+
+// ------------------------------------------------------------------ what shows
+
+UAHFleshPiece::UAHFleshPiece(const FObjectInitializer& Init) : Super(Init)
+{
+    SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SetCanEverAffectNavigation(false);
+    SetGenerateOverlapEvents(false);
+    PrimaryComponentTick.bCanEverTick = false;
+}
+
+UAHFleshPiece* UAHFleshPiece::Make(USkinnedMeshComponent* Body, FName Bone)
+{
+    const USkeletalMesh* Asset = Body ? Cast<USkeletalMesh>(Body->GetSkinnedAsset()) : nullptr;
+    AActor* Owner = Body ? Body->GetOwner() : nullptr;
+    if (!Asset || !Owner || Body->GetBoneIndex(Bone) == INDEX_NONE)
+    {
+        return nullptr;
+    }
+    static const TSoftObjectPtr<UMaterialInterface> Look(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/M_AH_LimbFlesh.M_AH_LimbFlesh")));
+    UAHFleshPiece* Piece = NewObject<UAHFleshPiece>(Owner, NAME_None, RF_Transient);
+    Piece->SetupAttachment(Body, Bone);
+    // its vertices are where they'd be on the body as it was modelled: undo where the bone was then
+    Piece->SetRelativeTransform(FTransform(Asset->GetComposedRefPoseMatrix(Bone)).Inverse());
+    Piece->SetMaterial(0, Look.LoadSynchronous());
+    Piece->SetOnlyOwnerSee(Body->bOnlyOwnerSee);
+    Piece->SetVisibleInSceneCaptureOnly(Body->bVisibleInSceneCaptureOnly);
+    Piece->SetFirstPersonPrimitiveType(Body->FirstPersonPrimitiveType);
+    Piece->LightingChannels = Body->LightingChannels;
+    Piece->CastShadow = Body->CastShadow;
+    Piece->RegisterComponent();
+    return Piece;
+}
+
+UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& Cut, EAHRegion Region, const FVector& Near, bool bFar, int32 Seed)
+{
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    FVector C, X, Y;
+    TArray<float> R;
+    FName Bone;
+    if (!Flesh || !Flesh->Outline(Cut, Region, Near, C, X, Y, R, Bone))
+    {
+        return nullptr;
+    }
+    UAHFleshPiece* Piece = Make(Body, Bone);
+    if (!Piece)
+    {
+        return nullptr;
+    }
+    // out of what's left, or back out of what came off
+    const FVector O = bFar ? -Cut.N : Cut.N;
+    Piece->Middle = C;
+    Piece->Out = O;
+    float Mean = 0.f;
+    for (const float One : R) Mean += One / Around;
+    FRandomStream Rand(Seed);
+    const float Size = FMath::Clamp(Mean / 4.5f, 0.6f, 1.6f);
+
+    // bundles of muscle: each stands up by itself, with a dark seam in between
+    TArray<FVector2f> Bundle;
+    TArray<float> Tall;
+    Bundle.Add(FVector2f(0.f, 0.f));
+    Tall.Add(0.f);
+    for (int32 k = 0; k < 8; ++k)
+    {
+        const float A = 2.f * UE_PI * (k + Rand.FRandRange(-0.28f, 0.28f)) / 8.f, Q = Rand.FRandRange(0.50f, 0.74f);
+        Bundle.Add(FVector2f(FMath::Cos(A) * Q, FMath::Sin(A) * Q));
+        Tall.Add(Rand.FRandRange(-1.f, 1.f));
+    }
+    FVector BoneAt[2];
+    float BoneR[2];
+    const int32 NumBones = Flesh->Bones(Cut, Region, C, BoneAt, BoneR);
+
+    FMade M;
+    struct FLayer { float F, H, Deep, Blood; };
+    // up the inside of the skin first, so that there's never a gap; then fat, a groove, and the meat
+    const FLayer Layers[] = { { 0.972f, -2.6f, 0.02f, 0.5f }, { 0.975f, -0.9f, 0.05f, 0.4f }, { 0.975f, -0.12f, 0.12f, 0.15f }, { 0.950f, 0.05f, 0.15f, 0.08f }, { 0.915f, 0.02f, 0.17f, 0.12f }, { 0.885f, -0.22f, 0.55f, 0.6f },
+        { 0.855f, -0.02f, -1.f, 0.f }, { 0.80f, 0.f, -1.f, 0.f }, { 0.73f, 0.f, -1.f, 0.f }, { 0.65f, 0.f, -1.f, 0.f }, { 0.56f, 0.f, -1.f, 0.f }, { 0.47f, 0.f, -1.f, 0.f }, { 0.38f, 0.f, -1.f, 0.f }, { 0.29f, 0.f, -1.f, 0.f },
+        { 0.20f, 0.f, -1.f, 0.f }, { 0.11f, 0.f, -1.f, 0.f }, { 0.04f, 0.f, -1.f, 0.f } };
+    int32 Prev = INDEX_NONE;
+    for (const FLayer& L : Layers)
+    {
+        const int32 First = M.V.Num();
+        for (int32 i = 0; i < Around; ++i)
+        {
+            const float A = 2.f * UE_PI * i / Around;
+            const FVector2f U(FMath::Cos(A) * L.F, FMath::Sin(A) * L.F);
+            FVector P = C + (X * U.X + Y * U.Y) * R[i];
+            float H = L.H, Deep = L.Deep, Blood = L.Blood;
+            if (Deep < 0.f)
+            {
+                float D1 = 9.f, D2 = 9.f;
+                int32 At = 0;
+                for (int32 k = 0; k < Bundle.Num(); ++k)
+                {
+                    const float D = FVector2f::Distance(U, Bundle[k]);
+                    if (D < D1) { D2 = D1; D1 = D; At = k; }
+                    else if (D < D2) { D2 = D; }
+                }
+                const float Seam = 1.f - Ease(0.f, 0.13f, D2 - D1);
+                H += Size * (0.30f * Tall[At] * Ease(0.f, 0.24f, D2 - D1) - 0.26f * Seam) + 0.13f * Rough(P, 0.9f, Seed) + 0.06f * Rough(P, 3.1f, Seed);
+                Deep = 0.47f + 0.34f * Seam + 0.11f * Tall[At];
+                Blood = 0.30f + 0.35f * Rough(P, 0.35f, Seed + 3) + 0.25f * Seam;
+                for (int32 b = 0; b < NumBones; ++b)
+                {
+                    H -= 0.32f * FMath::Exp(-FMath::Square((static_cast<float>(FVector::Dist(P, BoneAt[b])) - BoneR[b]) / 0.55f));       // it's drawn back a little from the bone
+                }
+            }
+            else if (L.H > -0.5f)
+            {
+                H += 0.10f * Rough(P, 0.8f, Seed);
+            }
+            M.Add(P + O * H, Blood, 0.f, Deep);
+        }
+        if (Prev != INDEX_NONE) M.Band(Prev, First, Around, true);
+        Prev = First;
+    }
+    const int32 Centre = M.Add(C - O * 0.1f, 0.5f, 0.f, 0.6f);
+    for (int32 i = 0; i < Around; ++i) M.Tri(Prev + i, Prev + (i + 1) % Around, Centre);
+
+    // bone: chopped most of the way, and then it snapped
+    for (int32 b = 0; b < NumBones; ++b)
+    {
+        constexpr int32 n = 20;
+        const float Lean = Rand.FRandRange(0.f, 2.f * UE_PI), Steep = BoneR[b] * Rand.FRandRange(0.12f, 0.45f), Up = Rand.FRandRange(0.10f, 0.40f) * (bFar ? 0.5f : 1.f);
+        struct FRing { float Rad, H, Kind, Blood; bool bTop; };
+        const FRing Rings[] = { { 1.06f, -1.6f, 1.f, 0.9f, false }, { 1.03f, -0.35f, 1.f, 0.75f, false }, { 1.f, -0.12f, 1.f, 0.35f, true }, { 0.97f, 0.f, 1.f, 0.18f, true }, { 0.74f, -0.03f, 1.f, 0.25f, true }, { 0.60f, -0.10f, 0.72f, 0.5f, true }, { 0.45f, -0.24f, 0.5f, 0.8f, true } };
+        int32 Was = INDEX_NONE;
+        for (const FRing& Ring : Rings)
+        {
+            const int32 First = M.V.Num();
+            for (int32 k = 0; k < n; ++k)
+            {
+                const float A = 2.f * UE_PI * k / n;
+                const FVector Dir2 = X * FMath::Cos(A) + Y * FMath::Sin(A);
+                const float Chip = Up + Steep * FMath::Cos(A - Lean) + 0.16f * Rough(Dir2 * 2.f, 1.6f, Seed + b) + 0.07f * Rough(Dir2 * 2.f, 5.f, Seed + b);
+                M.Add(BoneAt[b] + Dir2 * (Ring.Rad * BoneR[b] * (1.f + 0.07f * Rough(Dir2 * 3.f, 0.9f, Seed + b))) + O * (Ring.H + (Ring.bTop ? Chip : FMath::Min(Chip, 0.f))), Ring.Blood, Ring.Kind, Ring.Kind < 0.9f ? 0.85f : 0.2f);
+            }
+            if (Was != INDEX_NONE) M.Band(Was, First, n, true);
+            Was = First;
+        }
+        const int32 Mid = M.Add(BoneAt[b] + O * (Up - 0.28f), 0.9f, 0.5f, 0.9f);
+        for (int32 k = 0; k < n; ++k) M.Tri(Was + k, Was + (k + 1) % n, Mid);
+    }
+    M.Finish(Piece, O);
+    return Piece;
+}
+
+UAHFleshPiece* UAHFleshPiece::Open(USkinnedMeshComponent* Body, FAHGash& Gash, int32 Seed)
+{
+    UAHFleshPiece* Piece = Make(Body, Gash.Bone);
+    if (Piece)
+    {
+        Piece->Reshape(Gash, Seed);
+    }
+    return Piece;
+}
+
+void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
+{
+    constexpr int32 Rows = 27, Columns = 17;
+    const FAHFlesh* Flesh = FAHFlesh::Get();
+    if (!Flesh)
+    {
+        return;
+    }
+    if (G.Edge.Num() != Rows)
+    {
+        // where the skin is all the way along it. Past the end of a limb it curves away: then it just goes on from the last one
+        G.Edge.SetNum(Rows);
+        const int32 Mid = Rows / 2;
+        for (int32 Step = 0; Step < Rows; ++Step)
+        {
+            const int32 i = Step % 2 ? Mid + (Step + 1) / 2 : Mid - Step / 2;
+            const FVector Q = G.P + G.Along * (G.Half * 1.06f * (2.f * i / (Rows - 1) - 1.f));
+            FAHFlesh::FSpot S;
+            const FVector Before = Step == 0 ? G.P : G.Edge[i > Mid ? i - 1 : i + 1];
+            G.Edge[i] = Flesh->Ray(Q - G.In * 7., G.In, 16.f, G.Region, S) ? S.P : Q + G.In * FVector::DotProduct(Before - Q, G.In);
+        }
+    }
+    FAHCut Plane;
+    Plane.N = G.B;
+    Plane.D = static_cast<float>(FVector::DotProduct(G.B, G.P));
+    FVector BoneAt[2];
+    float BoneR[2];
+    const int32 NumBones = Flesh->Bones(Plane, G.Region, G.P + G.In * G.Depth, BoneAt, BoneR);
+
+    FMade M;
+    int32 Prev = INDEX_NONE;
+    for (int32 i = 0; i < Rows; ++i)
+    {
+        const float S = 1.06f * (2.f * i / (Rows - 1) - 1.f);
+        const float Room = FMath::Max(0.f, 1.f - S * S);
+        const float Wide = G.Gape * FMath::Pow(Room, 0.6f), Down = G.Depth * FMath::Pow(Room, 0.55f);
+        const int32 First = M.V.Num();
+        for (int32 j = 0; j < Columns; ++j)
+        {
+            const float Q = 2.f * j / (Columns - 1) - 1.f, A = FMath::Abs(Q);
+            FVector P = G.Edge[i];
+            float Deep, Blood, Kind = 0.f;
+            if (A > 0.93f)
+            {
+                // under the skin at either side
+                P += G.B * (FMath::Sign(Q) * (Wide + 0.42f)) + G.In * 0.34f;
+                Deep = 0.02f;
+                Blood = 0.4f;
+            }
+            else
+            {
+                const float K = A / 0.93f;
+                const float In = 0.10f + Down * FMath::Pow(1.f - FMath::Pow(K, 2.2f), 0.8f);
+                // the walls bulge back in: muscle that isn't held any more
+                const float Bulge = 0.16f * Rough(P + G.In * In * 2.f, 0.55f, Seed) * FMath::Min(1.f, Down * 0.5f);
+                P += G.B * (Q / 0.93f * (Wide + 0.10f) + Bulge * (1.f - K)) + G.In * (In + 0.10f * Rough(P + G.B * Q, 2.2f, Seed));
+                Deep = In < 0.24f ? 0.05f : In < 0.62f ? 0.16f : 0.45f + 0.30f * FMath::Clamp(Rough(P, 1.3f, Seed) + 0.3f, 0.f, 1.f);
+                Blood = 0.18f + 0.45f * Ease(0.4f, 3.5f, In) + 0.35f * Rough(P, 0.7f, Seed + 2);
+                for (int32 b = 0; b < NumBones; ++b)
+                {
+                    // the bone runs along the limb: how far is this from the middle of it?
+                    const FVector Axis = Flesh->LimbDir(G.Region, G.P);
+                    const FVector Off = FVector::VectorPlaneProject(P - BoneAt[b], Axis);
+                    const float Far = static_cast<float>(Off.Size());
+                    if (Far < BoneR[b] + 0.12f)
+                    {
+                        // it stops the blade, nearly: a notch in it
+                        P += Off.GetSafeNormal(UE_SMALL_NUMBER, -G.In) * FMath::Max(0.f, BoneR[b] * 0.86f - Far);
+                        Kind = 1.f;
+                        Deep = 0.2f;
+                        Blood = 0.35f + 0.4f * Rough(P, 2.f, Seed);
+                    }
+                }
+            }
+            M.Add(P, Blood, Kind, Deep);
+        }
+        if (Prev != INDEX_NONE) M.Band(Prev, First, Columns, false);
+        Prev = First;
+    }
+    Middle = G.P;
+    Out = -G.In;
+    M.Finish(this, -G.In);
+}

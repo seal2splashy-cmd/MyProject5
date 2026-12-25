@@ -493,6 +493,87 @@ void AMeleeWeapon::StartSwing()
 	EnterPhase(ESwing::Wind);
 }
 
+void AMeleeWeapon::TakeAim()
+{
+	AimOn = nullptr;
+	Steer = FVector::ZeroVector;
+	const UCameraComponent* Cam = Camera.Get();
+	const UWorld* World = GetWorld();
+	if (!Cam || !World || SwingSteer <= 0.f || IsUnarmed())
+	{
+		return;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeleeAim), false, this);
+	Params.AddIgnoredActor(GetOwner());
+	AEnemy::SeePastCapsules(World, Params);
+	FCollisionObjectQueryParams Bodies;
+	Bodies.AddObjectTypesToQuery(ECC_Pawn);
+	Bodies.AddObjectTypesToQuery(ECC_PhysicsBody);
+	const FVector Eye = Cam->GetComponentLocation(), Ahead = Cam->GetForwardVector();
+	// exactly what you're looking at; failing that, whatever is nearest to it
+	for (const float Radius : { 2.f, 9.f, 22.f })
+	{
+		TArray<FHitResult> All;
+		World->SweepMultiByObjectType(All, Eye + Ahead * (Radius + 5.f), Eye + Ahead * SwingReach, FQuat::Identity, Bodies, FCollisionShape::MakeSphere(Radius), Params);
+		const FHitResult* Best = nullptr;
+		float Least = 1.e9f;
+		for (const FHitResult& Hit : All)
+		{
+			const AEnemy* Enemy = Cast<AEnemy>(Hit.GetActor());
+			if (!Enemy || !Hit.GetComponent() || !Enemy->IsFleshThere(Hit))
+			{
+				continue;
+			}
+			const FVector To = Hit.ImpactPoint - Eye;
+			const float Off = static_cast<float>(FVector::VectorPlaneProject(To, Ahead).Size() + To.Size() * 0.06f) + (Enemy->IsDead() ? 25.f : 0.f);
+			if (Off < Least)
+			{
+				Least = Off;
+				Best = &Hit;
+			}
+		}
+		FHitResult Wall;
+		if (Best && !World->LineTraceSingleByObjectType(Wall, Eye, Best->ImpactPoint - Ahead * 3.f, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		{
+			const bool bBone = !Best->BoneName.IsNone();
+			AimOn = Best->GetComponent();
+			AimBone = bBone ? Best->BoneName : NAME_None;
+			AimLocal = AimOn->GetSocketTransform(AimBone).InverseTransformPosition(Best->ImpactPoint + Ahead * 3.f);        // the middle of it, more or less
+			return;
+		}
+	}
+}
+
+bool AMeleeWeapon::GetAim(FVector& OutWorld) const
+{
+	const USceneComponent* On = AimOn.Get();
+	if (!On)
+	{
+		return false;
+	}
+	OutWorld = On->GetSocketTransform(AimBone).TransformPosition(AimLocal);
+	return true;
+}
+
+float AMeleeWeapon::SteerSwing(const FTransform& CamXf)
+{
+	FVector At;
+	if (!GetAim(At))
+	{
+		return 0.f;
+	}
+	const FVector Local = CamXf.InverseTransformPosition(At);
+	const FMeleeKey& Hit = Moves().Swings[FMath::Clamp(SwingIndex, 0, 2)].Hit;
+	// any part of the edge will do, but best with the outer half of it
+	auto Edge = [&](float T) { return Hit.Hand + Hit.Rot.RotateVector(FMath::Lerp(LocalBase, LocalTip, T) - FVector(MainHandOffset, 0.f, 0.f)); };
+	const FVector P = FMath::ClosestPointOnSegment(Local, Edge(0.35f), Edge(0.88f));
+	const FVector Off = Local - P;
+	const FVector Aside = FVector(0.f, Off.Y, Off.Z).GetClampedToMaxSize(SwingSteer);
+	const float Arm = SwingSteer * 0.7f;       // as far as the arms still go
+	Steer = FVector(FMath::Clamp(static_cast<float>(Off.X), -Arm, Arm), Aside.Y, Aside.Z);
+	return FMath::Max(0.f, static_cast<float>(Off.X) - Arm);
+}
+
 void AMeleeWeapon::EnterPhase(ESwing To)
 {
 	const bool bEnded = To == ESwing::None && Phase != ESwing::None && Phase != ESwing::Draw;
@@ -514,7 +595,10 @@ void AMeleeWeapon::EnterPhase(ESwing To)
 			if (Pawn->IsOnGround() && !Pawn->IsCrouched())
 			{
 				const FVector Fwd = Pawn->GetActorForwardVector().GetSafeNormal2D();
-				Pawn->AddBodyPush(Fwd * (bHeavy ? 95.f : 50.f));       // you step into it
+				// you step into it: as far as it takes, if that's a step
+				TakeAim();
+				const float Short = Camera.IsValid() ? SteerSwing(Camera->GetComponentTransform()) : 0.f;
+				Pawn->AddBodyPush(Fwd * FMath::Max(bHeavy ? 95.f : 50.f, FMath::Min(Short * 7.f, 330.f)));
 			}
 		}
 	}
@@ -617,6 +701,8 @@ void AMeleeWeapon::Drive(const FTransform& CamXf, float H, const FVector& Target
 		const float U = FMath::Pow(FMath::Clamp(PhaseTime / StrikeTime, 0.f, 1.f), 1.45f);
 		const FVector Ctl = 2.f * S.Hit.Hand - (S.Wind.Hand + S.End.Hand) * 0.5f;
 		LocalPos = S.Wind.Hand * FMath::Square(1.f - U) + Ctl * (2.f * U * (1.f - U)) + S.End.Hand * FMath::Square(U);
+		SteerSwing(CamXf);
+		LocalPos += Steer * FMath::SmoothStep(0.f, 0.42f, U) * (1.f - 0.6f * FMath::SmoothStep(0.6f, 1.f, U));
 		const float Q = FMath::Pow(U, 1.18f);
 		LocalRot = Q <= 0.5f ? FQuat::Slerp(S.Wind.Rot, S.Hit.Rot, Q * 2.f) : FQuat::Slerp(S.Hit.Rot, S.End.Rot, Q * 2.f - 1.f);
 		Out.PosRate = 58.f * Light * Arm; Out.PosDamp = 0.9f;
@@ -644,7 +730,7 @@ void AMeleeWeapon::Drive(const FTransform& CamXf, float H, const FVector& Target
 	}
 	case ESwing::Follow:
 	{
-		LocalPos = S.End.Hand;
+		LocalPos = S.End.Hand + Steer * 0.4f;
 		LocalRot = S.End.Rot;
 		Out.PosRate = 22.f * Light * Arm; Out.PosDamp = 1.05f;
 		Out.RotRate = 25.f * Light * Arm; Out.RotDamp = 1.15f;
@@ -868,6 +954,72 @@ void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, 
 
 }
 
+bool AMeleeWeapon::SweepFlesh(const FVector& A0, const FVector& B0, const FVector& A1, const FVector& B1, const FCollisionQueryParams& Params, float StepDt)
+{
+	// The whole edge at once. (Points along it, 15 cm from one to the next, let an arm through between them.)
+	const FVector M0 = (A0 + B0) * 0.5f, M1 = (A1 + B1) * 0.5f;
+	const FVector Axis = ((B0 - A0) + (B1 - A1)).GetSafeNormal();
+	const float Half = static_cast<float>(FVector::Dist(A1, B1)) * 0.5f;
+	if (Axis.IsNearlyZero() || (M1.Equals(M0, 0.01f) && B1.Equals(B0, 0.01f)))
+	{
+		return false;
+	}
+	FCollisionObjectQueryParams Bodies;
+	Bodies.AddObjectTypesToQuery(ECC_Pawn);
+	Bodies.AddObjectTypesToQuery(ECC_PhysicsBody);
+	TArray<FHitResult> All;
+	GetWorld()->SweepMultiByObjectType(All, M0, M1 + (M1 - M0) * 0.15f, FRotationMatrix::MakeFromZ(Axis).ToQuat(), Bodies, FCollisionShape::MakeCapsule(FleshRadius, Half + FleshRadius), Params);
+	const FHitResult* Best = nullptr;
+	float Least = 1.e9f;
+	FVector Way = (M1 - M0).GetSafeNormal();
+	FVector Eye = Camera.IsValid() ? Camera->GetComponentLocation() : M0;
+	for (const FHitResult& Hit : All)
+	{
+		const APawn* Who = Cast<APawn>(Hit.GetActor());
+		const AEnemy* Enemy = Cast<AEnemy>(Who);
+		if (!Who || !Who->CanBeDamaged() || (Enemy && !Enemy->IsFleshThere(Hit)))
+		{
+			continue;
+		}
+		// several at once (it's all one body): what it reached first, and of those the one you meant
+		float Score = Hit.Time * 10.f + (Hit.bStartPenetrating ? Hit.PenetrationDepth * 0.1f : 0.f);
+		if (AimOn == Hit.GetComponent() && AimBone == Hit.BoneName) Score -= 5.f;
+		if (Score < Least)
+		{
+			Least = Score;
+			Best = &Hit;
+		}
+	}
+	if (!Best)
+	{
+		return false;
+	}
+	FHitResult Hit = *Best;
+	if (Hit.bStartPenetrating)
+	{
+		// it was already as near as that when this step began: take it as touching there
+		FVector Near;
+		const FVector Middle = Hit.GetComponent()->GetSocketLocation(Hit.BoneName);
+		const FVector On = FMath::ClosestPointOnSegment(Middle, A1, B1);
+		if (Hit.GetComponent()->GetClosestPointOnCollision(On, Near, Hit.BoneName) <= 0.f)
+		{
+			Near = On;
+		}
+		Hit.ImpactPoint = Near;
+		Hit.ImpactNormal = Hit.Normal = -Way;
+		Hit.bStartPenetrating = false;
+	}
+	// nothing solid in between
+	FHitResult Wall;
+	if (GetWorld()->LineTraceSingleByObjectType(Wall, Eye, Hit.ImpactPoint, FCollisionObjectQueryParams(ECC_WorldStatic), Params) && Wall.Distance < FVector::Dist(Eye, Hit.ImpactPoint) - 6.f)
+	{
+		return false;
+	}
+	const float T = FMath::Clamp(static_cast<float>(FVector::DotProduct(Hit.ImpactPoint - A1, (B1 - A1).GetSafeNormal())) / FMath::Max(2.f * Half, 1.f), 0.f, 1.f);
+	HandleHit(Hit, (FMath::Lerp(A1, B1, T) - FMath::Lerp(A0, B0, T)) / StepDt);
+	return true;
+}
+
 bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>& To, float StepDt)
 {
 	UWorld* World = GetWorld();
@@ -889,6 +1041,13 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 		{
 			Params.AddIgnoredActor(Already.Get()); // one bite per enemy per swing
 		}
+	}
+
+	AEnemy::SeePastCapsules(World, Params);
+
+	if (SweepFlesh(From[0], From.Last(), To[0], To.Last(), Params, StepDt))
+	{
+		return true;
 	}
 
 	FCollisionObjectQueryParams ObjQuery;
@@ -926,11 +1085,9 @@ bool AMeleeWeapon::SweepBlade(const TArray<FVector>& From, const TArray<FVector>
 		{
 			const FVector SampleVel = (To[i] - From[i]) / StepDt;
 			AActor* HitActor = Hit.GetActor();
-			const bool bFlesh = HitActor && HitActor->CanBeDamaged() && HitActor->IsA<APawn>();
-			if (bFlesh)
+			if (HitActor && HitActor->CanBeDamaged() && HitActor->IsA<APawn>())
 			{
-				HandleHit(Hit, SampleVel);
-				return true;
+				continue;       // that's what SweepFlesh is for
 			}
 			if (!bHasHardHit)
 			{
@@ -979,10 +1136,16 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 	const FVector N = Hit.ImpactNormal;
 
 	// Only the component of velocity going INTO the surface counts. Glancing blows do little.
-	const float ImpactSpeed = FMath::Max(0.f, -FVector::DotProduct(PointVel, N));
+	float ImpactSpeed = FMath::Max(0.f, -FVector::DotProduct(PointVel, N));
 
 	AActor* HitActor = Hit.GetActor();
 	const bool bFlesh = HitActor && HitActor->CanBeDamaged() && HitActor->IsA<APawn>();
+	if (bFlesh)
+	{
+		// An edge drawn across somebody opens them even if it doesn't go straight at them; something blunt slides off more
+		const float Speed = static_cast<float>(PointVel.Size());
+		ImpactSpeed = FMath::Lerp(Sever > 0.f ? Speed * 0.72f : Speed * 0.45f, Speed, FMath::Clamp(ImpactSpeed / FMath::Max(Speed, 1.f), 0.f, 1.f));
+	}
 
 	if (bFlesh)
 	{
@@ -1002,10 +1165,13 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 				InstigatorController, this, UDamageType::StaticClass());
 		}
 
-		// The blade bites and drags rather than bouncing.
-		HandVel *= FleshVelocityKeep;
-		HandSpin *= FleshVelocityKeep;
-		DragLeft = 0.07f;                 // and the rest of the swing has to be pulled through it
+		// The blade bites and drags rather than bouncing. Unless there's nothing left to bite into
+		const AEnemy* Enemy = Cast<AEnemy>(HitActor);
+		const bool bThrough = Enemy && Enemy->JustCameApart();
+		const float Keep = bThrough ? FMath::Max(FleshVelocityKeep, 0.62f) : FleshVelocityKeep;
+		HandVel *= Keep;
+		HandSpin *= Keep;
+		DragLeft = bThrough ? 0.f : 0.07f;                 // and the rest of the swing has to be pulled through it
 	}
 	else
 	{
