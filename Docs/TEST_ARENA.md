@@ -9,3 +9,4 @@
 - They come back 4 s after they die (`AAHTestSpawner`). Any placed enemy has the same two ticks under Enemy > Testing.
 - Left: a 2 m corridor (palm on the wall when you creep) and a doorway. Middle: pillar, wall and table to slam into.
   Right: steps, ramp, a beam to crouch under. Floor lines are 1 m apart.
+- `ah.TestMove 1` walks you forward by itself, `2` sprints, `-1` backs up, `0` gives you your keys back.

@@ -38,3 +38,12 @@ fight. On the floor you can also take a leg and drag. Corpses can be held, dragg
 | Reaching | minimum-jerk path | the grab |
 
 Set `ExperimentStrength` to 1 to feel what an ordinary person could do: hold on, just about, and not throw anyone.
+
+
+## Changes after testing (25 Dec 2026)
+- A held enemy keeps its feet under it (`TickBody`) and turns to face you unless you took it from behind.
+- Slam damage comes from how suddenly head, chest or hips stop (`FeelForStops`), not from contact events; nothing counts
+  for the first 0.25 s after it goes limp.
+- Floor slams bend you at the waist (`SlamStoopCm`), your view follows them down (`WatchPitch`), and you let go at the bottom.
+- A throat is wrapped like a handle: every finger closes until it touches (`Throat*` in UOperatorArmsComponent).
+- An enemy standing up inside you eases you apart; falls hurt by the height you really fell.

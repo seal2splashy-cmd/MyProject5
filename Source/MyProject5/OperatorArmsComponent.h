@@ -412,7 +412,7 @@ public:
 
 	/** Once you've walked this far past it (cm still in front of the shoulder), the hand trails along with you. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
-	float BraceTrailCm = 14.f;
+	float BraceTrailCm = 35.f;   // it leads: feeling the way ahead, and just inside the view
 
 	/** Seconds to move a hand to a new grip when you switch weapons. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.15, ClampMax = 0.25))
@@ -739,7 +739,7 @@ private:
 	bool bBracing = false;
 	float BraceAlpha = 0.f;
 	float BraceCooldown = 0.f;
-	float BraceTime = 0.f, BraceHold = 1.8f;
+	float BraceTime = 0.f, BraceHold = 1.8f, BraceStart = 40.f;
 	FVector PrevBraceAt = FVector::ZeroVector;
 	FVector BraceAt = FVector::ZeroVector;
 	FVector BraceNormal = FVector::RightVector;

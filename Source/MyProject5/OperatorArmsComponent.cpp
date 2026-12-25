@@ -1369,10 +1369,11 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 			BraceTime += Dt;
 			const FVector Rel = BodyT.InverseTransformVectorNoScale(BraceAt - ShoulderW);
 			bool bKeep = bMayBrace && Rel.Size() < (UpperLen + ForeLen) * 1.06f && Rel.X < 60.f;
-			if (bKeep && Rel.X < BraceTrailCm)
+			const float Trail = FMath::Min(BraceTrailCm, BraceStart);
+			if (bKeep && Rel.X < Trail)
 			{
 				FVector At, N;
-				bKeep = BraceTime < BraceHold && FindWall(BraceTrailCm, At, N);     // the wall ran out (a doorway), or time for a new reach
+				bKeep = BraceTime < BraceHold && FindWall(Trail, At, N);     // the wall ran out (a doorway), or time for a new reach
 				if (bKeep)
 				{
 					BraceAt = At;
@@ -1389,11 +1390,12 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		{
 			// as far ahead as the arm goes from here, then a bit less if that spot is no good
 			bool bFound = false;
-			for (const float Ahead : { 40.f, 32.f, 24.f, 15.f })
+			for (const float Ahead : { 46.f, 40.f, 35.5f, 26.f, 15.f })
 			{
 				if (FindWall(Ahead, BraceAt, BraceNormal))
 				{
 					bFound = true;
+					BraceStart = Ahead;      // far from the wall the arm can't lead as much
 					break;
 				}
 			}
