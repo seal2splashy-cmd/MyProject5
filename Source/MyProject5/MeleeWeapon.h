@@ -54,6 +54,7 @@ struct FMeleeSwing
 struct FMeleeMoves
 {
 	FMeleeKey Rest, Sprint;
+	FMeleeKey Tuck;                    // something right in front of you: drawn in and upright
 	FMeleeSwing Swings[3];             // forehand (from the right), backhand (from the left), overhead
 	static const FMeleeMoves& TwoHanded();
 	static const FMeleeMoves& OneHanded();
@@ -436,6 +437,7 @@ protected:
 	float Fatigue = 1.f;                        // tired arms swing slower
 	float DragLeft = 0.f;                       // still pulling through whatever it bit into
 	float SprintAlpha = 0.f;
+	float TuckAlpha = 0.f;                      // how far it's drawn in from a wall (0..1)
 	bool bAttackHeld = false, bQueued = false, bHeavy = false, bWhooshed = false;
 	FVector2D Flick = FVector2D::ZeroVector;    // which way the mouse has just been moving
 	FVector PrevLocalPos = FVector::ZeroVector; // last sub-step's target, camera space: the hands are fed its speed
@@ -456,13 +458,16 @@ protected:
 	void EnterPhase(ESwing To);
 	int32 PickSwing() const;
 	const FMeleeMoves& Moves() const;
+	/** Carried, right now: at rest, running, or drawn in from a wall. */
+	FMeleeKey CarryKey() const;
+	/** 0..1: how much of the carried weapon wouldn't fit in front of you. */
+	float WallAhead(const FTransform& CamXf) const;
 	AMyFPSPawn* GetPawnOwner() const;
-	/** Whether the blade is live: in a blow, while you steer it, or just carried about; not while cocking it back or
-	 *  bringing it home afterwards. */
+	/** Whether the blade is live: in a blow or while you steer it. Not while cocking it back, bringing it home or just
+	 *  carrying it (that keeps clear of walls by itself: WallAhead). */
 	bool CanTouch() const
 	{
-		return Phase == ESwing::Strike || Phase == ESwing::Follow
-			|| (Phase == ESwing::None && (bGuarding || IsUnarmed() || SinceSwing > RecoverSeconds));
+		return Phase == ESwing::Strike || Phase == ESwing::Follow || (Phase == ESwing::None && (bGuarding || IsUnarmed()));
 	}
 	FVector2D GuardOffset = FVector2D::ZeroVector; // (camera Y, camera Z)
 	FVector LastCameraPos = FVector::ZeroVector;

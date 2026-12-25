@@ -33,6 +33,7 @@ const FMeleeMoves& FMeleeMoves::TwoHanded()
 		FMeleeMoves R;
 		R.Rest   = FMeleeKey(FVector(43, 12, -16.5), FVector(0.36, -0.26, 0.90), FVector(1, 0, -0.3));
 		R.Sprint = FMeleeKey(FVector(37, 11, -24),   FVector(0.10, -0.52, 0.85), FVector(1, 0, 0));
+		R.Tuck   = FMeleeKey(FVector(35, 13, -21),   FVector(-0.06, -0.14, 0.99), FVector(1, 0, 0));
 		R.Swings[0].Wind = FMeleeKey(FVector(31, 24, -9),   FVector(-0.12, 0.50, 0.86),  FVector(0.9, -0.40, 0.1));
 		R.Swings[0].Hit  = FMeleeKey(FVector(47, 7, -18),   FVector(0.88, 0.20, 0.42),   FVector(-0.10, -0.95, -0.30));
 		R.Swings[0].End  = FMeleeKey(FVector(42, -14, -26), FVector(0.66, -0.72, -0.20), FVector(-0.70, -0.62, -0.35));
@@ -54,6 +55,7 @@ const FMeleeMoves& FMeleeMoves::OneHanded()
 		FMeleeMoves R;
 		R.Rest   = FMeleeKey(FVector(44, 15, -16), FVector(0.42, -0.30, 0.86), FVector(1, 0, -0.4));
 		R.Sprint = FMeleeKey(FVector(38, 17, -25), FVector(0.28, -0.42, 0.86), FVector(1, 0, 0));
+		R.Tuck   = FMeleeKey(FVector(36, 17, -20), FVector(0.0, -0.18, 0.98), FVector(1, 0, 0));
 		R.Swings[0].Wind = FMeleeKey(FVector(31, 28, -8),   FVector(-0.08, 0.48, 0.87),  FVector(0.9, -0.40, 0.1));
 		R.Swings[0].Hit  = FMeleeKey(FVector(49, 10, -16),  FVector(0.90, 0.16, 0.40),   FVector(-0.10, -0.95, -0.30));
 		R.Swings[0].End  = FMeleeKey(FVector(43, -8, -26),  FVector(0.68, -0.70, -0.22), FVector(-0.68, -0.64, -0.35));
@@ -390,6 +392,40 @@ const FMeleeMoves& AMeleeWeapon::Moves() const
 	return bTwoHanded && !bOffhandBusy ? FMeleeMoves::TwoHanded() : FMeleeMoves::OneHanded();
 }
 
+FMeleeKey AMeleeWeapon::CarryKey() const
+{
+	const FMeleeMoves& M = Moves();
+	FMeleeKey K;
+	K.Hand = FMath::Lerp(FMath::Lerp(M.Rest.Hand, M.Sprint.Hand, SprintAlpha), M.Tuck.Hand, TuckAlpha);
+	K.Rot = FQuat::Slerp(FQuat::Slerp(M.Rest.Rot, M.Sprint.Rot, SprintAlpha), M.Tuck.Rot, TuckAlpha);
+	return K;
+}
+
+float AMeleeWeapon::WallAhead(const FTransform& CamXf) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || IsUnarmed())
+	{
+		return 0.f;
+	}
+	// from the eye to where the end of it is when you simply carry it
+	const FMeleeKey& Rest = Moves().Rest;
+	const FVector Butt = RootFor(Rest.Hand, Rest.Rot);
+	const FVector End = Butt + Rest.Rot.RotateVector(LocalTip);
+	const FVector Reach(End.X + 6.0, End.Y * 0.5, 0.0);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MeleeWallAhead), false, this);
+	Params.AddIgnoredActor(GetOwner());
+	FCollisionObjectQueryParams Solid;
+	Solid.AddObjectTypesToQuery(ECC_WorldStatic);
+	Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FHitResult Hit;
+	if (!World->SweepSingleByObjectType(Hit, CamXf.GetLocation(), CamXf.TransformPosition(Reach), FQuat::Identity, Solid, FCollisionShape::MakeSphere(5.f), Params))
+	{
+		return 0.f;
+	}
+	return Hit.bStartPenetrating ? 1.f : FMath::Clamp((1.f - Hit.Time) * 2.2f, 0.f, 1.f);
+}
+
 void AMeleeWeapon::PressAttack()
 {
 	bAttackHeld = true;
@@ -616,8 +652,9 @@ void AMeleeWeapon::Drive(const FTransform& CamXf, float H, const FVector& Target
 	}
 	default:
 	{
-		LocalPos = FMath::Lerp(M.Rest.Hand, M.Sprint.Hand, SprintAlpha);
-		LocalRot = FQuat::Slerp(M.Rest.Rot, M.Sprint.Rot, SprintAlpha);
+		const FMeleeKey Carry = CarryKey();
+		LocalPos = Carry.Hand;
+		LocalRot = Carry.Rot;
 		// carried in the same hands on the same chest as the gun: the same steps, breaths and turns move it
 		if (Pawn)
 		{
@@ -655,7 +692,7 @@ void AMeleeWeapon::Thrust()
 FVector AMeleeWeapon::ComputeTargetWorld(const FTransform& CamXf) const
 {
 	const FVector Local = bGuarding ? RestOffset + GuardPose + FVector(0.f, GuardOffset.X, GuardOffset.Y)
-		: FMath::Lerp(Moves().Rest.Hand, Moves().Sprint.Hand, SprintAlpha);
+		: CarryKey().Hand;
 	return CamXf.TransformPosition(Local);
 }
 
@@ -663,7 +700,7 @@ FQuat AMeleeWeapon::ComputeTargetRotation(const FTransform& CamXf, const FVector
 {
 	if (!bGuarding)
 	{
-		return CamXf.GetRotation() * FQuat::Slerp(Moves().Rest.Rot, Moves().Sprint.Rot, SprintAlpha);
+		return CamXf.GetRotation() * CarryKey().Rot;
 	}
 	const FVector CamFwd = CamXf.GetUnitAxis(EAxis::X);
 	const FVector CamUp = CamXf.GetUnitAxis(EAxis::Z);
@@ -739,6 +776,7 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	{
 		const AMyFPSPawn* Pawn = GetPawnOwner();
 		SprintAlpha = FMath::FInterpTo(SprintAlpha, Pawn && Pawn->IsSprinting() && Phase == ESwing::None && !bGuarding ? 1.f : 0.f, Dt, 6.f);
+		TuckAlpha = FMath::FInterpTo(TuckAlpha, WallAhead(CamXf), Dt, 7.f);
 	}
 	const FVector CamVel = (CamPos - LastCameraPos) / Dt;
 	LastCameraPos = CamPos;
