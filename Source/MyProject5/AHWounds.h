@@ -40,7 +40,13 @@ public:
     USkeletalMeshComponent* GetHead() const { return Head.Get(); }
 
     /** Where a blow that hit this body really landed: on the skin, whatever was hit first (often it's the capsule). */
-    struct FSpot { FVector Point = FVector::ZeroVector, Normal = FVector::UpVector; FName Bone; };
+    struct FSpot
+    {
+        FVector Point = FVector::ZeroVector, Normal = FVector::UpVector;
+        FName Bone;
+        bool bExact = false;
+        FTransform Out;         // if so: modelled -> the world, for the skin just there
+    };
     bool Find(const FHitResult& Hit, const FVector& Dir, FSpot& Out) const;
 
     /** All sizes in cm. Along, and the gravity the blood runs with, are world directions. */

@@ -93,8 +93,10 @@ void AEnemy::CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth,
         FinishCut(Out, GetActorRightVector(), By);
         return;
     }
-    const FTransform Back = FAHFlesh::ToModel(GetMesh(), Blow.At.Bone).Inverse();
+    const FTransform Back = Flesh->At(GetMesh(), Blow.Region, Blow.At.P);
     UAHWoundsComponent::FSpot On;
+    On.bExact = true;
+    On.Out = Back;
     On.Point = Back.TransformPosition(Blow.At.P);
     On.Normal = Back.TransformVectorNoScale(Blow.At.N).GetSafeNormal();
     On.Bone = Blow.At.Bone;
@@ -193,7 +195,8 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
     UAHWoundsComponent::FSlash Blow;
     Wounds->Use(Skel);
     FAHFlesh::HasNeck(Wounds->GetHead());
-    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region) || !Limbs->IsThere(Blow.Region, Blow.At.P))
+    FTransform Back;            // modelled -> the world, just there
+    if (!Flesh->Locate(Skel, Hit, Dir, Blow.At, Blow.Region, Back) || !Limbs->IsThere(Blow.Region, Blow.At.P))
     {
         return false;
     }
@@ -205,8 +208,7 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
     {
         return true;            // it only touched
     }
-    const FTransform In = FAHFlesh::ToModel(Skel, Blow.At.Bone);
-    const FTransform Back = In.Inverse();
+    const FTransform In = Back.Inverse();
     const FVector Axis = In.TransformVectorNoScale(Blade->GetBladeAxis());
     Blow.Dir = In.TransformVectorNoScale(Dir).GetSafeNormal();
     // The plane it goes through in: along the blade, and the way it's moving. Straight in on the point: the flat of the blade
@@ -228,6 +230,8 @@ bool AEnemy::Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const A
     }
     // the skin round it: raw at the edge, and it runs
     UAHWoundsComponent::FSpot On;
+    On.bExact = true;
+    On.Out = Back;
     On.Point = Back.TransformPosition(Blow.At.P);
     On.Normal = Back.TransformVectorNoScale(Blow.At.N).GetSafeNormal();
     On.Bone = Blow.At.Bone;

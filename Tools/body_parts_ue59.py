@@ -85,6 +85,12 @@ float wet = smoothstep(.95, 1.30, VC.r + A.g * .55); return lerp(c, float3(.032,
     out(code("return .8;", dict(VC=v["VC"]), 1), "OPACITY")
 
 
+def cutflesh(e, code, noise, out):
+    """the same, for what's made to measure while you play (AHFlesh.h): where it was modelled comes in as texture coordinates"""
+    e.modelled = lambda shared=[]: shared[0] if shared else shared.append(code("return float3(A.x, A.y, B.x);", dict(A=e("TextureCoordinate", coordinate_index=0), B=e("TextureCoordinate", coordinate_index=1)))) or shared[0]
+    flesh(e, code, noise, out)
+
+
 # ...and on the trousers: R blood, G dirt, B the folds (0 in one, 1 on top of one)
 def cloth(e, code, noise, out):
     v = dict(VC=e("VertexColor"), A=noise((.05, .05)), F=noise((.21, .21), (.3, .6)))
@@ -211,6 +217,7 @@ def looks():
         eal.make_directory(DST)
     L = dict(flesh=tf.material("M_AH_LimbFlesh", flesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE),
              cloth=tf.material("M_AH_Trousers", cloth, two_sided=True, blend_mode=u.BlendMode.BLEND_MASKED))
+    tf.material("M_AH_CutFlesh", cutflesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE)
     tf.material("M_AH_RawFlesh", raw, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.material("M_AH_BloodDrop", drop)
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"

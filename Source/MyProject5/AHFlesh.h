@@ -57,9 +57,11 @@ public:
     /** First skin a ray goes into (or out of: bBack). */
     bool Ray(const FVector& From, const FVector& Dir, float Length, EAHRegion Region, FSpot& Out, bool bBack = false) const;
     /** Many of them, all about here. */
-    struct FTri { FVector3f A, B, C; int32 Bone; };
+    struct FTri { FVector3f A, B, C; int32 V[3]; };
+    /** Something that goes with the skin: where it was modelled, and which bones carry it. */
+    struct FVert { FVector3f P; int16 B[6]; float W[6]; };
     TArray<FTri> Around(EAHRegion Region, const FVector& Where, float Radius) const;
-    bool Ray(const TArray<FTri>& In, const FVector& From, const FVector& Dir, float Length, FSpot& Out, bool bBack = false) const;
+    bool Ray(const TArray<FTri>& In, const FVector& From, const FVector& Dir, float Length, FSpot& Out, bool bBack = false, int32* OutIndex = nullptr) const;
     /** The outline a plane makes through a limb: how far the skin is from Middle in Num directions, starting at X and turning towards Y. */
     bool Outline(const FAHCut& Cut, EAHRegion Region, const FVector& Near, FVector& Middle, FVector& X, FVector& Y, TArray<float>& Radius, FName& Bone) const;
     /** The bones of a limb: where a plane crosses them, and how thick they are. */
@@ -71,39 +73,71 @@ public:
     /** The limb's own direction there, away from the body. */
     FVector LimbDir(EAHRegion Region, const FVector& P) const;
 
+    /** Hangs these on the nearest skin (Radius: how far round Where to look), what's deeper inside more and more on all of it together. */
+    void Hang(EAHRegion Region, const FVector& Where, float Radius, const TArray<FVector>& Modelled, TArray<FVert>& Out) const;
+    /** Modelled -> the world, for the skin just here: what every bone under it has done to it. */
+    FTransform At(const USkinnedMeshComponent* Body, EAHRegion Region, const FVector& Modelled) const;
+
     /** From the world to modelled space by what this bone has done. */
     static FTransform ToModel(const USkinnedMeshComponent* Body, FName Bone);
-    /** Where a blow that hit this body really went into the skin. */
-    bool Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, const FVector& Dir, FSpot& Model, EAHRegion& Region) const;
+    /** Where a blow that hit this body really went into the skin, as it's standing now. Out: modelled -> the world, just there. */
+    bool Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, const FVector& Dir, FSpot& Model, EAHRegion& Region, FTransform& Out) const;
 
 private:
     bool Read();
     void ReadNeck(const class USkeletalMesh* Head);
+    int32 Take(const class FSkeletalMeshLODRenderData& Lod, const struct FSkelMeshRenderSection& Section, uint32 Vertex, const TArray<int32>& ToOurs);
+    TMap<uint32, int32> Taken;
+    TArray<FVert> Verts;
+    TArray<int32> Mine[6];              // the vertices of each region
+    TArray<FMatrix44f> Undo;            // out of the pose it was modelled in, per bone
+    friend class FAHPose;
     TArray<FTri> Tris[6];
     TArray<FName> BoneNames;
     FVector Joint[5][3];
     static int32 JointsOf(EAHRegion Region) { return Region == EAHRegion::Neck ? 4 : static_cast<int32>(Region); }
 };
 
-/** Meat, made to measure. Sits on a bone, its vertices where they'd be on the body as it was modelled. */
+/** What the bones of a body are doing to the skin right now. */
+class FAHPose
+{
+public:
+    explicit FAHPose(const USkinnedMeshComponent* InBody) : Body(InBody), Flesh(FAHFlesh::Get()) {}
+    /** Modelled -> the component. */
+    FMatrix44f Of(const FAHFlesh::FVert& V);
+private:
+    const USkinnedMeshComponent* Body;
+    const FAHFlesh* Flesh;
+    TMap<int16, FMatrix44f> Has;
+};
+
+/** Meat, made to measure. It bends with the skin it's under: hung on the same bones, by the same amounts. */
 UCLASS()
 class MYPROJECT5_API UAHFleshPiece : public UProceduralMeshComponent
 {
     GENERATED_BODY()
 public:
     UAHFleshPiece(const FObjectInitializer& Init);
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
     /** The end of what's left (bFar false), or of what came off. */
     static UAHFleshPiece* Stump(USkinnedMeshComponent* Body, const FAHCut& Cut, EAHRegion Region, const FVector& Near, bool bFar, int32 Seed);
     static UAHFleshPiece* Open(USkinnedMeshComponent* Body, FAHGash& Gash, int32 Seed);
     /** It's healing, or it's got deeper. */
     void Reshape(FAHGash& Gash, int32 Seed);
     /** The middle of the stump, and which way it faces, in the world. */
-    FVector GetMiddle() const { return GetComponentTransform().TransformPosition(Middle); }
-    FVector GetOut() const { return GetComponentTransform().TransformVectorNoScale(Out); }
+    FVector GetMiddle() const { return GetComponentTransform().TransformPosition(NowMiddle); }
+    FVector GetOut() const { return GetComponentTransform().TransformVectorNoScale(NowOut); }
 
 private:
-    FVector Middle = FVector::ZeroVector, Out = FVector::UpVector;
-    static UAHFleshPiece* Make(USkinnedMeshComponent* Body, FName Bone);
+    FVector Middle = FVector::ZeroVector, Out = FVector::UpVector, NowMiddle = FVector::ZeroVector, NowOut = FVector::UpVector;
+    /** bStiff: on this one bone (a head on its own keeps the shape it was modelled in). */
+    static UAHFleshPiece* Make(USkinnedMeshComponent* Body, FName Bone, bool bStiff);
+    void Show(struct FAHMeat& Meat, EAHRegion Region, float Radius);
+    void Bend();
+    bool bBends = false;
+    TWeakObjectPtr<USkinnedMeshComponent> On;
+    TArray<FAHFlesh::FVert> Hung;       // the last of them is its middle
+    TArray<FVector> Normals;
 };
 
 namespace AHCut

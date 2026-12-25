@@ -137,7 +137,7 @@ UAHWoundsComponent::FWound& UAHWoundsComponent::Take(const FSpot& At, const FVec
     }
     FWound& W = Wounds[i];
     W = FWound();
-    const FTransform Model = ToModel(At.Bone);
+    const FTransform Model = At.bExact ? At.Out.Inverse() : ToModel(At.Bone);
     W.bOn = true;
     W.Bone = At.Bone;
     W.P = Model.TransformPosition(At.Point);
