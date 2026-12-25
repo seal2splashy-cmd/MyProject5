@@ -160,6 +160,8 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Grapple|Reach")
 	float ArmReach = 62.f;
+	/** ...with the arm you've got now (AHArmForm.h). */
+	float Reach() const;
 
 	UPROPERTY(EditAnywhere, Category = "Grapple|Reach")
 	float StepIn = 100.f;

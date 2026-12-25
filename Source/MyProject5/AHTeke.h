@@ -71,6 +71,11 @@ protected:
     virtual void HandleState_Attack(float DeltaTime) override { Think(DeltaTime); }
     virtual void HandleState_Search(float DeltaTime) override { Think(DeltaTime); }
     virtual void OnDeath() override;
+public:
+    virtual EAHMeat GetMeat() const override { return EAHMeat::Teke; }
+    /** While she's broken, too. If you're quick. */
+    virtual bool CanEatFrom() const override { return Eaten < 4 && (IsDead() || Mood == EAHTekeMood::Broken); }
+protected:
 
     // ---- Mind
     UPROPERTY(EditAnywhere, Category = "Teke|Hunting")

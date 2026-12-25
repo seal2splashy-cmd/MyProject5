@@ -11,6 +11,7 @@
 #include "CoreMinimal.h"
 #include <initializer_list>
 #include "GameFramework/Character.h"
+#include "AHArmForm.h"
 #include "AEnemy.generated.h"
 
 class UAnimationAsset;
@@ -98,6 +99,11 @@ public:
     /** Moves on all fours (the body plays the crawl clips). */
     bool IsCrawler() const { return bCrawler; }
     bool IsHarmless() const { return bHarmless; }
+    /** What's in it, for anybody who eats some (AHArmForm.h). */
+    virtual EAHMeat GetMeat() const { return EAHMeat::Plain; }
+    /** It'll let you. */
+    virtual bool CanEatFrom() const { return IsDead() && Eaten < 4; }
+    int32 Eaten = 0;
     void SetTestMode(bool bInHarmless, bool bInPassive) { bHarmless = bInHarmless; bPassive = bInPassive; }
     /** Lying on the floor in its ambush (and while it gets up). */
     bool IsLying() const { return bLying && (bDormantNow || IsScreaming()); }

@@ -5,6 +5,7 @@
 #include "AHLimbs.h"
 #include "AHGaitData.h"
 
+#include "AHArmForm.h"
 #include "AGun.h"
 #include "BodycamTorchComponent.h"
 #include "Components/LightComponent.h"
@@ -89,6 +90,8 @@ bool UOperatorArmsComponent::SelectMesh(USkeletalMesh*& OutMesh, FAHMetaHumanPro
 bool UOperatorArmsComponent::InitOperatorArms()
 {
 	bReady = false;
+	bShortKept = false;
+	LongerNow = 0.f;
 	ClearMetaHumanExtras();
 
 	FAHMetaHumanProfile Profile;
@@ -1281,6 +1284,60 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 	}
 }
 
+// ------------------------------------------------------------------ longer
+
+/**
+ * The bones are only moved apart: everything from the elbow down is measured again as if he'd been born with it, so the
+ * hand still closes on a gun or a throat the same way. Forearm x 1.46, fingers x 1.38 at the end of it, and no thicker.
+ */
+void UOperatorArmsComponent::Lengthen()
+{
+	if (!bReady || !bFullBody || (!bShortKept && LongerWanted <= 0.f) || (bShortKept && FMath::IsNearlyEqual(LongerNow, LongerWanted, 1.e-4f)))
+	{
+		return;
+	}
+	const USkinnedAsset* Asset = GetSkinnedAsset();
+	if (!Asset)
+	{
+		return;
+	}
+	if (!bShortKept)
+	{
+		bShortKept = true;
+		ShortArm = Arms[1];
+	}
+	LongerNow = LongerWanted;
+	FArmRig& A = Arms[1];
+	const float Fore = 1.f + LongerForearm * LongerNow, Fing = 1.f + LongerFingers * LongerNow;
+	A.L2 = ShortArm.L2 * Fore;
+	for (int32 d = 0; d < NumDigits; ++d)
+	{
+		for (int32 j = 0; j < 3; ++j)
+		{
+			A.DigitLen[d][j] = ShortArm.DigitLen[d][j] * Fing;
+			A.DigitPos[d][j] = ShortArm.DigitPos[d][0] + (ShortArm.DigitPos[d][j] - ShortArm.DigitPos[d][0]) * Fing;
+		}
+	}
+	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+	const int32 Lower = Ref.FindBoneIndex(A.Lower), Hand = Ref.FindBoneIndex(A.Hand);
+	int32 First[NumDigits];
+	for (int32 d = 0; d < NumDigits; ++d) First[d] = Ref.FindBoneIndex(A.Digit[d][0]);
+	for (int32 i = 0; i < BoneSpaceTransforms.Num(); ++i)
+	{
+		const int32 Parent = Ref.GetParentIndex(i);
+		if (Parent == INDEX_NONE) continue;
+		float By = 0.f;
+		if (Parent == Lower) By = Fore;
+		for (int32 b = Parent; b != INDEX_NONE && b != Hand && By == 0.f; b = Ref.GetParentIndex(b))
+		{
+			for (int32 d = 0; d < NumDigits; ++d) if (b == First[d]) By = Fing;
+			if (b == Lower) break;
+		}
+		if (By > 0.f) BoneSpaceTransforms[i].SetTranslation(Ref.GetRefBonePose()[i].GetTranslation() * By);
+	}
+	ResetPoseCache();
+}
+
 // ------------------------------------------------------------------ free arm
 
 /**
@@ -1366,6 +1423,22 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		T.IndexCurl = H.Curl * 0.9f;
 		T.ThumbCurl = H.Curl * 0.8f;
 		T.ThumbOpposition = 25.f;
+		return;
+	}
+
+	// ---- bone where the hand was
+	FVector BoneHand, BoneFwd, BoneThumb, BoneElbow;
+	if (const UAHArmFormComponent* Form = Pawn->GetArmForm(); Form && Form->GetHand(BoneHand, BoneFwd, BoneThumb, BoneElbow))
+	{
+		bFreeInit = false;
+		bBracing = false;
+		BraceAlpha = 0.f;
+		T = FHandTarget();
+		InOutSource = 4;
+		T.Grip = BoneHand;
+		T.FwdHint = BoneFwd.GetSafeNormal();
+		T.Axis = (BoneThumb - T.FwdHint * FVector::DotProduct(BoneThumb, T.FwdHint)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		T.ElbowDir = BoneElbow.GetSafeNormal();
 		return;
 	}
 
@@ -1749,6 +1822,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		bWasReloading = bReloadingNow;
 	}
 
+	Lengthen();
 	FHandTarget Targets[2];
 	int32 Sources[2];
 	GatherTargets(Targets, Sources);

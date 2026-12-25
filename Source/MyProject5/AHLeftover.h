@@ -81,6 +81,7 @@ public:
     /** How many there are that could still come after you. */
     static int32 Count(const UWorld* World);
 
+    virtual EAHMeat GetMeat() const override { return EAHMeat::Leftover; }
     /** The only way it ends. */
     UFUNCTION(BlueprintCallable, Category = "Leftover")
     void Crush(const FVector& Where, const FVector& Dir, AActor* By);

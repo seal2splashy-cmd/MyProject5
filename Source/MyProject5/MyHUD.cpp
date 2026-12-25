@@ -1,4 +1,5 @@
 #include "MyHUD.h"
+#include "AHArmForm.h"
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
 #include "AHOpening.h"
@@ -137,6 +138,15 @@ void AMyHUD::DrawHUD()
         if (!Prompt.IsEmpty())
         {
             DrawHint(TEXT("F    ") + Prompt);
+        }
+        if (const UAHArmFormComponent* Arm = ViewPawn->GetArmForm())
+        {
+            float Alpha = 0.f;
+            const FString& Note = Arm->GetNote(Alpha);
+            if (Alpha > 0.01f && !Note.IsEmpty())
+            {
+                AHType::Draw(Canvas, Note, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.80f, 34.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.9f * Alpha), AHType::EAlign::Middle);
+            }
         }
         if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
         {

@@ -3,6 +3,7 @@
 #include "GrappleComponent.h"
 
 #include "AGun.h"
+#include "AHArmForm.h"
 #include "AHDoor.h"
 #include "AHFxComponent.h"
 #include "AHLeftover.h"
@@ -82,6 +83,12 @@ FVector UGrappleComponent::GrabPoint(const FGrab& G) const
 	return G.Next.IsNone() ? A : FMath::Lerp(A, Skel->GetSocketLocation(G.Next), G.Along);
 }
 
+float UGrappleComponent::Reach() const
+{
+	const AMyFPSPawn* Pawn = GetPawn();
+	return ArmReach * (1.f + (Pawn && Pawn->GetArmForm() ? 0.55f * Pawn->GetArmForm()->GetLonger() : 0.f));
+}
+
 AAHLeftover* UGrappleComponent::OnThroat(const UWorld* World)
 {
 	for (TActorIterator<AAHLeftover> It(World); It; ++It)
@@ -158,7 +165,7 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 
 			const FVector P = GrabPoint(G);
 			const float Dist = static_cast<float>(FVector::Dist(P, From));
-			if (Dist > (bLow ? FloorReach : ArmReach + StepIn)) continue;
+			if (Dist > (bLow ? FloorReach : Reach() + StepIn)) continue;
 			const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
 				static_cast<float>(FVector::DotProduct(View, (P - Eye).GetSafeNormal())), -1.f, 1.f)));
 			// right in your face everything is off to one side: open the cone up close
@@ -227,7 +234,7 @@ void UGrappleComponent::PressGrab()
 
 	// Too far for the arm alone: step into it. On the floor: bend down for it.
 	const FVector To = GrabPoint(Grab) - (Cam ? Cam->GetComponentTransform().TransformPosition(Shoulder) : HandPos);
-	const float Short = static_cast<float>(To.Size()) - ArmReach * 0.85f;
+	const float Short = static_cast<float>(To.Size()) - Reach() * 0.85f;
 	if (Short > 0.f)
 	{
 		Pawn->AddBodyPush(FVector(To.X, To.Y, 0.f).GetSafeNormal() * FMath::Min(Short * 6.f, 540.f));
@@ -626,7 +633,7 @@ void UGrappleComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			const FVector From = Cam->GetComponentTransform().TransformPosition(Shoulder);
 			const float Dist = static_cast<float>(FVector::Dist(GrabPoint(Grab), From));
 			const bool bLow = Grab.Limb.IsValid() || Grab.Crawler.IsValid() || Grab.Enemy->IsDead() || Grab.Enemy->GetBodyState() != EAHBodyState::Animated || Grab.Enemy->IsLying();
-			if (Dist <= (bLow ? FloorReach : ArmReach + 26.f))
+			if (Dist <= (bLow ? FloorReach : Reach() + 26.f))
 			{
 				Latch();
 			}
@@ -681,9 +688,9 @@ void UGrappleComponent::TickHolding(float Dt)
 		const float Shake = FMath::PerlinNoise1D(Now * 13.f) * Torn;
 		Local += FVector(-13.f * Torn + 2.5f * Shake, 11.f * FMath::Min(Torn * 4.f, 1.f) + 2.f * Shake, 5.f * Torn + 2.f * FMath::PerlinNoise1D(Now * 11.f + 40.f) * Torn);
 	}
-	FVector Target = bSlam ? From + SlamDir * (ArmReach + 14.f) : Xf.TransformPosition(Local);
+	FVector Target = bSlam ? From + SlamDir * (Reach() + 14.f) : Xf.TransformPosition(Local);
 	const FVector Arm = Target - From;
-	const float MaxArm = ArmReach + (bSlam ? 14.f : 4.f);   // the shoulder comes round with a slam
+	const float MaxArm = Reach() + (bSlam ? 14.f : 4.f);   // the shoulder comes round with a slam
 	if (Arm.Size() > MaxArm)
 	{
 		Target = From + Arm.GetSafeNormal() * MaxArm;
@@ -752,7 +759,7 @@ void UGrappleComponent::TickHolding(float Dt)
 		HandVel *= FMath::Max(0.f, 1.f - Dt * 9.f);
 	}
 	StuckTime = GapLen > 42.f ? StuckTime + Dt : 0.f;
-	if (StuckTime > 0.22f || FVector::Dist(HandPos, From) > ArmReach + 75.f)
+	if (StuckTime > 0.22f || FVector::Dist(HandPos, From) > Reach() + 75.f)
 	{
 		EndHold(false, false);
 		return;
@@ -1264,6 +1271,7 @@ void UGrappleComponent::Bite()
 	Limb->Bite();
 	Cooldown = 0.75f;
 	Pawn->Eat(15.f);
+	if (Pawn->GetArmForm()) Pawn->GetArmForm()->Swallow(Limb->Meat);
 	const FVector Mouth = Pawn->GetPawnViewLocation() + Pawn->GetActorForwardVector() * 14.f - FVector(0.f, 0.f, 9.f);
 	HandVel += (Mouth - HandPos) * 9.f;
 	Pawn->AddViewKick(1.6f);

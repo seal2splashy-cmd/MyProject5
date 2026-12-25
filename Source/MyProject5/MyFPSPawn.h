@@ -96,6 +96,12 @@ public:
 
     // ---- Your body is disposable (AHLimbs.h)
     const UAHLimbsComponent* GetLimbs() const { return Limbs; }
+    UAHLimbsComponent* GetLimbs() { return Limbs; }
+    /** What your left arm is (AHArmForm.h). */
+    class UAHArmFormComponent* GetArmForm() const { return ArmForm; }
+    /** A body worth eating from, right in front of you. */
+    AEnemy* FindCarcass() const;
+    void EatFrom(AEnemy* Body);
     /** That arm is there, all of it. (Only the left one comes off so far.) */
     bool HasArm(bool bLeft) const;
     /** Your left forearm. It leaves at that speed (cm/s). False if it's already gone. */
@@ -273,6 +279,11 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Melee")
     class UAHStampComponent* Stamp;
     float HobbleLeft = 1.f;
+
+    UPROPERTY(VisibleAnywhere, Category = "Limbs")
+    class UAHArmFormComponent* ArmForm;
+    float NextBite = 0.f;
+    void SnapBone();
 
     // Bodycam look: lens post-process on the camera + chest torch (T)
     UPROPERTY(VisibleAnywhere, Category = "Bodycam")

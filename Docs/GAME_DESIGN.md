@@ -86,7 +86,9 @@ real signal that tells a stem cell to become that layer.
 | Myelin: brief slow motion | MSTN knockout: tear things faster | HGF: limbs regrow faster |
 | Rhodopsin: see in the dark | LRP5: bones barely break | Trypsin: digest flesh to heal |
 | PIEZO2: feel footsteps through walls | ACTN3: sprint and leap | CYP450: resist poison and gas |
-| SCN9A block: no pain, no flinch | Ossification: regrow an arm as bone | Surfactant: hold your breath |
+| SCN9A block: no pain, no flinch | RUNX2: an arm can grow back as a bone spike | Surfactant: hold your breath |
+| | FGF8: an arm that goes on growing | |
+| | ACVR1: a fist of bone that never stopped healing | |
 
 Yamanaka factors reset the tree. TERT is the last skill: an extra life, and more tumours each time.
 Your hands look less human the deeper you go.
@@ -102,7 +104,7 @@ show while they have something to say. "Subject 19" on the title screen is a wor
 1. Sound (`Docs/AUDIO.md`). Test: you can tell what's near you with your eyes shut.
 2. First playable slice: operating room, mirror, one ward. **Done.**
 3. Tearing and regrowing. **Works**: limbs off (by hand; by blade exactly where it went through), growing back, eating, bait, wounds, crawling. Also works: an arm through the door handles
-   (it holds until the bone goes; a leg lasts twice as long; one that isn't finished climbs out again), and food lying about. Still to come: growing it back as something else.
+   (it holds until the bone goes; a leg lasts twice as long; one that isn't finished climbs out again), and food lying about.
 4. Enemies, one at a time.
 5. The whole hospital floor.
 6. Skill tree and story files.
@@ -122,3 +124,15 @@ An arm that didn't stop when the person did. There's no head on it, so shooting 
 | What doesn't work | blades and bullets: it lies there 6 - 10 s and gets up again |
 | What does | your heel (F), your fist (V, hold LMB: about a second, longer when you're tired), a door you slam or a blast door, anything heavy |
 | With no left arm | F, over and over: claw it off |
+
+## What your arm grows back as (built)
+The skill tree unlocks it, and the last thing you ate sets it off. It makes up its mind when it starts growing. Agreed.
+
+| Eat | Unlock | You get | It costs you |
+|---|---|---|---|
+| ordinary meat | - | an arm | - |
+| a crushed Leftover | FGF8 | an arm that keeps growing for nine seconds after it's back: reaches half as far again, for grabbing and pulling | - |
+| Teke Teke, dead or while she's broken | RUNX2 | a bone spike with your finger bones down the back of it. V: stab | the hand: no grabbing, no carrying, one-handed gun |
+| Bloom (not built yet) | ACVR1 | a fist of bone. V: swing. Breaks limbs, finishes Leftovers | the hand, and it's slow |
+
+Hold X to snap it off and start again. Everything's unlocked in the test arena until there's a tree; anywhere else: `ah.UnlockArm`. Tests: `ah.Arm`, `ah.Eat`.

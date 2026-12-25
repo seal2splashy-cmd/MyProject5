@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "AEnemy.h"
 #include "AGun.h"
+#include "AHArmForm.h"
 #include "AHLeftover.h"
 #include "AHStampComponent.h"
 #include "GrappleComponent.h"
@@ -26,6 +27,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Animation/AnimationAsset.h"
 #include "Engine/DamageEvents.h"
 #include "GameFramework/DamageType.h"
@@ -89,6 +91,7 @@ AMyFPSPawn::AMyFPSPawn()
     Melee = CreateDefaultSubobject<UMeleeCombatComponent>(TEXT("Melee"));
     Grapple = CreateDefaultSubobject<UGrappleComponent>(TEXT("Grapple"));
     Stamp = CreateDefaultSubobject<UAHStampComponent>(TEXT("Stamp"));
+    ArmForm = CreateDefaultSubobject<UAHArmFormComponent>(TEXT("ArmForm"));
     Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
     Wounds = CreateDefaultSubobject<UAHWoundsComponent>(TEXT("Wounds"));
     Wounds->CloseSeconds = 32.f;
@@ -490,6 +493,10 @@ void AMyFPSPawn::Interact()
     {
         Thing->Interact(this);
     }
+    else if (AEnemy* Body = FindCarcass())
+    {
+        EatFrom(Body);
+    }
     else if (Stamp && Stamp->CanStamp())
     {
         Stamp->Stamp();
@@ -506,9 +513,58 @@ void AMyFPSPawn::Interact()
     }
 }
 
+AEnemy* AMyFPSPawn::FindCarcass() const
+{
+    if (bIsDead || bInScene || bGrabbed || GetWorld()->GetTimeSeconds() < NextBite)
+    {
+        return nullptr;
+    }
+    const FVector Eye = GetPawnViewLocation(), View = GetEyeRotation().Vector();
+    AEnemy* Best = nullptr;
+    double Most = 0.80;
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        // (anybody else's meat comes off in pieces first)
+        if (It->GetMeat() == EAHMeat::Plain || !It->CanEatFrom() || FVector::DistSquared(It->GetActorLocation(), Eye) > FMath::Square(260.)) continue;
+        const AAHLeftover* Arm = Cast<AAHLeftover>(*It);
+        const FVector P = Arm ? Arm->ClosestPoint(Eye + View * 130.f) : It->GetActorLocation();
+        const double On = FVector::DotProduct((P - Eye).GetSafeNormal(), View);
+        if (On > Most && FVector::Dist2D(P, GetActorLocation()) < 135.)
+        {
+            Most = On;
+            Best = *It;
+        }
+    }
+    return Best;
+}
+
+void AMyFPSPawn::EatFrom(AEnemy* Body)
+{
+    NextBite = GetWorld()->GetTimeSeconds() + 0.9f;
+    ++Body->Eaten;
+    Eat(16.f);
+    if (ArmForm) ArmForm->Swallow(Body->GetMeat());
+    // down to it, and your head pulls back with something in your teeth
+    Stoop(58.f, 0.75f);
+    AddBodyDip(-60.f);
+    AddViewKick(2.2f);
+    const FVector Mouth = GetPawnViewLocation() + GetActorForwardVector() * 18.f - FVector(0.f, 0.f, 45.f);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Flesh_Tear"), 4), Mouth, 0.6f, 1.25f, 800.f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Mouth, 0.7f, 600.f);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+    {
+        Fx->Blood(Mouth, FVector(0.f, 0.f, -40.f), 7, 0.6f);
+    }
+    AEnemy::ReportNoise(this, Mouth, 350.f, this);
+}
+
 FString AMyFPSPawn::GetInteractPrompt() const
 {
     const AAHInteractable* Thing = Focused.Get();
+    if (!Thing && FindCarcass())
+    {
+        return TEXT("Eat some");
+    }
     if (!Thing && Stamp && Stamp->CanStamp())
     {
         return Stamp->GetPrompt();
@@ -918,6 +974,11 @@ void AMyFPSPawn::OnGrabbedEnemy()
 
 void AMyFPSPawn::GrabPressed()
 {
+    if (ArmForm && ArmForm->HasBone())
+    {
+        ArmForm->Strike();          // no hand to grab with
+        return;
+    }
     if (!bIsDead && !bInScene && !bGrabbed && !bIsSliding && Grapple) Grapple->PressGrab();
 }
 
@@ -952,6 +1013,7 @@ bool AMyFPSPawn::LoseArm(const FVector& Leaving, AActor* By)
         Off->Throw(Leaving, this);
     }
     Limbs->Lose(EAHLimb::ForearmL);
+    if (ArmForm) ArmForm->Lost();
     if (Melee) Melee->SetOffhandBusy(true, nullptr);
     if (UAHFxComponent* Fx = AHLimbs::Fx(this))
     {
@@ -972,9 +1034,51 @@ bool AMyFPSPawn::LoseArm(const FVector& Leaving, AActor* By)
     return true;
 }
 
+/** The bone comes off at the root. It hurts just as much. */
+void AMyFPSPawn::SnapBone()
+{
+    if (!Limbs || !ArmForm)
+    {
+        return;
+    }
+    FVector Point = GetPawnViewLocation(), Dir = GetActorForwardVector();
+    Limbs->GetStump(EAHLimb::ForearmL, Point, Dir);
+    // it goes on the floor as what it is
+    if (const UStaticMeshComponent* Tool = Limbs->GetTool(EAHLimb::ForearmL))
+    {
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        if (AStaticMeshActor* Bit = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Tool->GetComponentTransform(), Params))
+        {
+            UStaticMeshComponent* Shape = Bit->GetStaticMeshComponent();
+            Shape->SetMobility(EComponentMobility::Movable);
+            Shape->SetStaticMesh(Tool->GetStaticMesh());
+            Shape->SetCollisionProfileName(TEXT("PhysicsActor"));
+            Shape->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+            Shape->SetSimulatePhysics(true);
+            Shape->SetPhysicsLinearVelocity(GetActorForwardVector() * 190.f + FVector(0.f, 0.f, 130.f) + GetPlanarVelocity());
+            Shape->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * 260.f);
+            Bit->SetLifeSpan(180.f);
+        }
+    }
+    Limbs->Restore();
+    Limbs->Lose(EAHLimb::ForearmL);
+    ArmForm->Lost();
+    if (Melee) Melee->SetOffhandBusy(true, nullptr);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(Point, Dir * 190.f + FVector(0.f, 0.f, 50.f), 22, 0.7f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, Point, 1.f, 2600.f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Point, 0.8f, 2000.f);
+    if (USoundBase* S = AHRealism::Best(HurtSound)) AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 1.4f, 0.84f);
+    AEnemy::ReportNoise(this, GetPawnViewLocation(), 1500.f, this);
+    AddViewKick(9.f);
+    AddBodyDip(-85.f);
+    AddArmKick(FVector(-70.f, 30.f, -40.f), FVector(-30.f, 20.f, 35.f));
+    LastHurt = GetWorld()->GetTimeSeconds();
+}
+
 void AMyFPSPawn::OwnArmPressed()
 {
-    bTearingOwn = !bIsDead && !bInScene && !bGrabbed && HasArm(true) && Limbs && Limbs->IsReady() && !(Grapple && Grapple->IsBusy());
+    bTearingOwn = !bIsDead && !bInScene && !bGrabbed && (HasArm(true) || (ArmForm && ArmForm->HasBone())) && Limbs && Limbs->IsReady() && !(Grapple && Grapple->IsBusy());
 }
 
 void AMyFPSPawn::OwnArmReleased()
@@ -991,7 +1095,7 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
     const float Now = GetWorld()->GetTimeSeconds();
 
     // Your own arm. You have to mean it.
-    if (bTearingOwn && HasArm(true))
+    if (bTearingOwn && (HasArm(true) || (ArmForm && ArmForm->HasBone())))
     {
         OwnTear += DeltaTime / 1.5f;
         AddArmKick(FVector(FMath::FRandRange(-9.f, 5.f), FMath::FRandRange(-9.f, 9.f), FMath::FRandRange(-6.f, 7.f)) * (0.3f + OwnTear), FVector(FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-4.f, 4.f)) * (0.3f + OwnTear));
@@ -1012,7 +1116,8 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
         {
             bTearingOwn = false;
             CurrentHealth = FMath::Max(1.f, CurrentHealth - 8.f);
-            LoseArm((CameraComponent ? CameraComponent->GetForwardVector() : GetActorForwardVector()) * 760.f + FVector(0.f, 0.f, 150.f), this);
+            if (ArmForm && ArmForm->HasBone()) SnapBone();
+            else LoseArm((CameraComponent ? CameraComponent->GetForwardVector() : GetActorForwardVector()) * 760.f + FVector(0.f, 0.f, 150.f), this);
         }
     }
     else
@@ -1025,7 +1130,7 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
     Food = FMath::Max(0.f, Food - FoodPerMinute * DeltaTime / 60.f);
     const float Before = Limbs->GetGrown(EAHLimb::ForearmL);
     Limbs->RegrowRate = Food > 0.f ? 1.f : 0.f;
-    if (!Limbs->IsArmWhole(true) && Before > 0.f)
+    if (!Limbs->IsArmWhole(true) && Before > 0.f && Before < 1.f)
     {
         Food = FMath::Max(0.f, Food - FoodPerArm * DeltaTime / FMath::Max(Limbs->RegrowSeconds, 1.f) * Limbs->RegrowRate);
     }
@@ -1035,7 +1140,8 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
         if (Back == EAHLimb::ForearmL)
         {
             Wounds->Forget(TEXT("lowerarm_l"));     // new skin
-            if (Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(false, nullptr);
+            if (ArmForm) ArmForm->Grown();
+            if (HasArm(true) && Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(false, nullptr);
             AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, GetPawnViewLocation(), 0.4f, 900.f);
             AddArmKick(FVector(12.f, -8.f, 14.f), FVector(8.f, 0.f, -10.f));
         }

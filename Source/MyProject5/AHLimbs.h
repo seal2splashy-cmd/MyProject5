@@ -17,7 +17,10 @@
 #include "Components/ActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
+#include "AHArmForm.h"
 #include "AHLimbs.generated.h"
+
+class UStaticMeshComponent;
 
 class UAHFxComponent;
 class UMaterialInstanceDynamic;
@@ -123,6 +126,11 @@ public:
     bool IsThere(EAHRegion Region, const FVector& Modelled) const;
     /** Straight back to whole. */
     void Restore();
+    /** What it's growing back as (AHArmForm.h). Bone forms take the hand's place: it's never "whole" again, but it's finished. Only before it starts. */
+    void SetForm(EAHLimb L, EAHArmForm Form);
+    /** It's done growing, now (testing). */
+    void Finish(EAHLimb L);
+    UStaticMeshComponent* GetTool(EAHLimb L) const { return L == EAHLimb::None ? nullptr : Tools[static_cast<int32>(L)].Get(); }
     /** The pieces that finished growing since you last asked. */
     TArray<EAHLimb> TakeGrown();
 
@@ -156,6 +164,7 @@ private:
         float Grown = 0.f;
         float NextSpurt = 0.f, Fed = 0.f;
         bool bPooled = false;
+        EAHArmForm Form = EAHArmForm::Normal;
         FAHCut Cut;                 // on: a blade did it
         FVector Middle = FVector::ZeroVector;
     };
@@ -178,6 +187,9 @@ private:
     void Refresh();
     void Grow(EAHLimb L, float DeltaTime);
     void PlaceBud(EAHLimb L);
+    void PlaceTool(EAHLimb L);
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMeshComponent> Tools[AHNumLimbs];
     TWeakObjectPtr<const UAHLimbsComponent> Leader;
     void Bleed(EAHLimb L, float DeltaTime);
     void DropBud(EAHLimb L);
@@ -234,6 +246,8 @@ public:
     /** There's only so much on it. */
     bool CanBite() const { return Bites < (AHLimbs::IsUpper(Limb) ? 5 : 3); }
     void Bite() { ++Bites; }
+    /** What's in it. */
+    EAHMeat Meat = EAHMeat::Plain;
     /** Where it was cut (modelled). False if it came apart in one of the old places. */
     bool GetCut(FAHCut& Out, FVector& Middle) const { Out = CutAt; Middle = CutMiddle; return CutAt.IsOn() && Opening; }
     UMaterialInterface* GetSkin() const { return SkinLook; }

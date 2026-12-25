@@ -4,6 +4,7 @@ body_parts_ue59.py - the body that comes apart (AHLimbs.h), inside the Unreal Ed
     (outside) python Tools/build_body_parts_blender.py Saved/dev/body.fbx Saved/dev/SKM_AH_BodyParts.fbx
     py ".../body_parts_ue59.py" import     -> /Game/AnomalyHunter/Characters/Parts: the mesh, wet flesh, trousers, blood
     py ".../body_parts_ue59.py" looks      only the materials
+    py ".../body_parts_ue59.py" forms      what your left arm can grow back as (Assets/ArmForms, made by build_arm_forms.py and build_arm_forms_blender.py)
     py ".../body_parts_ue59.py" skins      everybody's skin learns to be cut away (a copy of MetaHuman's own skin material with a mask in it)
 Every enemy and the mirror use it by themselves once it's there; whose skin it wears is set when they spawn.
 """
@@ -389,5 +390,40 @@ def bring_in():
     log("bounds %s %s, skeleton %s" % (b.origin, b.box_extent, m.get_editor_property("skeleton").get_name()))
 
 
+def forms():
+    src = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()), "Assets", "ArmForms")
+    wet = eal.load_asset(DST + "/M_AH_CutFlesh")
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        n = f[:-4]
+        o = u.FbxImportUI()
+        for k, v in (("import_mesh", True), ("import_as_skeletal", False), ("mesh_type_to_import", u.FBXImportType.FBXIT_STATIC_MESH), ("import_materials", False), ("import_textures", False)):
+            tf.put(o, k, v)
+        d = o.get_editor_property("static_mesh_import_data")
+        for k, v in (("combine_meshes", True), ("generate_lightmap_u_vs", False), ("auto_generate_collision", True), ("normal_import_method", u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS), ("vertex_color_import_option", u.VertexColorImportOption.REPLACE)):
+            tf.put(d, k, v)
+        t = u.AssetImportTask()
+        for k, v in (("filename", os.path.join(src, f)), ("destination_path", DST), ("destination_name", n), ("automated", True), ("replace_existing", True), ("save", True), ("options", o)):
+            t.set_editor_property(k, v)
+        u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+        m = eal.load_asset(DST + "/" + n)
+        if not isinstance(m, u.StaticMesh):
+            u.log_error("[body parts] %s didn't import" % n)
+            continue
+        m.set_material(0, wet)
+        s = m.get_editor_property("nanite_settings")          # it's drawn in first person
+        tf.put(s, "enabled", False)
+        m.set_editor_property("nanite_settings", s)
+        sub = u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+        b = sub.get_lod_build_settings(m, 0)                   # the UVs are centimetres, not 0-1: half floats would show
+        tf.put(b, "use_full_precision_u_vs", True)
+        tf.put(b, "recompute_normals", False)
+        sub.set_lod_build_settings(m, 0, b)
+        eal.save_loaded_asset(m)
+        q = m.get_bounding_box()
+        log("%s: x %.1f..%.1f  y %.1f..%.1f  z %.1f..%.1f cm, %d UV sets" % (n, q.min.x, q.max.x, q.min.y, q.max.y, q.min.z, q.max.z, sub.get_num_uv_channels(m, 0)))
+
+
 if __name__ == "__main__":
-    {"export": export, "import": bring_in, "looks": looks, "skins": skins}[sys.argv[1] if len(sys.argv) > 1 else "import"]()
+    {"forms": forms, "export": export, "import": bring_in, "looks": looks, "skins": skins}[sys.argv[1] if len(sys.argv) > 1 else "import"]()

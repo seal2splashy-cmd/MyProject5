@@ -657,6 +657,12 @@ public:
 
 	/** What's drawn (null when this component draws itself). */
 	UAHArmsSkinComponent* GetSkin() const { return Skin; }
+	/** The left forearm and its fingers go on past where they should stop (0-1, AHArmForm.h). */
+	void SetLonger(float Alpha) { LongerWanted = Alpha; }
+	UPROPERTY(EditAnywhere, Category = "Arms|Longer")
+	float LongerForearm = 0.46f;
+	UPROPERTY(EditAnywhere, Category = "Arms|Longer")
+	float LongerFingers = 0.38f;
 
 	/** Draw the arms with the body's own muscle and skin correctives (AHArmsSkin.h). Off, or if the body has none:
 	 *  the older hand-made version (helper joints and flesh pads below). */
@@ -764,6 +770,10 @@ private:
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left
+	float LongerWanted = 0.f, LongerNow = 0.f;
+	FArmRig ShortArm;               // the left one as it was measured
+	bool bShortKept = false;
+	void Lengthen();
 	FHandTarget Out[2], From[2];
 	float Blend[2] = { 1.f, 1.f };
 	int32 Source[2] = { -1, -1 };   // -1 unset, 0 idle, 1 melee, 2 gun, 3 holding somebody

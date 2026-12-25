@@ -39,6 +39,9 @@
 - AAHTeke (AHTeke) - AEnemy, blind, hunts by sound; own small state machine (EAHTekeMood) run from all four state handlers; no
   animations: UPoseableMeshComponent posed every frame (planted hands -> arm IK -> back), Verlet spine/gut/hair. Only
   Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git
+- UAHArmFormComponent (AHArmForm) - what your left arm grows back as (EAHArmForm: Normal, Long, Spike, Club): unlocked + last thing eaten (EAHMeat, AEnemy::GetMeat).
+  Long: UOperatorArmsComponent::Lengthen. Spike/Club: UAHLimbsComponent::PlaceTool puts SM_AH_Arm_* on the stump (mirrors too), V = Strike(), damage goes through a hidden
+  AMeleeBoneArm. Meshes: Tools/build_arm_forms.py -> build_arm_forms_blender.py -> Assets/ArmForms -> body_parts_ue59.py forms. Test: ah.Arm, ah.Eat, ah.UnlockArm
 - AAHLeftover (AHLeftover) - AEnemy, a severed arm that crawls: feels you through the floor (FeelRange: still/creeping/walking/running), plays dead till you look
   away, runs on its fingers, leaps for the throat or takes an ankle and climbs, waits on ceilings (bOverhead), three or more tie into a knot. Cuts and bullets only
   put it down for a while; Crush() ends it: UAHStampComponent (your heel, F, shows your own leg), UGrappleComponent's fist (V, hold LMB), a door that's really

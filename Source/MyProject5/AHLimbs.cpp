@@ -18,6 +18,10 @@
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "PhysicsEngine/PhysicsAsset.h"
+#include "ReferenceSkeleton.h"
+#include "Misc/PackageName.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 
 namespace
 {
@@ -378,6 +382,11 @@ void UAHLimbsComponent::DropBud(EAHLimb L)
         Buds[i] = nullptr;
         BudRaw[i] = nullptr;
     }
+    if (Tools[i])
+    {
+        Tools[i]->DestroyComponent();
+        Tools[i] = nullptr;
+    }
 }
 
 bool UAHLimbsComponent::WillGrow(EAHLimb L) const
@@ -395,6 +404,12 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
     {
         return;
     }
+    const bool bBone = AHArmForm::IsBone(P.Form);
+    if (bBone && P.Grown >= 1.f)
+    {
+        PlaceTool(L);           // that's what it is now
+        return;
+    }
     if (P.Grown <= 0.f && Reserve >= 0.f && RegrowRate > 0.f)
     {
         Reserve = FMath::Max(0.f, Reserve - AHLimbs::Costs(L));
@@ -402,6 +417,11 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
     }
     P.Grown = FMath::Min(1.f, P.Grown + DeltaTime * RegrowRate / FMath::Max(RegrowSeconds, 0.1f));
     PlaceBud(L);
+    if (bBone)
+    {
+        if (P.Grown >= 1.f) Finished.Add(L);
+        return;
+    }
     if (P.Grown >= 1.f)
     {
         DropBud(L);
@@ -420,6 +440,11 @@ void UAHLimbsComponent::PlaceBud(EAHLimb L)
     USkinnedMeshComponent* Body = Mesh.Get();
     USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
     FVector Point, Dir;
+    if (AHArmForm::IsBone(P.Form))
+    {
+        PlaceTool(L);
+        return;
+    }
     if (!Parts || !GetStump(L, Point, Dir))
     {
         return;
@@ -473,6 +498,76 @@ void UAHLimbsComponent::PlaceBud(EAHLimb L)
     }
 }
 
+void UAHLimbsComponent::SetForm(EAHLimb L, EAHArmForm Form)
+{
+    FPiece& P = Pieces[static_cast<int32>(L)];
+    if (P.bGone && P.Grown <= 0.f && AHLimbs::IsArm(L)) P.Form = Form;
+}
+
+void UAHLimbsComponent::Finish(EAHLimb L)
+{
+    FPiece& P = Pieces[static_cast<int32>(L)];
+    if (P.bGone)
+    {
+        P.Since = FMath::Max(P.Since, RegrowDelay + 0.1f);
+        P.Grown = 0.999f;
+    }
+}
+
+/** Bone doesn't need a pose: it's stuck to the forearm where that ends (Tools/build_arm_forms.py made it to fit there). */
+void UAHLimbsComponent::PlaceTool(EAHLimb L)
+{
+    const int32 i = static_cast<int32>(L);
+    const FPiece& P = Pieces[i];
+    USkinnedMeshComponent* Body = Mesh.Get();
+    USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
+    if (!Parts || !AHLimbs::IsArm(L))
+    {
+        return;
+    }
+    if (!Tools[i])
+    {
+        const FString Path = FString(TEXT("/Game/AnomalyHunter/Characters/Parts/SM_AH_Arm_")) + (P.Form == EAHArmForm::Club ? TEXT("Club") : TEXT("Spike"));
+        UStaticMesh* Bone = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path))) : nullptr;
+        if (!Bone)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[Limbs] %s hasn't been imported (Tools/body_parts_ue59.py forms)"), *Path);
+            return;
+        }
+        UStaticMeshComponent* Tool = NewObject<UStaticMeshComponent>(GetOwner(), NAME_None, RF_Transient);
+        Tool->SetStaticMesh(Bone);
+        Tool->SetupAttachment(Body, FName(Cuts[i].Above));
+        Tool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Tool->SetCanEverAffectNavigation(false);
+        Tool->SetOnlyOwnerSee(Body->bOnlyOwnerSee);
+        Tool->SetVisibleInSceneCaptureOnly(Body->bVisibleInSceneCaptureOnly);
+        Tool->SetFirstPersonPrimitiveType(Body->FirstPersonPrimitiveType);
+        Tool->LightingChannels = Body->LightingChannels;
+        Tool->CastShadow = Body->CastShadow;
+        Tool->SetBoundsScale(2.f);
+        Tool->RegisterComponent();
+        Tools[i] = Tool;
+        if (!Leader.IsValid()) AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, Tool->GetComponentLocation(), 0.6f, 900.f);
+    }
+    // the frame it was made in: down the forearm, the thumb's side, the back of the arm
+    const FReferenceSkeleton& Ref = Parts->GetRefSkeleton();
+    const FString S = AHLimbs::IsLeft(L) ? TEXT("_l") : TEXT("_r");
+    auto At = [&](const FString& Name)
+    {
+        FTransform T = FTransform::Identity;
+        for (int32 b = Ref.FindBoneIndex(FName(*(Name + S))); b != INDEX_NONE; b = Ref.GetParentIndex(b)) T = T * Ref.GetRefBonePose()[b];
+        return T;
+    };
+    const FTransform Elbow = At(TEXT("lowerarm")), Hand = At(TEXT("hand"));
+    const FVector X = (Hand.GetLocation() - Elbow.GetLocation()).GetSafeNormal();
+    const FVector Y = FVector::VectorPlaneProject(At(TEXT("index_01")).GetLocation() - At(TEXT("pinky_01")).GetLocation(), X).GetSafeNormal();
+    const FTransform Made(FRotationMatrix::MakeFromXY(X, Y).ToQuat(), FMath::Lerp(Elbow.GetLocation(), Hand.GetLocation(), static_cast<double>(Cuts[i].Along)));
+    // it comes out thin and long, and thickens; and it shoves its way out in jumps
+    const float Jump = 0.03f * FMath::Max(0.f, FMath::Sin(P.Since * 5.1f)) * (1.f - P.Grown), G = FMath::Clamp(P.Grown + Jump, 0.02f, 1.f);
+    const FVector Size(FMath::Lerp(0.10f, 1.f, FMath::Pow(G, 0.75f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)));
+    Tools[i]->SetRelativeTransform(FTransform(FQuat::Identity, FVector::ZeroVector, Size) * Made.GetRelativeTransform(Elbow));
+}
+
 void UAHLimbsComponent::Follow(const UAHLimbsComponent* Other)
 {
     Leader = Other;
@@ -501,7 +596,7 @@ void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
     {
         for (int32 i = 0; i < AHNumLimbs; ++i)
         {
-            const bool bChanged = Pieces[i].bGone != Other->Pieces[i].bGone;
+            const bool bChanged = Pieces[i].bGone != Other->Pieces[i].bGone || Pieces[i].Form != Other->Pieces[i].Form;
             const bool bBare = Pieces[i].bBare || Other->Pieces[i].bBare;
             Pieces[i] = Other->Pieces[i];
             Pieces[i].bBare = bBare;
@@ -732,6 +827,7 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
         Limb->Grip = Limb->Root;
     }
     Limb->SkinLook = Skin;
+    if (const AEnemy* Whose = Cast<AEnemy>(Owner)) Limb->Meat = Whose->GetMeat();
     Limb->bWhole = !bOuterGone;
     // some of them aren't finished
     Limb->GetsUpAt = FMath::FRand() < 0.4f ? FMath::FRandRange(28.f, 75.f) : -1.f;
