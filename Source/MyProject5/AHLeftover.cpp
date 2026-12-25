@@ -596,7 +596,7 @@ void AAHLeftover::Think(float DeltaTime)
         int32 Near = 0;
         for (TActorIterator<AAHLeftover> It(GetWorld()); It; ++It)
         {
-            bTaken |= *It != this && (It->Mood == EAHLeftoverMood::OnThroat || It->Mood == EAHLeftoverMood::Climbing || It->Mood == EAHLeftoverMood::Held);
+            bTaken |= *It != this && (It->Mood == EAHLeftoverMood::OnThroat || It->Mood == EAHLeftoverMood::Climbing || It->Mood == EAHLeftoverMood::Held || It->Mood == EAHLeftoverMood::Coiled || It->Mood == EAHLeftoverMood::Leaping);        // one at a time
             Near += It->Mood == EAHLeftoverMood::Crawling && FVector::Dist(It->GetActorLocation(), Me) < 340. ? 1 : 0;
         }
         // three of them, and you're not in reach yet: they'd rather come together
@@ -653,7 +653,10 @@ void AAHLeftover::Think(float DeltaTime)
             const FVector On = FMath::ClosestPointOnSegment(Me, Eye - FVector(0.f, 0.f, 75.f), Eye);
             if (FVector::Dist(On, Me) < (Mood == EAHLeftoverMood::Dropping ? 46. : 40.))
             {
-                Latch(true);
+                bool bRoom = true;
+                for (TActorIterator<AAHLeftover> It(GetWorld()); It; ++It) bRoom &= *It == this || (It->Mood != EAHLeftoverMood::OnThroat && It->Mood != EAHLeftoverMood::Climbing);
+                if (bRoom) Latch(true);
+                else Loose(false);
                 break;
             }
         }
@@ -1066,7 +1069,86 @@ void AAHLeftover::Burst(const FVector& Where, const FVector& Dir)
             Splits.Add(Piece);
             AHCut::SetGash(Body, i, &G);
         }
+        if (i < 2)
+        {
+            // and out of it comes what was inside: the end nearer the elbow points at the hand, the other one back at it
+            const double Skin = FVector::Dist(Mid, Spot.P);
+            Splinter(Mid - From * 0.4, (From + Bone * (i == 0 ? -0.72 : 0.62)).GetSafeNormal(), static_cast<float>(Skin) * 1.24f + (i == 0 ? 2.4f : 1.5f), i == 0 ? 0.74f : 0.62f);
+        }
     }
+}
+
+/** A long bone doesn't break square: a tube, and the wall of it runs up to a point on one side. */
+void AAHLeftover::Splinter(const FVector& From, const FVector& Way, float Long, float Radius)
+{
+    if (Twist[0] == INDEX_NONE || !Opening)
+    {
+        return;
+    }
+    UProceduralMeshComponent* Shard = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+    Shard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Shard->SetCanEverAffectNavigation(false);
+    Shard->SetupAttachment(Body, Body->GetBoneName(Twist[0]));
+    Shard->SetRelativeTransform(FTransform(RestTurn[Twist[0]], Rest[Twist[0]]).Inverse());         // made where it was modelled
+    Shard->RegisterComponent();
+    constexpr int32 Sides = 18, Rings = 7;
+    const FVector X = FVector::CrossProduct(Way, FMath::Abs(Way.Z) < 0.9 ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), Y = FVector::CrossProduct(Way, X);
+    const float Turn = FMath::FRandRange(0.f, 2.f * UE_PI), Odd = FMath::FRandRange(0.f, 9.f);
+    TArray<FVector> V, N;
+    TArray<int32> I;
+    TArray<FVector2D> UV0, UV1, UV2;
+    TArray<FLinearColor> C;
+    auto Add = [&](const FVector& Q, const FVector& Out, float Blood, float IsBone)
+    {
+        const FVector L = Q - From;
+        V.Add(Q);
+        N.Add(Out);
+        UV0.Add(FVector2D(FVector::DotProduct(L, X), FVector::DotProduct(L, Y)));
+        UV1.Add(FVector2D(FVector::DotProduct(L, Way), 0.));
+        UV2.Add(FVector2D(FMath::FloorToFloat(Odd * 10.f), 0.));
+        C.Add(FLinearColor(Blood, IsBone, 0.5f, 1.f));
+    };
+    auto Top = [&](float A)
+    {
+        // one long point, and the steps the grain leaves on the way down from it
+        const float Lean = 0.5f + 0.5f * FMath::Cos(A - Turn);
+        const float Step = FMath::PerlinNoise1D(A * 3.1f + Odd) * 0.13f + FMath::PerlinNoise1D(A * 7.7f + Odd * 2.f) * 0.07f;
+        return Long * FMath::Clamp(0.52f + 0.48f * Lean * Lean * Lean + Step * (1.f - 0.7f * Lean), 0.3f, 1.f);
+    };
+    for (int32 r = 0; r < Rings; ++r)
+    {
+        for (int32 s = 0; s <= Sides; ++s)
+        {
+            const float A = 2.f * UE_PI * (s % Sides) / Sides, T = r < 5 ? r / 4.f : 1.f;
+            const FVector D = X * FMath::Cos(A) + Y * FMath::Sin(A);
+            // up the outside, over the edge of the wall, and down the inside to the marrow
+            const float R = Radius * (r < 5 ? 1.f + 0.05f * FMath::PerlinNoise1D(A * 2.f + T * 3.f + Odd) - 0.10f * T : r == 5 ? 0.60f : 0.50f);
+            const float H = r < 5 ? Top(A) * T : r == 5 ? Top(A) - 0.16f : FMath::Min(Top(A) - 0.5f, Long * 0.42f);
+            Add(From + D * R + Way * H, r < 5 ? D : r == 5 ? (Way + D * 0.3f).GetSafeNormal() : (Way * 0.4f - D).GetSafeNormal(), FMath::Lerp(0.85f, 0.22f, T) + (r > 5 ? 0.35f : 0.f), r < 6 ? 1.f : 0.5f);
+        }
+    }
+    const int32 Mid = V.Num();
+    Add(From + Way * (Long * 0.40f), Way, 0.7f, 0.5f);
+    auto Tri = [&](int32 a, int32 b, int32 c)
+    {
+        // the engine draws the side they go round clockwise on
+        const FVector Face = FVector::CrossProduct(V[c] - V[a], V[b] - V[a]);
+        if (FVector::DotProduct(Face, N[a] + N[b] + N[c]) >= 0.) I.Append({ a, b, c });
+        else I.Append({ a, c, b });
+    };
+    for (int32 s = 0; s < Sides; ++s)
+    {
+        for (int32 r = 0; r + 1 < Rings; ++r)
+        {
+            const int32 a = r * (Sides + 1) + s, b = a + Sides + 1;
+            Tri(a, a + 1, b + 1);
+            Tri(a, b + 1, b);
+        }
+        Tri((Rings - 1) * (Sides + 1) + s, (Rings - 1) * (Sides + 1) + s + 1, Mid);
+    }
+    Shard->CreateMeshSection_LinearColor(0, V, I, N, UV0, UV1, UV2, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false, false);
+    Shard->SetMaterial(0, Opening->GetMaterial(0));
+    Shards.Add(Shard);
 }
 
 // ------------------------------------------------------------------ body
@@ -1576,6 +1658,19 @@ void AAHLeftover::Animate(float Dt)
     TArray<FTransform> Is;
     Is.SetNum(Num);
     // (whatever is above the arm just stays where the arm has it: nothing of that is drawn)
+    // with nothing left in it to keep it round, it's as flat as what came down on it
+    auto Squash = [&](int32 i, float By)
+    {
+        auto Along2 = [&](const FVector& Axis) { return FMath::Abs(static_cast<float>(FVector::DotProduct(Is[i].TransformVectorNoScale(Axis), FVector::UpVector))); };
+        auto Side2 = [&](const FVector& Axis) { return FMath::Abs(static_cast<float>(FVector::DotProduct(Is[i].TransformVectorNoScale(Axis), ForeDir))); };
+        FVector S;
+        for (int32 k = 0; k < 3; ++k)
+        {
+            const FVector Axis(k == 0, k == 1, k == 2);
+            S[k] = FMath::Lerp(FMath::Lerp(1.f + 0.30f * By, 1.f - 0.48f * By, FMath::Square(Along2(Axis))), 1.f, FMath::Square(Side2(Axis)));
+        }
+        Is[i].SetScale3D(S);
+    };
     const FQuat Above = QA;
     const FVector AboveAt = P[BoneA];
     for (int32 i = 0; i < Num; ++i)
@@ -1596,6 +1691,14 @@ void AAHLeftover::Animate(float Dt)
             }
         }
         Is[i] = FTransform(Q[i] * RestTurn[i], P[i] - Origin);
+        if (Broken > 0.f)
+        {
+            for (int32 k = i, n = 0; k != INDEX_NONE && n < 4; k = Up[k], ++n)
+            {
+                if (k == BoneC || k == BoneA) break;
+                if (k == Twist[0] || k == Twist[1] || (k == BoneB && i != BoneB)) { Squash(i, Broken * (k == Twist[0] ? 1.f : k == Twist[1] ? 0.85f : 0.4f)); break; }
+            }
+        }
         Body->BoneSpaceTransforms[i] = Parent == INDEX_NONE ? Is[i] : Is[i].GetRelativeTransform(Is[Parent]);
     }
     Body->MarkRefreshTransformDirty();

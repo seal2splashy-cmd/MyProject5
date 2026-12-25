@@ -21,6 +21,8 @@
 
 namespace
 {
+    TAutoConsoleVariable<float> CVarGetUp(TEXT("ah.LimbsGetUp"), 0.f, TEXT("Above 0: every arm on the floor gets up after this many seconds. Below 0: none do"));
+
     // the same numbers as KIND in Tools/build_body_parts_blender.py
     struct FCut { const TCHAR* Slot; const TCHAR* Above; const TCHAR* Below; float Along; };
     const FCut Cuts[AHNumLimbs] = {
@@ -845,7 +847,6 @@ void AAHTornLimb::Tick(float DeltaTime)
         }
         NextDrip = FMath::Lerp(0.12f, 1.6f, FMath::Min(Age / 10.f, 1.f)) * FMath::FRandRange(0.7f, 1.4f);
     }
-    static TAutoConsoleVariable<float> CVarGetUp(TEXT("ah.LimbsGetUp"), 0.f, TEXT("Above 0: every arm on the floor gets up after this many seconds. Below 0: none do"));
     const float Forced = CVarGetUp.GetValueOnGameThread(), At = Forced > 0.f ? Forced : Forced < 0.f ? -1.f : GetsUpAt;
     if (At > 0.f && Age > At && CanGetUp() && Mesh->GetPhysicsLinearVelocity(Grip).SizeSquared() < 400. && AAHLeftover::Count(GetWorld()) < 7)
     {

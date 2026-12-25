@@ -2,6 +2,7 @@
 
 #include "AHStampComponent.h"
 #include "AEnemy.h"
+#include "AHFlesh.h"
 #include "AHFxComponent.h"
 #include "AHLeftover.h"
 #include "AHLimbs.h"
@@ -112,7 +113,20 @@ bool UAHStampComponent::Stamp()
         Leg->RegisterComponent();
         if (Leg->Wear())
         {
-            AHLimbs::ShowLimb(Leg, EAHLimb::ThighR, false, false, true);
+            // the whole of the leg from the hip down: cut there, like anybody else's (AHFlesh.h)
+            const FAHFlesh* Flesh = FAHFlesh::Get();
+            if (Flesh && AHCut::CanCut(Leg))
+            {
+                const FVector Hip = Flesh->OnLimb(EAHRegion::LegR, 0.03f);
+                FAHCut Off;
+                Off.N = Flesh->LimbDir(EAHRegion::LegR, Hip);
+                Off.D = static_cast<float>(FVector::DotProduct(Off.N, Hip));
+                AHCut::SetOnly(Leg, EAHRegion::LegR, Off);
+            }
+            else
+            {
+                AHLimbs::ShowLimb(Leg, EAHLimb::ThighR, false, false, true);
+            }
         }
         else
         {

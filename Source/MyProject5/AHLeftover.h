@@ -184,6 +184,10 @@ private:
     TObjectPtr<UAHFleshPiece> Opening;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UAHFleshPiece>> Splits;
+    /** Both bones of the forearm, on the outside. */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UProceduralMeshComponent>> Shards;
+    void Splinter(const FVector& From, const FVector& Way, float Long, float Radius);
     TWeakObjectPtr<AAHTornLimb> Was;
 
     TArray<FVector> Rest;                   // as modelled

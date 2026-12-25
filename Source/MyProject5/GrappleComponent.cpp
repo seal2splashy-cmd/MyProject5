@@ -1132,8 +1132,8 @@ void UGrappleComponent::TickFist(float Dt)
 		return;
 	}
 	FistTime += bPulling ? 0.f : Dt;
-	const bool bSqueezing = bPulling && Pawn->GetStamina() > 1.f;
-	const float Fresh = FMath::Lerp(0.55f, 1.f, Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f));
+	const bool bSqueezing = bPulling;
+	const float Fresh = FMath::Lerp(0.4f, 1.f, Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f));
 	Squeeze = FMath::Clamp(Squeeze + Dt * (bSqueezing ? Fresh / FMath::Max(CrushSeconds, 0.1f) : -0.7f), 0.f, 1.f);
 	const FTransform View = Cam->GetComponentTransform();
 	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
