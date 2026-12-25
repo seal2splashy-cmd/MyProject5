@@ -37,9 +37,12 @@ MESH = dict(table="OperatingTable", lamp="SurgicalLamp", trolley="InstrumentTrol
             syringe="Syringe", anaesthesia="AnaesthesiaMachine", lightbox="XRayLightBox", lightbox_dead="XRayLightBox_Dead", board="SwabBoard", services="WallServices", skirting="CovedSkirting",
             debris_a="CeilingDebris_A", debris_b="CeilingDebris_B", debris_c="CeilingDebris_C", ceiling_theatre="Ceiling_Theatre", ceiling_scrub="Ceiling_Scrub", ceiling_ward="Ceiling_Ward",
             strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", ceiling_corridor="Ceiling_Corridor", blastdoor="BlastDoor", blastframe="BlastDoorFrame", blastpanel="BlastPanel", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
-            tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain")
-NO_COLLISION = ("debris", "strip", "mirror", "skirting", "strap_floor", "board", "lightbox", "syringe")
-NOT_NANITE = ("BlastDoor", "SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
+            tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain",
+            casing="DoorCasing", casing_deep="DoorCasing_Deep", bath="Bath", basin="Washbasin", silver="WashMirror", silver_broken="WashMirror_Broken", dewar="Dewar", dewar_open="Dewar_Open", specimens="SpecimenRack", bench="LabBench", xray_table="XRayTable", booth="XRayBooth",
+            desk="NursesDesk", chairs="WaitingChairs", chair="StackingChair", chair_down="StackingChair_Down", television="WardTelevision", speaker="PagingHorn", low_table="LowTable", lift="LiftDoors", stairgate="StairGate", fusebox="FuseBox", ceiling_day="Ceiling_Day", ceiling_wash="Ceiling_Wash",
+            sign_wash="Sign_Washroom", sign_bank="Sign_TissueBank", sign_xray="Sign_XRay", sign_day="Sign_DayRoom", sign_lift="Sign_Lift", sign_ward="Sign_Ward", sign_cold="Sign_ColdStore")
+NO_COLLISION = ("debris", "strip", "mirror", "skirting", "strap_floor", "board", "lightbox", "syringe", "sign_", "silver", "speaker")
+NOT_NANITE = ("BlastDoor", "SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe", "SpecimenRack", "LabBench", "XRayTable", "XRayBooth", "WardTelevision", "WashMirror", "WashMirror_Broken")     # they have glass, which Nanite can't draw
 
 # slot: colour (linear), metal, roughness, grime, runs, dirt near the floor, rust, film colour, pits
 LOOKS = dict(
@@ -51,6 +54,7 @@ LOOKS = dict(
     red=((.30, .02, .015), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2), yellow=((.42, .27, .03), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2), purple=((.12, .05, .16), 0, .4, .6, .3, 0, 0, (.085, .070, .048), .2),
     meat=((.155, .028, .020), 0, .20, .15, 0, 0, 0, (.060, .012, .009), .55), bagblood=((.050, .0032, .0030), 0, .11, .35, .1, 0, 0, (.10, .085, .055), .05), paper=((.50, .44, .31), 0, .86, 1, .7, 0, 0, (.12, .085, .045), .25),
     gauze=((.58, .55, .47), 0, .95, .9, .3, 0, 0, (.12, .085, .050), .9), brass=((.62, .42, .15), 1, .28, .8, .2, 0, 0, (.085, .060, .030), .15), tinplate=((.50, .50, .48), 1, .30, .8, .3, 0, 1, (.085, .070, .048), .2),
+    silver=((.80, .83, .81), 1, .025, .42, .35, 0, 0, (.085, .078, .058), 0),
     bulb=((.70, .68, .60), 0, .2, .5, 0, 0, 0, (.085, .070, .048), 0), tile=((.44, .51, .43), 0, .13, .8, .62, .75, 0, (.150, .122, .080), .10), grout=((.16, .14, .11), 0, .95, 1, 1, .8, 0, (.050, .040, .024), .9),
     plaster=((.38, .39, .32), 0, .88, 1, 1, .4, 0, (.085, .068, .044), .8), floor=((.20, .165, .13), 0, .26, 1, .5, 0, 0, (.050, .041, .028), .18))
 # pictures and things that glow: texture, glow (nits), how much of it is paint, roughness, tint
@@ -400,9 +404,9 @@ def level():
         if p == "lamp":
             return ("AH_OpeningLamp",)
         if p == "strip":
-            return ("Bad_Mirror",)
+            return ("Bad_Mirror",) if y < 6. else ("Bad_Wash",) if x < 36. else ()
         if p == "ceilinglight":
-            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5)):
+            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
                 if math.hypot(x - lx, y - ly) < .1:
                     return (tag,)
         return ()
@@ -429,7 +433,7 @@ def level():
             c.set_collision_profile_name("NoCollision")
         n += 1
 
-    for k, (t, x, y, z, face, turn, w, l) in enumerate(Y.theatre_decals() + Y.scrub_decals() + Y.ward_decals() + Y.corridor_decals() + Y.cold_decals()):
+    for k, (t, x, y, z, face, turn, w, l) in enumerate(Y.theatre_decals() + Y.scrub_decals() + Y.ward_decals() + Y.corridor_decals() + Y.cold_decals() + Y.back_decals()):
         mi = eal.load_asset(DST + "/Materials/MI_AH_HospDecal_" + t)
         # a decal looks along its own x; its picture's right is its z
         if face == "up":
@@ -481,6 +485,20 @@ def level():
 
     light(*RECT, (34.6, 4.5, 3.12), "StoreTube", 40., 5600, tags=("Bad_Store",), aim=(34.6, 4.501, 0), atten=700., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)          # nearly gone
 
+    # ---- the back of the floor
+    tube = dict(barn_door_length=0., volumetric_scattering_intensity=1.5)
+    light(*RECT, (17.5, 7.2, 3.12), "BackTubeWest", 120., 6200, tags=("Bad_BackWest",), aim=(17.5, 7.201, 0), atten=800., source_width=50., source_height=110., **tube)
+    light(*RECT, (29.5, 7.2, 3.12), "BackTubeEast", 150., 5400, tags=("Bad_BackEast",), aim=(29.5, 7.201, 0), atten=850., source_width=50., source_height=110., **tube)
+    light(*RECT, (20.954, 14.246, 3.12), "DayTube", 330., 6000, tags=("Bad_Day",), aim=(20.954, 14.247, 0), atten=1100., source_width=110., source_height=50., **tube)
+    light(*RECT, (14.95, 10.4, 1.05), "DeskKeys", 5., colour=(1., .30, .06), aim=(15.6, 10.4, .8), atten=260., source_width=20., source_height=6., barn_door_length=0.)          # the tape machine's still on
+    light(*RECT, (24.64, 12.9, 3.12), "XRayTube", 130., 6400, tags=("Bad_XRay",), aim=(24.64, 12.901, 0), atten=800., source_width=110., source_height=50., **tube)
+    light(*RECT, (23.79, 8.53, 1.62), "XRayRoomGlow", 26., 5600, aim=(23.79, 11., 1.4), atten=650., source_width=88., source_height=44., barn_door_length=0.)
+    light(*RECT, (33.08, 9.9, 3.12), "BankTube", 90., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
+    light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 16., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
+    light(*RECT, (34.98, 10.25, 2.06), "WashTube", 85., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
+    light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 170., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
+    light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
+
     # the drop door, its two buttons, and what's behind it
     dc, pc, tc = (X.load_class(None, "/Script/MyProject5." + k) for k in ("AHBlastDoor", "AHBlastPanel", "AHTeke"))
     if dc and pc and tc:
@@ -496,6 +514,17 @@ def level():
     else:
         err("build the C++ first: the drop door is missing")
 
+    hinged, leaf = X.load_class(None, "/Script/MyProject5.AHDoor"), eal.load_asset(DST + "/Meshes/SM_AH_SwingDoor")
+    if hinged and leaf:                                             # the way back into the ward, bolted from the lift's side
+        door = spawn(hinged, world(*Y.SHORT_CUT), "ShortCut", yaw=-90., group="Game")
+        for k, v in (("width", 172.), ("height", 211.), ("double_door", True), ("show_frame", False), ("open_angle", 96.), ("leaf_mesh", leaf), ("locked", True), ("bolted", True)):
+            put(door, k, v, True)
+        door.set_actor_location(world(*Y.SHORT_CUT, .001), False, False)
+    husk = X.load_class(None, "/Script/MyProject5.Enemy")
+    for k, (x, y, yaw) in enumerate(((19.6, 14.9, 200.), (12.6, 9.4, 80.))):          # one watching the television, one waiting for the lift
+        if husk:
+            spawn(husk, world(x, y, 1.), "Participant_%d" % k, yaw=yaw, group="Game")
+
     for cls, loc, label, yaw in (("AHOpening", (3., 3., 0), "Opening", -8.), ("AHMirror", (8.2, 5.985, 1.56), "Mirror", 90.), ("AHBadLights", (8.2, 4., 2.5), "BadLights", 0.)):
         c = X.load_class(None, "/Script/MyProject5." + cls)
         if c:
@@ -510,13 +539,14 @@ def level():
     if c and hasattr(X.AHPickupType, "ORGAN"):                      # what there is to eat, and one bandage
         T = X.AHPickupType
         for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 9.58, 5.46, .887, 35.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 16.35, 1.75, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
-                                               (T.MAGAZINE, 29.75, 3.55, .902, 15.))):
+                                               (T.MAGAZINE, 29.75, 3.55, .902, 15.),
+                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.))):
             a = spawn(c, world(x, y, z), "Pickup_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", t)
             a.rerun_construction_scripts() if hasattr(a, "rerun_construction_scripts") else a.set_actor_location(world(x, y, z + .001), False, False)
     left = X.load_class(None, "/Script/MyProject5.AHLeftover")      # arms. One among the beds, one over the way out of the ward, two behind the drop door
     if left:
-        for k, (x, y, yaw, over) in enumerate(((14.55, .30, 200., False), (19.15, 3.0, 0., True), (30.2, 3.25, 170., False), (31.1, 2.65, 60., False))):
+        for k, (x, y, yaw, over) in enumerate(((14.55, .30, 200., False), (19.15, 3.0, 0., True), (30.2, 3.25, 170., False), (31.1, 2.65, 60., False), (33.6, 13.2, 200., False), (30.1, 9.2, 90., False), (36.9, 12.6, 270., True))):
             a = spawn(left, world(x, y, .16 if not over else 2.6), "Leftover_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("overhead", over)
             a.set_editor_property("left_arm", k % 2 == 1)
@@ -545,8 +575,8 @@ def level():
     put(s, "mega_lights", True) or put(s, "b_mega_lights", True)
     ppv.set_editor_property("settings", s)
 
-    nav = spawn(X.NavMeshBoundsVolume, world(19., 2.5, 1.5), "NavMeshBounds", group="Game")
-    nav.set_actor_scale3d(X.Vector(21., 5.5, 2.5))
+    nav = spawn(X.NavMeshBoundsVolume, world(19.4, 7., 1.5), "NavMeshBounds", group="Game")
+    nav.set_actor_scale3d(X.Vector(21., 10., 2.5))
     X.SystemLibrary.execute_console_command(X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(), "RebuildNavigation")
     les.save_current_level()
     # the nav mesh is worked out in the background: save it when it's had time
