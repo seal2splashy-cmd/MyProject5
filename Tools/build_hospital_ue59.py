@@ -537,6 +537,13 @@ def level():
             spawn(c, world(*loc), label, yaw=yaw, group="Game")
         else:
             err("build the C++ first: %s is missing" % cls)
+    c, m = X.load_class(None, "/Script/MyProject5.AHSmile"), X.load_class(None, "/Script/MyProject5.AHMirror")      # the washroom is hers. Two of its mirrors are real ones
+    if c and m:
+        for k, (x, y, yaw) in enumerate(((38.893, 11.75, 180.), (34.947, 9.75, 0.))):          # one over the shelf with the fuse, one by the door
+            a = spawn(m, world(x, y, 1.5), "WashMirror_%d" % k, yaw=yaw, group="Game")
+            for n, v in (("glass_size", X.Vector2D(60., 80.)), ("sharpness", 1024), ("works_within", 340.), ("look_closer", False)):
+                a.set_editor_property(n, v)
+        spawn(c, world(36.92, 11.4, .9), "SmilingWoman", yaw=90., group="Game")
     c = X.load_class(None, "/Script/MyProject5.AHPickup")          # somebody's torch, dropped on the way out, pointing into the ward
     if c and hasattr(X.AHPickupType, "TORCH"):
         t = spawn(c, world(9.55, 2.62, .005), "DroppedTorch", yaw=-9., group="Game")

@@ -58,6 +58,9 @@ public:
     /** Only works with the player this close (cm). */
     UPROPERTY(EditAnywhere, Category = "Mirror")
     float WorksWithin = 450.f;
+    /** You can lean in and look. */
+    UPROPERTY(EditAnywhere, Category = "Mirror")
+    bool bLookCloser = true;
 
     /** /Game/AnomalyHunter/Hospital/M_AH_Mirror: Reflection (texture), Centre, Right and Up (vectors), glass size. */
     UPROPERTY(EditAnywhere, Category = "Mirror")
@@ -133,6 +136,7 @@ private:
     bool bHasScreamed = false;
     bool bTorn = false;                 // the sound of it, once
     float Jaw = 0.f, Tear = 0.f;        // the head's two shapes
+    float Yours = 0.f;                  // what you've done to it yourself (AHSmile.h)
 
     UPROPERTY(VisibleAnywhere, Category = "Mirror")
     TObjectPtr<UAHLimbsComponent> Limbs;

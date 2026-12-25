@@ -1097,13 +1097,165 @@ void AMyFPSPawn::SnapBone()
     LastHurt = GetWorld()->GetTimeSeconds();
 }
 
+// ------------------------------------------------------------------ the smiling woman
+
+void AMyFPSPawn::Hear(const FString& Line, float Seconds)
+{
+    if (!Line.IsEmpty())
+    {
+        Heard = Line;
+        HeardAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+        HeardFor = Seconds;
+    }
+}
+
+void AMyFPSPawn::Suggest(const FString& Line, float Seconds)
+{
+    Suggestion = Line;
+    SuggestedAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+    SuggestedFor = Seconds;
+}
+
+const FString& AMyFPSPawn::GetHeard(float& OutAlpha) const
+{
+    const float Age = static_cast<float>(GetWorld()->GetTimeSeconds()) - HeardAt;
+    OutAlpha = FMath::Clamp(Age / 0.25f, 0.f, 1.f) * FMath::Clamp((HeardFor - Age) / 0.7f, 0.f, 1.f);
+    return Heard;
+}
+
+const FString& AMyFPSPawn::GetSuggestion(float& OutAlpha) const
+{
+    const float Age = static_cast<float>(GetWorld()->GetTimeSeconds()) - SuggestedAt;
+    OutAlpha = FMath::Clamp(Age / 0.8f, 0.f, 1.f) * FMath::Clamp((SuggestedFor - Age) / 0.6f, 0.f, 1.f);
+    return Suggestion;
+}
+
+void AMyFPSPawn::ListenToHead(bool bListen)
+{
+    bListening = bListen;
+    HeadAnswer = 0;
+    Nodding = Shaking = FHeadTurn();
+    if (!bListen)
+    {
+        SuggestedFor = FMath::Min(SuggestedFor, static_cast<float>(GetWorld()->GetTimeSeconds()) - SuggestedAt + 0.5f);
+    }
+}
+
+void AMyFPSPawn::UpdateHead(float DeltaTime)
+{
+    if (!bListening || HeadAnswer != 0)
+    {
+        return;
+    }
+    const FRotator View = GetControlRotation();
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    // down and up again, or side to side: count the times you turn back, if they come quickly enough
+    auto Follow = [Now](FHeadTurn& H, double X, double Least)
+    {
+        if (H.Way == 0)
+        {
+            if (H.Turns == 0 && H.Last < 0.f) { H.Edge = X; H.Last = 0.f; }
+            if (FMath::Abs(X - H.Edge) > Least) { H.Way = X > H.Edge ? 1 : -1; H.Edge = X; H.Last = Now; }
+            return;
+        }
+        H.Edge = H.Way > 0 ? FMath::Max(H.Edge, X) : FMath::Min(H.Edge, X);
+        if ((H.Edge - X) * H.Way > Least)
+        {
+            H.Way = -H.Way;
+            H.Edge = X;
+            H.Turns = Now - H.Last < 0.9f ? H.Turns + 1 : 1;
+            H.Last = Now;
+        }
+        else if (Now - H.Last > 1.1f)
+        {
+            H.Turns = 0;
+        }
+    };
+    static double Yaw = 0.0;
+    Yaw += FMath::FindDeltaAngleDegrees(FRotator::NormalizeAxis(Yaw), View.Yaw);        // unwound, so it doesn't jump at 180
+    Follow(Nodding, FRotator::NormalizeAxis(View.Pitch), 3.0);
+    Follow(Shaking, Yaw, 4.0);
+    if (Nodding.Turns >= 3 && Nodding.Turns > Shaking.Turns) HeadAnswer = 1;
+    else if (Shaking.Turns >= 3 && Shaking.Turns > Nodding.Turns) HeadAnswer = -1;
+}
+
+void AMyFPSPawn::OfferMouth(AActor* To)
+{
+    MouthFor = To;
+    MouthOffered = static_cast<float>(GetWorld()->GetTimeSeconds());
+}
+
+void AMyFPSPawn::TearMouth(float HowFar)
+{
+    MouthOpen = FMath::Max(MouthOpen, HowFar);
+    const FVector At = GetPawnViewLocation() + GetEyeRotation().Vector() * 9.f - FVector(0.f, 0.f, 10.f);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+    {
+        Fx->Blood(At, GetEyeRotation().Vector() * 60.f - FVector(0.f, 0.f, 60.f), 14, 0.7f);
+        Fx->Feed(At, 160.f);
+    }
+}
+
+void AMyFPSPawn::UpdateMouth(float DeltaTime)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const bool bSomebody = MouthFor.IsValid() && Now - MouthOffered < 0.5f;
+    // it closes, but not as far as it had been
+    MouthOpen = FMath::Max(MouthOpen > 0.f ? 0.35f : 0.f, MouthOpen - DeltaTime / 240.f);
+    if (!bTearingMouth || !bSomebody || bIsDead)
+    {
+        MouthTear = bSomebody || MouthTear < 1.f ? FMath::Max(0.f, MouthTear - DeltaTime * 0.8f) : 0.f;
+        if (!bSomebody) bTearingMouth = false;
+        return;
+    }
+    const float Before = MouthTear;
+    MouthTear = FMath::Min(1.f, MouthTear + DeltaTime / 3.4f);
+    // slow going, then the corners give, first one and then the other
+    Hobble(0.25f);
+    AddViewKick(0.25f + 1.1f * MouthTear);
+    AddArmKick(FVector(FMath::FRandRange(-7.f, 3.f), FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-5.f, 4.f)) * (0.25f + MouthTear), FVector(FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-4.f, 4.f)) * (0.25f + MouthTear));
+    LastHurt = Now;
+    CurrentHealth = FMath::Max(1.f, CurrentHealth - 26.f * DeltaTime / 3.4f);
+    const FVector Lips = GetPawnViewLocation() + GetEyeRotation().Vector() * 9.f - FVector(0.f, 0.f, 10.f);
+    if (Before <= 0.f)
+    {
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Lips, 1.f, 700.f);
+        NextRip = 0.30f;
+    }
+    if (MouthTear > NextRip)
+    {
+        NextRip += 0.24f;
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Lips, 0.55f + 0.45f * MouthTear, 1500.f);
+        if (USoundBase* S = AHRealism::Best(HurtSound)) AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 0.55f + 0.4f * MouthTear, 0.84f);
+        TearMouth(MouthTear);
+        AddViewKick(6.f);
+    }
+    MouthDrip -= DeltaTime;
+    if (MouthTear > 0.3f && MouthDrip < 0.f)
+    {
+        MouthDrip = 0.09f;
+        if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(Lips, GetEyeRotation().Vector() * 25.f - FVector(0.f, 0.f, 50.f), 1, 0.6f);
+    }
+    if (MouthTear >= 1.f)
+    {
+        TearMouth(1.f);
+        bTearingMouth = false;
+    }
+}
+
 void AMyFPSPawn::OwnArmPressed()
 {
+    if (MouthFor.IsValid() && GetWorld()->GetTimeSeconds() - MouthOffered < 0.3f)
+    {
+        bTearingMouth = !bIsDead && !bInScene && !bGrabbed;
+        return;
+    }
     bTearingOwn = !bIsDead && !bInScene && !bGrabbed && (HasArm(true) || (ArmForm && ArmForm->HasBone())) && Limbs && Limbs->IsReady() && !(Grapple && Grapple->IsBusy());
 }
 
 void AMyFPSPawn::OwnArmReleased()
 {
+    bTearingMouth = false;
     bTearingOwn = false;
 }
 
@@ -1114,6 +1266,8 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
         return;
     }
     const float Now = GetWorld()->GetTimeSeconds();
+    UpdateMouth(DeltaTime);
+    UpdateHead(DeltaTime);
 
     // Your own arm. You have to mean it.
     if (bTearingOwn && (HasArm(true) || (ArmForm && ArmForm->HasBone())))

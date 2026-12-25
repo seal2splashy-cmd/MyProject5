@@ -114,6 +114,30 @@ public:
     /** 0..1 while you're pulling your own arm off. */
     float GetOwnTear01() const { return OwnTear; }
     UMeleeCombatComponent* GetMelee() const { return Melee; }
+
+    // ---- The smiling woman (AHSmile.h): what you say to her, and what you show her
+    /** Something's said to you: the words, for this long. */
+    void Hear(const FString& Line, float Seconds);
+    /** What you could do about it, small, underneath. */
+    void Suggest(const FString& Line, float Seconds);
+    const FString& GetHeard(float& OutAlpha) const;
+    const FString& GetSuggestion(float& OutAlpha) const;
+    /** Watch for a nod or a shake of the head from now on (or stop). */
+    void ListenToHead(bool bListen);
+    /** 1 = you nodded, -1 = you shook it, 0 = neither yet. */
+    int32 TakeHeadAnswer() { const int32 Was = HeadAnswer; HeadAnswer = 0; return Was; }
+    /** Call it every frame somebody's there to see: X pulls your mouth open instead of your arm off. */
+    void OfferMouth(AActor* To);
+    /** 0..1 while you're pulling it; 1 = all the way. */
+    UFUNCTION(BlueprintPure, Category = "Body")
+    float GetMouthTear01() const { return MouthTear; }
+    /** How far open it's stayed (mirrors show it). Closes slowly, and never quite. */
+    float GetMouthOpen() const { return MouthOpen; }
+    UFUNCTION(BlueprintCallable, Category = "Body")
+    void TearMouth(float HowFar);
+    /** For testing: as if X was held. */
+    UFUNCTION(BlueprintCallable, Category = "Body")
+    void PullMouth(bool bPull) { bTearingMouth = bPull; }
     /** A shove to the whole body (cm/s, horizontal). */
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
@@ -346,6 +370,17 @@ private:
     float OwnTear = 0.f;
     int32 OwnTearStage = 0;
     bool bTearingOwn = false;
+    void UpdateMouth(float DeltaTime);
+    void UpdateHead(float DeltaTime);
+    TWeakObjectPtr<AActor> MouthFor;
+    float MouthOffered = -10.f, MouthTear = 0.f, MouthOpen = 0.f, NextRip = 0.f, MouthDrip = 0.f;
+    bool bTearingMouth = false;
+    struct FHeadTurn { double Edge = 0.0; int32 Way = 0, Turns = 0; float Last = -10.f; };
+    FHeadTurn Nodding, Shaking;
+    bool bListening = false;
+    int32 HeadAnswer = 0;
+    FString Heard, Suggestion;
+    float HeardAt = -100.f, HeardFor = 0.f, SuggestedAt = -100.f, SuggestedFor = 0.f;
     void OwnArmPressed();
     void OwnArmReleased();
     void UpdateFlesh(float DeltaTime);

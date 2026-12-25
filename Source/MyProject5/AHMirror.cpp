@@ -346,6 +346,12 @@ void AAHMirror::Tick(float DeltaTime)
     if (bSeen)
     {
         PoseBody(Player);
+        const float Now = Player->GetMouthTear01() > 0.f ? FMath::Max(Player->GetMouthOpen(), Player->GetMouthTear01()) : Player->GetMouthOpen();
+        if (Leaning == ELean::No && !FMath::IsNearlyEqual(Now, Yours, 0.004f))
+        {
+            Yours = Now;
+            PushFace();
+        }
         Draw(Player, Eye);
     }
 }
@@ -354,12 +360,12 @@ void AAHMirror::Tick(float DeltaTime)
 
 FString AAHMirror::GetPrompt(const AMyFPSPawn* User) const
 {
-    return Leaning == ELean::No ? TEXT("Look closer") : FString();
+    return Leaning == ELean::No && bLookCloser ? TEXT("Look closer") : FString();
 }
 
 void AAHMirror::Interact(AMyFPSPawn* User)
 {
-    if (!User || Leaning != ELean::No || User->IsInScene() || User->IsDead())
+    if (!User || !bLookCloser || Leaning != ELean::No || User->IsInScene() || User->IsDead())
     {
         return;
     }
@@ -378,11 +384,11 @@ void AAHMirror::Interact(AMyFPSPawn* User)
 void AAHMirror::PushFace()
 {
     HeadMesh->Pull(TEXT("Scream"), Jaw);
-    HeadMesh->Pull(TEXT("Wider"), Tear);
+    HeadMesh->Pull(TEXT("Wider"), FMath::Max(Tear, Yours));
     HeadMesh->UpdateFollowerComponent();
     if (HeadBlood)
     {
-        HeadBlood->SetScalarParameterValue(TEXT("Fresh"), Tear);
+        HeadBlood->SetScalarParameterValue(TEXT("Fresh"), FMath::Max(Tear, Yours));
     }
 }
 

@@ -139,6 +139,20 @@ void AMyHUD::DrawHUD()
         {
             DrawHint(TEXT("F    ") + Prompt);
         }
+        {
+            // what she says, and what you can say back
+            float Loud = 0.f, Faint = 0.f;
+            const FString& Said = ViewPawn->GetHeard(Loud);
+            if (Loud > 0.01f && !Said.IsEmpty())
+            {
+                AHType::Draw(Canvas, Said, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.735f, 44.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Loud), AHType::EAlign::Middle);
+            }
+            const FString& Could = ViewPawn->GetSuggestion(Faint);
+            if (Faint > 0.01f && !Could.IsEmpty())
+            {
+                AHType::Draw(Canvas, Could, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.795f, 25.f, AHType::EFace::Regular, AHType::Dim.CopyWithNewOpacity(0.95f * Faint), AHType::EAlign::Middle);
+            }
+        }
         if (const UAHArmFormComponent* Arm = ViewPawn->GetArmForm())
         {
             float Alpha = 0.f;
@@ -419,6 +433,10 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
         {
             AHType::Draw(Canvas, TEXT("Nothing left to heal with"), 330.f * AHType::Scale(Canvas), Canvas->SizeY - 78.f * AHType::Scale(Canvas), 25.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.8f * BodyAlpha));
         }
+    }
+    if (Pawn->GetMouthTear01() > 0.f)
+    {
+        DrawFlesh(2, 1.f - Pawn->GetMouthTear01(), 960.f - 150.f, 920.f, 300.f, 26.f, 0.95f, 0.f, Pawn->GetMouthTear01());
     }
     if (Pawn->GetOwnTear01() > 0.f)
     {

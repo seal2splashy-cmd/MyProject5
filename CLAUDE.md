@@ -36,6 +36,9 @@
 - UGrappleComponent - on the pawn: the free left hand grabs, holds, swings, slams and throws enemies (Docs/GRAPPLE.md)
 - AHGaitData.h - GENERATED: how real people's arms, shoulders and heads move per stride (CMU mocap, Tools/mocap);
   drives camera, gun sway, shoulders and the free arm. Hand numbers from published studies (Docs/REAL_MOTION.md)
+- AAHSmile (AHSmile) - AEnemy, the smiling woman: recurring, can't be killed. Mirrors first (VisibleInSceneCaptureOnly), then asks; own
+  states (EAHSmileMood), procedural body like AAHTeke. The pawn hears a nod / head shake (ListenToHead) and X tears your own mouth
+  while she's offering (OfferMouth). `ah.Smile come|glass|yes|no|same|leave|forget`. Mesh: Tools/smile/, Tools/smile_ue59.py (not in the repo)
 - AAHTeke (AHTeke) - AEnemy, blind, hunts by sound; own small state machine (EAHTekeMood) run from all four state handlers; no
   animations: UPoseableMeshComponent posed every frame (planted hands -> arm IK -> back), Verlet spine/gut/hair. Only
   Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git

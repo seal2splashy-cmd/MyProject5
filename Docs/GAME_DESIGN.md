@@ -57,7 +57,7 @@ Our own designs. Folklore and legends are the starting point, never somebody els
 
 | | What it does | How it dies |
 |---|---|---|
-| Slit-mouthed woman | asks if she is beautiful | show her your own torn mouth |
+| The smiling woman (slit-mouthed; recurring) | asks if she is beautiful; nod or shake your head; running or hurting her makes it worse; remembers what you said | hold X at her: your own torn mouth. She's never killed, she's pleased, and leaves |
 | Teke Teke | a torso that hunts by sound | lure it under a blast door |
 | Hat Man | only there in the corner of your eye | trap it between two mirrors |
 | The Caller | replays sounds you made | lead it with its own recordings |
