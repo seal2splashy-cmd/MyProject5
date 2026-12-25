@@ -44,8 +44,9 @@ def brink(e, code, P, F):
         ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
     return code("""float s = abs(P.x), b = 0.; float4 K = 0.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) K = P.x > 0. ? Cut0 : Cut1; else if (P.z < 93.) K = P.x > 0. ? Cut2 : Cut3; else if (P.z > 136.) K = Cut4;
 float ragged = (F.a - .5) * 3.4 + (F.g - .5) * 2. + sin(P.x * 2.3 + P.y * 1.7) * .5;
-if (dot(K.xyz, K.xyz) > .5) b = max(b, smoothstep(2.6, .4, K.w - dot(P, K.xyz) + ragged));
-if (dot(From.xyz, From.xyz) > .5) b = max(b, smoothstep(2.2, .3, dot(P, From.xyz) - From.w + ragged)); return b;""", ins, 1)
+float kl = length(K.xyz), fl = length(From.xyz);
+if (kl > .5) b = max(b, smoothstep(2.6 * kl, .4, K.w - dot(P, K.xyz) / kl + ragged));
+if (fl > .5) b = max(b, smoothstep(2.2 * fl, .3, dot(P, From.xyz) / fl - From.w + ragged)); return b;""", ins, 1)
 
 
 def cutaway(e, code, P):
@@ -59,8 +60,10 @@ def cutaway(e, code, P):
 if (reg > 3.5 && P.z > 136.) reg = 4.; else if (reg > 3.5) reg = 5.;        // the neck and the head
 float r = (sin(P.x * 5.1 + P.z * 3.3) + sin(P.y * 6.7 - P.z * 4.1) + sin(dot(P, float3(11.3, -9.1, 12.7))) * .8) * .075;      // skin tears a little, however sharp it was
 float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : reg < 3.5 ? Cut3 : Cut4; float keep = 1.;
-if (reg < 4.5 && dot(K.xyz, K.xyz) > .5 && dot(P, K.xyz) - K.w > -.20 + r) keep = 0.;
-if (Only > -.5 && (abs(reg - Only) > .1 || (dot(From.xyz, From.xyz) > .5 && dot(P, From.xyz) - From.w < .20 + r))) keep = 0.;
+float jag = (sin(P.x * 1.9 + P.z * 1.1) + sin(P.y * 2.3 - P.z * 1.4 + 1.) + sin(dot(P, float3(4.1, -3.7, 3.3))) * .7 + sin(dot(P, float3(-6.3, 7.9, 5.2))) * .45) * .42;       // (how torn it is: how much longer than 1 the normal is)
+float kl = length(K.xyz), fl = length(From.xyz); K.xyz /= max(kl, .001); float3 fn = From.xyz / max(fl, .001);
+if (reg < 4.5 && kl > .5 && dot(P, K.xyz) - K.w > -.20 + r + jag * max(kl - 1., 0.)) keep = 0.;
+if (Only > -.5 && (abs(reg - Only) > .1 || (fl > .5 && dot(P, fn) - From.w < .20 + r + jag * max(fl - 1., 0.)))) keep = 0.;
 """
     for i in range(8):
         t += """[branch] if (Gash#A.w > 0.) { float3 d = P - Gash#A.xyz; float x = dot(d, Gash#C.xyz) / Gash#A.w, y = dot(d, Gash#B.xyz) + r * .45, z = dot(d, cross(Gash#C.xyz, Gash#B.xyz));
@@ -85,10 +88,50 @@ float wet = smoothstep(.95, 1.30, VC.r + A.g * .55); return lerp(c, float3(.032,
     out(code("return .8;", dict(VC=v["VC"]), 1), "OPACITY")
 
 
+MEAT = """struct Meat { uint H(int x, int y, uint s) { uint h = asuint(x) * 374761393u + asuint(y) * 668265263u + s * 1274126177u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
+float3 cells(float2 q, uint s) { int2 i = int2(floor(q)); float a = 9., b = 9.; uint w = 0u;     // how far to the edge of this one, a number of its own, how far to its middle
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { uint h = H(i.x + x, i.y + y, s); float2 c = float2(i) + float2(x, y) + .15 + .7 * float2(h & 0xffffu, h >> 16) / 65535.; float d = distance(q, c); if (d < a) { b = a; a = d; w = h; } else if (d < b) b = d; }
+  return float3((b - a) * .5, float((w >> 5) & 0xffu) / 255., a); }
+float n(float2 p) { int2 i = int2(floor(p)); float2 f = frac(p); f = f * f * (3. - 2. * f); return lerp(lerp(float(H(i.x, i.y, 1u) & 0xffffu), float(H(i.x + 1, i.y, 1u) & 0xffffu), f.x), lerp(float(H(i.x, i.y + 1, 1u) & 0xffffu), float(H(i.x + 1, i.y + 1, 1u) & 0xffffu), f.x), f.y) / 65535.; } }; Meat m;
+float2 q = A.xy; float al = B.x, kind = B.y; uint seed = (uint)round(S.x); float px = max(length(fwidth(q)), abs(fwidth(al)));
+float2 w = q + .22 * float2(sin(q.y * 1.7 + .6), sin(q.x * 1.9 + 2.1)), wl = w + .10 * float2(sin(al * .9 + q.y), sin(al * .8 + q.x * 1.3)), cr = q + al * float2(.71, .53);
+float3 be = m.cells(w / 2.35, seed); float edge = be.x * 2.35; float3 fa = m.cells(wl / .27, seed + 3u); float fe = fa.x * .27, near_ = saturate(1.35 - px / .10); float d = VC.b;
+float run = m.n(float2(al * 1.3, fa.y * 60.)), big = m.n(cr * .9 + 3.), mid = m.n(cr * 2.7), fine = m.n(cr * 9.);
+"""
+
+
 def cutflesh(e, code, noise, out):
-    """the same, for what's made to measure while you play (AHFlesh.h): where it was modelled comes in as texture coordinates"""
-    e.modelled = lambda shared=[]: shared[0] if shared else shared.append(code("return float3(A.x, A.y, B.x);", dict(A=e("TextureCoordinate", coordinate_index=0), B=e("TextureCoordinate", coordinate_index=1)))) or shared[0]
-    flesh(e, code, noise, out)
+    """What's made to measure while you play (AHMeat.cpp): muscle in its bellies, the bundles in them, fat, bone, tendons, vessels, gut and lung.
+    Everything is worked out from where a point lies across the fibres (UV0) and along them (UV1.x), so an end shows bundles and a side shows strands."""
+    v = dict(VC=e("VertexColor"), A=e("TextureCoordinate", coordinate_index=0), B=e("TextureCoordinate", coordinate_index=1), S=e("TextureCoordinate", coordinate_index=2))
+    tone = """float3 mus = lerp(float3(.080, .0052, .0042), float3(.205, .0195, .0140), saturate(be.y * .50 + fa.y * .50)) * (.72 + .50 * run);
+mus = lerp(mus, float3(.225, .062, .046), (1. - smoothstep(.0, .055, fe)) * (.10 + .42 * smoothstep(.35, .75, m.n(wl * 1.3 + 40.))) * near_);
+float sh = (1. - smoothstep(.010 + px * .4, .050 + px * .5, edge)) * smoothstep(.38, .62, m.n(q * 1.1 + 7. + al * .2)); mus *= lerp(1., .50, 1. - smoothstep(.04, .22, edge)); mus = lerp(mus, float3(.36, .215, .160), sh * .70);
+float3 lo = m.cells(cr / .34, seed + 9u); float3 fat = lerp(float3(.44, .290, .115), float3(.33, .185, .072), lo.y) * lerp(.62, 1., smoothstep(.0, .09, lo.x * .34));
+float3 rind = lerp(float3(.36, .225, .170), float3(.235, .120, .085), mid);
+float3 c = lerp(rind, fat, smoothstep(.05, .10, d)); c = lerp(c, mus, smoothstep(.18, .30, d));
+float3 sp = m.cells(cr / .13, seed + 5u); float3 bone = lerp(float3(.43, .325, .205), float3(.30, .165, .100), mid); bone = lerp(lerp(float3(.15, .018, .012), float3(.40, .225, .125), smoothstep(.02, .20, sp.x) * .75), bone, smoothstep(.70, .95, VC.g));
+c = lerp(c, bone, smoothstep(.2, .45, VC.g)); float ro = lerp(.36, .30, smoothstep(.18, .3, d)), ht = lerp(lo.x * .10, min(fe, .07) * .55 * near_ + min(edge, .12) * .15, smoothstep(.18, .30, d)); ht = lerp(ht, 0., smoothstep(.2, .45, VC.g)); ro = lerp(ro, .46, smoothstep(.2, .45, VC.g));
+float st = m.n(float2(q.x * 21. + q.y * 17., al * .7));
+if (kind > .5 && kind < 1.5) { c = lerp(float3(.47, .385, .285), float3(.30, .205, .145), st * .8); ro = .24; ht = st * .02; }
+else if (kind > 1.5 && kind < 2.5) { c = lerp(float3(.300, .092, .068), float3(.215, .045, .034), mid); ro = .22; ht = 0.; }
+else if (kind > 2.5 && kind < 3.5) { c = lerp(float3(.365, .255, .190), float3(.235, .110, .085), st * .7); ro = .26; ht = st * .01; }
+else if (kind > 3.5 && kind < 4.5) { float vein = 1. - smoothstep(.012, .050, abs(m.n(cr * 1.15 + 20.) - .5)); c = lerp(float3(.400, .215, .165), float3(.290, .125, .100), big); c = lerp(c, float3(.115, .014, .016), vein * .65); c = lerp(c, float3(.36, .25, .12), smoothstep(.62, .85, mid) * .35); ro = .15; ht = mid * .03; }
+else if (kind > 4.5) { float3 lu = m.cells(cr / .55, seed + 2u); c = lerp(float3(.330, .135, .125), float3(.165, .050, .055), lu.y); c = lerp(c, float3(.055, .020, .028), (1. - smoothstep(0., .05, lu.x * .55)) * .8); ro = .20; ht = lu.x * .06; }
+float b = VC.r + .10 + ((big - .5) * .85 + (mid - .5) * .45 + (fine - .5) * .20) * (kind > 3.5 ? .55 : 1.); float film = smoothstep(.12, .55, b), wet = smoothstep(.50, .88, b);
+c = lerp(c, c * float3(.60, .165, .135) + float3(.012, .0, .0), film * .85); c = lerp(c, float3(.038, .0021, .0016), wet * .90); ro = lerp(ro, lerp(.16, .065, wet), max(film * .6, wet)); ht *= 1. - .8 * wet; ht += wet * .012;
+"""
+    al = code(MEAT + tone + "return float4(c, ro);", v, 4)
+    for prop, ch in (("BASE_COLOR", "rgb"), ("ROUGHNESS", "a")):
+        q = e("ComponentMask", **{c: c in ch for c in "rgba"})
+        u.MaterialEditingLibrary.connect_material_expressions(al, "", q, "")
+        out(q, prop)
+    # the bumps, from how high it is on the screen's own grid: there are no tangents on a mesh made while you play
+    out(code(MEAT + tone + """float3 n = normalize(N), dx = ddx(WP), dy = ddy(WP); float hx = ddx(ht), hy = ddy(ht); float3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
+float3 g = sign(det) * (hx * r1 + hy * r2); return normalize(abs(det) * n - g * saturate(1.3 - px / .075) * 1.15);""", dict(v, WP=e("WorldPosition"), N=e("VertexNormalWS"))), "NORMAL")
+    out(code("float bone = smoothstep(.2, .45, VC.g); float3 c = lerp(float3(.30, .030, .018), float3(.24, .14, .08), bone); if (B.y > 3.5) c = float3(.24, .06, .045); return c * (1. - .75 * VC.r);", dict(VC=v["VC"], B=v["B"])), "SUBSURFACE_COLOR")
+    out(code("return .78;", dict(VC=v["VC"]), 1), "OPACITY")
+    out(code("return lerp(1., .62, smoothstep(.55, .95, VC.b));", dict(VC=v["VC"]), 1), "AMBIENT_OCCLUSION")
 
 
 # ...and on the trousers: R blood, G dirt, B the folds (0 in one, 1 on top of one)
@@ -207,7 +250,7 @@ if (D#.x > .05) { float gx = cos(C#.w), gy = sin(C#.w), dn = x * gx + y0 * gy, s
 
 def drop(e, code, noise, out):
     v = dict(A=noise((.05, .05)))
-    out(code("return float3(.042, .0019, .0014) * (.9 + .2 * A.r);", v), "BASE_COLOR")
+    out(code("return float3(.115, .0042, .0030) * (.9 + .2 * A.r);", v), "BASE_COLOR")
     out(code("return .07;", v, 1), "ROUGHNESS")
     out(code("return .6;", v, 1), "SPECULAR")
 
@@ -217,9 +260,9 @@ def looks():
         eal.make_directory(DST)
     L = dict(flesh=tf.material("M_AH_LimbFlesh", flesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE),
              cloth=tf.material("M_AH_Trousers", cloth, two_sided=True, blend_mode=u.BlendMode.BLEND_MASKED))
-    tf.material("M_AH_CutFlesh", cutflesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE)
+    tf.material("M_AH_CutFlesh", cutflesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE, tangent_space_normal=False)
     tf.material("M_AH_RawFlesh", raw, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    tf.material("M_AH_BloodDrop", drop)
+    tf.material("M_AH_BloodDrop", drop, two_sided=True)
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"
     grime = tf.material("M_AH_BloodGrime", filth, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.instance("MI_AH_BloodGrime", grime)
@@ -271,8 +314,15 @@ def skins(fresh=True):
         if not isinstance(p, u.MaterialInstanceConstant):
             return None
         up = ours(p.get_editor_property("parent"))
-        if not up or path.startswith("/Game/"):
-            return p if up else None
+        if not up:
+            return None
+        if path.startswith("/Game/"):
+            if p.get_editor_property("parent") != up:          # one of our own copies, still where making the skin anew left it
+                mel.set_material_instance_parent(p, up)
+                mel.update_material_instance(p)
+                eal.save_loaded_asset(p)
+                log("skin: %s back under %s" % (p.get_name(), up.get_name()))
+            return p
         copy = "%s/%s_Cut" % (here, p.get_name())
         c = eal.load_asset(copy) if eal.does_asset_exist(copy) else eal.duplicate_asset(path, copy)
         if c.get_editor_property("parent") != up:
