@@ -28,6 +28,26 @@ elbow is asked for more than a person's can do anywhere along it, with the blow 
 `motion.py` plays them through the same springs and counts the frames over the limits (0 for every weapon); `swing.py`
 draws them from the eye.
 
+## Hitting somebody
+
+The capsule round an enemy doesn't count: blows and bullets go for the shapes of its body (`AEnemy::SeePastCapsules`, `HasBodyShapes`), and parts
+that are gone aren't there to hit (`IsFleshThere`). Anything without body shapes (Teke Teke) is still hit on its capsule.
+
+- **Aim** (`TakeAim`, `SteerSwing`): as the strike starts, the arm, leg, head or chest under the crosshair (or nearest to it, up to 22 cm off) within
+  `SwingReach` becomes what the swing is for. The hand's path moves by up to `SwingSteer` (30 cm; 21 forwards) so the edge passes through it, following it
+  if it moves, and if it's too far away you step in. Set `SwingSteer` to 0 for no help at all.
+- **The whole edge** is swept against bodies (`SweepFlesh`, a capsule along the blade, `FleshRadius` thick). It used to be four points 15 cm apart, and
+  an arm fits between them.
+- Damage comes from how fast the edge is moving, not only how straight it goes in: a blade drawn across somebody opens them (at least 72%), something blunt
+  slides off (45%).
+
+## Cutting
+
+A blade is a plane: along the edge, and the way it's moving (`AEnemy::Slice`). Where that meets the skin a gash opens there and at that angle, `BladeDepth` cm
+deep for each point of damage times the weapon's `Sever`, with fat, muscle and bone inside it. Another blow into the same cut (within 4.5 cm, much the
+same angle) deepens it; cuts round the same place add up. Three quarters of the way through, the limb comes off along that plane (AHFlesh.h). A machete takes
+an arm in one or two and a leg in two or three; the fire axe mostly in one. Cuts draw shut in about 45 seconds.
+
 ## Hands
 
 A handle runs **diagonally** across the palm (`MeleePalmDiagonal`, 26-42 degrees), and each frame `AHErgo` picks how each hand sits round

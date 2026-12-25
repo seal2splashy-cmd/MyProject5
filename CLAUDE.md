@@ -98,6 +98,10 @@
   SKM_AH_BodyParts; a piece is a set of material slots. AEnemyLimbs.cpp: TakeLimb, Chop (blades), DragAlong (no legs: rolls over and crawls).
   GrappleComponent: hold LMB while holding an arm or leg to pull it off, carry, throw, eat. The pawn: LoseArm, Food, healing by itself
   Tools/build_body_parts_blender.py + Tools/body_parts_ue59.py (export | import | looks). MetaHuman bodies: no FBX in the repo.
+- AHFlesh (FAHFlesh, UAHFleshPiece, AHCut) - exact cuts: a CPU copy of the body mesh as it was modelled (rays, outlines through a limb), flesh/bone built
+  to measure on UProceduralMeshComponents (stumps, open gashes), and the material params Cut0-3 / Gash0-7 / Only / From that clip skin, clothes and dirt
+  (Tools/body_parts_ue59.py cutaway(); its `skins` gives the MetaHuman bodies the project's masked copy of the skin material, M_AH_SkinCut).
+  AEnemy::Slice -> UAHWoundsComponent::Slash (deepens a cut, says when it's through) -> AEnemy::FinishCut -> UAHLimbsComponent::Lose(cut)
 - AHWounds (UAHWoundsComponent) - up to 8 cuts/holes/bruises per body, kept in the body's modelled space and drawn by the overlay M_AH_BloodGrime
   (wounds() in Tools/body_parts_ue59.py); they run, dry and close. AEnemy::Mark decides what a blow leaves; Claw() marks your forearms.
   Tools/skin_bake/preview runs that shader offline on the baked body, to tune it without the editor

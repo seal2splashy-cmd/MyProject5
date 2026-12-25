@@ -207,7 +207,7 @@ private:
     TObjectPtr<UAHLimbMeshComponent> Mesh;
 
     UPROPERTY(Transient)
-    TObjectPtr<UAHFleshPiece> End;
+    TObjectPtr<UAHFleshPiece> Opening;
     /** Where it came off, and which way the rest of it goes from there. */
     bool GetEnd(FVector& OutPoint, FVector& OutDir) const;
 

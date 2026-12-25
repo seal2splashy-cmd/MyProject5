@@ -637,7 +637,7 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     }
     if (Cut && Near)
     {
-        Limb->End = UAHFleshPiece::Stump(M, *Cut, Region, *Near, true, FMath::Rand() % 1000);
+        Limb->Opening = UAHFleshPiece::Stump(M, *Cut, Region, *Near, true, FMath::Rand() % 1000);
         const UAHLimbsComponent* Was = Owner->FindComponentByClass<UAHLimbsComponent>();
         if (Was && Was->GetCut(Region).IsOn())
         {
@@ -650,10 +650,10 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
 
 bool AAHTornLimb::GetEnd(FVector& OutPoint, FVector& OutDir) const
 {
-    if (End)
+    if (Opening)
     {
-        OutPoint = End->GetMiddle();
-        OutDir = -End->GetOut();
+        OutPoint = Opening->GetMiddle();
+        OutDir = -Opening->GetOut();
         return true;
     }
     return AHLimbs::Where(Mesh, Limb, OutPoint, OutDir);

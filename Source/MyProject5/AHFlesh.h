@@ -38,7 +38,7 @@ struct FAHGash
     float Half = 0.f, Gape = 0.f, Depth = 0.f;      // half its length, half its width, cm
     EAHRegion Region = EAHRegion::Trunk;
     FName Bone;
-    TArray<FVector> Edge;       // the skin along it, looked up once
+    TArray<FVector> Edge;       // the skin along it, looked up once: middle, one side, the other, which way is out
 };
 
 class FAHFlesh
@@ -53,6 +53,10 @@ public:
     struct FSpot { FVector P = FVector::ZeroVector, N = FVector::UpVector; FName Bone; };
     /** First skin a ray goes into (or out of: bBack). */
     bool Ray(const FVector& From, const FVector& Dir, float Length, EAHRegion Region, FSpot& Out, bool bBack = false) const;
+    /** Many of them, all about here. */
+    struct FTri { FVector3f A, B, C; int32 Bone; };
+    TArray<FTri> Around(EAHRegion Region, const FVector& Where, float Radius) const;
+    bool Ray(const TArray<FTri>& In, const FVector& From, const FVector& Dir, float Length, FSpot& Out, bool bBack = false) const;
     /** The outline a plane makes through a limb: how far the skin is from Middle in Num directions, starting at X and turning towards Y. */
     bool Outline(const FAHCut& Cut, EAHRegion Region, const FVector& Near, FVector& Middle, FVector& X, FVector& Y, TArray<float>& Radius, FName& Bone) const;
     /** The bones of a limb: where a plane crosses them, and how thick they are. */
@@ -71,7 +75,6 @@ public:
 
 private:
     bool Read();
-    struct FTri { FVector3f A, B, C; int32 Bone; };
     TArray<FTri> Tris[5];
     TArray<FName> BoneNames;
     FVector Joint[4][3];

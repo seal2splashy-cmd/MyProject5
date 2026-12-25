@@ -37,6 +37,17 @@ def deep(e, code, scale):
     return (t, "RGBA")
 
 
+def brink(e, code, P, F):
+    """0 - 1: how near the end of something this is, for the blood round it"""
+    ins = dict(P=P, F=F)
+    for n in ["Cut%d" % i for i in range(4)] + ["From"]:
+        ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
+    return code("""float s = abs(P.x), b = 0.; float4 K = 0.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) K = P.x > 0. ? Cut0 : Cut1; else if (P.z < 93.) K = P.x > 0. ? Cut2 : Cut3;
+float ragged = (F.a - .5) * 3.4 + (F.g - .5) * 2. + sin(P.x * 2.3 + P.y * 1.7) * .5;
+if (dot(K.xyz, K.xyz) > .5) b = max(b, smoothstep(2.6, .4, K.w - dot(P, K.xyz) + ragged));
+if (dot(From.xyz, From.xyz) > .5) b = max(b, smoothstep(2.2, .3, dot(P, From.xyz) - From.w + ragged)); return b;""", ins, 1)
+
+
 def cutaway(e, code, P):
     """1 where there still is something, 0 where a blade has taken it: the other half of AHFlesh.h.
     Cut<0-3> (arm l, arm r, leg l, leg r): nothing past this plane. Only, From: this is just the bit that came off, past that plane.
@@ -44,7 +55,7 @@ def cutaway(e, code, P):
     ins = dict(P=P, Only=e("ScalarParameter", parameter_name="Only", default_value=-1.))
     for n in ["Cut%d" % i for i in range(4)] + ["From"] + ["Gash%d%s" % (i, c) for i in range(8) for c in "ABC"]:
         ins[n] = (e("VectorParameter", parameter_name=n, default_value=u.LinearColor(0, 0, 0, 0)), "RGBA")
-    t = """float s = abs(P.x); float reg = 4.; if (s > 18.3 + max(0., 136. - P.z) * .40 && P.z > 70.) reg = P.x > 0. ? 0. : 1.; else if (P.z < 93.) reg = P.x > 0. ? 2. : 3.;
+    t = """float s = abs(P.x); float reg = 4.; if (s > clamp(9.5 + (136. - P.z) * .764, 15.5, 36.) && P.z > 70.) reg = P.x > 0. ? 0. : 1.; else if (P.z < 93.) reg = P.x > 0. ? 2. : 3.;
 float r = (sin(P.x * 5.1 + P.z * 3.3) + sin(P.y * 6.7 - P.z * 4.1) + sin(dot(P, float3(11.3, -9.1, 12.7))) * .8) * .075;      // skin tears a little, however sharp it was
 float4 K = reg < .5 ? Cut0 : reg < 1.5 ? Cut1 : reg < 2.5 ? Cut2 : Cut3; float keep = 1.;
 if (reg < 3.5 && dot(K.xyz, K.xyz) > .5 && dot(P, K.xyz) - K.w > -.20 + r) keep = 0.;
@@ -128,7 +139,7 @@ float old = smoothstep(.76, .92, B.a + fine * .3) * .6;
 return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R, Sleeves=e("ScalarParameter", parameter_name="Sleeves", default_value=1.)))
     d = code("return float3(saturate(smoothstep(.25, 1.05, A.a * .65 + F.g * .4) * .42), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
     w = wounds(e, code, P, F)
-    v = dict(M=m, D=d, W=w, F=F, Amount=amount)
+    v = dict(M=m, D=d, W=w, F=F, Amount=amount, Brink=brink(e, code, P, F))
     k = """float b = M.x * lerp(.70, .96, M.x), un = 1. - (1. - D.x) * (1. - D.y * .35); float4 o; o.a = (1. - (1. - b) * (1. - un)) * Amount;
 float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x / max(un, .01)));
 float3 bl = lerp(float3(.088, .0135, .0085), float3(.026, .0026, .0017), smoothstep(.4, 1., M.x * (.6 + .6 * M.y))); o.rgb = lerp(u, bl, saturate(b / max(1. - (1. - b) * (1. - un), .001)));
@@ -137,6 +148,7 @@ float raw = saturate(W.x), deep = saturate(W.x - 1.);
 OVER(lerp(float3(.060, .030, .050), float3(.030, .0085, .020), W.w), W.w * .9)
 OVER(float3(.115, .012, .010), W.y * .62)
 OVER(lerp(float3(.120, .0062, .0045), float3(.040, .0024, .0018), smoothstep(.55, 1., W.z)), smoothstep(.0, .35, W.z) * .94)
+OVER(lerp(float3(.115, .0060, .0043), float3(.034, .0020, .0015), F.g), Brink * .95)
 float3 meat = lerp(float3(.215, .020, .014), float3(.105, .0065, .0050), F.g); meat = lerp(float3(.27, .075, .036), meat, smoothstep(.30, .62, raw)); meat = lerp(meat, float3(.016, .0011, .0009), deep);
 OVER(meat, smoothstep(.02, .30, raw))
 """
