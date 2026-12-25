@@ -341,7 +341,7 @@ void AMyHUD::FindFlesh()
         TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve") })
     {
         UMaterialInterface* Look = Cast<UMaterialInterface>(FSoftObjectPath(Path).TryLoad());
-        Strips.Add(Look ? UMaterialInstanceDynamic::Create(Look, this) : nullptr);
+        FleshLooks.Add(Look ? UMaterialInstanceDynamic::Create(Look, this) : nullptr);
     }
     UMaterialInterface* Behind = Cast<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/UI/M_AH_UI_FleshWall.M_AH_UI_FleshWall")).TryLoad());
     Wall = Behind ? UMaterialInstanceDynamic::Create(Behind, this) : nullptr;
@@ -353,7 +353,7 @@ void AMyHUD::DrawFlesh(int32 Which, float Level, float X, float Y, float W, floa
     const float S = AHType::Scale(Canvas);
     const float Left = X * S + (Canvas->SizeX - 1920.f * S) * (X > 480.f ? 0.5f : 0.f);      // centred things stay centred on any shape of screen
     const float Top = Canvas->SizeY - (1080.f - Y) * S;
-    UMaterialInstanceDynamic* Look = Strips.IsValidIndex(Which) ? Strips[Which] : nullptr;
+    UMaterialInstanceDynamic* Look = FleshLooks.IsValidIndex(Which) ? FleshLooks[Which] : nullptr;
     if (!Look)
     {
         // not imported yet

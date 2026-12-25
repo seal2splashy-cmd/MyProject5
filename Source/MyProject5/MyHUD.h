@@ -89,7 +89,7 @@ private:
 
     // ---- flesh
     UPROPERTY(Transient)
-    TArray<TObjectPtr<UMaterialInstanceDynamic>> Strips;       // muscle, nerve, nerve
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> FleshLooks;       // muscle, nerve, nerve
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Wall;
     bool bLookedForFlesh = false;

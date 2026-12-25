@@ -9,6 +9,14 @@
 
 namespace AHType
 {
+    /** The engine keeps the measuring to itself. */
+    class FLine : public FCanvasTextItem
+    {
+    public:
+        using FCanvasTextItem::FCanvasTextItem;
+        using FCanvasTextItem::GetTextSize;
+    };
+
     static const FSlateFontInfo& Font(EFace Face, float Px)
     {
         static const TCHAR* Files[] = { TEXT("CrimsonText-Regular.ttf"), TEXT("CrimsonText-Italic.ttf"), TEXT("CrimsonText-SemiBold.ttf") };
@@ -45,7 +53,7 @@ namespace AHType
 
     FVector2D Size(const UCanvas* Canvas, const FString& Text, float Px, EFace Face)
     {
-        const FCanvasTextItem Item(FVector2D::ZeroVector, FText::FromString(Text), Font(Face, Px * Scale(Canvas)), FLinearColor::White);
+        const FLine Item(FVector2D::ZeroVector, FText::FromString(Text), Font(Face, Px * Scale(Canvas)), FLinearColor::White);
         return Item.GetTextSize(1.f);
     }
 
@@ -56,7 +64,7 @@ namespace AHType
             return 0.f;
         }
         const float S = Scale(Canvas);
-        FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), Font(Face, Px * S), Colour);
+        FLine Item(FVector2D(X, Y), FText::FromString(Text), Font(Face, Px * S), Colour);
         const float Width = static_cast<float>(Item.GetTextSize(1.f).X);
         if (Align != EAlign::Left)
         {
