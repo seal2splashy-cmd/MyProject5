@@ -477,6 +477,7 @@ protected:
     bool bBodyPhysics = false;
     bool bRecoverStanding = false;
     bool bClawAtHand = false;
+    float HeldFacing = 1.f;      // +1: it was taken from the front and turns to face you, -1: from behind
     FVector HolderHand = FVector::ZeroVector;
     TWeakObjectPtr<AActor> BodyHolder;
     FTransform MeshRest = FTransform::Identity;

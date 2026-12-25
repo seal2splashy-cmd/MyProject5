@@ -126,7 +126,7 @@ protected:
 	float ArmReach = 62.f;
 
 	UPROPERTY(EditAnywhere, Category = "Grapple|Reach")
-	float StepIn = 70.f;
+	float StepIn = 100.f;
 
 	/** Down on the floor you can bend down for it. */
 	UPROPERTY(EditAnywhere, Category = "Grapple|Reach")

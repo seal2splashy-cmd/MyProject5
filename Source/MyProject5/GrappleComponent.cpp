@@ -166,7 +166,7 @@ void UGrappleComponent::PressGrab()
 	const float Short = static_cast<float>(To.Size()) - ArmReach * 0.85f;
 	if (Short > 0.f)
 	{
-		Pawn->AddBodyPush(FVector(To.X, To.Y, 0.f).GetSafeNormal() * FMath::Min(Short * 6.f, 420.f));
+		Pawn->AddBodyPush(FVector(To.X, To.Y, 0.f).GetSafeNormal() * FMath::Min(Short * 6.f, 540.f));
 	}
 	if (To.Z < -70.f)
 	{

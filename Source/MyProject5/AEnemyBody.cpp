@@ -436,6 +436,11 @@ bool AEnemy::BeginHeld(AActor* Holder)
     {
         SetLifeSpan(60.f);     // don't vanish out of your hand
     }
+    if (BodyState == EAHBodyState::Animated)
+    {
+        const FVector ToHolder = Holder->GetActorLocation() - GetActorLocation();
+        HeldFacing = FVector::DotProduct(GetActorForwardVector(), ToHolder.GetSafeNormal2D()) < -0.25f ? -1.f : 1.f;
+    }
     BodyHolder = Holder;
     BodyState = EAHBodyState::Held;
     bClawAtHand = false;
@@ -568,6 +573,25 @@ void AEnemy::TickBody(float DeltaTime)
                 const FVector P = Skel->GetSocketLocation(Foot);
                 const FVector To(Stand.X, Stand.Y, FloorZ + 9.f);
                 Skel->AddForce(((To - P) * FVector(18.f, 18.f, 60.f) - Skel->GetPhysicsLinearVelocity(Foot) * 9.f).GetClampedToMaxSize(2600.f) * K, Foot, true);
+            }
+        }
+
+        // It squares up to whoever has it (or, taken from behind, can't get round). Feet planted, hips and chest turn.
+        const FName ShL = FindBone({ TEXT("upperarm_l"), TEXT("LeftArm") }), ShR = FindBone({ TEXT("upperarm_r"), TEXT("RightArm") });
+        if (Calm > 0.02f && MuscleTone > 0.15f && BodyHolder.IsValid() && !ShL.IsNone() && !ShR.IsNone())
+        {
+            const FVector Across = Skel->GetSocketLocation(ShR) - Skel->GetSocketLocation(ShL);
+            const FVector Facing = FVector::CrossProduct(Across, FVector::UpVector).GetSafeNormal2D();
+            const FVector Want2 = (BodyHolder->GetActorLocation() - Hips).GetSafeNormal2D() * HeldFacing;
+            if (!Facing.IsNearlyZero() && !Want2.IsNearlyZero())
+            {
+                const float Off = FMath::Atan2(static_cast<float>(FVector::CrossProduct(Facing, Want2).Z), static_cast<float>(FVector::DotProduct(Facing, Want2)));
+                for (const FName Part : { ChestBone, PelvisBone })
+                {
+                    const float Spin = static_cast<float>(Skel->GetPhysicsAngularVelocityInRadians(Part).Z);
+                    const float Turn = FMath::Clamp(Off * 90.f - Spin * 14.f, -160.f, 160.f) * MuscleTone * Calm;
+                    Skel->AddTorqueInRadians(FVector(0.f, 0.f, Turn), Part, true);
+                }
             }
         }
 
