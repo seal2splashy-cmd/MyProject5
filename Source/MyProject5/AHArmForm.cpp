@@ -438,6 +438,14 @@ void UAHArmFormComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
         Arms->SetLonger(ArmEase(Longer));
     }
 
+    // your own arm is drawn over everything, so what's gone into them has to go somewhere: it's a stage knife
+    if (UAHLimbsComponent* Limbs = You->GetLimbs())
+    {
+        const FTimes Q = Times();
+        const float In = Phase - Q.Load - Q.Out, Out = In - Q.Stay;
+        const float Deep = Form == EAHArmForm::Spike && Sunk > 0.f && In >= 0.f ? FMath::Clamp(In / 0.03f, 0.f, 1.f) * (1.f - FMath::Clamp(Out / 0.12f, 0.f, 1.f)) : 0.f;
+        Limbs->SetToolShows(1.f - 0.42f * Deep);
+    }
     if (Phase < 0.f)
     {
         return;
@@ -474,7 +482,7 @@ bool UAHArmFormComponent::GetHand(FVector& OutHand, FVector& OutFwd, FVector& Ou
     const bool bClub = Form == EAHArmForm::Club;
     const float Walk = FMath::Clamp(You->GetPlanarSpeed() / 300.f, 0.f, 1.6f), Stride = You->GetStridePhase();
     // carried low and to the side: it's heavy, and it doesn't fold up
-    const FVector Idle = (bClub ? FVector(37.f, -15.5f, -16.5f) : FVector(37.f, -16.f, -17.5f))
+    const FVector Idle = (bClub ? FVector(37.f, -15.5f, -16.5f) : FVector(38.f, -14.5f, -15.5f))
         + FVector(1.6f * FMath::Sin(Stride), 1.f * FMath::Cos(Stride), 1.2f * FMath::Abs(FMath::Sin(Stride))) * Walk
         + FVector(0.f, 0.f, 0.45f * FMath::Sin(Clock * 1.5f)) + FVector(-6.f, -3.f, -8.f) * FMath::Clamp(You->GetPlanarSpeed() / 480.f - 0.7f, 0.f, 1.f);
     OutHand = Idle;

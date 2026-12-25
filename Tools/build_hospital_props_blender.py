@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 pi = math.pi
 def lin(a, b, n): return [a + (b - a) * k / (n - 1) for k in range(n)]      # plain floats: numpy ones turn a Vector into an array
-SLOTS = ["steel", "chrome", "enamel", "vinyl", "cloth", "rubber", "glass", "plastic", "bulb", "dark", "tile", "grout", "plaster", "floor", "panel", "screen", "lit", "foam", "leather", "red", "yellow", "purple", "film", "board", "meat", "bagblood", "paper", "gauze", "brass", "tinplate"]
+SLOTS = ["steel", "chrome", "enamel", "vinyl", "cloth", "rubber", "glass", "plastic", "bulb", "dark", "tile", "grout", "plaster", "floor", "panel", "screen", "lit", "foam", "leather", "red", "yellow", "purple", "film", "board", "meat", "bagblood", "paper", "gauze", "brass", "tinplate", "silver"]
 
 class Prop:
     def __init__(s, name, seed=0): s.name, s.bm, s.rng = name, bmesh.new(), random.Random(seed or name); s.blood = []; s.smooth_faces = set()
@@ -587,6 +587,9 @@ ALL = dict(ceiling_corridor=ceiling_corridor, blastdoor=blast_door, blastframe=b
     tiles_a=lambda: tile_wall("SM_AH_TileWall_A", holes=((.5, .25, .22),), seed=1), tiles_b=lambda: tile_wall("SM_AH_TileWall_B", holes=((1.35, 1.35, .42), (1.7, .2, .25)), loose=.04, seed=2), tiles_c=lambda: tile_wall("SM_AH_TileWall_C", loose=.012, seed=3), tiles_blood=lambda: tile_wall("SM_AH_TileWall_Blood", holes=((1.9, 1.9, .2),), seed=4), tiles_1m=lambda: tile_wall("SM_AH_TileWall_1m", W=1.0, holes=((.8, 1.8, .2),), seed=5),
     plaster_a=lambda: plaster_wall("SM_AH_PlasterWall_A", seed=1), plaster_b=lambda: plaster_wall("SM_AH_PlasterWall_B", seed=2), plaster_1m=lambda: plaster_wall("SM_AH_PlasterWall_1m", W=1.0, seed=3),
     floor_a=lambda: tile_floor("SM_AH_TileFloor_A", seed=1), floor_b=lambda: tile_floor("SM_AH_TileFloor_B", seed=2, gone=((.4, 1.5, .35),)), floor_drain=lambda: tile_floor("SM_AH_TileFloor_Drain", seed=3, drain=True))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hospital_props_two as TWO
+ALL.update(TWO.make(sys.modules[__name__]))
 def build(names=None):
     bpy.ops.wm.read_factory_settings(use_empty=True); return {k: ALL[k]() for k in (names or ALL)}
 if __name__ == "__main__":

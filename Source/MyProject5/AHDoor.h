@@ -88,12 +88,20 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Door")
     FString LockedPrompt = TEXT("Locked");
 
+    /** Locked by a bolt you can reach from one side only (the side local +X points to). From there F draws it. */
+    UPROPERTY(EditAnywhere, Category = "Door")
+    bool bBolted = false;
+
     /** Enemies walking into it open it. */
     UPROPERTY(EditAnywhere, Category = "Door")
     bool bEnemiesCanOpen = true;
 
     UPROPERTY(EditAnywhere, Category = "Door|Look")
     TSoftObjectPtr<UMaterialInterface> LeafMaterial;
+
+    /** A modelled leaf instead of the box: hinge edge at its origin, running along +X, standing on z = 0 (SM_AH_SwingDoor). The box still does the colliding. */
+    UPROPERTY(EditAnywhere, Category = "Door|Look")
+    TSoftObjectPtr<UStaticMesh> LeafMesh;
 
     UPROPERTY(EditAnywhere, Category = "Door|Look")
     TSoftObjectPtr<UMaterialInterface> FrameMaterial;
@@ -126,6 +134,14 @@ private:
     class UPhysicsHandleComponent* JamFar;
     TWeakObjectPtr<AAHTornLimb> Jam;
     float JamLeft = 0.f, JamMax = 1.f, NextShove = 0.f, JamKick = 0.f, JamApart = 28.f, JamSide = 1.f, PushSide = 1.f;
+
+    bool AtBolt(const AActor* Who) const;
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* SkinLeft;
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* SkinRight;
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* BoltBar;
 
     void Layout();
     void ApplySwing();

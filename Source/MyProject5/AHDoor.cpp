@@ -120,6 +120,11 @@ AAHDoor::AAHDoor()
     JambRight = MakePart(this, TEXT("JambRight"), Root, Cube);
     FrameHead = MakePart(this, TEXT("FrameHead"), Root, Cube);
 
+    SkinLeft = MakePart(this, TEXT("SkinLeft"), HingeLeft, nullptr);
+    SkinRight = MakePart(this, TEXT("SkinRight"), HingeRight, nullptr);
+    BoltBar = MakePart(this, TEXT("BoltBar"), HingeRight, Cube);
+    for (UStaticMeshComponent* Part : { SkinLeft, SkinRight, BoltBar }) Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
     EnemyTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EnemyTrigger"));
     EnemyTrigger->SetupAttachment(Root);
     EnemyTrigger->SetCollisionProfileName(TEXT("Trigger"));
@@ -221,7 +226,40 @@ void AAHDoor::Layout()
         {
             Part->SetMaterial(0, Mat);
         }
+        BoltBar->SetMaterial(0, Mat);
     }
+
+    // The bolt: across the gap, on the side it can be drawn from
+    BoltBar->SetVisibility(bBolted);
+    BoltBar->SetRelativeScale3D(FVector(0.022f, 0.34f, 0.022f));
+    BoltBar->SetRelativeLocation(FVector(Thickness * 0.5f + 2.2f, -LeafWidth + (bLocked ? -4.f : 15.f), 128.f));
+
+    // Something better looking hung on the same hinges
+    UStaticMesh* Better = !LeafMesh.IsNull() && FPackageName::DoesPackageExist(LeafMesh.ToSoftObjectPath().GetLongPackageName()) ? LeafMesh.LoadSynchronous() : nullptr;
+    SkinLeft->SetStaticMesh(Better);
+    SkinRight->SetStaticMesh(bDoubleDoor ? Better : nullptr);
+    if (Better)
+    {
+        const FBox B = Better->GetBoundingBox();
+        const FVector Fit(LeafWidth / FMath::Max(1., B.Max.X), 1.f, LeafHeight / FMath::Max(1., B.Max.Z));
+        SkinLeft->SetRelativeTransform(FTransform(FRotator(0.f, 90.f, 0.f), FVector(0.f, 1.f, 0.5f), Fit));
+        SkinRight->SetRelativeTransform(FTransform(FRotator(0.f, -90.f, 0.f), FVector(0.f, -1.f, 0.5f), Fit));
+        for (UStaticMeshComponent* Part : { LeafLeft, LeafRight, HandleLeft, HandleRight })
+        {
+            // it still has to count as there: only nothing of it is drawn
+            Part->SetRenderInMainPass(false);
+            Part->SetRenderInDepthPass(false);
+            Part->SetCastShadow(false);
+            Part->bVisibleInRayTracing = false;
+            Part->bAffectDynamicIndirectLighting = false;
+            Part->bAffectDistanceFieldLighting = false;
+        }
+    }
+}
+
+bool AAHDoor::AtBolt(const AActor* Who) const
+{
+    return bBolted && Who && GetActorTransform().InverseTransformPosition(Who->GetActorLocation()).X > 0.;
 }
 
 void AAHDoor::ApplySwing()
@@ -453,7 +491,7 @@ FString AAHDoor::GetPrompt(const AMyFPSPawn* User) const
 {
     if (bLocked)
     {
-        return LockedPrompt;
+        return AtBolt(User) ? FString(TEXT("Draw the bolt")) : bBolted ? FString(TEXT("Bolted from the other side")) : LockedPrompt;
     }
     if (Jam.IsValid())
     {
@@ -466,6 +504,13 @@ void AAHDoor::Interact(AMyFPSPawn* User)
 {
     if (!User)
     {
+        return;
+    }
+    if (bLocked && AtBolt(User))
+    {
+        SetLocked(false);
+        Layout();
+        DoorSound(TEXT("SW_Door_Locked"), 1, 0.8f, RattleNoiseRange, User);
         return;
     }
     if (bLocked)

@@ -564,7 +564,7 @@ void UAHLimbsComponent::PlaceTool(EAHLimb L)
     const FTransform Made(FRotationMatrix::MakeFromXY(X, Y).ToQuat(), FMath::Lerp(Elbow.GetLocation(), Hand.GetLocation(), static_cast<double>(Cuts[i].Along)));
     // it comes out thin and long, and thickens; and it shoves its way out in jumps
     const float Jump = 0.03f * FMath::Max(0.f, FMath::Sin(P.Since * 5.1f)) * (1.f - P.Grown), G = FMath::Clamp(P.Grown + Jump, 0.02f, 1.f);
-    const FVector Size(FMath::Lerp(0.10f, 1.f, FMath::Pow(G, 0.75f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)));
+    const FVector Size(ToolShows * FMath::Lerp(0.10f, 1.f, FMath::Pow(G, 0.75f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)), FMath::Lerp(0.30f, 1.f, FMath::Pow(G, 1.25f)));
     Tools[i]->SetRelativeTransform(FTransform(FQuat::Identity, FVector::ZeroVector, Size) * Made.GetRelativeTransform(Elbow));
 }
 

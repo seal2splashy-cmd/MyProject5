@@ -188,6 +188,11 @@ private:
     void Grow(EAHLimb L, float DeltaTime);
     void PlaceBud(EAHLimb L);
     void PlaceTool(EAHLimb L);
+public:
+    /** How much of the bone still shows (1 = all): the rest is inside somebody. */
+    void SetToolShows(float Part) { ToolShows = Part; }
+private:
+    float ToolShows = 1.f;
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> Tools[AHNumLimbs];
     TWeakObjectPtr<const UAHLimbsComponent> Leader;
