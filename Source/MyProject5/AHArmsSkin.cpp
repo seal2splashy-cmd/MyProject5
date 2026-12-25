@@ -78,7 +78,7 @@ UAHArmsSkinComponent::UAHArmsSkinComponent()
 
 bool UAHArmsSkinComponent::HasCorrectives() const
 {
-	return GetPostProcessInstance() != nullptr && !bDisablePostProcessBlueprint;
+	return GetPostProcessInstance() != nullptr && !GetDisablePostProcessBlueprint();
 }
 
 void UAHArmsSkinComponent::SetGirth(int32 Bone, float Scale)

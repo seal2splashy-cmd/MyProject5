@@ -1482,7 +1482,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 			const float Trail = FMath::Min(BraceTrailCm, BraceStart);
 			if (bKeep && Rel.X < Trail)
 			{
-				FVector At, N;
+				FVector At = BraceAt, N = BraceNormal;
 				bKeep = BraceTime < BraceHold && FindWall(Trail, At, N);     // the wall ran out (a doorway), or time for a new reach
 				if (bKeep)
 				{
