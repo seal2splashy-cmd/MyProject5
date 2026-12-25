@@ -214,7 +214,7 @@ def bring_in():
     L = []
     for s in m.get_editor_property("materials"):
         n = str(s.get_editor_property("material_slot_name")).lower()
-        look = {"head_skin": eal.load_asset(skin.split(".")[0]) if skin else None, "wound": fl, "lining": fl, "suture": th, "hair": ha}.get(n) or next((v for k, v in own.items() if n.startswith(k[:14]) or k.startswith(n[:14])), None)
+        look = {"eyelashes_shader_shader": own.get("saliva_shader_shader"), "head_skin": eal.load_asset(skin.split(".")[0]) if skin else None, "wound": fl, "lining": fl, "suture": th, "hair": ha}.get(n) or next((v for k, v in own.items() if n.startswith(k[:14]) or k.startswith(n[:14])), None)
         log("slot %s -> %s" % (n, look.get_name() if look else None))
         s.set_editor_property("material_interface", look)
         L.append(s)

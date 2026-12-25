@@ -21,9 +21,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filep
 ob = next(o for o in bpy.data.objects if o.type == "MESH"); [ob.data.color_attributes.remove(a) for a in list(ob.data.color_attributes)]; arm = next(o for o in bpy.data.objects if o.type == "ARMATURE"); me = ob.data
 W = ob.matrix_world.copy(); Wi = W.inverted(); names = [m.name if m else "none" for m in me.materials]
 SKIN = next(i for i, n in enumerate(names) if n.startswith("Fbx Default")); TEETH = next(i for i, n in enumerate(names) if n.startswith("teeth")); SALIVA = next(i for i, n in enumerate(names) if n.startswith("saliva"))
-T0 = BVHTree.FromPolygons([W @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons if p.material_index == SKIN]); LASH = next(i for i, n in enumerate(names) if n.startswith("eyelashes_shader"))
-for i in {i for p in me.polygons if p.material_index == LASH for i in p.vertices}:                      # lashes, not mascara
-    p = W @ me.vertices[i].co; q = T0.find_nearest(p)[0]; me.vertices[i].co = Wi @ (q + (p - q) * .36)
+T0 = BVHTree.FromPolygons([W @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons if p.material_index == SKIN]); LASHES = []; LASH = next(i for i, n in enumerate(names) if n.startswith("eyelashes_shader"))
+for i in {i for p in me.polygons if p.material_index == LASH for i in p.vertices}:                      # the strips of lashes that came with it look like mascara: only where they grew is kept
+    p = W @ me.vertices[i].co; q = T0.find_nearest(p)[0]
+    if .0025 < (p - q).length < .016: LASHES.append((q, p - q))
 old_normals = [(W.to_3x3() @ n.vector).normalized() for n in me.vertex_normals]; old_pos = [W @ v.co for v in me.vertices]
 
 # ---- where the tear runs: an angle round a vertical axis through the mouth, and a height
@@ -256,6 +257,11 @@ for side in (-1, 1):
         f = bf[h[2]]; A_, B_, C_ = (v.co for v in f.verts); m = Matrix((A_ - C_, B_ - C_, (A_ - C_).cross(B_ - C_).normalized())).transposed().inverted() @ (h[0] - C_); b = [max(q, 0) for q in (m.x, m.y, 1 - m.x - m.y)]; b = [q / sum(b) for q in b]; n = h[1]
         up = 1.25 * (1 - smooth(.0, .30, s)) + .22 - .62 * smooth(.45, 1., s) - .42 * u; d = Vector((side * (.35 + .75 * smooth(0, .3, s)), .30 * s, up)); d = (d - n * d.dot(n)).normalized() + n * rnd.uniform(.16, .38) + Vector([rnd.uniform(-.13, .13) for _ in range(3)])
         hair(f, b, d, rnd.uniform(.0048, .0082) * (1 - .35 * smooth(.7, 1., s)) * (1 - .3 * (1 - smooth(0, .12, s))), rnd.uniform(.00009, .00014), bend=Vector((side * .12, .10 * s, -.18)) - n * .26, seg=3)
+lt = [f for f in bm.faces if f.material_index == SKIN and len(f.verts) == 3 and 1.585 < f.calc_center_median().z < 1.632 and f.calc_center_median().y < -.06]; bm.verts.index_update(); lb = BVHTree.FromPolygons([v.co for v in bm.verts], [[v.index for v in f.verts] for f in lt])
+for low, count, long_ in ((False, 260, .62), (True, 90, .42)):
+    for q, d in rnd.choices([(q, d) for q, d in LASHES if (d.z < 0) == low], k=count):
+        q = q + Vector((rnd.uniform(-.0008, .0008), 0, 0)); h = lb.find_nearest(q); f = lt[h[2]]; A_, B_, C_ = (v.co for v in f.verts); b = [1 / max((h[0] - v).length, 1e-6) for v in (A_, B_, C_)]; b = [w / sum(b) for w in b]
+        hair(f, b, d.normalized() + Vector([rnd.uniform(-.12, .12) for _ in range(3)]), min(d.length, .0085) * rnd.uniform(.6, 1.) * long_, .00006, bend=Vector((0, 0, .25 if not low else -.12)), seg=2)
 print("hairs", len(hairs)); hair_n = {}; bm.verts.index_update()
 HR = [([v.index for v in V], root.index) for V, root, _ in hairs]; hair_n = {v.index: n for V, _, n in hairs for v in V}
 shapes = [(nm, {v.index: q for v, q in D.items()}) for nm, D in (("Scream", scream), ("Wider", wider))]
