@@ -509,7 +509,7 @@ def level():
         t.rerun_construction_scripts() if hasattr(t, "rerun_construction_scripts") else t.set_actor_location(world(9.55, 2.62, .006), False, False)
     if c and hasattr(X.AHPickupType, "ORGAN"):                      # what there is to eat, and one bandage
         T = X.AHPickupType
-        for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 5.32, 5.42, .887, 35.), (T.BLOOD_BAG, 9.60, 5.47, .887, -60.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 15.62, 1.12, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
+        for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 9.58, 5.46, .887, 35.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 16.35, 1.75, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
                                                (T.MAGAZINE, 29.75, 3.55, .902, 15.))):
             a = spawn(c, world(x, y, z), "Pickup_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", t)
