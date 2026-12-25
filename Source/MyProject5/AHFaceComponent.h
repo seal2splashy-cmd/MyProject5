@@ -17,4 +17,7 @@ public:
     virtual void UpdateFollowerComponent() override;
 
     void Pull(FName Shape, float Weight);
+
+private:
+    TMap<FName, float> Shapes;
 };
