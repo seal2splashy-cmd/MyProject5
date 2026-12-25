@@ -39,7 +39,9 @@ public:
 
 	void StartGuard();
 	void StopGuard();
+	UFUNCTION(BlueprintCallable, Category = "Melee")
 	void DoThrust();          // the attack button, down...
+	UFUNCTION(BlueprintCallable, Category = "Melee")
 	void ReleaseAttack();     // ...and up (a held button winds up a heavy blow)
 
 	/** The left hand is holding somebody: the weapon is one-handed until it's back, and doesn't snag on them. */
