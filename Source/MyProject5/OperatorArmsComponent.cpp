@@ -1,6 +1,7 @@
 // OperatorArmsComponent.cpp
 
 #include "OperatorArmsComponent.h"
+#include "AHGaitData.h"
 
 #include "AGun.h"
 #include "BodycamTorchComponent.h"
@@ -901,14 +902,29 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 	}
 
 	const float BobAmount = MoveAlpha * L;
-	FVector Bob(0.f,
-		FMath::Sin(BobPhase * 0.5f) * BobSwayCm * BobAmount,
-		FMath::Sin(BobPhase) * BobHeightCm * BobAmount);
+	FVector Bob = FVector::ZeroVector;
+	FVector GaitTurn = FVector::ZeroVector;      // yaw, pitch, roll of the chest against the head
+	const AMyFPSPawn* Walker = Cast<AMyFPSPawn>(GetOwner());
+	if (bMeasuredSwing && bFullBody && Walker)
+	{
+		// real shoulders: they twist against the head once a stride, in step with the feet (AHGaitData.h)
+		const float Phase = Walker->GetStridePhase(), Spd = Walker->GetGaitSpeed();
+		const float Amount = Walker->GetGaitAlpha() * (Source[0] > 0 && Source[1] > 0 ? GaitBodyScale.Y : GaitBodyScale.X);
+		Bob = 0.5f * (AHGait::Sample(AHGait::Shoulder, Spd, Phase) + AHGait::SampleRight(AHGait::Shoulder, Spd, Phase)) * Amount;
+		GaitTurn = (AHGait::Sample(AHGait::ChestRot, Spd, Phase) - AHGait::Sample(AHGait::HeadRot, Spd, Phase) * Walker->GetGaitHeadTurn()) * Amount;
+		GaitTurn.Y *= 0.3f;                      // the lean itself belongs to the whole body, head included
+	}
+	else
+	{
+		Bob = FVector(0.f,
+			FMath::Sin(BobPhase * 0.5f) * BobSwayCm * BobAmount,
+			FMath::Sin(BobPhase) * BobHeightCm * BobAmount);
+		GaitTurn.Z = FMath::Sin(BobPhase * 0.5f) * BobRollDegrees * BobAmount;
+	}
 	Bob.Z += FMath::Sin(BreathTime * 1.5f) * BreathCm * L;
-	const float BobRoll = FMath::Sin(BobPhase * 0.5f) * BobRollDegrees * BobAmount;
 
 	// Rotate about the point between the shoulders, which sits at the shoulder offset (+ all the offsets)
-	const FQuat BodyQ = FRotator(LagRot.X + Torso.X, LagRot.Y + Torso.Y, LagRot.Z + BobRoll).Quaternion();
+	const FQuat BodyQ = FRotator(LagRot.X + Torso.X + GaitTurn.Y, LagRot.Y + Torso.Y + GaitTurn.X, LagRot.Z + GaitTurn.Z).Quaternion();
 	const FQuat RelRot = BodyQ * MeshBasis.Inverse();
 	const FVector Pivot = ShoulderCentre + LagPos + Bob + Lean;
 	SetRelativeTransform(FTransform(RelRot, Pivot - RelRot.RotateVector(ShoulderMid * Scale), FVector(Scale)));
@@ -1141,6 +1157,30 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		BraceAlpha = 0.f;
 		T = FHandTarget();
 		InOutSource = 3;
+		if (H.bThroat && bThroatContactGrip && bMeleeContactGrip)
+		{
+			// a throat: palm across the front and side of it, fingers round one side, thumb round the other. Each
+			// finger closes until it touches, like on a handle.
+			T.Grip = ToCam(H.Centre);
+			T.Axis = ToCamDir(H.LimbAxis);
+			T.SecFwd = ToCamDir(H.PalmDir);
+			T.Curl = T.IndexCurl = 1.f;
+			T.GripRadius = static_cast<float>(ThroatRadii.X);
+			T.bContact = true;
+			T.SecA = static_cast<float>(ThroatRadii.X);
+			T.SecB = static_cast<float>(ThroatRadii.Y);
+			T.SecN = 2.f;
+			T.PalmAngle = ThroatPalmAngle;
+			T.PalmRoll = ThroatPalmRoll;
+			T.PalmPad = MeleePalmPadCm;
+			const float Phi = FMath::DegreesToRadians(ThroatPalmAngle);
+			T.Knuckle = FVector2D((T.GripRadius + MeleePalmPadCm) * FMath::Cos(Phi) - 2.f * FMath::Sin(Phi), 0.f);   // knuckles 2 cm past where the palm touches
+			T.FingerR = ContactFingerRadius;
+			T.bThumbFist = true;
+			T.ThumbBase = ThroatThumbDegrees;
+			T.ThumbOpposition = ThroatThumbOpposition;
+			return;
+		}
 		if (H.bCylinder)
 		{
 			// a limb is a handle: the same wrap the weapons use
@@ -1246,7 +1286,39 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const float A0 = FMath::DegreesToRadians(ShoulderDeg), A1 = FMath::DegreesToRadians(ShoulderDeg + ElbowDeg);
 	const FVector Upper(FMath::Sin(A0), -0.12f, -FMath::Cos(A0));
 	const FVector Fore(FMath::Sin(A1), 0.05f + 0.22f * Run * FMath::Max(SwingPhase, 0.f), -FMath::Cos(A1));   // running hands come in towards the middle
-	const FVector Hang = BodyT.TransformPosition(FreeShoulder + Upper * FreeUpperLength + Fore * FreeForeLength);
+	FVector UpperDir = Upper.GetSafeNormal(), ForeDir2 = Fore.GetSafeNormal();
+	const float Gait = Pawn->GetGaitAlpha();
+	if (bMeasuredSwing && Gait > 0.001f)
+	{
+		// how the measured people's arms went, at this speed and this point of the stride
+		const float Spd = Pawn->GetGaitSpeed();
+		const FVector E = AHGait::Sample(AHGait::Elbow, Spd, Phase), W = AHGait::Sample(AHGait::Wrist, Spd, Phase);
+		const FVector E0 = AHGait::Mean(AHGait::Elbow, Spd), W0m = AHGait::Mean(AHGait::Wrist, Spd);
+		const float Vary = Pawn->GetArmSwingScale();
+		FVector U = E0 + (E - E0) * Vary;
+		FVector F = (W0m - E0) + ((W - E) - (W0m - E0)) * Vary;
+		// flat out: the hand comes up at the front of the swing
+		const float Sprint = FMath::SmoothStep(4.1f, 5.1f, Spd);
+		if (Sprint > 0.f)
+		{
+			const float Front = 0.5f + 0.5f * FMath::Cos(Phase - FMath::DegreesToRadians(70.f));   // their hands were furthest forward at 70 degrees
+			const FVector Hinge = FVector::RightVector;
+			const float LiftU = SprintLiftDegrees.X * Sprint * Front, LiftF = LiftU + SprintLiftDegrees.Y * Sprint * Front;
+			U = U.RotateAngleAxis(-LiftU, Hinge);
+			F = F.RotateAngleAxis(-LiftF, Hinge);
+		}
+		UpperDir = FMath::Lerp(UpperDir, U.GetSafeNormal(), Gait).GetSafeNormal();
+		ForeDir2 = FMath::Lerp(ForeDir2, F.GetSafeNormal(), Gait).GetSafeNormal();
+	}
+	const FVector HangLocal = FreeShoulder + UpperDir * FreeUpperLength + ForeDir2 * FreeForeLength;
+	const FVector Hang = BodyT.TransformPosition(HangLocal);
+	// the muscles know where the swing is going, so the arm keeps up with it instead of chasing it
+	FVector HangVel = FVector::ZeroVector;
+	if (bFreeInit && Dt > KINDA_SMALL_NUMBER && !PrevHangLocal.IsNearlyZero())
+	{
+		HangVel = BodyT.TransformVectorNoScale(((HangLocal - PrevHangLocal) / Dt).GetClampedToMaxSize(900.f));
+	}
+	PrevHangLocal = HangLocal;
 
 	const float Breath = FMath::Sin(Now * 1.4f) * 0.7f;
 	const FVector Ready = CamT.TransformPosition((bGuard ? GuardHand : ReadyHand)
@@ -1300,10 +1372,11 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	}
 
 	// ---- the arm follows as a damped spring: soft and swingy when relaxed, quick when it means it
-	const float Hz = FMath::Lerp(FMath::Lerp(FreeRelaxedHz, FreeReadyHz, FMath::Max(FreeReady, Run * 0.7f)), 4.5f, BraceAlpha);
+	const float Hz = FMath::Lerp(FMath::Lerp(FreeRelaxedHz, FreeReadyHz, FMath::Max3(FreeReady, Run * 0.7f, bMeasuredSwing ? Gait : 0.f)), 4.5f, BraceAlpha);
 	const float W0 = 2.f * UE_PI * Hz;
 	const float Zeta = FMath::Lerp(FreeDamping, 0.95f, BraceAlpha);
-	const FVector Follow = FMath::Lerp(FreeCamVel, FVector::ZeroVector, bBracing ? BraceAlpha : 0.f);
+	const FVector Follow = FMath::Lerp(FreeCamVel + HangVel * (bMeasuredSwing ? 1.f - FMath::SmoothStep(0.f, 1.f, FreeReady) : 0.f),
+		FVector::ZeroVector, bBracing ? BraceAlpha : 0.f);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.008f), 1, 12);
 	const float Sub = Dt / static_cast<float>(Steps);
 	for (int32 i = 0; i < Steps; ++i)
@@ -1320,7 +1393,9 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 
 	// ---- and the hand on the end of it
 	const FVector Hand = ToCam(FreePos);
-	const FVector ForeDir = (Hand - ToCam(ShoulderW) + FVector(0.f, 0.f, 14.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	const FVector ForeDir = bMeasuredSwing
+		? ToCamDir(FreePos - (ShoulderW + BodyT.TransformVectorNoScale(UpperDir * FreeUpperLength)))
+		: (Hand - ToCam(ShoulderW) + FVector(0.f, 0.f, 14.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	FVector Fwd = FMath::Lerp(ForeDir, FVector(0.75f, 0.2f, 0.62f), FreeReady * 0.7f).GetSafeNormal();
 	// thumb leads: forward when the arm hangs, up when the elbow's bent; half-open palm towards the threat when ready
 	FVector Thumb = FMath::Lerp(FVector::ForwardVector, FVector(-0.25f, 0.25f, 1.f), FMath::Clamp(ElbowDeg / 80.f + FreeReady, 0.f, 1.f));
@@ -1334,6 +1409,34 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		Fwd = FMath::Lerp(Fwd, FwdW, BraceAlpha).GetSafeNormal(UE_SMALL_NUMBER, FwdW);
 		Thumb = FMath::Lerp(Thumb, ThumbW, BraceAlpha);
 	}
+	// a loose wrist: the hand is a weight on the end of the forearm, so it trails, swings past and settles
+	{
+		const float HandLength = 9.f;
+		const FVector FwdW = CamT.TransformVectorNoScale(Fwd);
+		const FVector TipWant = FreePos + FwdW * HandLength;
+		if (!bTipInit || FVector::DistSquared(TipPos, TipWant) > FMath::Square(40.f))
+		{
+			bTipInit = true;
+			TipPos = TipWant;
+			TipVel = FreeVel;
+		}
+		const float Stiff = FMath::Max(FreeReady * 0.8f, BraceAlpha);
+		const float WT = 2.f * UE_PI * FMath::Lerp(WristFlopHz, 9.f, Stiff);
+		const float ZT = FMath::Lerp(WristFlopDamping, 0.95f, Stiff);
+		for (int32 i = 0; i < Steps; ++i)
+		{
+			TipVel += ((TipWant - TipPos) * (WT * WT) - (TipVel - FreeVel) * (2.f * ZT * WT)) * Sub;
+			TipPos += TipVel * Sub;
+		}
+		const FVector Loose = (TipPos - FreePos).GetSafeNormal(UE_SMALL_NUMBER, FwdW);
+		// the fingers are looser still: whatever throws the hand throws them further
+		const FVector PalmW = CamT.TransformVectorNoScale(FVector::CrossProduct(Thumb, Fwd).GetSafeNormal());   // left hand: out of the palm
+		T.FingerLag = FMath::Clamp(static_cast<float>(FVector::DotProduct(TipWant - TipPos, PalmW)) * 6.f * (1.f - BraceAlpha), -16.f, 16.f);
+		const float Bend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(Loose, FwdW)), -1.f, 1.f));
+		const float Most = FMath::DegreesToRadians(38.f);
+		const FVector Final = Bend > Most ? FMath::Lerp(FwdW, Loose, Most / Bend).GetSafeNormal() : Loose;
+		Fwd = ToCamDir(Final);
+	}
 	Thumb = (Thumb - Fwd * FVector::DotProduct(Thumb, Fwd)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 	T.Grip = Hand;
 	T.FwdHint = Fwd;
@@ -1341,6 +1444,24 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const float Curl = FMath::Lerp(FMath::Lerp(FMath::Lerp(RelaxedCurl, 0.55f, Run), 0.2f, FreeReady), 0.03f, BraceAlpha);
 	T.Curl = Curl;
 	T.IndexCurl = Curl * 0.8f;
+	if (bMeasuredSwing)
+	{
+		// at rest 1; running people carry a loose fist; ready = half open; on a wall = flat
+		T.bRelaxed = true;
+		T.Openness = FMath::Lerp(FMath::Lerp(FMath::Lerp(1.f, 1.75f, Run), 0.55f, FreeReady), 0.12f, BraceAlpha);
+		// the elbow goes where theirs went; it drops back to the usual place as the hand comes up
+		const FVector ElbowAt = FreeShoulder + UpperDir * FreeUpperLength;
+		const FVector HandAt = BodyT.InverseTransformPosition(FreePos);
+		const FVector Line = (HandAt - FreeShoulder).GetSafeNormal();
+		FVector Out3 = (ElbowAt - FreeShoulder) - Line * FVector::DotProduct(ElbowAt - FreeShoulder, Line);
+		const float Weight = FMath::Clamp(static_cast<float>(Out3.Size()) / 4.f, 0.f, 1.f) * Gait * (1.f - FreeReady) * (1.f - BraceAlpha);
+		if (Weight > 0.02f)
+		{
+			FVector Usual = BodyElbowPole.GetSafeNormal();
+			Usual.Y = -Usual.Y;
+			T.ElbowDir = FMath::Lerp(Usual, ToCamDir(BodyT.TransformVectorNoScale(Out3)), Weight).GetSafeNormal();
+		}
+	}
 }
 
 // ------------------------------------------------------------------ tick
@@ -1474,6 +1595,10 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].ThumbBase = Targets[i].ThumbBase;
 			Out[i].bThumbFist = Targets[i].bThumbFist;
 			Out[i].bElbowSearch = Targets[i].bElbowSearch;
+			Out[i].bRelaxed = Targets[i].bRelaxed;
+			Out[i].Openness = Targets[i].Openness;
+			Out[i].FingerLag = Targets[i].FingerLag;
+			Out[i].ElbowDir = Targets[i].ElbowDir;
 			Out[i].TriggerPos = FMath::Lerp(From[i].TriggerPos, Targets[i].TriggerPos, A);
 			// an open hand (radius 0) blends into a wrap through the target's radius
 			const float FromRadius = From[i].GripRadius > 0.f ? From[i].GripRadius : Targets[i].GripRadius;
@@ -1538,6 +1663,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		T.ThumbAim = Rel.GetRotation().UnrotateVector(Out[i].ThumbAim);
 		T.SecFwd = Rel.GetRotation().UnrotateVector(Out[i].SecFwd);
 		T.TriggerPos = Rel.InverseTransformPosition(Out[i].TriggerPos);
+		T.ElbowDir = Rel.GetRotation().UnrotateVector(Out[i].ElbowDir);
 
 		const FVector ElbowExtra = (HandVel[i] * (-ElbowDrag * Looseness)).GetClampedToMaxSize(0.6f);
 		const float Squeeze = FMath::Clamp(static_cast<float>(HandVel[i].Size()) / 300.f, 0.f, 1.f);
@@ -1927,6 +2053,11 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	PoleCam += ElbowExtraCam;
 	FVector Pole = GetRelativeTransform().GetRotation().UnrotateVector(PoleCam.GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f)));
 
+	if (!T.ElbowDir.IsNearlyZero())
+	{
+		Pole = T.ElbowDir;
+	}
+
 	// 3. Two-bone IK from the (moved) shoulder to a wrist position
 	FVector Elbow = A.E0;
 	FVector Wrist = A.W0;
@@ -1993,6 +2124,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		}
 		return N;
 	};
+	float WristFlexDeg = 0.f;   // + = palm-wards
 	auto ClampWrist = [&](const FQuat& Fore, const FQuat& Desired, FQuat& OutTwist) -> FQuat
 	{
 		FQuat Swing, Twist;
@@ -2017,6 +2149,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			Flex *= K;
 			Dev *= K;
 		}
+		WristFlexDeg = FMath::RadiansToDegrees(Flex);
 		const FVector Clamped = A.FlexAxis * Flex + A.DevAxis * Dev;
 		const float ClampedAngle = static_cast<float>(Clamped.Size());
 		const FQuat SafeSwing = ClampedAngle > KINDA_SMALL_NUMBER ? FQuat(Clamped / ClampedAngle, ClampedAngle) : FQuat::Identity;
@@ -2337,6 +2470,23 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 					Bend[j] = FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(FistThumbDegrees[j]), 0.f, 90.f)) * Curl;
 					continue;
 				}
+				if (T.bRelaxed && d != Thumb)
+				{
+					// an empty hand: measured rest pose, opened or closed, plus the tendons over the wrist, the
+					// jolts, and the small movements fingers are never without
+					const FVector& Rest = d == Index ? RestIndexDegrees : (d == Middle ? RestMiddleDegrees : (d == Ring ? RestRingDegrees : RestPinkyDegrees));
+					static const float FistDeg[3] = { 62.f, 78.f, 40.f };
+					const float Open = FMath::Clamp(T.Openness, 0.f, 2.f);
+					float Deg = static_cast<float>(Rest[j]) * FMath::Min(Open, 1.f);
+					Deg = FMath::Lerp(Deg, FistDeg[j], FMath::Clamp(Open - 1.f, 0.f, 1.f));
+					Deg += static_cast<float>(TenodesisGain[j]) * (10.f - WristFlexDeg) * FMath::Clamp(Open * 1.5f, 0.f, 1.f);
+					static const float JointShare[3] = { 0.6f, 1.f, 0.65f };
+					Deg += JointShare[j] * (FingerFidgetDegrees * Fidget(SideIdx, d) - T.FingerLag * (0.8f + 0.12f * static_cast<float>(d))) * FMath::Clamp(Open * 1.5f, 0.f, 1.f);
+					const float Straightest = j == 0 ? -12.f : -3.f;   // knuckles bend back a little, the others don't
+					Deg = FMath::Clamp(Deg, Straightest, static_cast<float>(AnatomicalMaxDegrees[j]));
+					Bend[j] = FMath::DegreesToRadians(Deg) - (j == 0 ? 0.f : A.DigitRestBend[d][j]);
+					continue;
+				}
 				const float JointAngle = FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f);
 				Bend[j] = FMath::DegreesToRadians(JointAngle) * Curl * DigitScale;
 			}
@@ -2392,7 +2542,44 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	}
 }
 
+// How much of finger i's movement finger j can't help following (index, middle, ring, little): shared tendons.
+// Measured on 13 people bending one finger at a time (van den Noort et al. 2016, PMC5167409, table 2).
+static const float AHEnslaving[4][4] = {
+	{ 1.f,    0.213f, 0.069f, 0.034f },
+	{ 0.249f, 1.f,    0.403f, 0.102f },
+	{ 0.126f, 0.375f, 1.f,    0.308f },
+	{ 0.086f, 0.246f, 0.640f, 1.f } };
+
+float UOperatorArmsComponent::Fidget(int32 SideIdx, int32 Digit) const
+{
+	// each finger wants something small of its own every now and then; the others get dragged along
+	float Sum = 0.f;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const float Seed = 17.3f * static_cast<float>(i) + 101.f * static_cast<float>(SideIdx);
+		const float Slow = FMath::PerlinNoise1D(BreathTime * 0.35f + Seed);
+		const float Burst = FMath::Max(0.f, FMath::PerlinNoise1D(BreathTime * 0.23f + Seed + 50.f) - 0.25f) * 2.5f;   // mostly still
+		const float Own = 0.45f * Slow + Burst * FMath::PerlinNoise1D(BreathTime * 1.9f + Seed);
+		Sum += Own * (i == Digit ? 1.f : AHEnslaving[i][Digit] * FingerEnslaving);
+	}
+	return FMath::Clamp(Sum, -1.5f, 1.5f);
+}
+
 float UOperatorArmsComponent::RegripLift(int32 SideIdx, int32 Digit) const
+{
+	float Lift = OwnLift(SideIdx, Digit);
+	const bool bTriggerFinger = SideIdx == 0 && Digit == Index;
+	if (Digit < Thumb && !bTriggerFinger)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Lift = FMath::Max(Lift, OwnLift(SideIdx, i) * AHEnslaving[i][Digit] * FingerEnslaving);
+		}
+	}
+	return Lift;
+}
+
+float UOperatorArmsComponent::OwnLift(int32 SideIdx, int32 Digit) const
 {
 	// pinky first, rolling towards the index; the thumb and the trigger finger stay put
 	const bool bTriggerFinger = SideIdx == 0 && Digit == Index;
@@ -2416,7 +2603,8 @@ float UOperatorArmsComponent::FilterFinger(int32 SideIdx, int32 Digit, int32 Joi
 		V = 0.f;
 		return Target;
 	}
-	const float W = 2.f * UE_PI * FMath::Clamp(FingerSpringHz, 4.f, 40.f);
+	static const float DigitSpeed[NumDigits] = { 1.1f, 1.f, 0.88f, 0.8f, 1.f };   // the index is the quick one, the little finger the slow one
+	const float W = 2.f * UE_PI * FMath::Clamp(FingerSpringHz * DigitSpeed[FMath::Clamp(Digit, 0, NumDigits - 1)], 4.f, 40.f);
 	const float K = W * W, C = 2.f * FMath::Clamp(FingerSpringDamping, 0.3f, 1.5f) * W;
 	const float Dt = FMath::Clamp(LastDt, 0.f, 0.1f);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.004f), 1, 25);

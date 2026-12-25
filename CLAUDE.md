@@ -34,6 +34,10 @@
   Body (AEnemyBody.cpp, Docs/GRAPPLE.md): weak-point zones, breakable arms/legs, stagger, knockdown, living ragdoll
   (UPhysicalAnimationComponent) while held / down, get-up blend. bGrabbable = false on the Gaunt
 - UGrappleComponent - on the pawn: the free left hand grabs, holds, swings, slams and throws enemies (Docs/GRAPPLE.md)
+- AHGaitData.h - GENERATED: how real people's arms, shoulders and heads move per stride (CMU mocap, Tools/mocap);
+  drives camera, gun sway, shoulders and the free arm. Hand numbers from published studies (Docs/REAL_MOTION.md)
+- AAHTestSpawner - keeps a harmless/passive enemy on its spot in /Game/Maps/AH_TestArena
+  (Tools/build_test_arena_ue59.py, Docs/TEST_ARENA.md); AEnemy::bHarmless / bPassive
 - ASmartEnemy - AEnemy + Q-learning (FQLearningAgent + FPlayerTracker), Saved/QLearning/qtable.json
 - AGauntAnomaly - ASmartEnemy with the Gaunt's body: rigged SK_AH_Gaunt + clips if imported, else the static
   stand-in with procedural motion; reports bodycam interference when near (Docs/GAUNT_ANOMALY.md); stalks (frozen

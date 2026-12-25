@@ -737,12 +737,21 @@ bool UGrappleComponent::GetHand(FAHGrabHand& Out) const
 		Out.PalmDir = Push;
 		Out.HandDir = (HandDir - Push * FVector::DotProduct(HandDir, Push)).GetSafeNormal(UE_SMALL_NUMBER, Up);
 		Out.Radius = Radius;
-		Out.Curl = FMath::Lerp(0.05f, Curl, FMath::SmoothStep(0.7f, 1.f, T));   // opens on the way there, shuts on contact
+		// people open the hand widest about 60% of the way there, then close it as it slows down
+		Out.Curl = T < 0.6f ? FMath::Lerp(0.25f, 0.f, FMath::SmoothStep(0.f, 0.6f, T)) : FMath::Lerp(0.f, Curl, FMath::SmoothStep(0.6f, 1.f, T));
 	};
 	switch (Grab.Zone)
 	{
 	case EAHHitZone::Neck:
 		Clamp(Up * 0.75f - Right * 0.55f + Fwd * 0.4f, 5.f, 0.5f);      // web of the hand on the throat
+		if (T >= 1.f && Phase == EPhase::Holding)
+		{
+			const FVector N0 = Skel->GetSocketLocation(Grab.Bone);
+			const FVector N1 = Grab.Next.IsNone() ? N0 + Up : Skel->GetSocketLocation(Grab.Next);
+			Out.LimbAxis = (N1 - N0).GetSafeNormal(UE_SMALL_NUMBER, Up);
+			// only while its head is more or less the right way up in front of you
+			Out.bThroat = FVector::DotProduct(Out.LimbAxis, Up) > 0.35f && FMath::Abs(FVector::DotProduct(Out.LimbAxis, Push)) < 0.8f;
+		}
 		break;
 	case EAHHitZone::Head:
 		Clamp(Up + Fwd * 0.3f, 9.f, 0.3f);

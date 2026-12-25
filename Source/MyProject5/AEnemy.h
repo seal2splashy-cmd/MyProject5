@@ -91,6 +91,8 @@ public:
     bool IsScreaming() const;
     /** Moves on all fours (the body plays the crawl clips). */
     bool IsCrawler() const { return bCrawler; }
+    bool IsHarmless() const { return bHarmless; }
+    void SetTestMode(bool bInHarmless, bool bInPassive) { bHarmless = bInHarmless; bPassive = bInPassive; }
     /** Lying on the floor in its ambush (and while it gets up). */
     bool IsLying() const { return bLying && (bDormantNow || IsScreaming()); }
     float GetScreamTime() const { return ScreamTime; }
@@ -404,6 +406,15 @@ protected:
     /** MetaHuman body (Husk / Rogue Operator) when one is assembled - visual only (AHMetaHumanBodyComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Enemy|Visual")
     TObjectPtr<UAHMetaHumanBodyComponent> HumanBody;
+
+    // ---- Testing (Docs/TEST_ARENA.md) ----
+    /** Its hits shove you and knock your aim but never take health. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Testing")
+    bool bHarmless = false;
+
+    /** Stands there and takes it: no chasing, no hitting. Still flinches, breaks, gets grabbed and gets up. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Testing")
+    bool bPassive = false;
 
     // ---- Weak points (melee only: bullets have their own zone multipliers, ABullet) ----
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")

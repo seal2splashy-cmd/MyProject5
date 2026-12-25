@@ -362,6 +362,26 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
 	float RunElbowDegrees = 95.f;
 
+	/** Swing like the measured people (AHGaitData.h) instead of the two sine waves above. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	bool bMeasuredSwing = true;
+
+	/** The measured runners topped out at 4.3 m/s. In a flat-out sprint the hand comes up to about shoulder height:
+	 *  extra lift at the front of the swing (shoulder and elbow, degrees). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	FVector2D SprintLiftDegrees = FVector2D(30.f, 14.f);
+
+	/** The hand is a weight on the end of a loose wrist: it trails the forearm and swings past (Hz, damping). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float WristFlopHz = 4.2f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	float WristFlopDamping = 0.38f;
+
+	/** How much of the measured shoulder and chest movement the body behind the arms gets (free arm / both hands on
+	 *  a weapon, where the arms tie the chest down). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
+	FVector2D GaitBodyScale = FVector2D(1.f, 0.55f);
+
 	/** The arm as a damped spring: relaxed (loose, swings past) and ready (tense). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
 	float FreeRelaxedHz = 1.5f;
@@ -548,6 +568,46 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1))
 	float HelperJointBlend = 0.5f;
 
+	/** A hand with nothing in it. Joint bends at rest, knuckle / middle / tip, degrees: measured on relaxed hands
+	 *  (Lee & Jung 2014) - every finger is a bit more curled than the one before it. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	FVector RestIndexDegrees = FVector(29.f, 29.f, 10.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	FVector RestMiddleDegrees = FVector(32.f, 30.f, 11.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	FVector RestRingDegrees = FVector(29.f, 34.f, 10.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	FVector RestPinkyDegrees = FVector(32.f, 37.f, 13.f);
+
+	/** Tendons run over the wrist: bending it back curls the fingers, dropping it opens them (degrees of finger per
+	 *  degree of wrist: knuckle, middle, tip - from the same measurements, neutral vs palm-up). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy")
+	FVector TenodesisGain = FVector(0.05f, 0.28f, 0.12f);
+
+	/** Fingers can't move alone (shared tendons): share of one finger's movement the others are dragged along by.
+	 *  1 = as measured (van den Noort 2016: the ring finger follows the little finger by 64%). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1.5))
+	float FingerEnslaving = 1.f;
+
+	/** Small restless movements of an empty hand's fingers (degrees at the middle joint). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 25))
+	float FingerFidgetDegrees = 7.f;
+
+	/** Holding a throat: the hand wraps the neck like a handle, fingers one side, thumb the other. Palm position round
+	 *  the neck (degrees; 180 = square on the front, towards -90 = round its side), roll (fingers up), and neck radius. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	bool bThroatContactGrip = true;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	float ThroatPalmAngle = -150.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	float ThroatPalmRoll = 35.f;
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	FVector2D ThroatRadii = FVector2D(5.6f, 6.0f);   // across, front to back
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	FVector ThroatThumbDegrees = FVector(0.f, 8.f, 28.f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Throat Grip")
+	float ThroatThumbOpposition = 40.f;
+
 	/** Knuckles: how far the knuckle-top skin markers rise per radian of finger bend (cm), and how far the palm-side
 	 *  crease markers sink. A closed fist shows its knuckles; a flat hand doesn't. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 1.5))
@@ -643,6 +703,11 @@ private:
 		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H); hammer grip: thumb joint degrees
 		bool bThumbFist = false;             // hammer grip (melee handles): thumb closes over the fingers
 		bool bElbowSearch = false;           // pistol: elbow chosen so the forearm runs along the hand
+
+		FVector ElbowDir = FVector::ZeroVector;    // camera space: where the elbow points (zero = the usual pole)
+		bool bRelaxed = false;               // empty hand: measured rest pose, x Openness (0 = flat, 1 = rest, 2 = loose fist)
+		float Openness = 1.f;
+		float FingerLag = 0.f;               // degrees the loose fingers are thrown open (+) or shut (-) by the hand's jolts
 	};
 
 	FArmRig Arms[2];                // 0 = right, 1 = left
@@ -655,6 +720,9 @@ private:
 	FVector FreeVel = FVector::ZeroVector;
 	FVector FreeLastCam = FVector::ZeroVector;
 	FVector FreeCamVel = FVector::ZeroVector;
+	FVector PrevHangLocal = FVector::ZeroVector;
+	FVector TipPos = FVector::ZeroVector, TipVel = FVector::ZeroVector;   // the loose hand's far end (world)
+	bool bTipInit = false;
 	bool bFreeInit = false;
 	float FreeReady = 0.f;
 	float ThreatTimer = 0.f;
@@ -728,6 +796,8 @@ private:
 	float RegripTime[2] = { 10.f, 10.f };   // seconds since this hand's re-grip started (>= 1 = idle)
 	bool bWasReloading = false;
 	float RegripLift(int32 SideIdx, int32 Digit) const;   // 0..1 lift of this finger right now
+	float OwnLift(int32 SideIdx, int32 Digit) const;      // the part it does itself; the rest is its neighbours pulling
+	float Fidget(int32 SideIdx, int32 Digit) const;       // -1..1, neighbours included
 
 	// finger joint springs: bend state per side, digit, joint (radians, relative to each solve's own zero)
 	float FingerBend[2][NumDigits][3] = {};

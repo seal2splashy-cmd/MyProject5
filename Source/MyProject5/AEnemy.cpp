@@ -122,6 +122,10 @@ void AEnemy::Tick(float DeltaTime)
     {
         return;   // reeling: the shove from the blow carries it, it isn't choosing to do anything
     }
+    if (bPassive)
+    {
+        return;
+    }
     if (BaseMoveSpeed > 0.f)
     {
         MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f)

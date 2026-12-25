@@ -82,6 +82,12 @@ public:
     void OnGrabbedEnemy();
     /** Two steps = 2 pi. */
     float GetStridePhase() const { return HeadBobTimer * 0.5f; }
+    /** Speed on the measured-people scale (m/s, AHGaitData.h): this game's walk is their brisk walk, its sprint a
+     *  hard run. 0..1 of it is being used right now (GetGaitAlpha), and this stride's arm swing (people vary ~13%). */
+    float GetGaitSpeed() const { return GaitSpeed; }
+    float GetGaitAlpha() const { return GaitAlpha; }
+    float GetArmSwingScale() const { return ArmSwingScale; }
+    float GetGaitHeadTurn() const { return bRealGait ? GaitHeadTurn : 0.f; }
     bool IsSprinting() const { return bIsRunning && bIsOnGround && PlanarVelocity.SizeSquared() > 160000.f; }
     bool IsOnGround() const { return bIsOnGround; }
     bool IsCrouched() const { return bIsCrouching; }
@@ -632,6 +638,36 @@ private:
     float HeadTwistWalkDeg = 0.35f;
     UPROPERTY(EditAnywhere, Category = "Camera|Head")
     float HeadTwistRunDeg = 0.9f;
+
+    // ---- Real people's movement (AHGaitData.h, Tools/mocap, Docs/REAL_MOTION.md) ----
+    /** Head, shoulders, gun and free arm follow motion-captured walking and running instead of sine waves. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait")
+    bool bRealGait = true;
+    /** How much of the measured head path the camera gets (1 = all of it: about 3 cm up/down walking, 7-9 running). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1.5))
+    float GaitHeadPath = 0.8f;
+    /** How much of the head's turning with each step (your eyes cancel most of it; a camera on your head wouldn't). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1.5))
+    float GaitHeadTurn = 0.35f;
+    /** Aiming: people bend their knees and glide. What's left of both. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1))
+    float GaitAimScale = 0.45f;
+    /** How much the gun is carried round by the chest twisting with each stride (arms soak up the rest). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1))
+    float GunFollowsChest = 0.45f;
+    /** The arms hold the gun steady in the world, so as the head bobs up the gun drops in view (0..1). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1))
+    float GunSteadiness = 0.5f;
+    /** No two steps alike: spread of step length and arm swing (measured: 3.2% and 13%). */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 0.3))
+    float StepTimingSpread = 0.032f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 0.5))
+    float ArmSwingSpread = 0.13f;
+
+    float GaitSpeed = 0.f, GaitAlpha = 0.f;
+    float StepTiming = 1.f, ArmSwingScale = 1.f, ArmSwingWanted = 1.f;
+    FVector GaitHead = FVector::ZeroVector;        // this frame's head offset, view-yaw frame (cm)
+    void UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime);
     FVector HeadClearance(const FVector& WantedRel) const;
 
     // ---- Body physics on the camera ----
@@ -830,6 +866,12 @@ private:
     /** Physiological tremor: everyone's hands shake ~8-12 Hz, a few hundredths of a degree; tired/scared more. */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")
     float TremorDegrees = 0.035f;
+    /** The other half of a real aiming wobble: a slow 1-4 Hz wander on top of the 8-12 Hz shiver (degrees). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
+    float WanderDegrees = 0.16f;
+    /** One hand holds worse than two: both wobbles x this while the other hand is busy. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
+    float OneHandedWobble = 1.8f;
 
     /** Fast turns drop the gun (cm) and tip the muzzle down (deg) per unit of smoothed turn speed - Bodycam lowers on whips. */
     UPROPERTY(EditAnywhere, Category = "Weapon|Sway|Inertia")

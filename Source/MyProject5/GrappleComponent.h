@@ -31,6 +31,7 @@ struct FAHGrabHand
 	FVector LimbAxis = FVector::UpVector;      // cylinder grip only
 	float Radius = 5.f;
 	float Curl = 0.3f;
+	bool bThroat = false;                      // LimbAxis = up the neck, PalmDir = the way the palm faces
 	bool bCylinder = false;                    // wrap a limb instead of clamping a throat / head / collar
 };
 

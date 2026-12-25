@@ -1,4 +1,5 @@
 #include "MyFPSPawn.h"
+#include "AHGaitData.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
@@ -328,6 +329,9 @@ void AMyFPSPawn::UpdateFootsteps()
         if (bIsRunning)   Vol = 1.f;
         if (bIsCrouching) Vol = 0.3f;
         PlayFootstep(Vol);
+        StepSide = StepIndex;                       // odd = the right foot (it lands at 3/4 pi of the stride)
+        StepTiming = 1.f + StepTimingSpread * FMath::Clamp(FMath::FRandRange(-1.f, 1.f) + FMath::FRandRange(-1.f, 1.f), -1.8f, 1.8f);
+        ArmSwingWanted = 1.f + ArmSwingSpread * FMath::Clamp(FMath::FRandRange(-1.f, 1.f) + FMath::FRandRange(-1.f, 1.f), -1.8f, 1.8f);
         KickGun(bIsRunning ? 1.6f : (bIsCrouching ? 0.45f : 1.f), false);
     }
 }
@@ -640,10 +644,12 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
     AController* EventInstigator, AActor* DamageCauser)
 {
     if (bIsDead) return 0.f;   // no further damage once dead
+    const AEnemy* Attacker = Cast<AEnemy>(DamageCauser);
+    const bool bPretend = Attacker && Attacker->IsHarmless();   // test arena: you feel the hit, it costs nothing
 
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
-    CurrentHealth -= DamageAmount;
+    CurrentHealth -= bPretend ? 0.f : DamageAmount;
     CurrentHealth = FMath::Max(0.f, CurrentHealth);
 
     if (USoundBase* S = HurtSound.LoadSynchronous())
@@ -1190,12 +1196,13 @@ void AMyFPSPawn::Tick(float DeltaTime)
     {
         const float Run01 = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
         const float StepLength = bIsCrouching ? CrouchStepLength : FMath::Lerp(WalkStepLength, RunStepLength, Run01);
-        HeadBobTimer += 2.f * UE_PI * PlanarSpeed * DeltaTime / FMath::Max(StepLength, 10.f);
+        HeadBobTimer += 2.f * UE_PI * PlanarSpeed * DeltaTime / FMath::Max(StepLength * StepTiming, 10.f);
         WantBob = FMath::Lerp(HeadBobAmplitude, HeadBobRunAmplitude, Run01)
             * FMath::Clamp(PlanarSpeed / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f)
             * (bIsCrouching ? 0.6f : 1.f);
     }
-    BobAmount = FMath::FInterpTo(BobAmount, WantBob, DeltaTime, 6.f);
+    BobAmount = FMath::FInterpTo(BobAmount, bRealGait ? 0.f : WantBob, DeltaTime, 6.f);
+    UpdateGait(PlanarSpeed, bStepping, DeltaTime);
 
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -1274,10 +1281,10 @@ void AMyFPSPawn::Tick(float DeltaTime)
     //      (lateral offset stops short of walls so bob/jitter/lean can't poke through the 1cm near plane)
     CameraBaseZ = FMath::FInterpTo(CameraBaseZ, TargetCameraZ, DeltaTime, CameraLerpSpeed);
     {
-        const float WantedY = LeanAmount * LeanOffset + JitterY + FMath::Sin(HeadBobTimer * 0.5f) * BobAmount * 0.6f;
+        const float WantedY = LeanAmount * LeanOffset + JitterY + FMath::Sin(HeadBobTimer * 0.5f) * BobAmount * 0.6f + static_cast<float>(GaitHead.Y);
         const float SafeY = LeanClearance(WantedY);
-        FVector CamLoc(JitterX, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
-        CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount;
+        FVector CamLoc(JitterX + GaitHead.X, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
+        CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount + GaitHead.Z;
 
         // Head on a neck: the eyes swing on a small arc about the neck joint as you look up/down
         {
@@ -1310,7 +1317,15 @@ void AMyFPSPawn::Tick(float DeltaTime)
 
     FRotator FinalRot = SmoothedCameraRotation;
     // a little shoulder twist leaks through to the head each stride; aiming steadies it
-    if (bIsOnGround && PlanarSpeed > 25.f)
+    if (bRealGait)
+    {
+        const FVector Turn = AHGait::Sample(AHGait::HeadRot, GaitSpeed, GetStridePhase())
+            * (GaitHeadTurn * GaitAlpha * FMath::Lerp(1.f, GaitAimScale, AimAlpha));
+        FinalRot.Yaw += Turn.X;
+        FinalRot.Pitch += Turn.Y;
+        FinalRot.Roll += Turn.Z;
+    }
+    else if (bIsOnGround && PlanarSpeed > 25.f)
     {
         const float Run01 = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
         const float Move01 = FMath::Clamp(PlanarSpeed / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
@@ -1774,6 +1789,31 @@ void AMyFPSPawn::AddFOVKick(float Amount)
     FOVAdd += Amount;
 }
 
+void AMyFPSPawn::UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime)
+{
+    // This game's 3 m/s walk is what the measured people did at a brisk 1.95, and its 6.5 m/s sprint is past the
+    // fastest of them (4.3): 5.2 here means "as they ran, and a bit more" (UOperatorArmsComponent lifts the swing).
+    const float Over = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
+    const float Wanted = PlanarSpeed <= WalkSpeed
+        ? 1.95f * PlanarSpeed / FMath::Max(WalkSpeed, 1.f)
+        : FMath::Lerp(1.95f, 5.2f, Over);
+    GaitSpeed = FMath::FInterpTo(GaitSpeed, Wanted, DeltaTime, 8.f);
+    GaitAlpha = FMath::FInterpTo(GaitAlpha, bRealGait && bStepping ? FMath::Clamp(PlanarSpeed / 90.f, 0.f, 1.f) : 0.f, DeltaTime, 7.f);
+    ArmSwingScale = FMath::FInterpTo(ArmSwingScale, ArmSwingWanted, DeltaTime, 5.f);
+
+    GaitHead = FVector::ZeroVector;
+    if (GaitAlpha > 0.001f)
+    {
+        const FVector Path = AHGait::Sample(AHGait::Head, GaitSpeed, GetStridePhase())
+            * (GaitHeadPath * GaitAlpha * FMath::Lerp(1.f, GaitAimScale, AimAlpha) * (bIsCrouching ? 0.65f : 1.f));
+        // measured along the way they were going: turn it if you're going sideways
+        const FVector Local = GetActorTransform().InverseTransformVectorNoScale(PlanarVelocity).GetSafeNormal2D();
+        const FVector Dir = Local.IsNearlyZero() ? FVector::ForwardVector : Local;
+        const FVector Side(-Dir.Y, Dir.X, 0.f);
+        GaitHead = Dir * Path.X + Side * (Path.Y * (Dir.X >= 0.f ? 1.f : -1.f)) + FVector(0.f, 0.f, Path.Z);
+    }
+}
+
 void AMyFPSPawn::UpdateGunSway(float DeltaTime)
 {
     const float InputX = CurrentTurnInput;
@@ -1795,7 +1835,21 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
         -SwayVelocity.Z * SwayPosScale * 0.8f);
 
     // Stride sway - gun rocks when walking, synced to the footsteps
-    if (bIsOnGround && !bIsSliding && PlanarSpeed > 25.f)
+    FVector StrideRot = FVector::ZeroVector;     // yaw, pitch, roll
+    if (bRealGait)
+    {
+        // The gun is on the end of two arms on a chest that twists and shifts with every step, and the head it's
+        // seen from is going up and down by itself.
+        const float Phase = GetStridePhase();
+        const FVector Mid = 0.5f * (AHGait::Sample(AHGait::Shoulder, GaitSpeed, Phase) + AHGait::SampleRight(AHGait::Shoulder, GaitSpeed, Phase));
+        const FVector Twist = AHGait::Sample(AHGait::ChestRot, GaitSpeed, Phase) - AHGait::Sample(AHGait::HeadRot, GaitSpeed, Phase) * GaitHeadTurn;
+        const float Follow = GunFollowsChest * GaitAlpha;
+        DesiredPos += Mid * GaitAlpha;
+        DesiredPos.Y += 45.f * FMath::Sin(FMath::DegreesToRadians(static_cast<float>(Twist.X))) * Follow;
+        DesiredPos -= GaitHead * GunSteadiness;
+        StrideRot = FVector(Twist.X * 0.6f, 0.f, Twist.Z) * Follow;
+    }
+    else if (bIsOnGround && !bIsSliding && PlanarSpeed > 25.f)
     {
         const float MoveScale = FMath::Clamp(PlanarSpeed / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
         const float RunScale  = bIsRunning ? 2.0f : 1.0f;
@@ -1841,6 +1895,8 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     DesiredRot.Pitch = -SwayVelocity.Z * SwayRotScalePitch;
     DesiredRot.Yaw   =  SwayVelocity.Y * SwayRotScaleYaw;
     DesiredRot.Roll  = -SwayVelocity.Y * SwayRotScaleRoll;
+    DesiredRot.Yaw  += StrideRot.X;
+    DesiredRot.Roll += StrideRot.Z;
 
     // Extra roll from strafing
     DesiredRot.Roll += MovementInput.Y * SwayStrideAmplitude * 1.2f;
@@ -1861,7 +1917,17 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     // Physiological tremor: always there, tiny, 8-12 Hz; tiredness and fear make it bigger
     TremorTime += DeltaTime;
     {
-        const float Amp = TremorDegrees * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
+        const float Hands = Grapple && Grapple->IsHolding() ? OneHandedWobble : 1.f;
+        const float Amp = TremorDegrees * Hands * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
+        // the slow part: a wander at 1-4 Hz (three octaves), bigger side to side
+        const float Slow = WanderDegrees * Hands * (1.f + 1.5f * Fatigue + 1.5f * Fear);
+        auto Wander = [this](float Seed)
+        {
+            return FMath::PerlinNoise1D(TremorTime * 1.1f + Seed) + 0.55f * FMath::PerlinNoise1D(TremorTime * 2.3f + Seed * 1.7f)
+                + 0.3f * FMath::PerlinNoise1D(TremorTime * 3.9f + Seed * 2.3f);
+        };
+        DesiredRot.Pitch += Slow * Wander(11.7f);
+        DesiredRot.Yaw   += Slow * 1.25f * Wander(47.1f);
         DesiredRot.Pitch += Amp * (FMath::Sin(TremorTime * 2.f * UE_PI * 9.3f) * 0.6f + FMath::PerlinNoise1D(TremorTime * 11.f) * 0.8f);
         DesiredRot.Yaw   += Amp * (FMath::Sin(TremorTime * 2.f * UE_PI * 10.7f + 1.3f) * 0.5f + FMath::PerlinNoise1D(TremorTime * 13.f + 7.7f) * 0.7f);
     }
