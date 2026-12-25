@@ -105,7 +105,7 @@ float m = max(f * 1.15, g) * K * 1.5 + (A.r - .5) * .55 + (B.g - .5) * .35; floa
         w["ORM"] = T["orm"]
         out(code(wetness + "return lerp(ORM.g, .20, b);", w, 1), "ROUGHNESS")
         out(code("return .45;", dict(P=v["P"]), 1), "SPECULAR")
-        out(T["n"], "NORMAL")
+        out(T["n"][0], "NORMAL")
 
     def skin(e, code, noise, out):
         T = maps(e, "Head", fresh)
@@ -114,7 +114,7 @@ float m = max(f * 1.15, g) * K * 1.5 + (A.r - .5) * .55 + (B.g - .5) * .35; floa
         out(code("return .42;", dict(ORM=T["orm"]), 1), "SPECULAR")
         out(code("return BC * float3(.40, .35, .37);", dict(BC=T["bc"])), "SUBSURFACE_COLOR")
         out(code("return .82;", dict(ORM=T["orm"]), 1), "OPACITY")
-        out(T["n"], "NORMAL")
+        out(T["n"][0], "NORMAL")
 
     L = dict(suit=tf.material("M_AH_SmileSuit", suit), skin_head=tf.material("M_AH_SmileSkin", skin, **SSS), eye=tf.material("M_AH_SmileEye", eye), hair=tf.material("M_AH_SmileHair", hair, two_sided=True))
     L["lip"] = tf.material("M_AH_SmileCut", wet((.20, .020, .017), (.055, .003, .003)), two_sided=True, **SSS)
