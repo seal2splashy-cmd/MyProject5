@@ -36,7 +36,7 @@ MESH = dict(table="OperatingTable", lamp="SurgicalLamp", trolley="InstrumentTrol
             bed_bare="HospitalBed_Bare", cabinet="BedsideCabinet", curtain="PrivacyCurtain", curtain_torn="PrivacyCurtain_Torn", sink="ScrubSink", mirror="MirrorFrame", wheelchair="Wheelchair",
             syringe="Syringe", anaesthesia="AnaesthesiaMachine", lightbox="XRayLightBox", lightbox_dead="XRayLightBox_Dead", board="SwabBoard", services="WallServices", skirting="CovedSkirting",
             debris_a="CeilingDebris_A", debris_b="CeilingDebris_B", debris_c="CeilingDebris_C", ceiling_theatre="Ceiling_Theatre", ceiling_scrub="Ceiling_Scrub", ceiling_ward="Ceiling_Ward",
-            strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", blastdoor="BlastDoor", blastframe="BlastDoorFrame", blastpanel="BlastPanel", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
+            strap_floor="CutStrap", strip="WallStrip", ceilinglight="CeilingLight", ceiling_corridor="Ceiling_Corridor", blastdoor="BlastDoor", blastframe="BlastDoorFrame", blastpanel="BlastPanel", door="SwingDoor", doorframe="DoorFrameDouble", tiles_a="TileWall_A", tiles_b="TileWall_B", tiles_c="TileWall_C", tiles_blood="TileWall_Blood",
             tiles_1m="TileWall_1m", plaster_a="PlasterWall_A", plaster_b="PlasterWall_B", plaster_1m="PlasterWall_1m", floor_a="TileFloor_A", floor_b="TileFloor_B", floor_drain="TileFloor_Drain")
 NO_COLLISION = ("debris", "strip", "mirror", "skirting", "strap_floor", "board", "lightbox", "syringe")
 NOT_NANITE = ("BlastDoor", "SurgicalLamp", "IVStand", "AnaesthesiaMachine", "MirrorFrame", "WallServices", "Syringe")     # they have glass, which Nanite can't draw
@@ -400,13 +400,15 @@ def level():
         if p == "strip":
             return ("Bad_Mirror",)
         if p == "ceilinglight":
-            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0)):
+            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0)):
                 if math.hypot(x - lx, y - ly) < .1:
                     return (tag,)
         return ()
 
     n = 0
     for p, x, y, z, yaw in Y.floor_one():
+        if p == "blastpanel":                                    # that one does something: further down
+            continue
         m = eal.load_asset(DST + "/Meshes/SM_AH_" + MESH[p])
         if not m:
             err("no mesh for " + p)
@@ -425,7 +427,7 @@ def level():
             c.set_collision_profile_name("NoCollision")
         n += 1
 
-    for k, (t, x, y, z, face, turn, w, l) in enumerate(Y.theatre_decals() + Y.scrub_decals() + Y.ward_decals()):
+    for k, (t, x, y, z, face, turn, w, l) in enumerate(Y.theatre_decals() + Y.scrub_decals() + Y.ward_decals() + Y.corridor_decals() + Y.cold_decals()):
         mi = eal.load_asset(DST + "/Materials/MI_AH_HospDecal_" + t)
         # a decal looks along its own x; its picture's right is its z
         if face == "up":
@@ -471,6 +473,25 @@ def level():
     light(*RECT, (18.047, 2.0, 3.12), "WardTube", 430., 6000, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
     light(*POINT, (20.15, 3.0, 2.55), "WardExit", 26., colour=(1., .07, .03), atten=600., source_radius=5.)
 
+    light(*RECT, (23.3, 3.0, 3.12), "CorridorTube", 150., 6200, tags=("Bad_Corridor",), aim=(23.3, 3.001, 0), atten=800., source_width=50., source_height=110., barn_door_length=0., volumetric_scattering_intensity=1.5)
+    light(*RECT, (38.0, 5.1, 1.55), "StoreMonitor", 5., colour=(.12, 1., .45), aim=(35.5, 3.0, .6), atten=700., source_width=18., source_height=13., barn_door_length=0.)
+    light(*POINT, (33.3, 3.0, 2.75), "StoreDoor", 9., colour=(1., .07, .03), atten=500., source_radius=5.)
+
+    # the drop door, its two buttons, and what's behind it
+    dc, pc, tc = (X.load_class(None, "/Script/MyProject5." + k) for k in ("AHBlastDoor", "AHBlastPanel", "AHTeke"))
+    if dc and pc and tc:
+        door = spawn(dc, world(*Y.DROP), "BlastDoor", yaw=90., group="Game")
+        door.set_editor_property("start_up", False)
+        door.rerun_construction_scripts() if hasattr(door, "rerun_construction_scripts") else door.set_actor_location(world(*Y.DROP), False, False)
+        for p, x, y, z, yaw in Y.floor_one():
+            if p == "blastpanel":
+                b = spawn(pc, world(x, y, z), "BlastPanel", yaw=-yaw, group="Game")
+                b.set_editor_property("door", door)
+        teke = spawn(tc, world(35.8, 3.2, .5), "Teke", yaw=180., group="Game")
+        teke.set_editor_property("patrol_radius", 420.)
+    else:
+        err("build the C++ first: the drop door is missing")
+
     for cls, loc, label, yaw in (("AHOpening", (3., 3., 0), "Opening", -8.), ("AHMirror", (8.2, 5.985, 1.56), "Mirror", 90.), ("AHBadLights", (8.2, 4., 2.5), "BadLights", 0.)):
         c = X.load_class(None, "/Script/MyProject5." + cls)
         if c:
@@ -507,8 +528,8 @@ def level():
     put(s, "mega_lights", True) or put(s, "b_mega_lights", True)
     ppv.set_editor_property("settings", s)
 
-    nav = spawn(X.NavMeshBoundsVolume, world(10.2, 2., 1.5), "NavMeshBounds", group="Game")
-    nav.set_actor_scale3d(X.Vector(11.5, 5.5, 2.5))
+    nav = spawn(X.NavMeshBoundsVolume, world(19., 2.5, 1.5), "NavMeshBounds", group="Game")
+    nav.set_actor_scale3d(X.Vector(21., 5.5, 2.5))
     X.SystemLibrary.execute_console_command(X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(), "RebuildNavigation")
     les.save_current_level()
     # the nav mesh is worked out in the background: save it when it's had time

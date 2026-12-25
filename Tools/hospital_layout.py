@@ -43,10 +43,36 @@ def ward():
     for k, (x, kind, dx, dy, a) in enumerate(((2.1, "bed_bare", 0, 0, 0), (5.0, "bed", .55, .75, 24), (7.9, "bed_bloody", 0, .05, 2))): o += [(kind, X + x + dx, Y + 8 - bed - dy, 0, -90 + a), ("cabinet", X + x - .95, Y + 7.70, 0, 180 + (3, -9, 0)[k])]
     o += [("curtain", X + 3.55, Y + 1.25, 0, 90), ("curtain_torn", X + 6.45, Y + 1.30, 0, 86), ("curtain_torn", X + 3.55, Y + 6.75, 0, 92), ("curtain", X + 6.60, Y + 6.70, 0, 90), ("iv", X + 4.1, Y + .75, 0, 70), ("iv", X + 6.9, Y + 6.1, 0, 200), ("wheelchair", X + 4.7, Y + 3.55, 0, 205), ("trolley", X + 8.6, Y + 2.75, 0, 102),
           ("debris_b", X + 3.7, Y + 3.0, 0, 15), ("debris_c", X + 1.0, Y + 1.1, 0, 60), ("debris_a", X + 9.2, Y + 2.0, 0, 300), ("debris_c", X + 6.9, Y + 7.0, 0, 190), ("lightbox_dead", X + .012, Y + 2.9, 1.62, -90), ("services", X + 5.0, Y + .012, 1.45, 0), ("services", X + 7.9, Y + 7.988, 1.45, 180),
-          ("ceilinglight", X + 2.353 , Y + 4.0, 3.195, 0), ("ceilinglight", X + 7.647, Y + 4.0, 3.195, 0), ("ceilinglight", X + 5.294, Y + 1.538, 3.195, 0), ("ceilinglight", X + 5.294, Y + 6.462, 3.195, 0), ("door", X + 10.03, Y + 4.14, 0, 90), ("door", X + 10.03, Y + 5.86, 0, -90)]
+          ("ceilinglight", X + 2.353 , Y + 4.0, 3.195, 0), ("ceilinglight", X + 7.647, Y + 4.0, 3.195, 0), ("ceilinglight", X + 5.294, Y + 1.538, 3.195, 0), ("ceilinglight", X + 5.294, Y + 6.462, 3.195, 0), ("door", X + 10.03, Y + 4.14, 0, 90 - 78), ("door", X + 10.03, Y + 5.86, 0, -90 + 31)]
     return o
 
-def floor_one(): return theatre() + scrub_room() + ward()
+CORRIDOR = (20.6, 2.0); COLD = (32.8, 0.0); DROP = (26.6, 3.0)            # the drop door stands across the corridor at DROP
+
+def corridor():
+    """12 x 2 m, out of the ward. A dead end, until you raise the door that somebody dropped across it"""
+    X, Y = CORRIDOR; o = room(X, Y, 12, 2, seed=37, blood=("N", 1), ceiling=None, gaps={("W", 0), ("E", 0)})
+    o += [("ceiling_corridor", X + 12, Y, 3.2, 90), ("trolley_empty", X + 1.35, Y + .42, 0, 6), ("wheelchair", X + 4.1, Y + 1.50, 0, 118), ("cabinet", X + 10.2, Y + .33, 0, 0), ("trolley", X + 9.3, Y + 1.58, 0, 186), ("debris_a", X + 2.9, Y + 1.0, 0, 20),
+          ("debris_c", X + 8.2, Y + .8, 0, 130), ("lightbox_dead", X + 3.1, Y + .012, 1.62, 0), ("iv", X + 5.0, Y + .35, 0, 60), ("ceilinglight", X + 2.7, Y + 1.0, 3.195, 90), ("ceilinglight", X + 9.3, Y + 1.0, 3.195, 90), ("blastpanel", X + 4.6, Y + .012, 1.25, 0), ("blastpanel", X + 7.6, Y + 1.988, 1.25, 180)]
+    return o
+
+def cold_store():
+    """6 x 6 m. Where they put the ones that didn't work. She was one of them."""
+    X, Y = COLD; o = room(X, Y, 6, 6, doors={("W", 1)}, seed=41, drain=(1, 1), blood=("E", 1), ceiling=None)
+    o += [("ceiling_theatre", X + 6, Y + 6, 3.2, 180), ("ceilinglight", X + 4.2, Y + 1.5, 3.195, 0), ("ceilinglight", X + 1.8, Y + 4.5, 3.195, 0), ("bed_bare", X + 1.15, Y + 1.15, 0, 90), ("bed_bloody", X + 2.75, Y + 1.12, 0, 94), ("bed", X + 4.35, Y + 1.20, 0, 87),
+          ("bed_bare", X + 1.20, Y + 4.90, 0, -88), ("bed_bloody", X + 4.2, Y + 4.75, 0, -112), ("curtain_torn", X + 2.0, Y + 5.0, 0, 92), ("curtain", X + 3.55, Y + 1.25, 0, 91), ("trolley", X + 5.5, Y + 3.2, 0, 84), ("cabinet", X + 5.6, Y + .4, 0, 90),
+          ("anaesthesia", X + 5.3, Y + 5.3, 0, 215), ("debris_b", X + 3.2, Y + 3.3, 0, 70), ("debris_c", X + 1.6, Y + 3.0, 0, 10), ("strap_floor", X + 2.6, Y + 2.7, 0, 160)]
+    return o
+
+def floor_one(): return theatre() + scrub_room() + ward() + corridor() + cold_store()
+
+def corridor_decals():
+    """the same drag mark, back and forth, back and forth"""
+    X, Y = CORRIDOR; o = [("Smear", X + .8 + 1.15 * k, Y + 1.0 + .28 * math.sin(k * 1.9), 0, "up", 90 + (-1) ** k * 9 + 90 * 0, .42, 1.6) for k in range(10)]
+    return o + [("Pool", DROP[0] - .55, DROP[1] - .1, 0, "up", 40, .9, .9), ("Spatter", X + 5.55, Y + .022, .85, 0, 0, 1.0, 1.0), ("Smear", X + 2.6, Y + 1.988, .72, 180, 88, .30, 1.0), ("Drops", X + 4.4, Y + .7, 0, "up", 10, .6, .6)]
+
+def cold_decals():
+    X, Y = COLD; r = random.Random(5); o = [("Smear", X + 3 + 1.5 * math.cos(a), Y + 3 + .9 * math.sin(a), 0, "up", math.degrees(math.atan2(.9 * math.cos(a), -1.5 * math.sin(a))) + 90, .42, 1.5) for a in [k * math.pi / 4.5 + .2 for k in range(9)]]
+    return o + [("Pool", X + 2.75, Y + 1.7, 0, "up", 15, 1.3, 1.3), ("Pool", X + 4.0, Y + 4.1, 0, "up", 80, 1.0, 1.0), ("Smear", X + .5, Y + 3.0, 0, "up", 90, .42, 1.6), ("Drops", X + 4.9, Y + 2.6, 0, "up", 0, .7, .7), ("Spatter", X + 5.978, Y + 2.9, .7, 90, 0, 1.2, 1.2)]
 
 def scrub_decals():
     X, Y = SCRUB; return [("Smear", X + .35, Y + 1.05, 0, "up", 8, .40, .9), ("Drops", X + 1.4, Y + 1.15, 0, "up", 30, .7, .7), ("Smear", X + 2.35, Y + 1.2, 0, "up", -4, .34, 1.3), ("Smear", X + 3.6, Y + 1.0, 0, "up", -10, .36, 1.1), ("Drops", X + 2.05, Y + 3.2, 0, "up", 0, .6, .6), ("Smear", X + 3.99, Y + 2.35, 1.15, 90, -20, .20, .5)] + [("BareFoot_%s" % "LR"[k % 2], X + .25 + .52 * k, Y + (1.42 if k % 2 else 1.20) + .02 * k, 0, "up", 3 + 4 * (k % 2), .115, .27) for k in range(7)]
