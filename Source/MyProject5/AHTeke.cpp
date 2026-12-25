@@ -663,7 +663,8 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
         if (Mood == EAHTekeMood::Leaping)
         {
             // both arms out in front, fingers wide
-            const FVector Want = Shoulders + Fwd * 54.f + Side * Out * 27.f + FVector(0.f, 0.f, 3.f);
+            const float Rise = Smooth01(0.f, 0.35f, MoodTime());
+            const FVector Want = Shoulders + Fwd * FMath::Lerp(50.f, 40.f, Rise) + Side * Out * 25.f + FVector(0.f, 0.f, FMath::Lerp(0.f, 30.f, Rise));
             H.At = FMath::VInterpTo(H.At, Want, DeltaTime, 16.f);
             H.Curl = FMath::FInterpTo(H.Curl, 0.75f, DeltaTime, 12.f);
             H.Phase = 1.f;
@@ -872,7 +873,7 @@ void AAHTeke::Animate(float Dt)
     case EAHTekeMood::Rushing:   High = 31.f; Ahead = 16.f; break;
     case EAHTekeMood::Feeling:   High = 24.f; Ahead = 14.f; break;
     case EAHTekeMood::Coiled:    High = 19.f; Ahead = 0.f; break;
-    case EAHTekeMood::Leaping:   High = 34.f; Ahead = 26.f; break;
+    case EAHTekeMood::Leaping:   High = 34.f + 62.f * Smooth01(0.08f, 0.40f, T); Ahead = 26.f; break;      // up you, hand over hand
     case EAHTekeMood::Reeling:   High = 20.f; break;
     case EAHTekeMood::Broken:    High = T > MoodFor - 1.2f ? 22.f : 12.5f; break;
     case EAHTekeMood::Crushed:   High = 11.5f; break;
@@ -923,7 +924,7 @@ void AAHTeke::Animate(float Dt)
 
     // ---- the chest. "Up" is towards the head, which is mostly forwards
     float PitchTo = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp((static_cast<float>(Shoulders.Z) - FloorZ - 12.f) / 36.f, -0.1f, 0.88f)));
-    if (bAir) PitchTo = 14.f - 30.f * FMath::Clamp(T / 0.45f, 0.f, 1.f);
+    if (bAir) PitchTo = FMath::Lerp(8.f, 46.f, Smooth01(0.05f, 0.35f, T));
     Pitch = FMath::FInterpTo(Pitch, PitchTo, Dt, 14.f);
     const FVector Fwd = Facing.RotateAngleAxis(Sway, FVector::UpVector);
     const float Cp = FMath::Cos(FMath::DegreesToRadians(Pitch)), Sp = FMath::Sin(FMath::DegreesToRadians(Pitch));
@@ -983,7 +984,7 @@ void AAHTeke::Animate(float Dt)
     const float Limit = 72.f;
     const float Off = FMath::Clamp(FMath::FindDeltaAngleDegrees(Facing.Rotation().Yaw, LookTo.Rotation().Yaw), -Limit, Limit);
     LookTo = Facing.RotateAngleAxis(Off, FVector::UpVector);
-    LookTo.Z = Mood == EAHTekeMood::Listening ? 0.10f : bAir || Mood == EAHTekeMood::Coiled ? 0.30f : Mood == EAHTekeMood::Rushing ? 0.12f : -0.16f;
+    LookTo.Z = Mood == EAHTekeMood::Listening ? 0.10f : bAir ? 0.55f : Mood == EAHTekeMood::Coiled ? 0.30f : Mood == EAHTekeMood::Rushing ? 0.12f : -0.16f;
     if (bLimp)
     {
         LookTo = (Facing * 0.55f + Side * 0.6f - FVector::UpVector * 0.75f);

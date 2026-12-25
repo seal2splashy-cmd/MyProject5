@@ -136,7 +136,7 @@ def gown():
         ridge = lambda q: 1 - abs(noise.noise(q)) * 2.3
         h = .0095 * ridge(Vector((a * 2.4, b.z * 4.5, 1))) * (.4 + low) + .0030 * ridge(Vector((a * 6.5 + b.z * 3, b.z * 9, 5))) + .0035 * ridge(Vector((b.x * 28, b.z * 34, 3))) * aw + .0050 * ridge(Vector((b.x * 13 + b.z * 16, b.z * 5, 8))) * g((abs(b.x), 0, b.z), (.14, 0, 1.30), (.06, 1, .06))
         sag = (.030 * low * front + .012 * low) * (1 - aw); v.co = p + n * (h + .003) + Vector((n.x * .6, n.y, 0)) * sag
-        soak = smooth(.115, .0, b.z - hem(b) - .02 + .05 * nz(b * 9, 3)); cloth[v] = (clamp(soak * 1.15 + .5 * smooth(.62, .72, .5 + .5 * nz(b * 7, 26))), clamp(.25 + .5 * nz(b * 6, 2) + .8 * front * low), clamp(.5 + h / .011), 1)
+        soak = smooth(.115, .0, b.z - hem(b) - .02 + .05 * nz(b * 9, 3)); cloth[v] = (clamp(soak * 1.15 + .5 * smooth(.62, .72, .5 + .5 * nz(b * 7, 26))), clamp(.08 + .30 * nz(b * 6, 2) + .34 * front * low), clamp(.5 + h / .011), 1)
     UV = bm.loops.layers.uv.active
     for f in fs:
         f.material_index = IX["cloth"]; A = [math.atan2(base[l.vert].x, -base[l.vert].y) for l in f.loops]
@@ -151,8 +151,11 @@ def gown():
     print("gown", len(vs))
 for f in bm.faces: f.material_index = IX["skin_body"]
 random.seed(4); gown()
-# what's under the front of it is never seen, and mustn't come through it either
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == IX["skin_body"] and all(v not in cloth and 1.135 < v.co.z < 1.300 and v.co.y < -.02 and abs(math.atan2(v.co.x, -v.co.y)) < 1.25 and sum(v[L[k]] for k in KEEP if arm_part(k)) < .05 for v in f.verts)], context="FACES")
+# what's under the front of it is drawn in a little, so that it never comes through
+bm.normal_update()
+for v in [v for v in bm.verts if v not in cloth]:
+    k = smooth(1.10, 1.15, v.co.z) * smooth(1.350, 1.315, v.co.z) * smooth(1.55, 1.25, abs(math.atan2(v.co.x, -v.co.y))) * smooth(.30, .05, sum(v[L[q]] for q in KEEP if arm_part(q)))
+    if k > 0: c = Vector((v.co.x * .55, -.004, v.co.z)); v.co = v.co + (c - v.co).normalized() * .017 * k
 
 # ---- torn through
 def beyond(p): a = math.atan2(p.x, -p.y); u = Vector((math.cos(a), math.sin(a), 0)); return WAIST - p.z + .024 * nz(u * 1.4, 1) + .017 * nz(u * 3.6, 5) + .008 * nz(u * 9, 8) + .003 * nz(u * 26, 2)
