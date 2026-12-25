@@ -472,8 +472,8 @@ void AEnemy::Smear(const FVector& From, const FVector& Way)
         return;
     }
     // laid down the way it's going, each a little over the last
-    const FRotator Lie = FRotationMatrix::MakeFromXY(-Floor.ImpactNormal, Way.RotateAngleAxis(FMath::FRandRange(-9.f, 9.f), FVector::UpVector)).Rotator();
-    if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(this, Look, FVector(7.f, 27.f, FMath::FRandRange(11.f, 17.f)), Floor.ImpactPoint, Lie, 150.f))
+    const FRotator Lie = FRotationMatrix::MakeFromXZ(-Floor.ImpactNormal, Way.RotateAngleAxis(FMath::FRandRange(-9.f, 9.f), FVector::UpVector)).Rotator();
+    if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(this, Look, FVector(7.f, FMath::FRandRange(11.f, 17.f), FMath::FRandRange(26.f, 38.f)), Floor.ImpactPoint, Lie, 150.f))
     {
         D->SetFadeScreenSize(0.003f);
         D->SetFadeIn(0.f, 0.2f);
