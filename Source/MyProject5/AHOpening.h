@@ -5,7 +5,8 @@
 //  1. Black. Breathing, a drip, something in pain that turns out to be you.
 //  2. Your eyes come open a few times before they stay open: the theatre lamp, straight above, out of focus.
 //  3. One wrist is still strapped down. Click to pull; it gives after a few.
-//  4. The lamp dies. You sit up, look at yourself, get your legs over the side and your knees nearly go.
+//  4. The lamp dies. You sit up, it sputters back long enough for you to look at yourself, and then you get your
+//     legs over the side and your knees nearly go.
 //  5. You're standing, barefoot, with nothing but your hands.
 //
 // Lights and glowing meshes tagged AH_OpeningLamp are the lamp. ah.SkipOpening 1 starts standing up instead.

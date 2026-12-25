@@ -29,11 +29,12 @@ namespace
     const FCue RiseCues[] = {
         { 0.35f, TEXT("SW_Player_Hurt"),    0.8f,  0.92f },
         { 1.2f,  TEXT("SW_Flesh_Squeeze"),  0.35f, 0.9f },     // peeling off the vinyl
+        { 1.55f, TEXT("SW_Light_Pop"),      0.35f, 1.5f },     // the lamp isn't quite finished
         { 2.1f,  TEXT("SW_Bone_Snap"),      0.30f, 1.15f },    // a back that hasn't moved in years
-        { 4.3f,  TEXT("SW_Cloth_Grab"),     0.6f,  0.9f },
-        { 5.05f, TEXT("SW_Footstep_Concrete"), 1.f, 0.9f },
-        { 5.25f, TEXT("SW_Player_Hurt"),    1.f,   0.95f },
-        { 5.45f, TEXT("SW_Footstep_Concrete"), 0.8f, 1.f },
+        { 5.70f,  TEXT("SW_Cloth_Grab"),     0.6f,  0.9f },
+        { 6.45f, TEXT("SW_Footstep_Concrete"), 1.f, 0.9f },
+        { 6.65f, TEXT("SW_Player_Hurt"),    1.f,   0.95f },
+        { 6.85f, TEXT("SW_Footstep_Concrete"), 0.8f, 1.f },
     };
 
     /** The way up: seconds, eyes (cm, in the actor's space), pitch, yaw, roll. The last one is replaced by standing. */
@@ -43,17 +44,19 @@ namespace
         { 0.6f, -69.f, 0.f,  103.f,  58.f,  3.f,  -4.f },      // the head comes up first
         { 1.2f, -57.f, -2.f, 119.f,  22.f, -3.f,   3.f },
         { 1.9f, -20.f, -5.f, 147.f, -20.f, -8.f,  -3.f },      // sitting, and looking at what's been done
-        { 3.1f, -11.f, -8.f, 149.f, -42.f, -22.f,  6.f },
-        { 3.9f,  14.f, -28.f, 148.f, -20.f, -62.f, -5.f },     // legs over the side
-        { 4.7f,  30.f, -60.f, 139.f, -30.f, -84.f,  4.f },
-        { 5.1f,  33.f, -88.f, 143.f, -36.f, -80.f, -7.f },     // feet on cold tiles
-        { 5.6f,  36.f, -93.f, 122.f, -22.f, -70.f,  9.f },     // and the knees go
-        { 6.6f,  38.f, -95.f, 138.f, -26.f, -46.f, -5.f },
-        { 7.6f,  36.f, -94.f, 146.f, -10.f, -8.f,   2.f },
-        { 8.6f,  36.f, -94.f, 148.f,  -2.f, 26.f,   0.f },      // the way out
+        { 4.5f, -11.f, -8.f, 149.f, -42.f, -22.f,  6.f },
+        { 5.3f,  14.f, -28.f, 148.f, -20.f, -62.f, -5.f },     // legs over the side
+        { 6.1f,  30.f, -60.f, 139.f, -30.f, -84.f,  4.f },
+        { 6.5f,  33.f, -88.f, 143.f, -36.f, -80.f, -7.f },     // feet on cold tiles
+        { 7.0f,  36.f, -93.f, 122.f, -22.f, -70.f,  9.f },     // and the knees go
+        { 8.0f,  38.f, -95.f, 138.f, -26.f, -46.f, -5.f },
+        { 9.0f,  36.f, -94.f, 146.f, -10.f, -8.f,   2.f },
+        { 10.0f,  36.f, -94.f, 148.f,  -2.f, 26.f,   0.f },      // the way out
     };
     constexpr int32 NumRise = UE_ARRAY_COUNT(Rise);
-    constexpr float RiseSeconds = 8.6f;
+    /** What's left of the lamp once it has gone. */
+    constexpr float LampEmber = 0.05f;
+    constexpr float RiseSeconds = 10.0f;
 
     /** A smooth curve through the values, however unevenly they're spaced in time. */
     template <typename FGet>
@@ -78,15 +81,15 @@ namespace
         { 1.2f, FVector(-.72f, 0.f, .70f), FVector(.70f, 0.f, .72f), 66.f, FVector(80.f, -12.f, 84.f), FVector(80.f, 13.f, 84.f), FVector(0.f, 0.f, 1.f), FVector(14.f, -28.f, 94.f), FVector(-34.f, 31.f, 86.f), 0.f },
         // sitting. That hand works.
         { 1.9f, FVector(-.14f, 0.f, 1.f), FVector(1.f, 0.f, .12f), 61.f, FVector(76.f, -12.f, 84.f), FVector(78.f, 13.f, 84.f), FVector(0.f, 0.f, 1.f), FVector(24.f, -13.f, 116.f), FVector(-20.f, 32.f, 86.f), 0.f },
-        { 3.1f, FVector(-.05f, -.05f, 1.f), FVector(.95f, -.3f, 0.f), 62.f, FVector(74.f, -16.f, 84.f), FVector(76.f, 9.f, 84.f), FVector(0.f, -.1f, 1.f), FVector(22.f, -19.f, 121.f), FVector(16.f, 9.f, 104.f), 0.f },
+        { 4.5f, FVector(-.05f, -.05f, 1.f), FVector(.95f, -.3f, 0.f), 62.f, FVector(74.f, -16.f, 84.f), FVector(76.f, 9.f, 84.f), FVector(0.f, -.1f, 1.f), FVector(22.f, -19.f, 121.f), FVector(16.f, 9.f, 104.f), 0.f },
         // legs over the side
-        { 3.9f, FVector(0.f, .05f, 1.f), FVector(.40f, -.92f, 0.f), 62.f, FVector(44.f, -60.f, 50.f), FVector(16.f, -62.f, 48.f), FVector(.30f, -.85f, .45f), FVector(36.f, -20.f, 90.f), FVector(-22.f, -6.f, 88.f), 0.2f },
-        { 4.7f, FVector(.05f, -.22f, 1.f), FVector(.10f, -1.f, 0.f), 62.f, FVector(44.f, -72.f, 16.f), FVector(18.f, -72.f, 16.f), FVector(.05f, -.95f, .3f), FVector(48.f, -36.f, 89.f), FVector(6.f, -34.f, 89.f), 0.6f },
+        { 5.3f, FVector(0.f, .05f, 1.f), FVector(.40f, -.92f, 0.f), 62.f, FVector(44.f, -60.f, 50.f), FVector(16.f, -62.f, 48.f), FVector(.30f, -.85f, .45f), FVector(36.f, -20.f, 90.f), FVector(-22.f, -6.f, 88.f), 0.2f },
+        { 6.1f, FVector(.05f, -.22f, 1.f), FVector(.10f, -1.f, 0.f), 62.f, FVector(44.f, -72.f, 16.f), FVector(18.f, -72.f, 16.f), FVector(.05f, -.95f, .3f), FVector(48.f, -36.f, 89.f), FVector(6.f, -34.f, 89.f), 0.6f },
         // the floor, and then the knees
-        { 5.1f, FVector(.05f, -.36f, .93f), FVector(.10f, -1.f, 0.f), 64.f, FVector(47.f, -80.f, 9.f), FVector(21.f, -82.f, 9.f), FVector(0.f, -1.f, .2f), FVector(54.f, -52.f, 90.f), FVector(6.f, -42.f, 90.f), 1.f },
-        { 5.6f, FVector(.05f, -.30f, .93f), FVector(.15f, -1.f, 0.f), 58.f, FVector(48.f, -80.f, 9.f), FVector(22.f, -84.f, 9.f), FVector(0.f, -1.f, .2f), FVector(62.f, -78.f, 78.f), FVector(8.f, -46.f, 90.f), 1.f },
-        { 6.6f, FVector(.02f, -.12f, 1.f), FVector(.6f, -.8f, 0.f), 66.f, FVector(48.f, -88.f, 9.f), FVector(23.f, -93.f, 9.f), FVector(.5f, -.9f, .1f), FVector(66.f, -92.f, 92.f), FVector(10.f, -50.f, 91.f), 1.f },
-        { 8.6f, FVector(0.f, 0.f, 1.f), FVector(.9f, .4f, 0.f), 69.f, FVector(41.f, -106.f, 9.f), FVector(31.f, -82.f, 9.f), FVector(.9f, .4f, .1f), FVector(50.f, -128.f, 84.f), FVector(20.f, -62.f, 84.f), 1.f },
+        { 6.5f, FVector(.05f, -.36f, .93f), FVector(.10f, -1.f, 0.f), 64.f, FVector(47.f, -80.f, 9.f), FVector(21.f, -82.f, 9.f), FVector(0.f, -1.f, .2f), FVector(54.f, -52.f, 90.f), FVector(6.f, -42.f, 90.f), 1.f },
+        { 7.0f, FVector(.05f, -.30f, .93f), FVector(.15f, -1.f, 0.f), 58.f, FVector(48.f, -80.f, 9.f), FVector(22.f, -84.f, 9.f), FVector(0.f, -1.f, .2f), FVector(62.f, -78.f, 78.f), FVector(8.f, -46.f, 90.f), 1.f },
+        { 8.0f, FVector(.02f, -.12f, 1.f), FVector(.6f, -.8f, 0.f), 66.f, FVector(48.f, -88.f, 9.f), FVector(23.f, -93.f, 9.f), FVector(.5f, -.9f, .1f), FVector(66.f, -92.f, 92.f), FVector(10.f, -50.f, 91.f), 1.f },
+        { 10.0f, FVector(0.f, 0.f, 1.f), FVector(.9f, .4f, 0.f), 69.f, FVector(41.f, -106.f, 9.f), FVector(31.f, -82.f, 9.f), FVector(.9f, .4f, .1f), FVector(50.f, -128.f, 84.f), FVector(20.f, -62.f, 84.f), 1.f },
     };
 
     /** Eyelids: they fall shut again twice before they stay up. */
@@ -263,10 +266,18 @@ void AAHOpening::UpdateLamp(float DeltaTime)
     }
     if (bLampDead)
     {
-        Want = 0.f;
+        // It sputters back up while you look at what they've done to you, and then goes down to a dull ember
+        Want = Part == EPart::GettingUp ? 0.f : LampEmber;
+        if (Part == EPart::GettingUp && PartTime > 1.5f)
+        {
+            const float Struggle = FMath::PerlinNoise1D(LampNoise * 11.f + 7.f);
+            Want = PartTime < 2.05f ? (Struggle > 0.f ? 0.35f : 0.f)
+                : PartTime < 5.1f ? FMath::Clamp(0.55f + 0.5f * Struggle, 0.18f, 0.8f)
+                : FMath::Lerp(0.3f, LampEmber, FMath::SmoothStep(5.1f, 7.f, PartTime));
+        }
     }
     LampLevel = FMath::FInterpTo(LampLevel, Want, DeltaTime, Want < LampLevel ? 30.f : 12.f);
-    Lamp.Set(bLampDead && DeltaTime <= 0.f ? 0.f : LampLevel);
+    Lamp.Set(bLampDead && DeltaTime <= 0.f ? LampEmber : LampLevel);
 }
 
 void AAHOpening::Tick(float DeltaTime)
@@ -370,7 +381,7 @@ void AAHOpening::Tick(float DeltaTime)
         View = FRotator(Along(T, [](int32 k) { return Rise[k].Pitch; }) + Look.Y * Keep,
             Along(T, [](int32 k) { return Rise[k].Yaw; }) + Look.X * Keep, Along(T, [](int32 k) { return Rise[k].Roll; }));
         // swimming a bit until you're steady on your feet
-        const float Dizzy = FMath::SmoothStep(0.5f, 2.f, T) * (1.f - FMath::SmoothStep(6.f, RiseSeconds, T));
+        const float Dizzy = FMath::SmoothStep(0.5f, 2.f, T) * (1.f - FMath::SmoothStep(7.4f, RiseSeconds, T));
         View.Roll += 1.6f * Dizzy * FMath::Sin(Now * 1.3f);
         View.Yaw += 1.3f * Dizzy * FMath::Sin(Now * 0.9f + 1.f);
         if (PartTime >= RiseSeconds)
