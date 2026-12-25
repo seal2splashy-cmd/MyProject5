@@ -2,6 +2,7 @@
 
 #include "MeleeWeapon.h"
 #include "AEnemy.h"
+#include "MyFPSPawn.h"
 #include "RealismUtils.h"
 
 #include "Camera/CameraComponent.h"
@@ -20,6 +21,52 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
+
+// ------------------------------------------------------------------ moves (tuned in Tools/meleesim/swing.py)
+// Camera space, cm: X forward, Y right, Z up. Each key: main hand, which way the head points, which way the edge faces.
+// Checked there against his real arm lengths: both hands reach everywhere and the wrists stay within human limits.
+
+const FMeleeMoves& FMeleeMoves::TwoHanded()
+{
+	static const FMeleeMoves M = []
+	{
+		FMeleeMoves R;
+		R.Rest   = FMeleeKey(FVector(43, 12, -16.5), FVector(0.36, -0.26, 0.90), FVector(1, 0, -0.3));
+		R.Sprint = FMeleeKey(FVector(37, 11, -24),   FVector(0.10, -0.52, 0.85), FVector(1, 0, 0));
+		R.Swings[0].Wind = FMeleeKey(FVector(31, 24, -9),   FVector(-0.12, 0.50, 0.86),  FVector(0.9, -0.40, 0.1));
+		R.Swings[0].Hit  = FMeleeKey(FVector(47, 7, -18),   FVector(0.88, 0.20, 0.42),   FVector(-0.10, -0.95, -0.30));
+		R.Swings[0].End  = FMeleeKey(FVector(42, -14, -26), FVector(0.66, -0.72, -0.20), FVector(-0.70, -0.62, -0.35));
+		R.Swings[1].Wind = FMeleeKey(FVector(33, -9, -11),  FVector(-0.02, -0.72, 0.69), FVector(0.95, 0.30, -0.1));
+		R.Swings[1].Hit  = FMeleeKey(FVector(47, 8, -17),   FVector(0.88, -0.16, 0.44),  FVector(0.05, 0.97, 0.1));
+		R.Swings[1].End  = FMeleeKey(FVector(38, 25, -17),  FVector(0.45, 0.86, 0.24),   FVector(-0.85, 0.45, -0.1));
+		R.Swings[2].Wind = FMeleeKey(FVector(22, 9, 7),     FVector(-0.55, 0.10, 0.83),  FVector(0.80, -0.05, 0.6));
+		R.Swings[2].Hit  = FMeleeKey(FVector(46, 5, -13),   FVector(0.90, -0.04, 0.42),  FVector(0.4, 0, -0.9));
+		R.Swings[2].End  = FMeleeKey(FVector(42, 2, -33),   FVector(0.82, -0.10, -0.56), FVector(-0.56, 0, -0.83));
+		return R;
+	}();
+	return M;
+}
+
+const FMeleeMoves& FMeleeMoves::OneHanded()
+{
+	static const FMeleeMoves M = []
+	{
+		FMeleeMoves R;
+		R.Rest   = FMeleeKey(FVector(44, 15, -16), FVector(0.42, -0.30, 0.86), FVector(1, 0, -0.4));
+		R.Sprint = FMeleeKey(FVector(38, 17, -25), FVector(0.28, -0.42, 0.86), FVector(1, 0, 0));
+		R.Swings[0].Wind = FMeleeKey(FVector(31, 28, -8),   FVector(-0.08, 0.48, 0.87),  FVector(0.9, -0.40, 0.1));
+		R.Swings[0].Hit  = FMeleeKey(FVector(49, 10, -16),  FVector(0.90, 0.16, 0.40),   FVector(-0.10, -0.95, -0.30));
+		R.Swings[0].End  = FMeleeKey(FVector(43, -8, -26),  FVector(0.68, -0.70, -0.22), FVector(-0.68, -0.64, -0.35));
+		R.Swings[1].Wind = FMeleeKey(FVector(36, -4, -10),  FVector(0.0, -0.75, 0.66),   FVector(0.95, 0.30, -0.1));
+		R.Swings[1].Hit  = FMeleeKey(FVector(49, 13, -15),  FVector(0.90, -0.14, 0.41),  FVector(0.05, 0.97, 0.1));
+		R.Swings[1].End  = FMeleeKey(FVector(40, 31, -17),  FVector(0.45, 0.86, 0.24),   FVector(-0.85, 0.45, -0.1));
+		R.Swings[2].Wind = FMeleeKey(FVector(25, 15, 6),    FVector(-0.55, 0.12, 0.83),  FVector(0.80, -0.05, 0.6));
+		R.Swings[2].Hit  = FMeleeKey(FVector(48, 10, -12),  FVector(0.90, -0.06, 0.43),  FVector(0.4, 0, -0.9));
+		R.Swings[2].End  = FMeleeKey(FVector(43, 6, -32),   FVector(0.82, -0.12, -0.56), FVector(-0.56, 0, -0.83));
+		return R;
+	}();
+	return M;
+}
 
 AMeleeWeapon::AMeleeWeapon()
 {
@@ -286,14 +333,17 @@ void AMeleeWeapon::SnapToTarget(const FTransform& CamXf)
 	HandPos = ComputeTargetWorld(CamXf);
 	HandVel = FVector::ZeroVector;
 	HandRot = ComputeTargetRotation(CamXf, HandPos, FVector::ZeroVector);
+	HandSpin = FVector::ZeroVector;
+	bHasPrevLocal = false;
 	GatherBladePoints(HandPos, HandRot, PrevBladePoints);
 	HitThisSwing.Reset();
 	TipSpeed = 0.f;
-	SetActorLocationAndRotation(HandPos, HandRot);
+	SetActorLocationAndRotation(RootFor(HandPos, HandRot), HandRot);
 }
 
 void AMeleeWeapon::AddMouseInput(const FVector2D& LookDelta)
 {
+	Flick += LookDelta;
 	if (!bGuarding)
 	{
 		return; // not guarding: the mouse only turns the camera, sway comes from inertia
@@ -314,6 +364,10 @@ void AMeleeWeapon::AddMouseInput(const FVector2D& LookDelta)
 
 void AMeleeWeapon::BeginGuard()
 {
+	if (Phase == ESwing::Wind || Phase == ESwing::Held)
+	{
+		CancelSwing();       // raising a guard out of a wind-up is how you feint
+	}
 	bGuarding = true;
 	GuardOffset = FVector2D::ZeroVector;
 }
@@ -322,6 +376,272 @@ void AMeleeWeapon::EndGuard()
 {
 	bGuarding = false;
 	GuardOffset = FVector2D::ZeroVector;
+}
+
+// ------------------------------------------------------------------ swinging
+
+AMyFPSPawn* AMeleeWeapon::GetPawnOwner() const
+{
+	return Cast<AMyFPSPawn>(GetOwner());
+}
+
+const FMeleeMoves& AMeleeWeapon::Moves() const
+{
+	return bTwoHanded && !bOffhandBusy ? FMeleeMoves::TwoHanded() : FMeleeMoves::OneHanded();
+}
+
+void AMeleeWeapon::PressAttack()
+{
+	bAttackHeld = true;
+	if (bGuarding)
+	{
+		Thrust();
+		return;
+	}
+	if (Phase == ESwing::None && SinceSwing >= 0.38f * RecoverSeconds)
+	{
+		StartSwing();
+	}
+	else if (Phase != ESwing::Wind && Phase != ESwing::Held)
+	{
+		bQueued = true;          // clicked a bit early: it follows straight on
+	}
+}
+
+void AMeleeWeapon::ReleaseAttack()
+{
+	bAttackHeld = false;
+}
+
+void AMeleeWeapon::CancelSwing()
+{
+	bQueued = false;
+	bAttackHeld = false;
+	if (Phase != ESwing::None)
+	{
+		EnterPhase(ESwing::None);
+	}
+}
+
+int32 AMeleeWeapon::PickSwing() const
+{
+	// flick the mouse the way you want to hit; otherwise carry on from the side the last one finished on
+	if (Flick.Size() > 2.2f)
+	{
+		if (FMath::Abs(Flick.X) >= FMath::Abs(Flick.Y))
+		{
+			return Flick.X > 0.f ? 1 : 0;
+		}
+		return 2;
+	}
+	return SinceSwing > 1.6f || SwingIndex != 0 ? 0 : 1;
+}
+
+void AMeleeWeapon::StartSwing()
+{
+	SwingIndex = PickSwing();
+	bQueued = false;
+	bHeavy = false;
+	HoldTime = 0.f;
+	Fatigue = 1.f;
+	if (const AMyFPSPawn* Pawn = GetPawnOwner())
+	{
+		const float Left = Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f);
+		Fatigue = 1.f + 0.35f * (1.f - FMath::SmoothStep(0.f, 0.35f, Left));
+	}
+	if (bTwoHanded && bOffhandBusy)
+	{
+		Fatigue *= 1.25f;        // one hand on a two-handed weapon
+	}
+	EnterPhase(ESwing::Wind);
+}
+
+void AMeleeWeapon::EnterPhase(ESwing To)
+{
+	const bool bEnded = To == ESwing::None && Phase != ESwing::None && Phase != ESwing::Draw;
+	Phase = To;
+	PhaseTime = 0.f;
+	bHasPrevLocal = false;
+	if (bEnded)
+	{
+		SinceSwing = 0.f;
+	}
+	if (To == ESwing::Strike)
+	{
+		HitThisSwing.Reset();
+		bWhooshed = false;
+		DragLeft = 0.f;
+		if (AMyFPSPawn* Pawn = GetPawnOwner())
+		{
+			Pawn->SpendStamina(bHeavy ? SwingStamina.Y : SwingStamina.X);
+			if (Pawn->IsOnGround() && !Pawn->IsCrouched())
+			{
+				const FVector Fwd = Pawn->GetActorForwardVector().GetSafeNormal2D();
+				Pawn->AddBodyPush(Fwd * (bHeavy ? 95.f : 50.f));       // you step into it
+			}
+		}
+	}
+}
+
+void AMeleeWeapon::Drive(const FTransform& CamXf, float H, const FVector& Target, const FVector& RelVel, FDrive& Out)
+{
+	const float Arm = (bOffhandBusy && bTwoHanded && !IsUnarmed()) ? OneHandedStrength : 1.f;
+	const float Light = FMath::Pow(1.8f / FMath::Max(MassKg, 0.2f), 0.28f);      // light things answer quicker
+	Out.PosRate = FMath::Sqrt(Stiffness * Arm / FMath::Max(MassKg, 0.1f));
+	Out.PosDamp = DampingRatio;
+	if (IsUnarmed() || (bGuarding && Phase == ESwing::None))
+	{
+		Out.Pos = Target;
+		Out.Rot = ComputeTargetRotation(CamXf, HandPos, RelVel);
+		Out.RotRate = RotationSharpness * (IsUnarmed() ? 1.2f : 1.f);
+		Out.RotDamp = 0.9f;
+		return;
+	}
+
+	PhaseTime += H * (Phase == ESwing::Strike && DragLeft > 0.f ? 0.3f : 1.f) / (Phase == ESwing::Strike || Phase == ESwing::Wind ? Fatigue : 1.f);
+	DragLeft -= H;
+	if (Phase == ESwing::None)
+	{
+		SinceSwing += H;
+	}
+	AMyFPSPawn* Pawn = GetPawnOwner();
+	const FMeleeMoves& M = Moves();
+	const float Side = SwingIndex == 0 ? 1.f : (SwingIndex == 1 ? -1.f : 0.f);    // which shoulder it comes from
+
+	// ---- what happens next
+	if (Phase == ESwing::Draw && PhaseTime > 0.32f)
+	{
+		EnterPhase(ESwing::None);
+		SinceSwing = 10.f;
+	}
+	if (Phase == ESwing::None && bQueued && SinceSwing >= 0.38f * RecoverSeconds)
+	{
+		StartSwing();
+		bHeavy = false;
+	}
+	if (Phase == ESwing::Wind && PhaseTime >= WindSeconds)
+	{
+		if (!bAttackHeld)
+		{
+			EnterPhase(ESwing::Strike);
+		}
+		else
+		{
+			HoldTime += H;
+			if (HoldTime > HeavyHoldSeconds)
+			{
+				bHeavy = true;
+				SwingIndex = 2;                 // kept holding: it goes up over the head
+				EnterPhase(ESwing::Held);
+			}
+		}
+	}
+	if (Phase == ESwing::Held && PhaseTime > 0.16f && (!bAttackHeld || PhaseTime > MaxHoldSeconds))
+	{
+		bAttackHeld = false;
+		EnterPhase(ESwing::Strike);
+	}
+	const float StrikeTime = FMath::Max(StrikeSeconds * (bHeavy ? 0.94f : 1.f), 0.05f);
+	if (Phase == ESwing::Strike && PhaseTime >= StrikeTime)
+	{
+		EnterPhase(ESwing::Follow);
+	}
+	if (Phase == ESwing::Follow && PhaseTime >= 0.09f)
+	{
+		EnterPhase(ESwing::None);
+	}
+
+	// ---- where that puts the hands
+	const FMeleeSwing& S = M.Swings[FMath::Clamp(SwingIndex, 0, 2)];
+	FVector LocalPos;
+	FQuat LocalRot;
+	FVector Lean = FVector::ZeroVector;            // the body goes with it: yaw, pitch, roll of the view (degrees)
+	switch (Phase)
+	{
+	case ESwing::Wind:
+	case ESwing::Held:
+	{
+		LocalPos = S.Wind.Hand;
+		LocalRot = S.Wind.Rot;
+		if (Phase == ESwing::Held)
+		{
+			// holding all that up there: it shakes a little, more the longer you wait
+			const float Shake = 0.25f + 0.5f * FMath::Clamp(PhaseTime / MaxHoldSeconds, 0.f, 1.f);
+			LocalPos += FVector(FMath::PerlinNoise1D(PhaseTime * 7.f), FMath::PerlinNoise1D(PhaseTime * 8.3f + 20.f), FMath::PerlinNoise1D(PhaseTime * 9.1f + 40.f)) * Shake;
+		}
+		Out.PosRate = 24.f * Light * Arm; Out.PosDamp = 0.8f;
+		Out.RotRate = 21.f * Light * Arm; Out.RotDamp = 0.75f;
+		Lean = Side != 0.f ? FVector(2.6f * Side, 0.4f, 1.4f * Side) : FVector(0.6f, 2.2f, 0.f);
+		break;
+	}
+	case ESwing::Strike:
+	{
+		// starts slowly, is fastest as it lands; the head trails the hands, then whips through
+		const float U = FMath::Pow(FMath::Clamp(PhaseTime / StrikeTime, 0.f, 1.f), 1.45f);
+		const FVector Ctl = 2.f * S.Hit.Hand - (S.Wind.Hand + S.End.Hand) * 0.5f;
+		LocalPos = S.Wind.Hand * FMath::Square(1.f - U) + Ctl * (2.f * U * (1.f - U)) + S.End.Hand * FMath::Square(U);
+		const float Q = FMath::Pow(U, 1.18f);
+		LocalRot = Q <= 0.5f ? FQuat::Slerp(S.Wind.Rot, S.Hit.Rot, Q * 2.f) : FQuat::Slerp(S.Hit.Rot, S.End.Rot, Q * 2.f - 1.f);
+		Out.PosRate = 58.f * Light * Arm; Out.PosDamp = 0.9f;
+		Out.RotRate = 56.f * Light * Arm; Out.RotDamp = 0.9f;
+		if (bHasPrevLocal && H > 1.e-5f)
+		{
+			const FQuat CamQ = CamXf.GetRotation();
+			Out.Vel = CamQ.RotateVector((LocalPos - PrevLocalPos) / H).GetClampedToMaxSize(650.f);
+			FQuat Turn = LocalRot * PrevLocalRot.Inverse();
+			Turn.Normalize();
+			if (Turn.W < 0.f)
+			{
+				Turn = -Turn;
+			}
+			Out.Spin = CamQ.RotateVector(Turn.ToRotationVector() / H).GetClampedToMaxSize(bHeavy ? 24.f : 21.f);
+		}
+		Lean = Side != 0.f ? FVector(-4.2f * Side, -1.0f, -2.2f * Side) * U : FVector(-0.8f, -4.0f, 0.f) * U;
+		if (!bWhooshed && U > 0.12f)
+		{
+			bWhooshed = true;
+			const float Pitch = FMath::Clamp(1.25f - 0.12f * MassKg, 0.7f, 1.3f) * FMath::FRandRange(0.94f, 1.06f) * (bHeavy ? 0.88f : 1.f);
+			PlayRandom(WhooshSounds, HandPos + HandRot.GetAxisX() * 50.f, bHeavy ? 1.f : 0.75f, Pitch);
+		}
+		break;
+	}
+	case ESwing::Follow:
+	{
+		LocalPos = S.End.Hand;
+		LocalRot = S.End.Rot;
+		Out.PosRate = 22.f * Light * Arm; Out.PosDamp = 1.05f;
+		Out.RotRate = 25.f * Light * Arm; Out.RotDamp = 1.15f;
+		Lean = Side != 0.f ? FVector(-3.0f * Side, -0.8f, -1.6f * Side) : FVector(-0.6f, -3.0f, 0.f);
+		break;
+	}
+	default:
+	{
+		LocalPos = FMath::Lerp(M.Rest.Hand, M.Sprint.Hand, SprintAlpha);
+		LocalRot = FQuat::Slerp(M.Rest.Rot, M.Sprint.Rot, SprintAlpha);
+		// carried in the same hands on the same chest as the gun: the same steps, breaths and turns move it
+		if (Pawn)
+		{
+			FVector SwayLoc;
+			FRotator SwayRot;
+			Pawn->GetCarrySway(SwayLoc, SwayRot);
+			LocalPos += SwayLoc * 0.9f;
+			LocalRot = (SwayRot.Quaternion() * LocalRot).GetNormalized();
+		}
+		const float Back = FMath::SmoothStep(0.f, 1.f, SinceSwing / FMath::Max(RecoverSeconds, 0.05f));
+		Out.PosRate = FMath::Lerp(12.f, 19.f, Back) * Light * Arm; Out.PosDamp = 0.85f;
+		Out.RotRate = FMath::Lerp(11.f, 13.f, Back) * Light * Arm; Out.RotDamp = 0.8f;
+		break;
+	}
+	}
+	Out.Pos = CamXf.TransformPosition(LocalPos);
+	Out.Rot = CamXf.GetRotation() * LocalRot;
+	PrevLocalPos = LocalPos;
+	PrevLocalRot = LocalRot;
+	bHasPrevLocal = true;
+	if (Pawn)
+	{
+		Pawn->SetMeleeLean(Lean * (bHeavy ? 1.35f : 1.f) * FMath::Clamp(MassKg / 1.8f, 0.6f, 1.4f));
+	}
 }
 
 void AMeleeWeapon::Thrust()
@@ -334,16 +654,17 @@ void AMeleeWeapon::Thrust()
 
 FVector AMeleeWeapon::ComputeTargetWorld(const FTransform& CamXf) const
 {
-	FVector Local = RestOffset;
-	if (bGuarding)
-	{
-		Local += GuardPose + FVector(0.f, GuardOffset.X, GuardOffset.Y);
-	}
+	const FVector Local = bGuarding ? RestOffset + GuardPose + FVector(0.f, GuardOffset.X, GuardOffset.Y)
+		: FMath::Lerp(Moves().Rest.Hand, Moves().Sprint.Hand, SprintAlpha);
 	return CamXf.TransformPosition(Local);
 }
 
 FQuat AMeleeWeapon::ComputeTargetRotation(const FTransform& CamXf, const FVector& Hand, const FVector& RelVel) const
 {
+	if (!bGuarding)
+	{
+		return CamXf.GetRotation() * FQuat::Slerp(Moves().Rest.Rot, Moves().Sprint.Rot, SprintAlpha);
+	}
 	const FVector CamFwd = CamXf.GetUnitAxis(EAxis::X);
 	const FVector CamUp = CamXf.GetUnitAxis(EAxis::Z);
 	const FVector Shoulder = CamXf.TransformPosition(ShoulderOffset);
@@ -366,7 +687,7 @@ FQuat AMeleeWeapon::ComputeTargetRotation(const FTransform& CamXf, const FVector
 
 void AMeleeWeapon::GatherBladePoints(const FVector& Pos, const FQuat& Rot, TArray<FVector>& Out) const
 {
-	const FTransform Xf(Rot, Pos, GetActorScale3D());
+	const FTransform Xf(Rot, RootFor(Pos, Rot), GetActorScale3D());
 	const FVector A = Xf.TransformPosition(LocalBase);
 	const FVector B = Xf.TransformPosition(LocalTip);
 
@@ -394,11 +715,31 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	// Holstered: just follow the hand, never sweep, so idle sway can't hurt anything
 	if (IsHidden() || FVector::DistSquared(CamPos, LastCameraPos) > FMath::Square(TeleportSnapDistance))
 	{
+		bWasHidden = IsHidden();
+		CancelSwing();
 		SnapToTarget(CamXf);
 		return;
 	}
+	if (bWasHidden)
+	{
+		// taken out: it comes up from the belt, on the same springs as everything else
+		bWasHidden = false;
+		if (!IsUnarmed())
+		{
+			EnterPhase(ESwing::Draw);
+			HandPos = CamXf.TransformPosition(FVector(30.f, 20.f, -58.f));
+			HandRot = CamXf.GetRotation() * FRotationMatrix::MakeFromXZ(FVector(0.62f, -0.2f, 0.2f), FVector::ForwardVector).ToQuat();
+			HandVel = HandSpin = FVector::ZeroVector;
+			GatherBladePoints(HandPos, HandRot, PrevBladePoints);
+		}
+	}
 
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f); // don't explode on hitches
+	Flick *= FMath::Exp(-9.f * Dt);
+	{
+		const AMyFPSPawn* Pawn = GetPawnOwner();
+		SprintAlpha = FMath::FInterpTo(SprintAlpha, Pawn && Pawn->IsSprinting() && Phase == ESwing::None && !bGuarding ? 1.f : 0.f, Dt, 6.f);
+	}
 	const FVector CamVel = (CamPos - LastCameraPos) / Dt;
 	LastCameraPos = CamPos;
 
@@ -411,7 +752,7 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	SimulateHand(CamXf, CamVel, Dt, Target);
 
 	TipSpeed = FVector::Dist(FrameStartTip, PrevBladePoints.Last()) / Dt;
-	if (TipSpeed < SwingResetSpeed)
+	if (TipSpeed < SwingResetSpeed && (Phase == ESwing::None || IsUnarmed()))
 	{
 		HitThisSwing.Reset();
 	}
@@ -421,7 +762,7 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	const float RelHandSpeed = (HandVel - CamVel).Size();
 	const bool bFast = RelHandSpeed > WhooshSpeed;
 	const float NowTime = GetWorld()->GetTimeSeconds();
-	if (bFast && !bWasFastLastFrame && NowTime - LastWhooshTime > 0.25f)
+	if (bFast && !bWasFastLastFrame && Phase == ESwing::None && NowTime - LastWhooshTime > 0.25f)
 	{
 		LastWhooshTime = NowTime;
 		const float Pitch = FMath::Clamp(1.25f - 0.12f * MassKg, 0.7f, 1.3f) * FMath::FRandRange(0.94f, 1.06f);
@@ -430,7 +771,7 @@ void AMeleeWeapon::Tick(float DeltaSeconds)
 	}
 	bWasFastLastFrame = bFast;
 
-	SetActorLocationAndRotation(HandPos, HandRot);
+	SetActorLocationAndRotation(RootFor(HandPos, HandRot), HandRot);
 }
 
 void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, float Dt, const FVector& Target)
@@ -439,31 +780,38 @@ void AMeleeWeapon::SimulateHand(const FTransform& CamXf, const FVector& CamVel, 
 	{
 		GatherBladePoints(HandPos, HandRot, PrevBladePoints);
 	}
-	const int32 Steps = FMath::Max(1, SubSteps);
+	// never coarser than 4 ms: a strike is over in 120-180
+	const int32 Steps = FMath::Clamp(FMath::Max(SubSteps, FMath::CeilToInt(Dt / 0.004f)), 1, 25);
 	const float H = Dt / static_cast<float>(Steps);
-
-	const float Arm = (bOffhandBusy && bTwoHanded && !IsUnarmed()) ? OneHandedStrength : 1.f;
-	const float K = Stiffness * Arm;
-	const float C = 2.f * DampingRatio * FMath::Sqrt(K * MassKg);
 
 	TArray<FVector> CurrPoints;
 	CurrPoints.Reserve(PrevBladePoints.Num());
 
 	for (int32 Step = 0; Step < Steps; ++Step)
 	{
-		// Spring-damper towards the target. Damping is relative to the camera's velocity,
-		// so walking doesn't make the weapon trail miles behind — only turning and swinging do.
-		const FVector Force = K * (Target - HandPos) - C * (HandVel - CamVel);
-		HandVel += (Force / MassKg) * H;   // semi-implicit Euler: velocity first...
-		HandPos += HandVel * H;            // ...then position. Stable at these step sizes.
+		FDrive D;
+		Drive(CamXf, H, Target, HandVel - CamVel, D);
 
-		const FQuat TargetRot = ComputeTargetRotation(CamXf, HandPos, HandVel - CamVel);
-		HandRot = FQuat::Slerp(HandRot, TargetRot, 1.f - FMath::Exp(-RotationSharpness * Arm * H));
+		// Spring-damper towards the target. Damping is relative to the camera's velocity (and to the swing's own),
+		// so walking doesn't make the weapon trail miles behind - only turning and swinging do.
+		HandVel += ((D.Pos - HandPos) * (D.PosRate * D.PosRate) - (HandVel - CamVel - D.Vel) * (2.f * D.PosDamp * D.PosRate)) * H;
+		HandPos += HandVel * H;            // semi-implicit Euler: velocity first, then position. Stable at these step sizes.
+
+		// The head has weight as well: turning it takes a moment, and it swings past.
+		FQuat Off = D.Rot * HandRot.Inverse();
+		Off.Normalize();
+		if (Off.W < 0.f)
+		{
+			Off = -Off;
+		}
+		HandSpin += (Off.ToRotationVector() * (D.RotRate * D.RotRate) - (HandSpin - D.Spin) * (2.f * D.RotDamp * D.RotRate)) * H;
+		HandSpin = HandSpin.GetClampedToMaxSize(40.f);
+		HandRot = (FQuat::MakeFromRotationVector(HandSpin * H) * HandRot).GetNormalized();
 		HandVelRel = HandVel - CamVel;
 
 		GatherBladePoints(HandPos, HandRot, CurrPoints);
 
-		if (SweepBlade(PrevBladePoints, CurrPoints, H))
+		if (CanTouch() && SweepBlade(PrevBladePoints, CurrPoints, H))
 		{
 			// The hit changed our position/velocity; re-sample so next step sweeps from the right place.
 			GatherBladePoints(HandPos, HandRot, CurrPoints);
@@ -595,13 +943,16 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 				InstigatorController = OwnerPawn->GetController();
 			}
 
-			const float Damage = (ImpactSpeed - MinDamageSpeed) * MassKg * DamagePerMomentum;
+			const float Damage = (ImpactSpeed - MinDamageSpeed) * MassKg * DamagePerMomentum
+				* (Phase == ESwing::Strike || Phase == ESwing::Follow ? SwingDamage * (bHeavy ? HeavyDamage : 1.f) : 1.f);
 			UGameplayStatics::ApplyPointDamage(HitActor, Damage, PointVel.GetSafeNormal(), Hit,
 				InstigatorController, this, UDamageType::StaticClass());
 		}
 
 		// The blade bites and drags rather than bouncing.
 		HandVel *= FleshVelocityKeep;
+		HandSpin *= FleshVelocityKeep;
+		DragLeft = 0.07f;                 // and the rest of the swing has to be pulled through it
 	}
 	else
 	{
@@ -612,6 +963,11 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 			HandVel -= (1.f + HardSurfaceRestitution) * Into * N;
 		}
 		HandPos += N * FMath::Max(0.5f, Hit.PenetrationDepth + 0.5f);
+		if (Phase == ESwing::Strike || Phase == ESwing::Follow)
+		{
+			HandSpin *= -HardSurfaceRestitution;      // it rings and jumps back in your hands: that swing is over
+			EnterPhase(ESwing::None);
+		}
 	}
 
 	// Shove physics props and ragdolls (BoneName means you can knock a specific limb).

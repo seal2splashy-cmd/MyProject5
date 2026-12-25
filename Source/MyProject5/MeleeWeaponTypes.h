@@ -63,6 +63,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void Thrust() override;
+	virtual void PressAttack() override { Thrust(); }
 	virtual bool GetHandGrip(bool bRightHand, FVector& OutPos, FVector& OutAxis) const override;
 	virtual float GetGripRadius() const override { return FistRadiusCm; }
 	virtual bool IsUnarmed() const override { return true; }
@@ -74,11 +75,11 @@ protected:
 
 	/** Left fist's guard position, camera space (the right one is RestOffset). */
 	UPROPERTY(EditAnywhere, Category = "Melee|Fists")
-	FVector LeftRestOffset = FVector(36.f, -10.f, -8.f);
+	FVector LeftRestOffset = FVector(39.f, -9.f, -12.f);
 
 	/** Right fist pinky->index direction in guard (camera space): thumb side up, tilted in. Mirrored for the left. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Fists")
-	FVector RightAxisGuard = FVector(0.f, -0.45f, 0.9f);
+	FVector RightAxisGuard = FVector(-0.55f, -0.40f, 0.70f);
 
 	/** ...and at full extension: turned almost palm-down. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Fists")
@@ -108,6 +109,7 @@ private:
 	FVector LPos = FVector::ZeroVector;
 	FVector LVel = FVector::ZeroVector;
 	FQuat LRot = FQuat::Identity;
+	FVector LSpin = FVector::ZeroVector;
 	TArray<FVector> LPrev;
 	TSet<TWeakObjectPtr<AActor>> LHits;
 	FVector LBase = FVector::ZeroVector;

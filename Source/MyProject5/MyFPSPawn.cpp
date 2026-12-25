@@ -1433,6 +1433,14 @@ void AMyFPSPawn::Tick(float DeltaTime)
         FinalRot.Pitch -= static_cast<float>(A.X) * K;
         FinalRot.Roll += static_cast<float>(A.Y) * K;
     }
+    // hips and shoulders turning into a swing take the head with them
+    {
+        MeleeLean = FMath::VInterpTo(MeleeLean, MeleeLeanWanted, DeltaTime, MeleeLeanWanted.IsNearlyZero() ? 5.f : 13.f);
+        MeleeLeanWanted = FVector::ZeroVector;
+        FinalRot.Yaw += MeleeLean.X * HeadMotion;
+        FinalRot.Pitch += MeleeLean.Y * HeadMotion;
+        FinalRot.Roll += MeleeLean.Z * HeadMotion;
+    }
     // breathing nods the head when you're blown (a lag behind the rise of the chest)
     {
         const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
@@ -1513,6 +1521,7 @@ void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
     PlayerInputComponent->BindAction("Aim",    IE_Released, this, &AMyFPSPawn::OnAimReleased);
 
     PlayerInputComponent->BindKey(EKeys::LeftMouseButton,  IE_Pressed,  this, &AMyFPSPawn::OnFirePressed);
+    PlayerInputComponent->BindKey(EKeys::LeftMouseButton,  IE_Released, this, &AMyFPSPawn::OnFireReleased);
     PlayerInputComponent->BindKey(EKeys::R,                IE_Pressed,  this, &AMyFPSPawn::OnReloadPressed);
     PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed,  this, &AMyFPSPawn::OnAimPressed);
     PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &AMyFPSPawn::OnAimReleased);
@@ -1846,6 +1855,11 @@ void AMyFPSPawn::OnFirePressed()
         AmbienceDuck = 0.2f;   // the mic's auto-gain clamps down on the bang
         LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 0.6f);
     }
+}
+
+void AMyFPSPawn::OnFireReleased()
+{
+    if (Melee) Melee->ReleaseAttack();     // a wound-up blow is let go
 }
 
 void AMyFPSPawn::OnReloadPressed()

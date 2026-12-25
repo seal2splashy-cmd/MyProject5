@@ -59,10 +59,11 @@
 - UAHMissionProgress - GameInstance subsystem holding the mission checkpoint across the death reload
 - AHRealism (RealismUtils) - surface type from a hit (names), per-surface penetration/footstep/impact data,
   generated sound lookup, realistic attenuation (distance low-pass + wall occlusion)
-- AMeleeWeapon - physics melee: spring-damper hand, mouse-steered guard, velocity-based damage
+- AMeleeWeapon - physics melee: hand position + weapon rotation on springs; click swings (FMeleeMoves key poses drive
+  the springs), hold for heavy, mouse-steered guard, velocity-based damage. Docs/MELEE.md
 - UMeleeCombatComponent - glue between pawn and melee weapon, holds the weapon list
-- AMeleePipe / AMeleeCrowbar / AMeleeMachete / AMeleeFireAxe (MeleeWeaponTypes) - built from engine shapes,
-  or an imported ModelMesh when there is one (the pipe has the Meshy model)
+- AMeleePipe / AMeleeCrowbar / AMeleeMachete / AMeleeFireAxe (MeleeWeaponTypes) - per-weapon numbers; models from
+  Tools/build_melee_weapons_blender.py -> import_melee_weapons_ue59.py (engine shapes until that's been run)
 - AMeleeFists (MeleeWeaponTypes) - bare fists: two physics fists (left simulated by swapping its state into
   the base's hand sim), boxer's guard, LMB alternates jab / cross that corkscrews over, knuckle hit sweeps;
   the arms close real fists (IsUnarmed, anatomical joint limits, thumb wrapped over)
@@ -89,9 +90,9 @@
 - Assets/OperatorArms holds the rigged Anomaly Hunter operator arms FBX + PBR maps (Tools/OperatorArms/README.md).
   If they aren't imported, the pawn falls back to the old Mixamo ArmsMesh.
 - Meshy models: raw downloads go in Assets/Meshy (git-ignored); Tools/prepare_meshy_weapons_blender.py turns
-  pistol.glb/pipe.glb into Assets/Weapons/SM_AH_Pistol/SM_AH_Pipe (real size, Unreal frame, pivots, measured
-  grip/muzzle numbers, 2K textures with DirectX normals); Tools/import_meshy_weapons_ue58.py imports them.
-  AGun and AMeleePipe use them automatically when imported (AMeleeWeapon::ModelMesh).
+  pistol.glb into Assets/Weapons/SM_AH_Pistol (real size, Unreal frame, pivots, measured grip/muzzle numbers,
+  2K textures with DirectX normals); Tools/import_meshy_weapons_ue58.py imports it and AGun uses it when it's there.
+  Don't run its pipe step any more: it would overwrite our own SM_AH_Pipe (Tools/build_melee_weapons_blender.py).
 - Meshy arms: Assets/Meshy/arms/ (FBX + PNGs) -> Tools/build_meshy_arms_blender.py fits them onto the operator
   rig -> Assets/OperatorArmsMeshy/SK_AH_OperatorArms_Meshy.fbx + T_AH_MeshyArms_*; Tools/import_meshy_arms_ue58.py.
 - A-07 map: duplicate AH_ForestResearch_MeshyPass01 as AH_ForestResearch_A07_Expanded, run
@@ -124,12 +125,11 @@
 
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
-1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: hold RMB + move mouse to steer, LMB thrust.
+1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
 V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw.
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).
 
 ## Still to do
-- One/two-hand grip modes for melee
 - Reverb volumes exist only in the A-07 map so far (Tools/dress_a07_ue58.py)
 
 ## History

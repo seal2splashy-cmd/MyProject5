@@ -121,6 +121,7 @@ void UAHArmsSkinComponent::Present(const TArray<FTransform>& LocalPose, float De
 		return;
 	}
 	WantedPose = LocalPose;
+	PresentDt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
 	TickAnimation(DeltaTime, false);
 	bGirthPending = true;
 	RefreshBoneTransforms(nullptr);           // no tick function = evaluated here and now, not on a worker
@@ -149,7 +150,8 @@ void UAHArmsSkinComponent::FinalizeBoneTransform()
 			}
 		}
 
-		for (const FGirth& G : Girths)
+		const FTransform World = GetComponentTransform();
+		for (FGirth& G : Girths)
 		{
 			if (!CS.IsValidIndex(G.Bone))
 			{
@@ -158,6 +160,32 @@ void UAHArmsSkinComponent::FinalizeBoneTransform()
 			const FTransform Was = CS[G.Bone];
 			FTransform Now = Was;
 			Now.SetScale3D(Was.GetScale3D() * FVector(1.f, G.Scale, G.Scale));   // X runs down the bone
+			if (WobbleCm > 0.f && PresentDt > 1.e-4f)
+			{
+				// the muscle belly is a weight on a soft spring, dragged along by the bone
+				const FVector Pos = World.TransformPosition(Was.GetTranslation());
+				const FVector Vel = G.bMoving ? FMath::Lerp(G.LastVel, (Pos - G.LastPos) / PresentDt, 0.5f) : FVector::ZeroVector;
+				if (G.bMoving && FVector::DistSquared(Pos, G.LastPos) < FMath::Square(60.f))
+				{
+					const FVector Jerked = ((Vel - G.LastVel) / PresentDt).GetClampedToMaxSize(9000.f);
+					const float W = 2.f * UE_PI * WobbleHz;
+					const int32 Steps = FMath::Clamp(FMath::CeilToInt(PresentDt / 0.005f), 1, 10);
+					const float H = PresentDt / static_cast<float>(Steps);
+					for (int32 k = 0; k < Steps; ++k)
+					{
+						G.FleshVel += (G.Flesh * (-W * W) - G.FleshVel * (2.f * WobbleDamping * W) - Jerked * 0.10f) * H;
+						G.Flesh += G.FleshVel * H;
+					}
+					G.Flesh = G.Flesh.GetClampedToMaxSize(WobbleCm);
+				}
+				G.LastPos = Pos;
+				G.LastVel = Vel;
+				G.bMoving = true;
+				const FVector Bone = Was.GetUnitAxis(EAxis::X);
+				FVector Slide = World.InverseTransformVectorNoScale(G.Flesh);
+				Slide -= Bone * (FVector::DotProduct(Slide, Bone) * 0.6f);      // it's held at both ends: mostly sideways
+				Now.AddToTranslation(Slide);
+			}
 			CS[G.Bone] = Now;
 			for (const int32 Child : G.Children)
 			{

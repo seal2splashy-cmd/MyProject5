@@ -78,6 +78,11 @@ public:
     /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */
     void AddArmKick(const FVector& Loc, const FVector& Rot) { SwayLocVel += Loc; SwayRotVel += Rot; }
     void SpendStamina(float Amount);
+    /** The body going with a swing: extra yaw, pitch, roll of the view (degrees). Call every frame it applies; it
+     *  eases in, and back out by itself. */
+    void SetMeleeLean(const FVector& YawPitchRoll) { MeleeLeanWanted = YawPitchRoll; }
+    /** How whatever is held in the hands sways right now (steps, breath, turning, kicks), camera space. */
+    void GetCarrySway(FVector& OutLoc, FRotator& OutRot) const { OutLoc = SwayCurrentLoc; OutRot = SwayCurrentRot; }
     /** Draw arms and weapons where they really are instead of shrunk towards the eye (holding somebody). */
     void SetHandsAtRealDepth(bool bReal);
     /** Just took hold of somebody: no sprinting, no aiming. */
@@ -385,6 +390,7 @@ private:
     void TiltRightReleased();
 
     void OnFirePressed();
+    void OnFireReleased();
     void OnReloadPressed();
     void OnAimPressed();
     void OnAimReleased();
@@ -699,6 +705,7 @@ private:
     FVector Knock = FVector::ZeroVector, KnockVel = FVector::ZeroVector;   // heel strikes: nod, roll, drop
     float HeadMotion = 1.f;                        // the player's own setting
     void KnockHead(bool bRightFoot);
+    FVector MeleeLeanWanted = FVector::ZeroVector, MeleeLean = FVector::ZeroVector;
     void UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime);
     FVector HeadClearance(const FVector& WantedRel) const;
 

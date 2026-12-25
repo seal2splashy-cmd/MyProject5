@@ -258,6 +258,7 @@ void UMeleeCombatComponent::SetMeleeActive(bool bActive)
 	if (Weapon)
 	{
 		Weapon->EndGuard();
+		Weapon->CancelSwing();
 		Weapon->SetActorHiddenInGame(!bActive);
 	}
 }
@@ -314,7 +315,15 @@ void UMeleeCombatComponent::DoThrust()
 {
 	if (Weapon && bMeleeActive)
 	{
-		Weapon->Thrust();
+		Weapon->PressAttack();
+	}
+}
+
+void UMeleeCombatComponent::ReleaseAttack()
+{
+	if (Weapon)
+	{
+		Weapon->ReleaseAttack();
 	}
 }
 

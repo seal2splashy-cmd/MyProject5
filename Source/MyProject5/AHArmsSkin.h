@@ -50,6 +50,15 @@ public:
 
 	const TArray<FTransform>& GetWantedPose() const { return WantedPose; }
 
+	/** Muscle is soft: when the arm under it is jerked about (a blow landing, a heel hitting the floor) the belly of it
+	 *  lags and wobbles. Most it can move (cm), how fast it wobbles (Hz), how soon it stops (damping ratio). */
+	UPROPERTY(EditAnywhere, Category = "Skin|Flesh")
+	float WobbleCm = 0.55f;
+	UPROPERTY(EditAnywhere, Category = "Skin|Flesh")
+	float WobbleHz = 7.f;
+	UPROPERTY(EditAnywhere, Category = "Skin|Flesh")
+	float WobbleDamping = 0.24f;
+
 	virtual void FinalizeBoneTransform() override;
 
 private:
@@ -58,9 +67,13 @@ private:
 		int32 Bone = INDEX_NONE;
 		float Scale = 1.f;
 		TArray<int32> Children;      // everything hanging off it, parents first
+		FVector Flesh = FVector::ZeroVector, FleshVel = FVector::ZeroVector;   // the muscle's own movement (world, cm)
+		FVector LastPos = FVector::ZeroVector, LastVel = FVector::ZeroVector;
+		bool bMoving = false;
 	};
 	TArray<FGirth> Girths;
 	TArray<FTransform> WantedPose;
+	float PresentDt = 0.f;
 	bool bGirthPending = false;      // once per Present: FinalizeBoneTransform also runs when nothing was evaluated
 	float CorrectiveCm = 0.f;
 };

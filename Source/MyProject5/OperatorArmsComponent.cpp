@@ -1084,9 +1084,8 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 				{
 					FHandTarget& T = OutTargets[Side];
 					T.bContact = true;
-					T.SecFwd = FVector::ZeroVector;          // knuckles away from the shoulder, as before
-					T.SecA = T.SecB = FMath::Max(Weapon->GetGripRadius(), 0.5f);
-					T.SecN = 2.f;                            // round handle
+					T.SecFwd = ToCamDir(Weapon->GetActorUpVector());   // knuckles in line with the edge (FitMeleeHands eases that)
+					Weapon->GetGripShape(T.SecA, T.SecB, T.SecN);
 					T.PalmAngle = Side == 0 ? 90.f : -90.f;
 					T.PalmPad = MeleePalmPadCm;
 					T.PalmRoll = 0.f;
@@ -1702,6 +1701,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	int32 Sources[2];
 	GatherTargets(Targets, Sources);
 	DriveFreeHand(Targets[1], Sources[1], Dt);
+	FitMeleeHands(Targets, Sources, Dt);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)
@@ -2381,6 +2381,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
+	ForeDirCam[SideIdx] = GetRelativeTransform().GetRotation().RotateVector((Wrist - Elbow).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd));
 
 	// Muscle: how bent the elbow is (biceps) and how hard the hand is working (forearm flexors)
 	const float ElbowBend = FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(
@@ -2770,6 +2771,67 @@ float UOperatorArmsComponent::OwnLift(int32 SideIdx, int32 Digit) const
 	return (U > 0.f && U < 1.f) ? FMath::Sin(UE_PI * U) : 0.f;
 }
 
+// ------------------------------------------------------------------ hands on handles
+
+void UOperatorArmsComponent::FitMeleeHands(FHandTarget Targets[2], const int32 Sources[2], float Dt)
+{
+	const UMeleeCombatComponent* MeleeComp = Melee.Get();
+	const AMeleeWeapon* Weapon = (MeleeComp && MeleeComp->IsMeleeActive()) ? MeleeComp->GetWeapon() : nullptr;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (!Weapon || Sources[i] != 1)
+		{
+			bHasGripTurn[i] = false;
+			continue;
+		}
+		FHandTarget& T = Targets[i];
+		const float Out01 = i == 0 ? 1.f : -1.f;
+		const FVector Fore = ForeDirCam[i].GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		if (Weapon->IsUnarmed())
+		{
+			// a fist is hit with on a straight wrist: the knuckles simply go where the forearm points
+			T.FwdHint = Fore;
+			T.Axis = (T.Axis - Fore * FVector::DotProduct(T.Axis, Fore)).GetSafeNormal(UE_SMALL_NUMBER, T.Axis);
+			T.ElbowDir = FVector(-0.10f, 0.35f * Out01, -1.f).GetSafeNormal();
+			continue;
+		}
+		if (!T.bContact)
+		{
+			continue;
+		}
+		const FVector Axis = T.Axis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		const FVector Edge = (T.SecFwd - Axis * FVector::DotProduct(T.SecFwd, Axis)).GetSafeNormal();
+		const FVector Along = (Fore - Axis * FVector::DotProduct(Fore, Axis)).GetSafeNormal();
+		if (Edge.IsNearlyZero())
+		{
+			continue;
+		}
+		// how far round the handle the forearm is from the edge: the hand gives way by the weapon's slip
+		float Want = 0.f;
+		if (!Along.IsNearlyZero())
+		{
+			const float Round = static_cast<float>(FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(Edge, Along), Axis), FVector::DotProduct(Edge, Along)));
+			const float Slip = FMath::Lerp(Weapon->GetGripSlip(), 0.95f, FMath::SmoothStep(1.3f, 2.0f, FMath::Abs(Round)));
+			Want = Round * Slip;
+		}
+		const float Angle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(Fore, Axis)), -1.f, 1.f)));
+		const float Diagonal = FMath::Clamp(90.f - Angle, static_cast<float>(MeleePalmDiagonal.X), static_cast<float>(MeleePalmDiagonal.Y));
+		if (!bHasGripTurn[i])
+		{
+			GripTurn[i] = Want;
+			GripDiagonal[i] = Diagonal;
+			bHasGripTurn[i] = true;
+		}
+		GripTurn[i] += FMath::FindDeltaAngleRadians(GripTurn[i], Want) * (1.f - FMath::Exp(-14.f * Dt));
+		GripDiagonal[i] = FMath::FInterpTo(GripDiagonal[i], Diagonal, Dt, 12.f);
+		T.SecFwd = FQuat(Axis, GripTurn[i]).RotateVector(Edge);
+		T.PalmRoll = GripDiagonal[i];
+		// elbows out to the sides, and up as the hands go up
+		const float Up = FMath::Clamp((static_cast<float>(T.Grip.Z) + 15.f) / 25.f, 0.f, 1.f);
+		T.ElbowDir = FVector(-0.15f, 0.75f * Out01, -0.7f + 0.6f * Up).GetSafeNormal();
+	}
+}
+
 // ------------------------------------------------------------------ nothing jumps
 
 namespace AHEase
@@ -2848,7 +2910,7 @@ void UOperatorArmsComponent::EaseHand(int32 SideIdx, FQuat& Q, FVector& P, bool 
 	const FVector StepR = AHEase::RotVec(Q * E.RawQ.Inverse());
 	// besides the changes we know about: a step too big for one frame's movement (a held thing gets more room, the
 	// hand has to stay on it through a kick)
-	const float Room = FMath::Max(Dt * 60.f, 1.f) * (Source[SideIdx] > 0 ? 2.5f : 1.f);
+	const float Room = FMath::Max(Dt * 60.f, 1.f) * (Source[SideIdx] == 1 ? 6.f : (Source[SideIdx] > 0 ? 2.5f : 1.f));   // a strike moves 15 cm a frame
 	const bool bStep = StepP.Size() > 2.5f * Room + 2.f * E.RawV.Size() * Dt
 		|| StepR.Size() > FMath::DegreesToRadians(10.f) * Room + 2.f * E.RawW.Size() * Dt;
 	if (bChanged || bStep)

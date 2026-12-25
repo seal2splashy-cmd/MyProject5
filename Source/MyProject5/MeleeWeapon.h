@@ -9,6 +9,12 @@
 // Damage comes from how fast the blade is actually moving into the thing it hits,
 // measured by sweeping several points along the blade every physics sub-step.
 //
+// Two ways to use it (Docs/MELEE.md):
+//   - click: a real swing. The hands and the blade are asked to follow a wind-up -> strike -> follow-through path
+//     (forehand, backhand, overhead; flick the mouse to pick one, hold the button for a heavy overhead), but it is
+//     still the same mass on the same springs, so it lags, whips, drags through flesh and bounces off walls.
+//   - hold RMB: steer the weapon yourself with the mouse, click to jab.
+//
 // Mesh convention: grip at the actor root, blade along local +X, cutting edge facing +Z.
 // BladeBase/BladeTip are children of the grip, so their positions are in grip space.
 
@@ -25,6 +31,33 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class USoundBase;
 class UMaterialInterface;
+
+class AMyFPSPawn;
+
+/** One moment of a swing, camera space: where the main hand is, where the head points, where the edge faces. */
+struct FMeleeKey
+{
+	FVector Hand = FVector::ZeroVector;
+	FQuat Rot = FQuat::Identity;       // X = up the handle to the head, Z = the edge
+
+	FMeleeKey() = default;
+	FMeleeKey(const FVector& InHand, const FVector& Blade, const FVector& Edge)
+		: Hand(InHand), Rot(FRotationMatrix::MakeFromXZ(Blade, Edge).ToQuat()) {}
+};
+
+struct FMeleeSwing
+{
+	FMeleeKey Wind, Hit, End;
+};
+
+/** How a weapon is carried and swung: one set for two hands, one for a single hand. */
+struct FMeleeMoves
+{
+	FMeleeKey Rest, Sprint;
+	FMeleeSwing Swings[3];             // forehand (from the right), backhand (from the left), overhead
+	static const FMeleeMoves& TwoHanded();
+	static const FMeleeMoves& OneHanded();
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnMeleeImpact, const FHitResult&, Hit, float, ImpactSpeed, bool, bHitFlesh);
 
@@ -50,6 +83,12 @@ public:
 	virtual void BeginGuard();
 	virtual void EndGuard();
 	virtual void Thrust();
+
+	/** The attack button. Down: swing (or jab while guarding); kept down: wind up for a heavy blow, up: let it go. */
+	virtual void PressAttack();
+	virtual void ReleaseAttack();
+	void CancelSwing();
+	bool IsSwinging() const { return Phase != ESwing::None; }
 
 	/** For hand IK in the arms AnimBP — the grip is the actor root. */
 	UFUNCTION(BlueprintPure, Category = "Melee")
@@ -78,6 +117,18 @@ public:
 
 	/** Half the handle's thickness where the hands are (cm): the fingers wrap a handle this size. */
 	virtual float GetGripRadius() const { return bUsingModel ? ModelGripRadiusCm : GripRadiusCm; }
+
+	/** The handle's outline where a hand holds it: half-thickness across and front to back (towards the edge), and
+	 *  how square it is (2 = an ellipse). */
+	void GetGripShape(float& Across, float& Deep, float& Square) const
+	{
+		const bool bOval = bUsingModel && ModelGripDeepCm > 0.f;
+		Across = GetGripRadius();
+		Deep = bOval ? ModelGripDeepCm : Across;
+		Square = bOval ? 2.5f : 2.f;
+	}
+	/** 0..1: how freely the hands may sit round the handle to keep the wrists straight (a pipe: anywhere; an axe: near its edge). */
+	float GetGripSlip() const { return GripSlip; }
 
 	/** True for bare fists (AMeleeFists): the arms close the hands into real fists, thumb wrapped over. */
 	virtual bool IsUnarmed() const { return false; }
@@ -136,6 +187,13 @@ protected:
 	/** ...and for the imported model. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Model", meta = (ClampMin = 0.5, ClampMax = 5))
 	float ModelGripRadiusCm = 2.f;
+
+	/** Oval handles: half-depth towards the edge (0 = round). */
+	UPROPERTY(EditAnywhere, Category = "Melee|Model", meta = (ClampMin = 0, ClampMax = 5))
+	float ModelGripDeepCm = 0.f;
+
+	UPROPERTY(EditAnywhere, Category = "Melee|Hands", meta = (ClampMin = 0, ClampMax = 1))
+	float GripSlip = 0.65f;
 
 	/** Draw with UE 5.9 first-person rendering while held (scaled towards the eye: no wall clipping;
 	 *  the hit sweeps still use the real, unscaled blade). */
@@ -230,13 +288,14 @@ protected:
 	TObjectPtr<USceneComponent> BladeTip;
 
 	// ---------- Feel ----------
-	/** Where the hand rests, camera space (X fwd, Y right, Z up), cm. */
+	/** Where the main hand is held for steering (RMB; plus GuardPose), camera space (X fwd, Y right, Z up), cm. The
+	 *  carried pose and the swings are FMeleeMoves (MeleeWeapon.cpp). */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
-	FVector RestOffset = FVector(45.f, 22.f, -28.f);
+	FVector RestOffset = FVector(41.f, 14.f, -20.f);
 
 	/** Added to RestOffset while guarding — brings the weapon up and towards centre. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
-	FVector GuardPose = FVector(5.f, -12.f, 14.f);
+	FVector GuardPose = FVector(0.f, -5.f, 8.f);
 
 	/** Rough shoulder position, camera space. The blade leans away from it like a pendulum. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
@@ -269,6 +328,28 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel", meta = (ClampMin = 0.2, ClampMax = 1))
 	float OneHandedStrength = 0.6f;
 
+	// ---------- Swings ----------
+	/** Seconds: cocking it back, the blow itself, and getting back to where another one can start. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float WindSeconds = 0.20f;
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float StrikeSeconds = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float RecoverSeconds = 0.42f;
+	/** Holding the button this long past the wind-up makes it a heavy one; after MaxHoldSeconds the arms let go by themselves. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float HeavyHoldSeconds = 0.12f;
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float MaxHoldSeconds = 1.4f;
+	/** A heavy blow has the back and legs behind it: damage x this on top of what its extra speed does. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float HeavyDamage = 1.6f;
+	/** Click swings are far faster than the mouse can steer the weapon: damage x this keeps the two comparable. */
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	float SwingDamage = 0.47f;
+	UPROPERTY(EditAnywhere, Category = "Melee|Swing")
+	FVector2D SwingStamina = FVector2D(4.f, 11.f);   // normal, heavy
+
 	/** Fraction of mouse that still turns the camera while guarding. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel", meta = (ClampMin = 0, ClampMax = 1))
 	float LookScaleWhileGuarding = 0.2f;
@@ -282,7 +363,7 @@ protected:
 
 	/** Max distance (cm) the mouse can push the hand away from the guard pose. */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
-	float ControlRadius = 40.f;
+	float ControlRadius = 30.f;
 
 	/** kg*cm/s added along the camera's forward on Thrust(). */
 	UPROPERTY(EditAnywhere, Category = "Melee|Feel")
@@ -337,9 +418,52 @@ protected:
 protected:
 	TWeakObjectPtr<UCameraComponent> Camera;
 
-	FVector HandPos = FVector::ZeroVector;
+	FVector HandPos = FVector::ZeroVector;      // the MAIN HAND on the handle (the actor's root is the butt end)
 	FVector HandVel = FVector::ZeroVector;
 	FQuat HandRot = FQuat::Identity;
+	FVector HandSpin = FVector::ZeroVector;     // how fast the weapon is turning (world, rad/s): it has inertia too
+
+	/** Where the root (butt of the handle) is when the main hand is here. */
+	FVector RootFor(const FVector& Hand, const FQuat& Rot) const { return Hand - Rot.GetAxisX() * MainHandOffset; }
+
+	// ---- swinging
+	enum class ESwing : uint8 { None, Draw, Wind, Held, Strike, Follow };
+	ESwing Phase = ESwing::None;
+	int32 SwingIndex = 1;                       // the last one: the next click goes the other way
+	float PhaseTime = 0.f;
+	float SinceSwing = 10.f;                    // seconds since the last one ended
+	float HoldTime = 0.f;
+	float Fatigue = 1.f;                        // tired arms swing slower
+	float DragLeft = 0.f;                       // still pulling through whatever it bit into
+	float SprintAlpha = 0.f;
+	bool bAttackHeld = false, bQueued = false, bHeavy = false, bWhooshed = false;
+	FVector2D Flick = FVector2D::ZeroVector;    // which way the mouse has just been moving
+	FVector PrevLocalPos = FVector::ZeroVector; // last sub-step's target, camera space: the hands are fed its speed
+	FQuat PrevLocalRot = FQuat::Identity;
+	bool bHasPrevLocal = false;
+	bool bWasHidden = true;
+
+	/** What the hands are asked to do this sub-step (world space), and how hard they try. */
+	struct FDrive
+	{
+		FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector;
+		FQuat Rot = FQuat::Identity;
+		FVector Spin = FVector::ZeroVector;
+		float PosRate = 20.f, PosDamp = 0.8f, RotRate = 14.f, RotDamp = 0.75f;   // spring rates in rad/s
+	};
+	virtual void Drive(const FTransform& CamXf, float H, const FVector& Target, const FVector& RelVel, FDrive& Out);
+	void StartSwing();
+	void EnterPhase(ESwing To);
+	int32 PickSwing() const;
+	const FMeleeMoves& Moves() const;
+	AMyFPSPawn* GetPawnOwner() const;
+	/** Whether the blade is live: in a blow, while you steer it, or just carried about; not while cocking it back or
+	 *  bringing it home afterwards. */
+	bool CanTouch() const
+	{
+		return Phase == ESwing::Strike || Phase == ESwing::Follow
+			|| (Phase == ESwing::None && (bGuarding || IsUnarmed() || SinceSwing > RecoverSeconds));
+	}
 	FVector2D GuardOffset = FVector2D::ZeroVector; // (camera Y, camera Z)
 	FVector LastCameraPos = FVector::ZeroVector;
 

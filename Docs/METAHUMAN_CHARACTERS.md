@@ -119,7 +119,7 @@ Hand-editable. Packaged builds: add `Config/AHMetaHumans.json` to *Additional No
 | Arms | `bGloveHands`, `GloveMaterial`, `bShowClothing` | on | gloved hands, sleeves |
 | Gun | `GripRadiusCm`, `SupportGripRadiusCm`, `SupportHandOffset` | 1.6, 3.4, (1,-4.5,-1.5) | pistol hands |
 | Gun | `PistolMaterialOverride` | empty | optional material on the pistol |
-| Melee | `GripRadiusCm`, `ModelGripRadiusCm`, `ModelMaterialOverride` | per weapon | handles; real models at `/Game/Generated/Weapons/SM_AH_{Pipe,Crowbar,Machete,FireAxe}` |
+| Melee | `GripRadiusCm`, `ModelGripRadiusCm`, `ModelMaterialOverride` | per weapon | handles; real models at `/Game/AnomalyHunter/Weapons/Melee/SM_AH_{Pipe,Crowbar,Machete,FireAxe}` (MELEE.md) |
 | Enemy | `HumanBody.*` | Auto | profile, face/clothing/grooms, clip speeds |
 | Gaunt | `SkinMaterial` | `MI_AH_GauntSkin` | wet subsurface skin |
 

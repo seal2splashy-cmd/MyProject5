@@ -519,15 +519,20 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
 	bool bMeleeContactGrip = true;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
-	float MeleePalmPadCm = 2.3f;
+	float MeleePalmPadCm = 2.1f;
 	/** Middle knuckle position across the handle (X, towards the knuckles) and along it (H), cm. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
-	FVector2D MeleeKnuckle = FVector2D(0.f, 0.f);
+	FVector2D MeleeKnuckle = FVector2D(0.4f, 0.f);
 	/** Hammer-grip thumb joints (CMC, MCP, IP) and opposition, degrees. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
-	FVector MeleeThumbDegrees = FVector(10.f, 30.f, 45.f);
+	FVector MeleeThumbDegrees = FVector(6.f, 42.f, 55.f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
-	float MeleeThumbOpposition = 20.f;
+	float MeleeThumbOpposition = 28.f;
+
+	/** A handle runs diagonally across the palm, not straight across it (degrees): that's what lets the forearm and
+	 *  the handle make a natural angle. The more the two line up, the more of it is used. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Melee Grip")
+	FVector2D MeleePalmDiagonal = FVector2D(26.f, 42.f);
 
 	/** Pistol grip: choose the elbow so the forearm runs along the hand (wrist stays near neutral, the hand
 	 *  isn't twisted off the grip by the wrist limits). Natural weight keeps it near the usual elbow pole. */
@@ -840,6 +845,11 @@ private:
 	FVector ShoulderShift[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	float MuscleTension[2] = { 0.1f, 0.1f }, MuscleFlex[2] = { 0.f, 0.f };
 	float WristSlack[2] = { 0.f, 0.f };             // 0..1: the extra wrist angle a firm contact grip allows
+	FVector ForeDirCam[2] = { FVector::ForwardVector, FVector::ForwardVector };   // elbow -> wrist, last frame (camera space)
+	float GripTurn[2] = { 0.f, 0.f }, GripDiagonal[2] = { 26.f, 26.f };
+	bool bHasGripTurn[2] = { false, false };
+	/** Melee: turn each hand round its handle, and the handle across its palm, so the wrist stays as straight as it can. */
+	void FitMeleeHands(FHandTarget Targets[2], const int32 Sources[2], float Dt);
 	void SetFlesh(int32 Bone, float Girth);         // on the skin if there is one, else on the bone itself
 
 	/** The drawn arms (this component only solves when it's there). */

@@ -39,7 +39,8 @@ public:
 
 	void StartGuard();
 	void StopGuard();
-	void DoThrust();
+	void DoThrust();          // the attack button, down...
+	void ReleaseAttack();     // ...and up (a held button winds up a heavy blow)
 
 	/** The left hand is holding somebody: the weapon is one-handed until it's back, and doesn't snag on them. */
 	void SetOffhandBusy(bool bBusy, AActor* InHeldActor);

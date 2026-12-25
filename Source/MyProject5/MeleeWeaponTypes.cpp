@@ -10,6 +10,12 @@ namespace MeleeLook
 {
 	// PBR weapon set built by Tools/build_metahuman_gear_materials_ue59.py (Megascans textures when
 	// they're in the project, measured flat PBR values otherwise)...
+	// Models and textures made by Tools/build_melee_weapons_blender.py, imported by Tools/import_melee_weapons_ue59.py
+	TSoftObjectPtr<UStaticMesh> Model(const TCHAR* Name)
+	{
+		return TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(FString::Printf(TEXT("/Game/AnomalyHunter/Weapons/Melee/%s.%s"), Name, Name)));
+	}
+
 	const TCHAR* RustSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_RustSteel.MI_AH_RustSteel");
 	const TCHAR* DarkSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_DarkSteel.MI_AH_DarkSteel");
 	const TCHAR* BladeSteelMat = TEXT("/Game/AnomalyHunter/Weapons/Materials/MI_AH_BladeSteel.MI_AH_BladeSteel");
@@ -62,14 +68,15 @@ AMeleePipe::AMeleePipe()
 	SecondHandOffset = 2.f;
 	GripRadiusCm = 2.2f;       // 4.4 cm over the tape
 
-	// Meshy model (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py):
-	// 92 cm, taped 11.5-34.5 cm from the butt. Used automatically once imported.
-	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Pipe.SM_AH_Pipe")));
-	ModelMainHandOffset = 28.f;
-	ModelSecondHandOffset = 17.f;
-	ModelBladeBase = FVector(37.5f, 0.f, 0.f);
-	ModelBladeTip = FVector(91.f, 0.f, 0.f);
-	ModelGripRadiusCm = 2.1f;
+	// 88 cm of 3/4 inch steel pipe with an elbow on the end, 2-33 cm taped
+	ModelMesh = Model(TEXT("SM_AH_Pipe"));
+	ModelMainHandOffset = 25.f;
+	ModelSecondHandOffset = 12.5f;
+	ModelBladeBase = FVector(40.f, 0.f, 0.f);
+	ModelBladeTip = FVector(88.f, 0.f, 3.f);
+	ModelGripRadiusCm = 1.56f;
+	GripSlip = 0.7f;                 // round: the hands sit wherever suits the wrists
+	WindSeconds = 0.20f; StrikeSeconds = 0.150f; RecoverSeconds = 0.42f;
 
 	MassKg = 1.8f;
 	Stiffness = 950.f;
@@ -103,14 +110,15 @@ AMeleeCrowbar::AMeleeCrowbar()
 	SecondHandOffset = 2.f;
 	GripRadiusCm = 1.6f;       // 3.2 cm rubber wrap
 
-	// Optional scanned/real model (e.g. a Megascans or Fab crowbar prepared like the pipe: real size, pivot
-	// at the butt, shaft along +X, hook towards +Z). Used automatically once it's in the project.
-	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Crowbar.SM_AH_Crowbar")));
-	ModelMainHandOffset = MainHandOffset;
-	ModelSecondHandOffset = SecondHandOffset;
-	ModelBladeBase = FVector(18.f, 0.f, 0.f);
-	ModelBladeTip = FVector(84.f, 0.f, 11.f);
-	ModelGripRadiusCm = 1.6f;
+	// 75 cm wrecking bar, 3.5-32 cm taped; it lands on the outside of the goose-neck
+	ModelMesh = Model(TEXT("SM_AH_Crowbar"));
+	ModelMainHandOffset = 25.f;
+	ModelSecondHandOffset = 12.5f;
+	ModelBladeBase = FVector(38.f, 0.f, 0.f);
+	ModelBladeTip = FVector(66.f, 0.f, 5.f);
+	ModelGripRadiusCm = 1.22f;
+	GripSlip = 0.6f;
+	WindSeconds = 0.17f; StrikeSeconds = 0.135f; RecoverSeconds = 0.36f;
 
 	MassKg = 1.4f;
 	Stiffness = 850.f;
@@ -142,12 +150,16 @@ AMeleeMachete::AMeleeMachete()
 	MainHandOffset = 7.f;
 	GripRadiusCm = 1.6f;
 
-	// Optional scanned/real model: real size, pivot at the pommel, blade along +X, edge towards +Z
-	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_Machete.SM_AH_Machete")));
+	// 64 cm: 50 cm blade, edge towards +Z
+	ModelMesh = Model(TEXT("SM_AH_Machete"));
 	ModelMainHandOffset = MainHandOffset;
-	ModelBladeBase = FVector(17.f, 0.f, 3.f);
-	ModelBladeTip = FVector(67.f, 0.f, 3.f);
-	ModelGripRadiusCm = 1.6f;
+	ModelBladeBase = FVector(18.f, 0.f, 2.4f);
+	ModelBladeTip = FVector(62.f, 0.f, 1.2f);
+	ModelGripRadiusCm = 1.25f;
+	ModelGripDeepCm = 1.66f;
+	GripSlip = 0.4f;
+	WindSeconds = 0.13f; StrikeSeconds = 0.115f; RecoverSeconds = 0.28f;
+	SwingStamina = FVector2D(2.5f, 7.f);
 
 	MassKg = 0.9f;
 	Stiffness = 700.f;
@@ -180,13 +192,17 @@ AMeleeFireAxe::AMeleeFireAxe()
 	SecondHandOffset = 4.f;
 	GripRadiusCm = 1.8f;       // 3.6 cm hickory haft
 
-	// Optional scanned/real model: real size, pivot at the end of the haft, haft along +X, blade towards +Z
-	ModelMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Generated/Weapons/SM_AH_FireAxe.SM_AH_FireAxe")));
-	ModelMainHandOffset = MainHandOffset;
-	ModelSecondHandOffset = SecondHandOffset;
-	ModelBladeBase = FVector(60.f, 0.f, 4.f);
-	ModelBladeTip = FVector(82.f, 0.f, 14.f);
-	ModelGripRadiusCm = 1.8f;
+	// 85 cm pick-head axe; the lead hand sits a third of the way up and the other near the swell
+	ModelMesh = Model(TEXT("SM_AH_FireAxe"));
+	ModelMainHandOffset = 33.f;
+	ModelSecondHandOffset = 12.f;
+	ModelBladeBase = FVector(58.f, 0.f, 2.f);
+	ModelBladeTip = FVector(81.f, 0.f, 15.f);
+	ModelGripRadiusCm = 1.27f;
+	ModelGripDeepCm = 1.88f;
+	GripSlip = 0.4f;
+	WindSeconds = 0.27f; StrikeSeconds = 0.180f; RecoverSeconds = 0.52f;
+	SwingStamina = FVector2D(6.f, 15.f);
 
 	MassKg = 2.8f;
 	Stiffness = 1300.f;
@@ -214,8 +230,8 @@ AMeleeFists::AMeleeFists()
 	SecondHandOffset = 0.f;
 
 	// Boxer's guard: right (rear) fist by the chin, left (lead) fist a little further out
-	RestOffset = FVector(32.f, 10.f, -10.f);       // chin height (tuned in game)
-	GuardPose = FVector(0.f, -2.f, 4.f);           // RMB: tighter, higher guard
+	RestOffset = FVector(31.f, 11.f, -13.f);       // by the chin, forearm up, elbow in to the ribs
+	GuardPose = FVector(-3.f, -3.f, 5.f);          // RMB: tighter, higher guard
 	ShoulderOffset = FVector(-8.f, 18.f, -22.f);
 
 	// Fist + forearm ~1.6 kg moving mass. v0 = impulse / mass ~ 10.6 m/s (real crosses: 9-12 m/s);
@@ -298,6 +314,7 @@ void AMeleeFists::SwapLeft()
 	Swap(HandPos, LPos);
 	Swap(HandVel, LVel);
 	Swap(HandRot, LRot);
+	Swap(HandSpin, LSpin);
 	Swap(PrevBladePoints, LPrev);
 	Swap(HitThisSwing, LHits);
 	Swap(LocalBase, LBase);
@@ -315,7 +332,7 @@ void AMeleeFists::SnapToTarget(const FTransform& CamXf)
 	SwapLeft();
 	bSimLeft = true;
 	HandPos = ComputeTargetWorld(CamXf);
-	HandVel = FVector::ZeroVector;
+	HandVel = HandSpin = FVector::ZeroVector;
 	HandRot = ComputeTargetRotation(CamXf, HandPos, FVector::ZeroVector);
 	GatherBladePoints(HandPos, HandRot, PrevBladePoints);
 	HitThisSwing.Reset();
@@ -351,6 +368,7 @@ void AMeleeFists::Tick(float DeltaSeconds)
 		bSimLeft = true;
 		HandPos = ComputeTargetWorld(CamXf);
 		HandVel = CamVel;
+		HandSpin = FVector::ZeroVector;
 		HandRot = ComputeTargetRotation(CamXf, HandPos, FVector::ZeroVector);
 		GatherBladePoints(HandPos, HandRot, PrevBladePoints);
 		bSimLeft = false;

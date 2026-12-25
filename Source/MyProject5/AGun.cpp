@@ -721,6 +721,14 @@ bool AGun::IsPoseObstructed(const FTransform& CameraLocalPose) const
     return false;
 }
 
+FTransform AGun::TuckedPose(const FTransform& Held, float Amount) const
+{
+    FTransform P = Held;
+    P.SetLocation(Held.GetLocation() + FVector(-MaxRetractionCm, 0.f, RetractionRaiseCm) * Amount);
+    P.SetRotation((FRotator(RetractionPitchDeg * Amount, -8.f * Amount, 0.f).Quaternion() * Held.GetRotation()).GetNormalized());
+    return P;
+}
+
 void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRotator& CameraLocalRotOffset)
 {
     if (!EquippedCamera) return;
@@ -788,16 +796,41 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     // Pitch, yaw and roll are additive in camera space, not the mesh's correction frame.
     Intended.SetRotation((FreeQ * FRotator(ReloadPoseRotation.Pitch * ReloadPose, ReloadPoseRotation.Yaw * ReloadPose,
         ReloadPoseRotation.Roll * ReloadPose).Quaternion() * NewQ).GetNormalized());
+    // Something in the way: tuck the gun in just as far as it takes, no further. (It used to be all or nothing: 5 cm of
+    // doorframe threw the gun and both arms 32 cm back in four frames.)
     bWeaponObstructed = IsPoseObstructed(Intended);
-    const float TargetRetraction = bWeaponObstructed ? 1.f : 0.f;
-    const float Step = Dt / (bWeaponObstructed ? 0.10f : 0.20f);
-    WeaponRetractionAlpha = bReset ? TargetRetraction : WeaponRetractionAlpha +
-        FMath::Clamp(TargetRetraction - WeaponRetractionAlpha, -Step, Step);
-    const float Retract = FMath::SmoothStep(0.f, 1.f, WeaponRetractionAlpha);
-    CurrentRelativeTransform = Intended;
-    CurrentRelativeTransform.SetLocation(Intended.GetLocation() + FVector(
-        -FMath::Clamp(MaxRetractionCm, 0.f, 40.f), 0.f, -FMath::Clamp(RetractionLowerCm, 0.f, 16.f)) * Retract);
-    CurrentRelativeTransform.SetRotation((FRotator(-18.f * Retract, 0.f, 0.f).Quaternion() * Intended.GetRotation()).GetNormalized());
+    float Need = 0.f;
+    if (bWeaponObstructed)
+    {
+        Need = 1.f;
+        if (!IsPoseObstructed(TuckedPose(Intended, 1.f)))
+        {
+            float Short = 0.f;
+            for (int32 i = 0; i < 4; ++i)
+            {
+                const float Mid = 0.5f * (Short + Need);
+                if (IsPoseObstructed(TuckedPose(Intended, Mid))) { Short = Mid; } else { Need = Mid; }
+            }
+        }
+    }
+    if (bReset)
+    {
+        WeaponRetractionAlpha = Need;
+        RetractionVel = 0.f;
+    }
+    else
+    {
+        const float Rate = 2.f * UE_PI * static_cast<float>(Need > WeaponRetractionAlpha ? RetractionHz.X : RetractionHz.Y);
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.01f), 1, 10);
+        const float H = Dt / static_cast<float>(Steps);
+        for (int32 i = 0; i < Steps; ++i)
+        {
+            RetractionVel += ((Need - WeaponRetractionAlpha) * Rate * Rate - RetractionVel * 2.f * Rate) * H;
+            WeaponRetractionAlpha += RetractionVel * H;
+        }
+        WeaponRetractionAlpha = FMath::Clamp(WeaponRetractionAlpha, 0.f, 1.f);
+    }
+    CurrentRelativeTransform = TuckedPose(Intended, WeaponRetractionAlpha);
 
     if (USceneComponent* Root = GetRootComponent())
     {

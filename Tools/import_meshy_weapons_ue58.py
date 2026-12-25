@@ -3,7 +3,6 @@ import_meshy_weapons_ue58.py - run INSIDE the Unreal Editor (Tools > Execute Pyt
 
 Imports the Meshy weapons prepared by Tools/prepare_meshy_weapons_blender.py:
   Assets/Weapons/SM_AH_Pistol.fbx + T_AH_Pistol_D/N/MR  ->  /Game/Generated/Weapons/SM_AH_Pistol  (AGun)
-  Assets/Weapons/SM_AH_Pipe.fbx   + T_AH_Pipe_D/N/MR    ->  /Game/Generated/Weapons/SM_AH_Pipe    (AMeleePipe)
 with a material each (M_AH_Pistol / M_AH_Pipe: colour, DirectX normal, roughness = G and
 metallic = B of the MR map). The game uses them automatically on the next Play.
 
@@ -16,7 +15,7 @@ import unreal
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 SRC = os.path.join(PROJECT_DIR, "Assets", "Weapons")
 DST = "/Game/Generated/Weapons"
-WEAPONS = ("Pistol", "Pipe")
+WEAPONS = ("Pistol",)   # the pipe is now one of ours: import_melee_weapons_ue59.py
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary

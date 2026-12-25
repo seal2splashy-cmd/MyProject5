@@ -133,10 +133,19 @@ private:
     float ClearanceRadius = 5.f;
 
     UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 0, ClampMax = 40))
-    float MaxRetractionCm = 32.f;
+    float MaxRetractionCm = 15.f;
 
+    /** Tucked right in, the gun also comes up this far and the muzzle tips up this much: a compressed high ready, so it's
+     *  still in front of your face and not behind it. */
     UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 0, ClampMax = 16))
-    float RetractionLowerCm = 12.f;
+    float RetractionRaiseCm = 3.f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Clearance", meta = (ClampMin = 0, ClampMax = 80))
+    float RetractionPitchDeg = 42.f;
+    /** How briskly the arms tuck it in and put it back out (Hz). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Clearance")
+    FVector2D RetractionHz = FVector2D(2.4f, 1.5f);
+    FTransform TuckedPose(const FTransform& Held, float Amount) const;
+    float RetractionVel = 0.f;
 
     float WeaponRetractionAlpha = 0.f;
     bool bWeaponObstructed = false;
