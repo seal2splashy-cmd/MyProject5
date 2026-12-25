@@ -610,8 +610,8 @@ void UGrappleComponent::TickHolding(float Dt)
 	const float MaxForce = PullNewtons() * 100.f * (bSlam ? SlamPower : 1.f);          // N -> kg cm/s^2
 	// a limp body is dead weight; with its feet (or its legs along the floor) under it, most of it isn't
 	const float Height = static_cast<float>(HandPos.Z - (Pawn->GetActorLocation().Z - 88.f));
-	const float Carried = Mass * FMath::Lerp(FMath::GetMappedRangeValueClamped(FVector2f(60.f, 150.f), FVector2f(0.1f, 0.5f), Height), 0.12f, Tone);
-	const FVector Weight(0.f, 0.f, -981.f * Carried);
+	const float Hangs = Mass * FMath::Lerp(FMath::GetMappedRangeValueClamped(FVector2f(60.f, 150.f), FVector2f(0.1f, 0.5f), Height), 0.12f, Tone);
+	const FVector Weight(0.f, 0.f, -981.f * Hangs);
 	const int32 Steps = 4;
 	const float H = Dt / Steps;
 	const FVector Before = HandPos;
@@ -994,7 +994,7 @@ void UGrappleComponent::TickPull(float Dt)
 	const FVector Pull = (Pawn->GetActorLocation() - Skel->GetSocketLocation(Chest.IsNone() ? Grab.Bone : Chest)).GetSafeNormal2D() * 210.f + FVector(0.f, 0.f, 60.f);
 	TearStage = 0;
 	EndHold(false, false);
-	AAHTornLimb* Off = Enemy->TearOff(At, Pull, Pawn);
+	AAHTornLimb* Off = Enemy->TakeLimb(At, Pull, Pawn);
 	// all that pull with nothing on the end of it any more
 	Pawn->AddBodyPush(Pull.GetSafeNormal2D() * 240.f);
 	Pawn->AddArmKick(FVector(-85.f, -20.f, 25.f), FVector(-22.f, -10.f, 14.f));

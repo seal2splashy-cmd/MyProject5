@@ -35,7 +35,7 @@ namespace
                 if (Args[0] == Names[i])
                 {
                     const FVector Away = (Player->GetActorLocation() - Best->GetActorLocation()).GetSafeNormal2D();
-                    const bool bDone = Best->TearOff(static_cast<EAHLimb>(i), Away * 160.f + FVector(0.f, 0.f, 120.f), Player) != nullptr;
+                    const bool bDone = Best->TakeLimb(static_cast<EAHLimb>(i), Away * 160.f + FVector(0.f, 0.f, 120.f), Player) != nullptr;
                     UE_LOG(LogTemp, Log, TEXT("[Limbs] %s off %s: %s"), Names[i], *Best->GetName(), bDone ? TEXT("yes") : TEXT("no"));
                 }
             }
@@ -85,7 +85,7 @@ void AEnemy::ApplyMissingLimbs()
     }
 }
 
-AAHTornLimb* AEnemy::TearOff(EAHLimb Limb, const FVector& Pull, AActor* By)
+AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By)
 {
     USkeletalMeshComponent* Skel = GetMesh();
     if (!CanLose(Limb) || !Skel)
@@ -173,7 +173,7 @@ bool AEnemy::Chop(EAHHitZone Zone, float Amount, float Sever, const FHitResult& 
     AHLimbs::Where(GetMesh(), Upper, A, D);
     AHLimbs::Where(GetMesh(), Outer, B, D);
     const EAHLimb At = HasLost(Outer) || FVector::DistSquared(Hit.ImpactPoint, A) < FVector::DistSquared(Hit.ImpactPoint, B) ? Upper : Outer;
-    if (!TearOff(At, Dir.GetSafeNormal() * 190.f + FVector(0.f, 0.f, 90.f), By))
+    if (!TakeLimb(At, Dir.GetSafeNormal() * 190.f + FVector(0.f, 0.f, 90.f), By))
     {
         return false;
     }

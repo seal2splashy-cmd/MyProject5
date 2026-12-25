@@ -152,7 +152,7 @@ public:
     bool CanLose(EAHLimb Limb) const;
     bool HasLost(EAHLimb Limb) const;
     /** Takes an arm or a leg off. Pull: which way it goes (cm/s). By: whoever did it. Null if there's nothing there to take. */
-    AAHTornLimb* TearOff(EAHLimb Limb, const FVector& Pull, AActor* By);
+    AAHTornLimb* TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By);
     /** One leg or none: it's staying on the floor until that grows back. */
     bool CanStand() const;
     UAHLimbsComponent* GetLimbs() const { return Limbs; }

@@ -118,7 +118,7 @@ void AAHMirror::MakeBody()
     {
         return;
     }
-    UMaterialInterface* Skin = Mesh->GetMaterials().Num() > 0 ? Mesh->GetMaterials()[0].MaterialInterface : nullptr;
+    UMaterialInterface* OwnSkin = Mesh->GetMaterials().Num() > 0 ? Mesh->GetMaterials()[0].MaterialInterface : nullptr;
     USkeletalMesh* Parts = AHLimbs::Parts();
     const bool bParts = Parts && AHMetaHuman::SkeletonsCompatible(Parts->GetSkeleton(), Mesh->GetSkeleton());
     if (bParts)
@@ -129,7 +129,7 @@ void AAHMirror::MakeBody()
     Shown->SetSkinnedAssetAndUpdate(Mesh);
     if (bParts)
     {
-        Limbs->Use(Shown, Skin);
+        Limbs->Use(Shown, OwnSkin);
     }
 
     // Where the eyes sit on the head bone, from the pose it was modelled in
