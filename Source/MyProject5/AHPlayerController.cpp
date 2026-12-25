@@ -23,7 +23,7 @@ namespace
     {
         Continue, NewGame, Settings, Quit,                      // title
         Resume, Reload, QuitToTitle,                            // pause (+ Settings, Quit)
-        Sensitivity, InvertY, FOV, Volume, Brightness, Effects, MotionBlur,     // settings
+        Sensitivity, InvertY, FOV, Volume, Brightness, Effects, HeadMove, MotionBlur,     // settings
         Crosshair, Graphics, RenderScale, Back
     };
 
@@ -74,7 +74,7 @@ namespace
             break;
         case EAHMenu::Settings:
             Out.Append({ EAct::Sensitivity, EAct::InvertY, EAct::FOV, EAct::Volume, EAct::Brightness,
-                         EAct::Effects, EAct::MotionBlur, EAct::Crosshair, EAct::Graphics, EAct::RenderScale,
+                         EAct::Effects, EAct::HeadMove, EAct::MotionBlur, EAct::Crosshair, EAct::Graphics, EAct::RenderScale,
                          EAct::Back });
             break;
         default:
@@ -155,6 +155,7 @@ void AAHPlayerController::ApplySettings()
     {
         P->SetLookSensitivity(Settings->MouseSensitivity);
         P->SetInvertY(Settings->bInvertY);
+        P->SetHeadMotion(Settings->HeadMotion);
         P->SetBaseFOV(Settings->FieldOfView);
         if (UBodycamLensComponent* Lens = P->GetBodycamLens())
         {
@@ -270,6 +271,10 @@ void AAHPlayerController::GetMenuLines(TArray<FAHMenuLine>& Out) const
             L.Label = TEXT("BODYCAM EFFECTS");
             L.Value = !S ? TEXT("-") : (S->BodycamEffects >= 2 ? TEXT("FULL") : (S->BodycamEffects == 1 ? TEXT("REDUCED") : TEXT("OFF")));
             break;
+        case EAct::HeadMove:
+            L.Label = TEXT("HEAD MOVEMENT");
+            L.Value = S ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(S->HeadMotion * 100.f)) : TEXT("-");
+            break;
         case EAct::MotionBlur:
             L.Label = TEXT("MOTION BLUR");
             L.Value = (S && S->bMotionBlur) ? TEXT("ON") : TEXT("OFF");
@@ -312,6 +317,7 @@ void AAHPlayerController::Adjust(int32 Index, int32 Direction)
     case EAct::Volume:      S->MasterVolume = FMath::Clamp(FMath::RoundToFloat((S->MasterVolume + 0.1f * D) * 10.f) / 10.f, 0.f, 1.f); break;
     case EAct::Brightness:  S->Brightness = FMath::Clamp(S->Brightness + 0.5f * D, -2.f, 2.f); break;
     case EAct::Effects:     S->BodycamEffects = (S->BodycamEffects + (Direction > 0 ? 1 : 2)) % 3; break;
+    case EAct::HeadMove:    S->HeadMotion = FMath::Clamp(FMath::RoundToFloat((S->HeadMotion + 0.25f * D) * 4.f) / 4.f, 0.f, 2.f); break;
     case EAct::MotionBlur:  S->bMotionBlur = !S->bMotionBlur; break;
     case EAct::Crosshair:   S->bShowCrosshair = !S->bShowCrosshair; break;
     case EAct::RenderScale:

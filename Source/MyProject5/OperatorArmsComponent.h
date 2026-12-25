@@ -37,6 +37,7 @@
 #include "OperatorArmsComponent.generated.h"
 
 class AGun;
+class UAHArmsSkinComponent;
 class UMeleeCombatComponent;
 class USkeletalMesh;
 class UMaterialInterface;
@@ -377,9 +378,9 @@ public:
 
 	/** The hand is a weight on the end of a loose wrist: it trails the forearm and swings past (Hz, damping). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
-	float WristFlopHz = 4.2f;
+	float WristFlopHz = 3.4f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
-	float WristFlopDamping = 0.38f;
+	float WristFlopDamping = 0.55f;
 
 	/** How much of the measured shoulder and chest movement the body behind the arms gets (free arm / both hands on
 	 *  a weapon, where the arms tie the chest down). */
@@ -394,7 +395,7 @@ public:
 	float FreeReadyHz = 3.2f;
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
-	float FreeDamping = 0.5f;
+	float FreeDamping = 0.62f;
 
 	/** Where it waits when something is near, and while guarding (camera space). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Free Arm")
@@ -416,7 +417,7 @@ public:
 
 	/** Seconds to move a hand to a new grip when you switch weapons. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0.15, ClampMax = 0.25))
-	float SwitchBlendTime = 0.2f;
+	float SwitchBlendTime = 0.25f;
 
 	// ---------------- Pistol contact grip ----------------
 	// Solved offline against the real MetaHuman hand and the Glock 21 mesh (Tools/handsim/grip3.py renders it):
@@ -566,9 +567,9 @@ public:
 	/** Fingers have mass and tendons: every joint follows its target through a spring (Hz, damping ratio), so a
 	 *  grip closes and a trigger pull happens over a few frames with a hint of settle, instead of snapping. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 4, ClampMax = 40))
-	float FingerSpringHz = 16.f;
+	float FingerSpringHz = 8.5f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0.3, ClampMax = 1.5))
-	float FingerSpringDamping = 0.72f;
+	float FingerSpringDamping = 0.9f;
 
 	/** MetaHuman helper joints that an anim blueprint normally drives: every finger knuckle's *_half joint, the
 	 *  elbow/shoulder corrective roots and the wrist pads take part of the joint's bend, so the skin round a joint
@@ -599,7 +600,7 @@ public:
 
 	/** Small restless movements of an empty hand's fingers (degrees at the middle joint). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Anatomy", meta = (ClampMin = 0, ClampMax = 25))
-	float FingerFidgetDegrees = 7.f;
+	float FingerFidgetDegrees = 5.f;
 
 	/** Holding a throat: the hand wraps the neck like a handle, fingers one side, thumb the other. Palm position round
 	 *  the neck (degrees; 180 = square on the front, towards -90 = round its side), roll (fingers up), and neck radius. */
@@ -636,6 +637,25 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
+
+	/** Draw the arms with the body's own muscle and skin correctives (AHArmsSkin.h). Off, or if the body has none:
+	 *  the older hand-made version (helper joints and flesh pads below). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin")
+	bool bBodyCorrectives = true;
+
+	/** How quickly flesh swells and slackens (1/s): a muscle takes about a tenth of a second to tighten. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin", meta = (ClampMin = 1, ClampMax = 30))
+	float MuscleSpeed = 6.f;
+
+	/** The elbow gliding round to a new place (Hz), and a hand easing from one hold into another (Hz). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Smoothing", meta = (ClampMin = 0.5, ClampMax = 20))
+	float ElbowGlideHz = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Smoothing", meta = (ClampMin = 0.5, ClampMax = 20))
+	float HandEaseHz = 2.6f;
+
+	/** Keep the skin's texture tiles loaded, so an arm coming into view is never blurry for a few frames. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin")
+	bool bKeepSkinTexturesLoaded = true;
 
 protected:
 	/** Clothing followers are attached children: hide/show them with the arms (death, swaps). */
@@ -794,12 +814,41 @@ private:
 	TArray<FVector, TInlineAllocator<16>> FiringJoints;
 	bool bFiringJointsValid = false;
 	bool bWasContact[2] = { false, false };
-	float ModeBlend[2] = { 1.f, 1.f };
-	FQuat ModeFromQ[2] = { FQuat::Identity, FQuat::Identity };
-	FVector ModeFromWrist[2] = { FVector::ZeroVector, FVector::ZeroVector };
-	FQuat LastQHand[2] = { FQuat::Identity, FQuat::Identity };
-	FVector LastWristTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };
-	bool bHasLastHand[2] = { false, false };
+	bool bWasWrap[2] = { false, false };
+
+	// ---- nothing on the arms is allowed to jump ----
+	// Whatever decides where a hand goes (gun, handle, wall, throat, swinging free) may change its mind between two
+	// frames. The difference is kept as an offset, with the speed the hand had, and dies away as a damped spring:
+	// the hand is exactly where it was, moving how it was, and glides into the new hold.
+	struct FHandEase
+	{
+		FVector P = FVector::ZeroVector, V = FVector::ZeroVector;         // wrist offset (cm) and its speed
+		FVector R = FVector::ZeroVector, W = FVector::ZeroVector;         // hand turn offset (rotation vector) and its speed
+		FVector RawP = FVector::ZeroVector, RawV = FVector::ZeroVector;   // last asked-for wrist, and how it was moving
+		FQuat RawQ = FQuat::Identity;
+		FVector RawW = FVector::ZeroVector;
+		bool bInit = false;
+	};
+	FHandEase HandEase[2];
+	bool bHoldChanged[2] = { false, false };        // this hand's source changed this frame
+	void EaseHand(int32 SideIdx, FQuat& Q, FVector& P, bool bChanged);
+
+	FVector ElbowSide[2] = { FVector::ZeroVector, FVector::ZeroVector };   // which way the elbow points (component space)
+	float ElbowSideVel[2] = { 0.f, 0.f };
+	FVector GlideElbow(int32 SideIdx, const FVector& WantedPole, const FVector& ArmDir);
+
+	FVector ShoulderShift[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	float MuscleTension[2] = { 0.1f, 0.1f }, MuscleFlex[2] = { 0.f, 0.f };
+	float WristSlack[2] = { 0.f, 0.f };             // 0..1: the extra wrist angle a firm contact grip allows
+	void SetFlesh(int32 Bone, float Girth);         // on the skin if there is one, else on the bone itself
+
+	/** The drawn arms (this component only solves when it's there). */
+	UPROPERTY(Transient)
+	TObjectPtr<UAHArmsSkinComponent> Skin;
+	void MakeSkin();
+	void KeepSkinTexturesLoaded(float Dt);
+	float SkinTextureTimer = 0.f;
+	float SkinLogTimer = 2.f;
 	float LastDt = 1.f / 60.f;
 	float TriggerReady = 0.f;   // 0 = finger on the frame, 1 = on the trigger
 	float RegripCountdown[2] = { 4.f, 7.f };
@@ -809,11 +858,12 @@ private:
 	float OwnLift(int32 SideIdx, int32 Digit) const;      // the part it does itself; the rest is its neighbours pulling
 	float Fidget(int32 SideIdx, int32 Digit) const;       // -1..1, neighbours included
 
-	// finger joint springs: bend state per side, digit, joint (radians, relative to each solve's own zero)
-	float FingerBend[2][NumDigits][3] = {};
-	float FingerBendVel[2][NumDigits][3] = {};
+	// finger joint springs: how each finger bone is turned against the hand, and how fast that is changing (rad/s)
+	FQuat FingerQ[2][NumDigits][3];
+	FVector FingerVel[2][NumDigits][3];
 	bool bFingerInit[2] = { false, false };
-	float FilterFinger(int32 SideIdx, int32 Digit, int32 Joint, float Target);
+	/** Pose one finger bone. Wanted is its turn from the rest pose (component space), like the hand's own QHand. */
+	void PoseFinger(const FArmRig& A, int32 SideIdx, int32 Digit, int32 Joint, const FQuat& QHand, const FQuat& Wanted);
 
 	struct FHelperJoint
 	{

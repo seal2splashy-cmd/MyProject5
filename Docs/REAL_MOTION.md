@@ -14,7 +14,9 @@ Bruce Hahne, free for all uses), finds every clean, straight, steady stride and 
 
 | What it drives | Where | Main knobs |
 |---|---|---|
-| Camera path and turn | `AMyFPSPawn::UpdateGait`, Tick | `GaitHeadPath`, `GaitHeadTurn`, `GaitAimScale` |
+| Camera path and turn | `AMyFPSPawn::UpdateGait`, Tick | `GaitHeadPath` (1.5 = above life size on purpose), `GaitHeadTurn`, `GaitChestTurn`, `GaitAimScale`; the player's own HEAD MOVEMENT setting scales all of it |
+| Heels landing | `AMyFPSPawn::KnockHead` | `StepKnock`, `StepKnockRun`, `StepKnockHz` |
+| Standing still | `AMyFPSPawn::Tick` | `IdleSway` |
 | Gun carried by the chest | `AMyFPSPawn::UpdateGunSway` | `GunFollowsChest`, `GunSteadiness` |
 | Shoulders behind the arms | `UOperatorArmsComponent::UpdateBody` | `GaitBodyScale` |
 | Free arm: shoulder, elbow | `UOperatorArmsComponent::DriveFreeHand` | `bMeasuredSwing`, `SprintLiftDegrees` |
@@ -34,3 +36,18 @@ the fastest there is enough data for). The extra hand lift in a full sprint (`Sp
 | Pistol wobble: 1-4 Hz and 8-12 Hz, worse one-handed | | Kelleran et al. 2016 | `WanderDegrees`, `TremorDegrees`, `OneHandedWobble` |
 
 Loose wrist (`WristFlopHz`), finger lag and fidget sizes are tuned by eye.
+
+## Skin, muscle and smoothness (AHArmsSkin.h)
+
+- **The drawn arms are a normal skeletal mesh.** The arms component works out the bones but a poseable mesh never runs
+  the body's post-process blueprint, so the MetaHuman's muscle and skin correctives (ABP_Body_PostProcess, RigLogic)
+  were off in first person. `UAHArmsSkinComponent` takes the pose, runs them, then adds the extra forearm girth.
+  `bBodyCorrectives` off = the older hand-made helper joints.
+- **Nothing jumps.** Four things used to: the finger springs were clamped to within 4 degrees of a new target (a finger
+  told to open 20 degrees did 16 of them in one frame); the elbow was picked from 25 samples 7.5 degrees apart; muscle
+  girth had an on/off threshold; and changing hold swapped wrist, knuckle and thumb angles at once. Now fingers are
+  sprung against the hand (`PoseFinger`), the elbow glides (`GlideElbow`), flesh takes about a tenth of a second
+  (`MuscleSpeed`), and a changed hold keeps the hand's place and speed and lets the difference die away (`EaseHand`).
+- **Skin texture.** It is a 4K virtual texture; its tiles are asked for ten times a second so they stay loaded
+  (`bKeepSkinTexturesLoaded`), and texture pools no longer grow by themselves (growing one reloads everything on screen).
+

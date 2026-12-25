@@ -11,6 +11,7 @@ public class MyProject5 : ModuleRules
             "InputCore", "EnhancedInput" });
 
         PrivateDependencyModuleNames.AddRange(new string[] {
+            "RenderCore", "RHI",               // keeping the arms' skin texture tiles loaded
             "Json", "NavigationSystem",        // NavigationSystem: AEnemy path following
             "PhysicsCore", "AIModule" });      // PhysicsCore: UPhysicalMaterial; AIModule: nav/perception helpers
     }

@@ -67,6 +67,9 @@
   the base's hand sim), boxer's guard, LMB alternates jab / cross that corkscrews over, knuckle hit sweeps;
   the arms close real fists (IsUnarmed, anatomical joint limits, thumb wrapped over)
 - UOperatorArmsComponent - PoseableMesh FP arms, two-bone IK + finger curl onto gun/melee grips (no anims).
+  With the MetaHuman body it only solves; UAHArmsSkinComponent (AHArmsSkin.h) is the mesh that's drawn: it copies the
+  solved pose and runs the body's own ABP_Body_PostProcess (muscle/skin correctives) on top. Every hand/elbow/finger
+  output is eased (EaseHand, GlideElbow, PoseFinger) - don't write bone rotations straight past those.
   Uses SK_AH_OperatorArms_Meshy (Meshy gloved forearms on the same rig) when imported, else
   SK_AH_ContainmentOperator_FP (bPreferMeshyArms; Docs/OPERATOR_ARMS_MESHY.md)
 - UAHFxComponent - pooled world-space puffs (lit translucent sprites) and sparks from engine shapes: muzzle smoke,

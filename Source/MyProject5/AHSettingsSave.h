@@ -45,6 +45,10 @@ public:
     UPROPERTY()
     int32 BodycamEffects = 0;
 
+    /** How much the view moves with your body: 1 = as tuned, 0 = none, 2 = double. */
+    UPROPERTY()
+    float HeadMotion = 1.f;
+
     UPROPERTY()
     bool bMotionBlur = true;
 

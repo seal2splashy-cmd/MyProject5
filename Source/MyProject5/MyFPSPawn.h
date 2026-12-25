@@ -89,7 +89,8 @@ public:
     float GetGaitSpeed() const { return GaitSpeed; }
     float GetGaitAlpha() const { return GaitAlpha; }
     float GetArmSwingScale() const { return ArmSwingScale; }
-    float GetGaitHeadTurn() const { return bRealGait ? GaitHeadTurn : 0.f; }
+    /** How the view itself is being turned by the stride right now (yaw, pitch, roll in degrees): the shoulders are posed against it. */
+    FVector GetGaitViewTurn() const { return GaitView; }
     bool IsSprinting() const { return bIsRunning && bIsOnGround && PlanarVelocity.SizeSquared() > 160000.f; }
     bool IsOnGround() const { return bIsOnGround; }
     bool IsCrouched() const { return bIsCrouching; }
@@ -98,6 +99,8 @@ public:
     // ---- Settings (AAHPlayerController applies the saved ones)
     void SetLookSensitivity(float Scale) { LookSensitivity = FMath::Clamp(Scale, 0.05f, 5.f); }
     void SetInvertY(bool bInvert) { bInvertLookY = bInvert; }
+    /** All the head movement (steps, leaning, rolling, idling) x this. 1 = as tuned, 0 = a steadicam. */
+    void SetHeadMotion(float Scale) { HeadMotion = FMath::Clamp(Scale, 0.f, 2.f); }
     void SetBaseFOV(float FOV);
     float GetWalkSpeed() const { return WalkSpeed; }
     /** True while a bandage is still working. */
@@ -197,6 +200,8 @@ private:
     float FirstPersonScale = 0.5f;
 
     void SetupFirstPersonRendering();
+    bool bHandsReal = false;         // holding somebody: hands drawn at their real distance...
+    float HandsReal = 0.f;           // ...eased, so the light on them doesn't pop (0..1)
 
     // Melee (key 2) / gun (key 1)
     UFUNCTION(BlueprintCallable, Category = "Weapon", meta = (AllowPrivateAccess = "true"))
@@ -460,7 +465,7 @@ private:
 
     /** The body leans into speeding up, stopping and cutting (degrees per 10 m/s^2), eyes mostly level. */
     UPROPERTY(EditAnywhere, Category = "Movement|Real")
-    float AccelLeanDeg = 1.5f;
+    float AccelLeanDeg = 3.2f;
 
     float LastWallHitTime = -10.f;
     FVector LeanAccel = FVector::ZeroVector;
@@ -583,12 +588,12 @@ private:
     float TargetRoll  = 0.f;
     float CurrentRoll = 0.f;
 
-    /** Roll when turning fast. A chest-mounted camera barely rolls; 25 was a cartoon. */
+    /** Roll when turning fast (25 was a cartoon). */
     UPROPERTY(EditAnywhere, Category = "Camera|Roll")
-    float TurnRollMax = 3.f;
+    float TurnRollMax = 4.5f;
 
     UPROPERTY(EditAnywhere, Category = "Camera|Roll")
-    float StrafeRollMax = 1.5f;
+    float StrafeRollMax = 2.6f;
 
     UPROPERTY(EditAnywhere, Category = "Camera|Roll")
     float RollInterpSpeed = 6.f;
@@ -647,12 +652,29 @@ private:
     /** Head, shoulders, gun and free arm follow motion-captured walking and running instead of sine waves. */
     UPROPERTY(EditAnywhere, Category = "Camera|Real Gait")
     bool bRealGait = true;
-    /** How much of the measured head path the camera gets (1 = all of it: about 3 cm up/down walking, 7-9 running). */
-    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1.5))
-    float GaitHeadPath = 0.8f;
+    /** How much of the measured head path the camera gets (1 = life size: about 3 cm up/down walking, 7-9 running).
+     *  A screen is a small window without the feeling in your legs, so life size looks like gliding: this is above it. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 3))
+    float GaitHeadPath = 1.5f;
     /** How much of the head's turning with each step (your eyes cancel most of it; a camera on your head wouldn't). */
-    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1.5))
-    float GaitHeadTurn = 0.35f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 3))
+    float GaitHeadTurn = 1.3f;
+    /** ...and how much of the chest's (walking, sprinting), which is what a body-worn camera shows: it turns 3-4 degrees
+     *  a stride walking and 26 running, so running needs far less of it. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait")
+    FVector2D GaitChestTurn = FVector2D(0.35f, 0.12f);
+    /** Every heel that lands sends a knock up the spine: nod (deg), roll towards that foot (deg), drop (cm), walking. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait")
+    FVector StepKnock = FVector(0.55f, 0.35f, 0.6f);
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 1, ClampMax = 5))
+    float StepKnockRun = 2.4f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 1, ClampMax = 20))
+    float StepKnockHz = 6.5f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0.1, ClampMax = 1))
+    float StepKnockDamping = 0.42f;
+    /** Nobody stands still: the view drifts this much (deg) and the head this far (cm) when you're not moving. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Real Gait")
+    FVector2D IdleSway = FVector2D(0.45f, 0.6f);
     /** Aiming: people bend their knees and glide. What's left of both. */
     UPROPERTY(EditAnywhere, Category = "Camera|Real Gait", meta = (ClampMin = 0, ClampMax = 1))
     float GaitAimScale = 0.45f;
@@ -671,6 +693,12 @@ private:
     float GaitSpeed = 0.f, GaitAlpha = 0.f;
     float StepTiming = 1.f, ArmSwingScale = 1.f, ArmSwingWanted = 1.f;
     FVector GaitHead = FVector::ZeroVector;        // this frame's head offset, view-yaw frame (cm)
+    FVector GaitView = FVector::ZeroVector;        // this frame's turn of the view by the stride (yaw, pitch, roll)
+    FVector GunHead = FVector::ZeroVector;         // the head movement the gun is steadied against (life size, not the camera's)
+    FVector GunView = FVector::ZeroVector;
+    FVector Knock = FVector::ZeroVector, KnockVel = FVector::ZeroVector;   // heel strikes: nod, roll, drop
+    float HeadMotion = 1.f;                        // the player's own setting
+    void KnockHead(bool bRightFoot);
     void UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime);
     FVector HeadClearance(const FVector& WantedRel) const;
 

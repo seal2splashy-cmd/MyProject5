@@ -331,10 +331,24 @@ void AMyFPSPawn::UpdateFootsteps()
         if (bIsCrouching) Vol = 0.3f;
         PlayFootstep(Vol);
         StepSide = StepIndex;                       // odd = the right foot (it lands at 3/4 pi of the stride)
+        KnockHead((StepIndex & 1) != 0);
         StepTiming = 1.f + StepTimingSpread * FMath::Clamp(FMath::FRandRange(-1.f, 1.f) + FMath::FRandRange(-1.f, 1.f), -1.8f, 1.8f);
         ArmSwingWanted = 1.f + ArmSwingSpread * FMath::Clamp(FMath::FRandRange(-1.f, 1.f) + FMath::FRandRange(-1.f, 1.f), -1.8f, 1.8f);
         KickGun(bIsRunning ? 1.6f : (bIsCrouching ? 0.45f : 1.f), false);
     }
+}
+
+void AMyFPSPawn::KnockHead(bool bRightFoot)
+{
+    if (!bRealGait)
+    {
+        return;
+    }
+    // the kick that makes the spring peak at StepKnock (0.59 = what the damping leaves of it by then)
+    const float Effort = (bIsRunning ? StepKnockRun : (bIsCrouching ? 0.4f : 1.f))
+        * FMath::Clamp(static_cast<float>(PlanarVelocity.Size()) / FMath::Max(WalkSpeed, 1.f), 0.3f, 1.f)
+        * FMath::Lerp(1.f, 0.5f, AimAlpha) * HeadMotion * FMath::FRandRange(0.8f, 1.2f);
+    KnockVel += FVector(StepKnock.X, StepKnock.Y * (bRightFoot ? 1.f : -1.f), StepKnock.Z) * (Effort * 2.f * UE_PI * StepKnockHz / 0.59f);
 }
 
 void AMyFPSPawn::UpdateBreathing(float DeltaTime)
@@ -828,10 +842,7 @@ void AMyFPSPawn::SpendStamina(float Amount)
 
 void AMyFPSPawn::SetHandsAtRealDepth(bool bReal)
 {
-    if (CameraComponent)
-    {
-        CameraComponent->SetEnableFirstPersonScale(bFirstPersonRendering && !bReal);
-    }
+    bHandsReal = bReal;      // eased in Tick: switching it in one frame made the light on the arms jump
 }
 
 void AMyFPSPawn::OnGrabbedEnemy()
@@ -1244,6 +1255,12 @@ void AMyFPSPawn::Tick(float DeltaTime)
     BobAmount = FMath::FInterpTo(BobAmount, bRealGait ? 0.f : WantBob, DeltaTime, 6.f);
     UpdateGait(PlanarSpeed, bStepping, DeltaTime);
 
+    if (const float WantReal = bHandsReal ? 1.f : 0.f; HandsReal != WantReal && bFirstPersonRendering)
+    {
+        HandsReal = FMath::FInterpConstantTo(HandsReal, WantReal, DeltaTime, 4.f);
+        CameraComponent->SetFirstPersonScale(FMath::Lerp(FMath::Clamp(FirstPersonScale, 0.1f, 1.f), 1.f, FMath::SmoothStep(0.f, 1.f, HandsReal)));
+    }
+
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         const FRotator TargetRot = PC->GetControlRotation();
@@ -1266,7 +1283,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         TurnRoll = Normalized * TurnRollMax;
     }
     const float StrafeRoll = MovementInput.Y * StrafeRollMax;
-    TargetRoll  = TurnRoll + StrafeRoll;
+    TargetRoll  = (TurnRoll + StrafeRoll) * HeadMotion;
     CurrentRoll = FMath::FInterpTo(CurrentRoll, TargetRoll, DeltaTime, RollInterpSpeed);
 
     const float WantSlidePitch = bIsSliding ? SlideTiltPitch : 0.f;
@@ -1297,7 +1314,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const float n1 = FMath::PerlinNoise1D(ShakeNoiseTime);
         const float n2 = FMath::PerlinNoise1D(ShakeNoiseTime + 37.1f);
         const float n3 = FMath::PerlinNoise1D(ShakeNoiseTime + 81.7f);
-        const float Amp = RunShakeAmplitudeDeg * ShakeAlpha;
+        const float Amp = RunShakeAmplitudeDeg * ShakeAlpha * HeadMotion;
 
         ShakePitch += n1 * Amp * 1.0f;
         ShakeYaw   += n2 * Amp * 0.6f;
@@ -1325,6 +1342,25 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const float SafeY = LeanClearance(WantedY);
         FVector CamLoc(JitterX + GaitHead.X, SafeY, CameraBaseZ - FMath::Abs(LeanAmount) * 3.f);
         CamLoc.Z += FMath::Sin(HeadBobTimer) * BobAmount + GaitHead.Z;
+
+        // Heels landing: a quick knock that rings once and is gone before the next step
+        {
+            const float W = 2.f * UE_PI * StepKnockHz;
+            const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+            const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.004f), 1, 25);
+            const float H = Dt / static_cast<float>(Steps);
+            for (int32 i = 0; i < Steps; ++i)
+            {
+                KnockVel += (Knock * (-W * W) - KnockVel * (2.f * StepKnockDamping * W)) * H;
+                Knock += KnockVel * H;
+            }
+            CamLoc.Z -= Knock.Z;
+        }
+        if (bRealGait)
+        {
+            const float Still = IdleSway.Y * (1.f - 0.7f * GaitAlpha) * FMath::Lerp(1.f, 0.4f, AimAlpha) * HeadMotion;
+            CamLoc += HeadClearance(FVector(FMath::PerlinNoise1D(IdleSwayTime * 0.38f + 5.1f) * Still, FMath::PerlinNoise1D(IdleSwayTime * 0.33f + 71.7f) * Still, 0.f));
+        }
 
         // Head on a neck: the eyes swing on a small arc about the neck joint as you look up/down
         {
@@ -1370,11 +1406,16 @@ void AMyFPSPawn::Tick(float DeltaTime)
     // a little shoulder twist leaks through to the head each stride; aiming steadies it
     if (bRealGait)
     {
-        const FVector Turn = AHGait::Sample(AHGait::HeadRot, GaitSpeed, GetStridePhase())
-            * (GaitHeadTurn * GaitAlpha * FMath::Lerp(1.f, GaitAimScale, AimAlpha));
-        FinalRot.Yaw += Turn.X;
-        FinalRot.Pitch += Turn.Y;
-        FinalRot.Roll += Turn.Z;
+        FinalRot.Yaw += GaitView.X;
+        FinalRot.Pitch += GaitView.Y - Knock.X;
+        FinalRot.Roll += GaitView.Z + Knock.Y;
+
+        // standing still is a balancing act: slow drift with a little quicker correction on top
+        const float Still = (1.f - 0.7f * GaitAlpha) * FMath::Lerp(1.f, 0.3f, AimAlpha) * HeadMotion;
+        auto Drift = [this](float Seed) { return FMath::PerlinNoise1D(IdleSwayTime * 0.42f + Seed) + 0.35f * FMath::PerlinNoise1D(IdleSwayTime * 1.5f + Seed * 1.7f); };
+        FinalRot.Yaw += Drift(11.3f) * IdleSway.X * Still;
+        FinalRot.Pitch += Drift(47.9f) * IdleSway.X * 0.8f * Still;
+        FinalRot.Roll += Drift(83.1f) * IdleSway.X * 0.9f * Still;
     }
     else if (bIsOnGround && PlanarSpeed > 25.f)
     {
@@ -1388,7 +1429,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     if (bRealLocomotion)
     {
         const FVector A = FRotator(0.f, SmoothedCameraRotation.Yaw, 0.f).UnrotateVector(LeanAccel) / 1000.f;
-        const float K = AccelLeanDeg * FMath::Lerp(1.f, 0.4f, AimAlpha);
+        const float K = AccelLeanDeg * FMath::Lerp(1.f, 0.4f, AimAlpha) * HeadMotion;
         FinalRot.Pitch -= static_cast<float>(A.X) * K;
         FinalRot.Roll += static_cast<float>(A.Y) * K;
     }
@@ -1856,16 +1897,28 @@ void AMyFPSPawn::UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime)
     GaitAlpha = FMath::FInterpTo(GaitAlpha, bRealGait && bStepping ? FMath::Clamp(PlanarSpeed / 90.f, 0.f, 1.f) : 0.f, DeltaTime, 7.f);
     ArmSwingScale = FMath::FInterpTo(ArmSwingScale, ArmSwingWanted, DeltaTime, 5.f);
 
-    GaitHead = FVector::ZeroVector;
+    GaitHead = GaitView = GunHead = GunView = FVector::ZeroVector;
     if (GaitAlpha > 0.001f)
     {
-        const FVector Path = AHGait::Sample(AHGait::Head, GaitSpeed, GetStridePhase())
-            * (GaitHeadPath * GaitAlpha * FMath::Lerp(1.f, GaitAimScale, AimAlpha) * (bIsCrouching ? 0.65f : 1.f));
+        const float Phase = GetStridePhase();
+        const float Careful = FMath::Lerp(1.f, GaitAimScale, AimAlpha);
+        const FVector Path = AHGait::Sample(AHGait::Head, GaitSpeed, Phase) * (GaitAlpha * Careful * (bIsCrouching ? 0.65f : 1.f));
         // measured along the way they were going: turn it if you're going sideways
         const FVector Local = GetActorTransform().InverseTransformVectorNoScale(PlanarVelocity).GetSafeNormal2D();
         const FVector Dir = Local.IsNearlyZero() ? FVector::ForwardVector : Local;
         const FVector Side(-Dir.Y, Dir.X, 0.f);
-        GaitHead = Dir * Path.X + Side * (Path.Y * (Dir.X >= 0.f ? 1.f : -1.f)) + FVector(0.f, 0.f, Path.Z);
+        const FVector Life = Dir * Path.X + Side * (Path.Y * (Dir.X >= 0.f ? 1.f : -1.f)) + FVector(0.f, 0.f, Path.Z);
+        GaitHead = Life * (GaitHeadPath * HeadMotion);
+
+        FVector Chest = AHGait::Sample(AHGait::ChestRot, GaitSpeed, Phase);
+        Chest.Y -= AHGait::Mean(AHGait::ChestRot, GaitSpeed).Y;           // the lean is the body's, not the view's
+        const FVector Head = AHGait::Sample(AHGait::HeadRot, GaitSpeed, Phase);
+        GaitView = (Head * GaitHeadTurn + Chest * FMath::Lerp(static_cast<float>(GaitChestTurn.X), static_cast<float>(GaitChestTurn.Y), Over))
+            * (GaitAlpha * Careful * HeadMotion);
+
+        // the gun's own sway is tuned against this much of the head; the view can move more without the gun joining in
+        GunHead = Life * 0.8f;
+        GunView = Head * 0.35f;
     }
 }
 
@@ -1897,11 +1950,11 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
         // seen from is going up and down by itself.
         const float Phase = GetStridePhase();
         const FVector Mid = 0.5f * (AHGait::Sample(AHGait::Shoulder, GaitSpeed, Phase) + AHGait::SampleRight(AHGait::Shoulder, GaitSpeed, Phase));
-        const FVector Twist = AHGait::Sample(AHGait::ChestRot, GaitSpeed, Phase) - AHGait::Sample(AHGait::HeadRot, GaitSpeed, Phase) * GaitHeadTurn;
+        const FVector Twist = AHGait::Sample(AHGait::ChestRot, GaitSpeed, Phase) - GunView;
         const float Follow = GunFollowsChest * GaitAlpha;
         DesiredPos += Mid * GaitAlpha;
         DesiredPos.Y += 45.f * FMath::Sin(FMath::DegreesToRadians(static_cast<float>(Twist.X))) * Follow;
-        DesiredPos -= GaitHead * GunSteadiness;
+        DesiredPos -= GunHead * GunSteadiness;
         StrideRot = FVector(Twist.X * 0.6f, 0.f, Twist.Z) * Follow;
     }
     else if (bIsOnGround && !bIsSliding && PlanarSpeed > 25.f)
