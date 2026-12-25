@@ -205,14 +205,14 @@ void UAHFxComponent::Land(const FVector& Where, const FVector& Normal, const FVe
 	}
 }
 
-void UAHFxComponent::Jet(const UObject* Of, const FVector& Loc, const FVector& Vel, float Radius)
+void UAHFxComponent::Jet(const UObject* Of, int32 Which, const FVector& Loc, const FVector& Vel, float Radius)
 {
-	FStream* S = Streams.FindByPredicate([Of](const FStream& One) { return One.Key == Of; });
+	FStream* S = Streams.FindByPredicate([Of, Which](const FStream& One) { return One.Which == Which && One.Of.Get() == Of; });
 	if (!S)
 	{
 		if (Streams.Num() >= 10) return;
 		S = &Streams.AddDefaulted_GetRef();
-		S->Key = Of;
+		S->Which = Which;
 		S->Of = Of;
 		S->Loc = Loc;
 	}
@@ -281,7 +281,7 @@ void UAHFxComponent::Feed(const FVector& Above, float Area)
 	Best->Area = FMath::Min(Best->Area + Area, UE_PI * FMath::Square(74.f));
 }
 
-void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector& Dir, const UAHFleshPiece* Stump, float Since, float Lasts, float Big, float& Next, float& FedSoFar, float DeltaTime, const AActor* Who)
+void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector& Dir, const UAHFleshPiece* Stump, float Since, float Lasts, float Big, float& Next, float& FedSoFar, float DeltaTime)
 {
 	const float Press = FMath::Exp(-Since / FMath::Max(Lasts, 0.5f));
 	// The heart: faster the more of it is gone, a push and then a longer rest
@@ -295,8 +295,7 @@ void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector&
 			const FVector From = Stump ? Stump->GetVessel(i) : Loc;
 			// each one points its own way a little, and it wanders
 			const FVector Way = (Dir + FVector(FMath::PerlinNoise1D(Since * 0.7f + 11.f * i), FMath::PerlinNoise1D(Since * 0.6f + 31.f + 7.f * i), 0.25f + FMath::PerlinNoise1D(Since * 0.8f + 57.f)) * 0.30).GetSafeNormal();
-			const UObject* Key = i == 0 ? Of : static_cast<const UObject*>(Who);
-			Jet(Key, From, Way * (FMath::Lerp(60.f, 380.f, FMath::Sqrt(Press)) * FMath::Sqrt(Push) * (i == 0 ? 1.f : 0.7f)), FMath::Lerp(0.07f, 0.21f, Press) * Big * (0.6f + 0.4f * Push));
+			Jet(Of, i, From, Way * (FMath::Lerp(60.f, 380.f, FMath::Sqrt(Press)) * FMath::Sqrt(Push) * (i == 0 ? 1.f : 0.7f)), FMath::Lerp(0.07f, 0.21f, Press) * Big * (0.6f + 0.4f * Push));
 		}
 	}
 	// the rest of it just wells up and runs

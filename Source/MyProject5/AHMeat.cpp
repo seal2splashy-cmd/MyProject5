@@ -30,7 +30,7 @@ namespace
     }
 
     // ---- the same in HLSL: meat() in Tools/body_parts_ue59.py
-    constexpr float BellySize = 1.75f;
+    constexpr float BellySize = 2.35f;
     uint32 CellHash(int32 X, int32 Y, uint32 S)
     {
         uint32 H = static_cast<uint32>(X) * 374761393u + static_cast<uint32>(Y) * 668265263u + S * 1274126177u;
@@ -486,7 +486,7 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
             const float T = static_cast<float>(k) / (Num - 1);
             Path.Add(P);
             Rs.Add(Rad * FMath::Lerp(1.f, What == Tissue_Body ? 0.22f : 0.65f, T) * (1.f + 0.25f * MeatRough(P, 2.2f, Seed + k)));
-            Way = (Way + (Curl * 0.5 + X * (0.6f * MeatRough(P, 1.3f, Seed + 60)) + Y * (0.6f * MeatRough(P, 1.3f, Seed + 61))) * (0.9f / Num)).GetSafeNormal();
+            Way = (Way + (Curl * 1.5 + X * (0.6f * MeatRough(P, 1.3f, Seed + 60)) + Y * (0.6f * MeatRough(P, 1.3f, Seed + 61))) * (0.9f / Num)).GetSafeNormal();
             P += Way * (Long / (Num - 1));
         }
         M.Tube(Path, Rs, Flat, What, Blood, false, Long * 0.55f);
@@ -534,12 +534,12 @@ UAHFleshPiece* UAHFleshPiece::Stump(USkinnedMeshComponent* Body, const FAHCut& C
     for (int32 k = 0; k < Cords; ++k)
     {
         const float A = Rand.FRandRange(0.f, 2.f * UE_PI), Q = Mean * Rand.FRandRange(0.40f, 0.72f);
-        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.4f), Rand.FRandRange(0.5f, 1.9f) * (1.f + 1.8f * Rag), Rand.FRandRange(0.09f, 0.19f) * FMath::Sqrt(Size), Tissue_Tendon, 0.5f, Rand.FRandRange(0.1f, 0.6f));
+        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.4f), Rand.FRandRange(0.5f, 1.9f) * (1.f + 0.7f * Rag), Rand.FRandRange(0.10f, 0.24f) * FMath::Sqrt(Size), Tissue_Tendon, 0.5f, Rand.FRandRange(0.1f, 0.6f));
     }
     for (int32 k = 0; k < Shreds; ++k)
     {
         const float A = Rand.FRandRange(0.f, 2.f * UE_PI), Q = Mean * Rand.FRandRange(0.35f, 0.88f);
-        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.25f), Rand.FRandRange(0.35f, 1.3f) * (1.f + 1.5f * Rag), Rand.FRandRange(0.08f, 0.20f) * FMath::Sqrt(Size), Tissue_Body, 0.6f, Rand.FRandRange(0.3f, 0.8f));
+        Strand(Place(FMath::Cos(A) * Q, FMath::Sin(A) * Q, 0.25f), Rand.FRandRange(0.35f, 1.3f) * (1.f + 1.3f * Rag), Rand.FRandRange(0.10f, 0.26f) * FMath::Sqrt(Size), Tissue_Body, 0.6f, Rand.FRandRange(0.3f, 0.8f));
     }
     Piece->Show(M, Region, Mean * 1.4f + 4.f, Seed);
     return Piece;

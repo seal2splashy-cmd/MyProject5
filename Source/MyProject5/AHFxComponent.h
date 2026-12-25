@@ -36,11 +36,11 @@ public:
 	/** Blood: Count drops leaving Loc at about Vel (cm/s), spreading by Spread (0 a jet, 1 all over the place). They fall, and mark what they land on. */
 	void Blood(const FVector& Loc, const FVector& Vel, int32 Count, float Spread);
 	/** Blood under pressure: call it every tick while it lasts. The points it's made of fly on by themselves, drawn as one stream till it breaks up.
-	 *  Of: whose it is, one stream each. */
-	void Jet(const UObject* Of, const FVector& Loc, const FVector& Vel, float Radius);
+	 *  Of, Which: whose it is, one stream each. */
+	void Jet(const UObject* Of, int32 Which, const FVector& Loc, const FVector& Vel, float Radius);
 	/** The end of a limb (or a neck), from the moment it's cut: every artery in it goes with the heart, less and less, and what runs out collects underneath.
 	 *  Since: seconds; Lasts: how long till it's nearly done; Big: how much there is of it. Next and Fed are kept by whoever calls. */
-	void Bleed(const UObject* Of, const FVector& Loc, const FVector& Dir, const class UAHFleshPiece* Stump, float Since, float Lasts, float Big, float& Next, float& Fed, float DeltaTime, const AActor* Who);
+	void Bleed(const UObject* Of, const FVector& Loc, const FVector& Dir, const class UAHFleshPiece* Stump, float Since, float Lasts, float Big, float& Next, float& Fed, float DeltaTime);
 	/** This much more blood (square cm of floor) under here: makes the pool that's there bigger, or starts one. */
 	void Feed(const FVector& Above, float Area);
 	/** ...and what collects on the floor under something that's bleeding: spreads to Radius (cm) over Seconds. */
@@ -97,7 +97,7 @@ private:
 	struct FPool { TWeakObjectPtr<UDecalComponent> Decal; float Radius = 20.f, Seconds = 5.f, Age = 0.f, Area = 0.f, Now = 0.f; FVector At = FVector::ZeroVector; };
 	TArray<FPool> Fed;            // the ones that go on growing
 	struct FBead { FVector P, V; float R, Age; bool bFirst; };
-	struct FStream { TWeakObjectPtr<const UObject> Of; const void* Key = nullptr; TArray<FBead> Beads; float Since = 0.f; FVector Loc = FVector::ZeroVector, Vel = FVector::ZeroVector; float R = 0.f; bool bOn = false; };
+	struct FStream { TWeakObjectPtr<const UObject> Of; int32 Which = 0; TArray<FBead> Beads; float Since = 0.f; FVector Loc = FVector::ZeroVector, Vel = FVector::ZeroVector; float R = 0.f; bool bOn = false; };
 	TArray<FStream> Streams;
 	UPROPERTY(Transient)
 	TObjectPtr<class UProceduralMeshComponent> StreamMesh;

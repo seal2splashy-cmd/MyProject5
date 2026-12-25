@@ -486,7 +486,7 @@ void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
     const UAHFleshPiece* Stump = Stumps[static_cast<int32>(L)];
     const bool bLeg = !AHLimbs::IsArm(L);
     const float Lasts = (bLeg ? 8.f : 5.5f) * (AHLimbs::IsUpper(L) ? 1.25f : 0.8f);
-    Out->Bleed(Stump ? static_cast<const UObject*>(Stump) : this, Point, Dir, Stump, P.Since, Lasts, bLeg ? 1.25f : 0.9f, P.NextSpurt, P.Fed, DeltaTime, GetOwner());
+    Out->Bleed(Stump ? static_cast<const UObject*>(Stump) : this, Point, Dir, Stump, P.Since, Lasts, bLeg ? 1.25f : 0.9f, P.NextSpurt, P.Fed, DeltaTime);
 }
 
 void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

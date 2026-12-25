@@ -372,7 +372,7 @@ void AEnemy::TickNeck(float DeltaTime)
     NeckSince += DeltaTime;
     if (UAHFxComponent* Fx = NeckStump && NeckSince < 40.f ? AHLimbs::Fx(this) : nullptr)
     {
-        Fx->Bleed(NeckStump, NeckStump->GetMiddle(), NeckStump->GetOut(), NeckStump, NeckSince, 6.f, 1.35f, NeckSpurt, NeckFed, DeltaTime, this);
+        Fx->Bleed(NeckStump, NeckStump->GetMiddle(), NeckStump->GetOut(), NeckStump, NeckSince, 6.f, 1.35f, NeckSpurt, NeckFed, DeltaTime);
     }
 }
 
