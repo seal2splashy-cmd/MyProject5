@@ -129,6 +129,13 @@ def thread(e, code, noise, out):
     out(code("return lerp(.35, .7, A.a);", v, 1), "ROUGHNESS")
 
 
+def hair(e, code, noise, out):
+    v = dict(A=noise((.8, .8)), VC=e("VertexColor"))
+    out(code("return lerp(lerp(float3(.010, .0065, .0048), float3(.030, .019, .013), smoothstep(.3, .8, A.a)), float3(.018, .002, .0015), VC.r);", v), "BASE_COLOR")
+    out(code("return lerp(.48, .30, VC.r);", v, 1), "ROUGHNESS")
+    out(code("return .35;", v, 1), "SPECULAR")
+
+
 def blood(e, code, noise, out):
     """Old blood, dirt and no colour in the skin. The head says where in its vertex colours (UsePaint 1); below the chin it has run down the
     neck and the breastbone, on the head mesh and the body mesh alike, so the seam between them doesn't show. Fresh: it has just torn again."""
@@ -143,12 +150,17 @@ float smear = smoothstep(.80, .90, A.r + fine * .22) * .6;
 return float3(max(max(face, run), smear), F.a, A.a);""", dict(P=P, VC=VC, Use=use, Fresh=fresh, A=A, R=R, F=F))
     # under the blood: grey, and grimy in patches. The head's own skin is lighter and redder than the body's (its skin has been worked on
     # since, Tools/apply_operator_skin_ue59.py), so on the head this layer also brings the two together
+    # what else is in the head's vertex colours: hairs themselves (left alone but for the blood), the shadow of stubble under them, and lips
+    # with no colour left in them
+    s = code("""float hair = step(VA, .25) * Use; float stubble = saturate((1. - VA) * 2.) * (1. - hair) * Use; float lips = VC.b * (1. - VC.g) * (1. - hair) * Use;
+return float3(hair, stubble * lerp(.16, .46, saturate(F.g * .8 + A.a * .35)), lips * .62);""", dict(VC=VC, VA=(VC, "A"), Use=use, F=F, A=A))
     k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = lerp(.20, .54, Use); float b = M.x * lerp(.72, .97, M.x);
-float under = max(dirt, pale); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F, Use=use))
+float under = max(dirt, pale) * (1. - S.x); under = 1. - (1. - under) * (1. - S.y) * (1. - S.z); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F, Use=use, S=s))
     v = dict(M=m, K=k)
     out(code("""float3 b = lerp(float3(.042, .0070, .0048), float3(.0115, .0013, .0010), smoothstep(.45, 1., M.x * (.6 + .6 * M.y)));
 b = lerp(b, float3(.085, .0040, .0032), Fresh * .75);
-float3 u = lerp(lerp(float3(.33, .315, .275), float3(.055, .040, .030), smoothstep(.20, .34, K.y)), float3(.062, .056, .046), Use); return lerp(u, b, saturate(K.x / max(K.z, .001)));""", dict(M=m, K=k, Fresh=fresh, Use=use)), "BASE_COLOR")
+float3 u = lerp(lerp(float3(.33, .315, .275), float3(.055, .040, .030), smoothstep(.20, .34, K.y)), float3(.062, .056, .046), Use);
+float w = max(K.y, .001); u = lerp(u, float3(.026, .023, .022), S.y / w); u = lerp(u, float3(.105, .052, .045), S.z / w); return lerp(u, b, saturate(K.x / max(K.z, .001)));""", dict(M=m, K=k, Fresh=fresh, Use=use, S=s)), "BASE_COLOR")
     out(code("return K.z;", v, 1), "OPACITY")
     out(code("return lerp(.62, lerp(.70, lerp(.26, .10, Fresh), smoothstep(.5, 1., M.x * (.55 + .7 * M.z))), M.x);", dict(M=m, Fresh=fresh), 1), "ROUGHNESS")
 
@@ -168,8 +180,9 @@ def bring_in():
     if not eal.does_directory_exist(DST):
         eal.make_directory(DST)
     src = u.load_asset(FACE)
-    fl = material("M_AH_TornFlesh", flesh, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE)
+    fl = material("M_AH_TornFlesh", flesh, two_sided=True, shading_model=u.MaterialShadingModel.MSM_SUBSURFACE)
     th = material("M_AH_Suture", thread)
+    ha = material("M_AH_FaceHair", hair, two_sided=True)
     bl = material("M_AH_PlayerBlood", blood, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     instance("MI_AH_PlayerBlood_Face", bl, UsePaint=1)
     instance("MI_AH_PlayerBlood_Body", bl, UsePaint=0)
@@ -201,7 +214,7 @@ def bring_in():
     L = []
     for s in m.get_editor_property("materials"):
         n = str(s.get_editor_property("material_slot_name")).lower()
-        look = {"head_skin": eal.load_asset(skin.split(".")[0]) if skin else None, "wound": fl, "lining": fl, "suture": th}.get(n) or next((v for k, v in own.items() if n.startswith(k[:14]) or k.startswith(n[:14])), None)
+        look = {"head_skin": eal.load_asset(skin.split(".")[0]) if skin else None, "wound": fl, "lining": fl, "suture": th, "hair": ha}.get(n) or next((v for k, v in own.items() if n.startswith(k[:14]) or k.startswith(n[:14])), None)
         log("slot %s -> %s" % (n, look.get_name() if look else None))
         s.set_editor_property("material_interface", look)
         L.append(s)
