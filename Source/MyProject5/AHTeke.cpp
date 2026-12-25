@@ -1092,7 +1092,7 @@ void AAHTeke::Animate(float Dt)
             Hang(Chain, Dt / Steps, static_cast<float>(s) / Steps, Q, P);
         }
     }
-    for (const FChain& Chain : Chains)
+    for (FChain& Chain : Chains)
     {
         if (Chain.P.Num() == 0)
         {
