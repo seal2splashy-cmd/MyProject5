@@ -70,7 +70,7 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Arm")
     void Unlock(EAHArmForm Form);
     UFUNCTION(BlueprintPure, Category = "Arm")
-    bool IsUnlocked(EAHArmForm Form) const { return Form == EAHArmForm::Normal || (Unlocked & (1 << static_cast<int32>(Form))) != 0; }
+    bool IsUnlocked(EAHArmForm Which) const { return Which == EAHArmForm::Normal || (Unlocked & (1 << static_cast<int32>(Which))) != 0; }
     /** You ate some of that. */
     UFUNCTION(BlueprintCallable, Category = "Arm")
     void Swallow(EAHMeat Meat);

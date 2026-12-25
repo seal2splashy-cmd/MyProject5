@@ -22,7 +22,7 @@
 
 namespace
 {
-    constexpr float HalfHeight = 34.f;
+    constexpr float TekeHalf = 34.f;
     float Smooth01(float A, float B, float X)
     {
         const float T = FMath::Clamp((X - A) / (B - A), 0.f, 1.f);
@@ -41,7 +41,7 @@ AAHTeke::AAHTeke()
     {
         HumanBody->ProfileName = TEXT("None");      // she has her own
     }
-    GetCapsuleComponent()->InitCapsuleSize(30.f, HalfHeight);
+    GetCapsuleComponent()->InitCapsuleSize(30.f, TekeHalf);
     if (UCharacterMovementComponent* Move = GetCharacterMovement())
     {
         Move->bOrientRotationToMovement = true;

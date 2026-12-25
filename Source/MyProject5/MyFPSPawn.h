@@ -100,8 +100,8 @@ public:
     /** What your left arm is (AHArmForm.h). */
     class UAHArmFormComponent* GetArmForm() const { return ArmForm; }
     /** A body worth eating from, right in front of you. */
-    AEnemy* FindCarcass() const;
-    void EatFrom(AEnemy* Body);
+    class AEnemy* FindCarcass() const;
+    void EatFrom(class AEnemy* Body);
     /** That arm is there, all of it. (Only the left one comes off so far.) */
     bool HasArm(bool bLeft) const;
     /** Your left forearm. It leaves at that speed (cm/s). False if it's already gone. */
@@ -304,6 +304,7 @@ private:
 
     // ---- Interaction
     void UpdateFocus();
+    UFUNCTION(BlueprintCallable, Category = "Body")
     void Interact();
 
     /** What the camera is pointed at, if it's usable and close enough. */
