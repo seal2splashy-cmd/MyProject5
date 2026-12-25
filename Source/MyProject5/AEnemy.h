@@ -521,6 +521,7 @@ protected:
     void DragAlong(float DeltaTime);
     void Smear(const FVector& From, const FVector& Way);
     float DragPhase = 0.f, DragFront = 0.f, DragUp = 0.f;
+    bool bDragTucked = false;
     FVector DragPlant = FVector::ZeroVector, LastSmear = FVector(1.e6f);
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
     void ApplyMissingLimbs();

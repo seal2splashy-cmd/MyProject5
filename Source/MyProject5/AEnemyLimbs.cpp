@@ -352,7 +352,7 @@ void AEnemy::DragAlong(float DeltaTime)
     const FVector Spin = Axis * FMath::Clamp(Angle * (bOver ? 3.f : 4.5f), -5.f, 5.f);
     // Everything goes round together, the way a throw of the shoulders and hips takes the rest with it
     const FVector Add = (Spin - Skel->GetPhysicsAngularVelocityInRadians(ChestBone)) * (1.f - FMath::Exp((bOver ? -10.f : -22.f) * DeltaTime));
-    const float Off = !bOver && High < 24.f ? 60.f * (1.f - FMath::Exp(-14.f * DeltaTime)) : 0.f;       // off the floor a little: there's an arm under it
+    const float Off = !bOver && High < 27.f ? 85.f * (1.f - FMath::Exp(-14.f * DeltaTime)) : 0.f;       // off the floor a little: there's an arm under it
     for (FBodyInstance* Part : Skel->Bodies)
     {
         if (Part && Part->IsInstanceSimulatingPhysics())
@@ -364,9 +364,29 @@ void AEnemy::DragAlong(float DeltaTime)
     // the hips out straight behind
     const FVector Behind(Chest.X - Along.X * 44.f, Chest.Y - Along.Y * 44.f, FMath::Min(static_cast<float>(Hips.Z), Floor + 13.f));
     Lean(PelvisBone, ((Behind - Hips) * 5.f).GetClampedToMaxSize(160.f), 14.f, true);
+    if (bOver == bDragTucked)
+    {
+        // Rolling, the arms go up past its ears, out of the way, and don't prop it up on its side
+        bDragTucked = !bOver;
+        ApplyMissingLimbs();
+        for (const TCHAR* Bone : { TEXT("lowerarm_l"), TEXT("hand_l"), TEXT("lowerarm_r"), TEXT("hand_r") })
+        {
+            if (FBodyInstance* Part = bDragTucked ? Skel->GetBodyInstance(Bone) : nullptr)
+            {
+                Part->SetResponseToChannels(FCollisionResponseContainer(ECR_Ignore));
+            }
+        }
+    }
     if (!bOver)
     {
         DragPhase = 0.f;
+        for (int32 i = 0; i < 2; ++i)
+        {
+            if (HandBone[i].IsNone()) continue;
+            FVector Past = Chest + Along * 62.f + FVector::CrossProduct(FVector::UpVector, Along) * (i == 0 ? -9.f : 9.f);
+            Past.Z = Floor + 9.f;
+            Lean(HandBone[i], ((Past - Skel->GetSocketLocation(HandBone[i])) * 9.f).GetClampedToMaxSize(420.f), 32.f, true);
+        }
         return;
     }
     // ...and the head up, to see you
