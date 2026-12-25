@@ -33,6 +33,13 @@ by the weapon's `GripSlip`, so the wrist lines up with the forearm. Axe and mach
 (`ModelGripDeepCm`). Both hands must be within reach: his arms are 56 cm shoulder to wrist and the chest leans at most
 9 cm, so a pose that puts the lead hand more than about 50 cm ahead leaves the fingers closing on air.
 
+A **fist** is posed joint by joint (`FistFingerDegrees`, `FistThumbRoot`, `FistThumbBend`): fingertips pressed into the palm,
+thumb folded over the outside of the index and middle fingers' middle bones, below the knuckles that hit, the wrist
+straight. That's how boxing and MMA coaches teach it (a thumb inside the fist, or sticking up, gets broken). It's held
+closed but loose in the guard and squeezed as the hand speeds up. Each joint turns about its own hinge, read from the bent
+rest pose of the skeleton (`DigitHinge`); the thumb's points across the palm, about 75 degrees away from the axis used
+before. `Tools/meleesim/fist_solve_run.py` finds the angles on the hand's own skin, `handle_thumb.py` the same for handles.
+
 ## Models
 
 `Tools/build_melee_weapons_blender.py` models, unwraps and bakes all four (2K colour, normal, occlusion/roughness/metal)

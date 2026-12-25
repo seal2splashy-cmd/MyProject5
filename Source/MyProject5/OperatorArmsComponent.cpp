@@ -669,10 +669,22 @@ bool UOperatorArmsComponent::CalibrateRig()
 			A.DigitRestBend[d][0] = bMeasureRest ? SignedBend(DigitHead[Side][d][0] - DigitBase[Side][d], Seg0) : 0.f;
 			A.DigitRestBend[d][1] = bMeasureRest ? SignedBend(Seg0, Seg1) : 0.f;
 			A.DigitRestBend[d][2] = A.DigitRestBend[d][1] * 0.6f;
+
+			// Its joints are hinges, and a finger that rests a little bent shows where they are: they bend it in the plane
+			// its bones already lie in. (For the thumb that's across the palm, nowhere near the way the fingers go.)
+			const FVector Across = (DigitHead[Side][Pinky][0] - DigitHead[Side][Index][0]).GetSafeNormal();
+			const FVector Hint = d == Thumb ? FVector::CrossProduct(Dir, Across).GetSafeNormal(UE_SMALL_NUMBER, A.DigitAxis[d]) : A.DigitAxis[d];
+			const FVector Plane = FVector::CrossProduct(Dir, Seg1.GetSafeNormal());
+			A.DigitHinge[d] = Plane.Size() > 0.05 ? Plane.GetSafeNormal() : Hint;
+			if (FVector::DotProduct(A.DigitHinge[d], Hint) < 0.7)
+			{
+				A.DigitHinge[d] = Hint;
+			}
 		}
 
 		const FVector ThumbDir = (DigitHead[Side][Thumb][1] - DigitHead[Side][Thumb][0]).GetSafeNormal();
 		A.ThumbRestDir = (DigitHead[Side][Thumb][2] - DigitHead[Side][Thumb][1]).GetSafeNormal();
+		A.ThumbDirRest = ThumbDir;
 		FVector ToCentre = FMath::Lerp(A.H0, A.Mid1, 0.6f) - DigitHead[Side][Thumb][0];
 		ToCentre -= ThumbDir * FVector::DotProduct(ToCentre, ThumbDir);
 		A.ThumbOppAxis = FVector::CrossProduct(ThumbDir, ToCentre).GetSafeNormal();
@@ -1044,6 +1056,21 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 
 // ------------------------------------------------------------------ targets
 
+// Hammer grip: the thumb closes round the handle onto the index finger. Solved for three thicknesses on the hand's own skin
+// (Tools/meleesim/handle_thumb.py): root lift / across / roll, then the two hinges, degrees.
+static void AHArmsHandleThumb(float Radius, FVector& Root, FVector2D& Bend)
+{
+	struct FKey { float R; FVector Root; FVector2D Bend; };
+	static const FKey Keys[3] = {
+		{ 1.25f, FVector(19.8, 12.3, 30.2), FVector2D(6.2, 28.9) },
+		{ 1.56f, FVector(12.1, 15.4, 26.7), FVector2D(3.3, 18.9) },
+		{ 1.90f, FVector(20.6, 16.6, 38.0), FVector2D(0.5, 26.8) } };
+	const int32 K = Radius < Keys[1].R ? 0 : 1;
+	const float U = FMath::Clamp((Radius - Keys[K].R) / (Keys[K + 1].R - Keys[K].R), 0.f, 1.f);
+	Root = FMath::Lerp(Keys[K].Root, Keys[K + 1].Root, U);
+	Bend = FMath::Lerp(Keys[K].Bend, Keys[K + 1].Bend, U);
+}
+
 void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutSources[2]) const
 {
 	const USceneComponent* Cam = GetAttachParent();
@@ -1095,6 +1122,8 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					T.bThumbFist = true;
 					T.ThumbBase = MeleeThumbDegrees;
 					T.ThumbOpposition = MeleeThumbOpposition;
+					AHArmsHandleThumb(0.5f * (T.SecA + T.SecB), T.ThumbRoot, T.ThumbBend);
+					T.bThumbReal = true;
 				}
 			}
 		}
@@ -1757,6 +1786,9 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].IndexOff = Targets[i].IndexOff;
 			Out[i].ThumbBase = Targets[i].ThumbBase;
 			Out[i].bThumbFist = Targets[i].bThumbFist;
+			Out[i].bThumbReal = Targets[i].bThumbReal;
+			Out[i].ThumbRoot = Targets[i].ThumbRoot;
+			Out[i].ThumbBend = Targets[i].ThumbBend;
 			Out[i].bElbowSearch = Targets[i].bElbowSearch;
 			Out[i].bRelaxed = Targets[i].bRelaxed;
 			Out[i].Openness = Targets[i].Openness;
@@ -2551,7 +2583,11 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			bFiringJointsValid = FiringJoints.Num() == 12;
 		}
 
-		if (T.bThumbFist)
+		if (T.bThumbReal)
+		{
+			PoseThumb(A, SideIdx, QHandSafe, T.ThumbRoot, T.ThumbBend);
+		}
+		else if (T.bThumbFist)
 		{
 			// hammer grip: the thumb closes over the index/middle like a fist thumb, opened by the handle
 			float Cum = 0.f;
@@ -2601,6 +2637,27 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	const float WrapR = (T.GripRadius + FingerPadCm) * InvScale;
 	for (int32 d = 0; d < NumDigits; ++d)
 	{
+		if (T.bFist)
+		{
+			// a real fist: fingertips in the palm, the thumb folded over the outside of the first two fingers
+			if (d == Thumb)
+			{
+				PoseThumb(A, SideIdx, QHandSafe, FistThumbRoot, FistThumbBend);
+				continue;
+			}
+			const float Breath = FMath::Sin(BreathTime * 1.3f + static_cast<float>(d) * 1.7f + (bRight ? 0.f : 0.9f)) * 0.004f;
+			const float Close = FMath::Clamp(1.f - (FistLoose + Breath) * (1.f - Squeeze), 0.8f, 1.f);
+			const FVector Deg = FistFingerDegrees.IsValidIndex(d) ? FistFingerDegrees[d] : FVector(87.f, 107.f, 69.f);
+			const float Splay = FistFingerSpread.IsValidIndex(d) ? FistFingerSpread[d] : 0.f;
+			const FQuat Side(A.Palmar, FMath::DegreesToRadians(bRight ? Splay : -Splay));
+			float Bent = 0.f;
+			for (int32 j = 0; j < 3; ++j)
+			{
+				Bent += FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(Deg[j]), 0.f, 120.f)) * Close - A.DigitRestBend[d][j];
+				PoseFinger(A, SideIdx, d, j, QHandSafe, QHandSafe * Side * FQuat(A.DigitHinge[d], Bent));
+			}
+			continue;
+		}
 		float Curl = (d == Index) ? T.IndexCurl : T.Curl;
 		if (T.Curl > 0.5f)
 		{
@@ -2610,9 +2667,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const float Gain = FingerCurlGains.IsValidIndex(d) ? FMath::Clamp(FingerCurlGains[d], 0.f, 1.5f) : 1.f;
 		const FVector2D Limits = FingerCurlLimits.IsValidIndex(d) ? FingerCurlLimits[d] : FVector2D(0.f, 1.f);
 		const float MinCurl = FMath::Clamp(static_cast<float>(Limits.X), 0.f, 1.f);
-		const float MaxCurl = T.bFist ? 1.f : FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);   // a fist closes fully
+		const float MaxCurl = FMath::Clamp(static_cast<float>(Limits.Y), MinCurl, 1.f);
 		Curl = FMath::Clamp(Curl * Gain, MinCurl, MaxCurl);
-		const float ThumbScale = T.ThumbCurl >= 0.f ? T.ThumbCurl : (T.bFist ? FistThumbCurl : ThumbCurlScale);
+		const float ThumbScale = T.ThumbCurl >= 0.f ? T.ThumbCurl : ThumbCurlScale;
 		const float DigitScale = (d == Thumb) ? FMath::Clamp(ThumbScale, 0.f, 1.f) : 1.f;
 
 		float Bend[3];
@@ -2638,8 +2695,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			for (int32 j = 0; j < 3; ++j)
 			{
 				const float Anat = FMath::Clamp(static_cast<float>(AnatomicalMaxDegrees[j]), 10.f, 120.f);
-				const float MaxBend = FMath::DegreesToRadians(T.bFist ? Anat   // a fist closes to the joint limits
-					: FMath::Min(FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f, Anat));
+				const float MaxBend = FMath::DegreesToRadians(FMath::Min(FMath::Clamp(static_cast<float>(JointCurlDegrees[j]), 0.f, 90.f) + 20.f, Anat));
 				const float Target = FMath::Min(Wrap[j], MaxBend) * Curl;
 				Bend[j] = FMath::Clamp(Target - A.DigitRestBend[d][j], -FMath::Abs(A.DigitRestBend[d][j]), MaxBend);
 			}
@@ -2648,11 +2704,6 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		{
 			for (int32 j = 0; j < 3; ++j)
 			{
-				if (T.bFist && d == Thumb)
-				{
-					Bend[j] = FMath::DegreesToRadians(FMath::Clamp(static_cast<float>(FistThumbDegrees[j]), 0.f, 90.f)) * Curl;
-					continue;
-				}
 				if (T.bRelaxed && d != Thumb)
 				{
 					// an empty hand: measured rest pose, opened or closed, plus the tendons over the wrist, the
@@ -2684,7 +2735,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			if (d == Thumb)
 			{
 				const float Opp = T.ThumbOpposition >= 0.f ? FMath::Clamp(T.ThumbOpposition, 0.f, 80.f)
-					: (T.bFist ? FMath::Clamp(FistThumbOppositionDegrees, 0.f, 80.f) : FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f));
+					: FMath::Clamp(ThumbOppositionDegrees, 0.f, 60.f);
 				Q = FQuat(A.ThumbOppAxis, FMath::DegreesToRadians(Opp) * Curl) * Q;
 			}
 			DigitQ[j] = QHandSafe * Q;
@@ -2859,6 +2910,19 @@ namespace AHEase
 			X += V * H;
 		}
 	}
+}
+
+void UOperatorArmsComponent::PoseThumb(const FArmRig& A, int32 SideIdx, const FQuat& QHand, const FVector& RootDeg, const FVector2D& BendDeg)
+{
+	// DigitAxis lifts it out of the palm, DigitHinge swings it across; rolling about its own length is mirrored on the left
+	const float Mirror = SideIdx == 0 ? 1.f : -1.f;
+	auto Turn = [](const FVector& Axis, double Deg) { return FQuat(Axis, FMath::DegreesToRadians(FMath::Clamp(Deg, -60.0, 90.0))); };
+	FQuat Q = Turn(A.DigitAxis[Thumb], RootDeg.X) * Turn(A.DigitHinge[Thumb], RootDeg.Y) * Turn(A.ThumbDirRest, RootDeg.Z * Mirror);
+	PoseFinger(A, SideIdx, Thumb, 0, QHand, QHand * Q);
+	Q = Q * Turn(A.DigitHinge[Thumb], BendDeg.X);
+	PoseFinger(A, SideIdx, Thumb, 1, QHand, QHand * Q);
+	Q = Q * Turn(A.DigitHinge[Thumb], BendDeg.Y);
+	PoseFinger(A, SideIdx, Thumb, 2, QHand, QHand * Q);
 }
 
 void UOperatorArmsComponent::PoseFinger(const FArmRig& A, int32 SideIdx, int32 Digit, int32 Joint, const FQuat& QHand, const FQuat& Wanted)

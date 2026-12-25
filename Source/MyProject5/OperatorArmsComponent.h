@@ -291,17 +291,25 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
 	FVector AnatomicalMaxDegrees = FVector(86.f, 104.f, 78.f);
 
-	/** Thumb in a closed fist: flexed over the middle phalanges of the index and middle fingers. */
-	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 1))
-	float FistThumbCurl = 0.95f;
+	/** A closed fist, joint by joint (knuckle, middle, tip, degrees), index to little finger. Solved on the MetaHuman hand's
+	 *  own skin (Tools/meleesim/fist_solve.py): fingertips pressed into the palm, knuckles level, nothing inside anything. */
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Fist")
+	TArray<FVector> FistFingerDegrees = { FVector(87.f, 109.f, 68.f), FVector(88.f, 107.f, 70.f), FVector(86.f, 108.f, 70.f), FVector(84.f, 102.f, 70.f) };
 
-	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip", meta = (ClampMin = 0, ClampMax = 80))
-	float FistThumbOppositionDegrees = 20.f;
+	/** ...and how far each leans sideways to close the gaps (degrees). */
+	UPROPERTY(EditAnywhere, EditFixedSize, Category = "Operator Arms|Fist")
+	TArray<float> FistFingerSpread = { 3.f, 1.f, -2.5f, 3.f };
 
-	/** Thumb joints in a closed fist (CMC, MCP, IP), degrees: folded across the middle phalanges of the
-	 *  index and middle fingers. Solved offline against the MetaHuman hand (Tools/handsim). */
-	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
-	FVector FistThumbDegrees = FVector(10.f, 40.f, 75.f);
+	/** The thumb of a fist lies outside, across the middle bones of the index and middle fingers, below the knuckles that
+	 *  hit: root joint (lifted out of the palm, swung across it, rolled), then the two hinges (degrees). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist")
+	FVector FistThumbRoot = FVector(21.4f, 6.3f, 11.4f);
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist")
+	FVector2D FistThumbBend = FVector2D(32.9f, 44.7f);
+
+	/** A fist is only squeezed tight as it lands; in the guard it's closed but loose (fraction it opens). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Fist", meta = (ClampMin = 0, ClampMax = 0.2))
+	float FistLoose = 0.03f;
 
 	/** Pistol support hand: knuckles point forward and a little down/in (wrist cammed forward), so its
 	 *  thumb lies forward along the frame instead of crossing behind the slide. Camera space. */
@@ -686,6 +694,8 @@ private:
 		FQuat RClav, RUpper, RLower, RTwist, RWrist, RHand;
 		FQuat RDigit[NumDigits][3];
 		FVector DigitAxis[NumDigits];      // curl axis per digit
+		FVector DigitHinge[NumDigits];     // the axis the finger's own joints really bend about (from its bent rest pose)
+		FVector ThumbDirRest = FVector::ForwardVector;
 		FVector DigitPos[NumDigits][3];    // rest joint positions (component space)
 		FVector ThumbOppAxis;
 		FVector HingeRest = FVector::ZeroVector;      // elbow hinge axis in the rest pose (component space)
@@ -735,6 +745,9 @@ private:
 		float IndexOff = 0.f;                // 0..1: trigger finger indexed along the frame
 		FVector ThumbBase = FVector::ZeroVector;   // section coordinates (X, Y, H); hammer grip: thumb joint degrees
 		bool bThumbFist = false;             // hammer grip (melee handles): thumb closes over the fingers
+		bool bThumbReal = false;             // thumb posed joint by joint about its real hinges (root: lift, across, roll; then two bends)
+		FVector ThumbRoot = FVector::ZeroVector;
+		FVector2D ThumbBend = FVector2D::ZeroVector;
 		bool bElbowSearch = false;           // pistol: elbow chosen so the forearm runs along the hand
 
 		FVector ElbowDir = FVector::ZeroVector;    // camera space: where the elbow points (zero = the usual pole)
@@ -874,6 +887,8 @@ private:
 	bool bFingerInit[2] = { false, false };
 	/** Pose one finger bone. Wanted is its turn from the rest pose (component space), like the hand's own QHand. */
 	void PoseFinger(const FArmRig& A, int32 SideIdx, int32 Digit, int32 Joint, const FQuat& QHand, const FQuat& Wanted);
+	/** The thumb, joint by joint (degrees): root lifted out of the palm / swung across it / rolled, then its two hinges. */
+	void PoseThumb(const FArmRig& A, int32 SideIdx, const FQuat& QHand, const FVector& RootDeg, const FVector2D& BendDeg);
 
 	struct FHelperJoint
 	{
