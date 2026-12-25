@@ -897,6 +897,8 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 			}
 			// Keep the shoulders/collar from lunging upward into the bottom of the view
 			LeanTarget.Z = FMath::Min(LeanTarget.Z, 4.f);
+			// ...or into it at all: a weapon that gets left behind by a dropped frame must not drag the chest after it
+			LeanTarget = LeanTarget.GetClampedToMaxSize(MaxLeanCm);
 		}
 		Lean = FMath::VInterpTo(Lean, LeanTarget, Dt, 25.f);
 	}
@@ -1226,7 +1228,13 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const FVector CamPos = CamT.GetLocation();
 	const FRotator Yaw(0.f, CamT.Rotator().Yaw, 0.f);
 	const FTransform BodyT(Yaw, CamPos);                       // the shoulders turn with you, they don't look up and down
-	const FVector ShoulderW = BodyT.TransformPosition(FreeShoulder);
+	// his own shoulder and his own bones, so the angles below come out as the angles his arm actually makes
+	const FArmRig& Rig = Arms[1];
+	const float Size = ActiveScale();
+	const FVector ShoulderW = bMeasuredSwing ? GetComponentTransform().TransformPosition(Rig.S) : BodyT.TransformPosition(FreeShoulder);
+	const FVector ShoulderL = BodyT.InverseTransformPosition(ShoulderW);
+	const float UpperLen = bMeasuredSwing ? Rig.L1 * Size : FreeUpperLength;
+	const float ForeLen = bMeasuredSwing ? (Rig.L2 + GripAlong * Rig.PalmLen) * Size : FreeForeLength;
 	if (!bFreeInit)
 	{
 		bFreeInit = true;
@@ -1263,7 +1271,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	}
 	const AMeleeWeapon* Weapon = Melee.IsValid() ? Melee->GetWeapon() : nullptr;
 	const FVector Swing = Weapon ? Weapon->GetHandVelocityRelative() : FVector::ZeroVector;
-	if (Swing.SizeSquared() > FMath::Square(320.f))
+	if (Swing.SizeSquared() > FMath::Square(320.f) && Dt < 0.04f)   // (a dropped frame looks like a swing)
 	{
 		LastSwingTime = Now;
 	}
@@ -1310,7 +1318,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		UpperDir = FMath::Lerp(UpperDir, U.GetSafeNormal(), Gait).GetSafeNormal();
 		ForeDir2 = FMath::Lerp(ForeDir2, F.GetSafeNormal(), Gait).GetSafeNormal();
 	}
-	const FVector HangLocal = FreeShoulder + UpperDir * FreeUpperLength + ForeDir2 * FreeForeLength;
+	const FVector HangLocal = ShoulderL + UpperDir * UpperLen + ForeDir2 * ForeLen;
 	const FVector Hang = BodyT.TransformPosition(HangLocal);
 	// the muscles know where the swing is going, so the arm keeps up with it instead of chasing it
 	FVector HangVel = FVector::ZeroVector;
@@ -1385,7 +1393,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		FreePos += FreeVel * Sub;
 	}
 	const FVector Reach = FreePos - ShoulderW;
-	const float MaxReach = FreeUpperLength + FreeForeLength - 1.f;
+	const float MaxReach = (UpperLen + ForeLen) * 0.985f;
 	if (Reach.Size() > MaxReach)
 	{
 		FreePos = ShoulderW + Reach.GetSafeNormal() * MaxReach;
@@ -1394,7 +1402,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	// ---- and the hand on the end of it
 	const FVector Hand = ToCam(FreePos);
 	const FVector ForeDir = bMeasuredSwing
-		? ToCamDir(FreePos - (ShoulderW + BodyT.TransformVectorNoScale(UpperDir * FreeUpperLength)))
+		? ToCamDir(FreePos - (ShoulderW + BodyT.TransformVectorNoScale(UpperDir * UpperLen)))
 		: (Hand - ToCam(ShoulderW) + FVector(0.f, 0.f, 14.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	FVector Fwd = FMath::Lerp(ForeDir, FVector(0.75f, 0.2f, 0.62f), FreeReady * 0.7f).GetSafeNormal();
 	// thumb leads: forward when the arm hangs, up when the elbow's bent; half-open palm towards the threat when ready
@@ -1450,10 +1458,10 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		T.bRelaxed = true;
 		T.Openness = FMath::Lerp(FMath::Lerp(FMath::Lerp(1.f, 1.75f, Run), 0.55f, FreeReady), 0.12f, BraceAlpha);
 		// the elbow goes where theirs went; it drops back to the usual place as the hand comes up
-		const FVector ElbowAt = FreeShoulder + UpperDir * FreeUpperLength;
+		const FVector ElbowAt = ShoulderL + UpperDir * UpperLen;
 		const FVector HandAt = BodyT.InverseTransformPosition(FreePos);
-		const FVector Line = (HandAt - FreeShoulder).GetSafeNormal();
-		FVector Out3 = (ElbowAt - FreeShoulder) - Line * FVector::DotProduct(ElbowAt - FreeShoulder, Line);
+		const FVector Line = (HandAt - ShoulderL).GetSafeNormal();
+		FVector Out3 = (ElbowAt - ShoulderL) - Line * FVector::DotProduct(ElbowAt - ShoulderL, Line);
 		const float Weight = FMath::Clamp(static_cast<float>(Out3.Size()) / 4.f, 0.f, 1.f) * Gait * (1.f - FreeReady) * (1.f - BraceAlpha);
 		if (Weight > 0.02f)
 		{
@@ -1914,7 +1922,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	// 0. Shoulder: the clavicle swings so the shoulder follows the hand a little
 	const FVector ClavRest = A.S - A.C0;
 	const FVector Neutral = A.S + MeshFwd * (0.7f * (A.L1 + A.L2));
-	const FVector Shift = ((T.Grip - Neutral) * FMath::Min(ShoulderFollow * Looseness, 0.6f))
+	const FVector Shift = ((T.Grip - Neutral) * (FMath::Min(ShoulderFollow * Looseness, 0.6f) * (T.bRelaxed ? 0.3f : 1.f)))   // a hanging arm doesn't pull the shoulder down
 		.GetClampedToMaxSize(MaxShoulderShift * A.L1);
 	FQuat QClav = FQuat::Identity;
 	FVector S = A.S;

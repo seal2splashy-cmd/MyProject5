@@ -945,9 +945,22 @@ void AMyFPSPawn::StepVelocity(const FVector& WishVel, float DeltaTime)
     PlanarVelocity += Dir * DoAlong + DoAcross;
 }
 
+// Testing: walks you forward by itself (1 = walk, 2 = sprint, -1 = backwards, 0 = your keys)
+static TAutoConsoleVariable<float> CVarTestMove(TEXT("ah.TestMove"), 0.f, TEXT("1 walk / 2 sprint / -1 back, by itself (testing)"), ECVF_Cheat);
+
 void AMyFPSPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+
+    if (const float Auto = CVarTestMove.GetValueOnGameThread(); Auto != 0.f && !bIsDead)
+    {
+        MovementInput = FVector(FMath::Clamp(Auto, -1.f, 1.f), 0.f, 0.f);
+        const bool bWantRun = Auto >= 2.f;
+        if (bWantRun != bIsRunning)
+        {
+            if (bWantRun) StartRun(); else StopRun();
+        }
+    }
 
     if (bIsDead || bGrabbed)
     {

@@ -212,6 +212,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness")
 	bool bLeanToReach = true;
 
+	/** ...but never further than this (cm). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness")
+	float MaxLeanCm = 9.f;
+
 	/** Fraction of full arm length the arms are happy to extend to (1 = dead straight).
 	 *  Lower = more bent, relaxed elbows. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness", meta = (ClampMin = 0.5, ClampMax = 1))
