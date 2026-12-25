@@ -48,6 +48,12 @@ deep for each point of damage times the weapon's `Sever`, with fat, muscle and b
 same angle) deepens it; cuts round the same place add up. Three quarters of the way through, the limb comes off along that plane (AHFlesh.h). A machete takes
 an arm in one or two and a leg in two or three; the fire axe mostly in one. Cuts draw shut in about 45 seconds.
 
+The neck works the same way, and that one kills (`AEnemy::LoseHead`, `AAHTornHead`). Bullets leave a small open hole instead of a cut.
+
+What's inside a cut is hung on the same bones as the skin round it (`FAHFlesh::Hang`, `UAHFleshPiece::Bend`), so it stays put however the limb is bent.
+
+For testing, on the nearest enemy: `ah.Cut <0-3 arm l, arm r, leg l, leg r, 4 neck> <along 0-2> <lean, degrees> <depth, cm>`.
+
 ## Hands
 
 A handle runs **diagonally** across the palm (`MeleePalmDiagonal`, 26-42 degrees), and each frame `AHErgo` picks how each hand sits round
