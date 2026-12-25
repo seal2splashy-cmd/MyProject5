@@ -1,0 +1,65 @@
+"""hospital_layout.py - where everything on the first floor goes. Metres, z up, yaw in degrees (anticlockwise from above).
+Used by the Unreal map builder and by the offline preview, so both show the same rooms."""
+import math, random
+
+def room(x0, y0, w, d, doors=(), seed=0, blood=None, drain=None, ceiling=None, gaps=()):
+    """w, d are multiples of 2. doors: (side 'S'/'E'/'N'/'W', index of the 2 m stretch). Returns [(prop, x, y, z, yaw)]"""
+    r = random.Random(seed); out = []; nx, ny = w // 2, d // 2; wall = lambda: r.choice(["tiles_a", "tiles_c", "tiles_c", "tiles_b"]); top = lambda: r.choice(["plaster_a", "plaster_b"])
+    runs = dict(S=[(x0 + 2 * k, y0, 0) for k in range(nx)], E=[(x0 + w, y0 + 2 * k, 90) for k in range(ny)], N=[(x0 + w - 2 * k, y0 + d, 180) for k in range(nx)], W=[(x0, y0 + d - 2 * k, -90) for k in range(ny)])
+    for side, L in runs.items():
+        for k, (x, y, a) in enumerate(L):
+            if (side, k) in gaps: continue                                  # the other face of a doorway the next room has built
+            if (side, k) in doors: out.append(("doorframe", x, y, 0, a)); continue
+            out.append(("tiles_blood" if (side, k) == blood else wall(), x, y, 0, a)); out.append((top(), x, y, 2.1, a)); out.append(("skirting", x, y, 0, a))
+    for i in range(nx):
+        for j in range(ny): out.append(("floor_drain" if (i, j) == drain else r.choice(["floor_a", "floor_a", "floor_b"]), x0 + 2 * i, y0 + 2 * j, 0, 0))
+    if ceiling: out.append((ceiling, x0, y0, 3.2, 0))
+    return out
+
+def theatre():
+    """You wake up on the table. Origin is the south-west corner; 6 x 6 m. The doors are in the east wall."""
+    o = room(0, 0, 6, 6, doors={("E", 1)}, seed=4, drain=(1, 1), ceiling="ceiling_theatre")
+    o += [("table", 3.0, 3.0, 0, 8), ("lamp", 4.28, 3.42, 3.2, 200), ("trolley", 2.55, 1.72, 0, 10), ("iv", 1.75, 3.75, 0, 40), ("anaesthesia", 1.15, 2.55, 0, -62), ("lightbox", 2.2, .012, 1.62, 0), ("lightbox_dead", 3.2, .012, 1.62, 0), ("services", .012, 2.95, 1.4, -90), ("board", .012, 3.95, 1.52, -90), ("strap_floor", 2.62, 2.30, 0, 25),
+          ("debris_a", .85, 1.35, 0, 0), ("debris_b", 3.0, 5.25, 0, 50), ("debris_c", 5.25, 4.35, 0, 110),
+          ("cabinet", .45, 5.2, 0, -90), ("cabinet", .42, 4.6, 0, -84), ("trolley_empty", 5.30, 5.45, 0, 74), ("wheelchair", 4.9, .95, 0, 130), ("ceilinglight", 1.8, 4.5, 3.195, 0), ("ceilinglight", 4.2, 1.5, 3.195, 0),
+          ("door", 6.03, 2.14, 0, 90 - 62), ("door", 6.03, 3.86, 0, -90 + 8)]
+    return o
+
+SCRUB = (6.2, 2.0); WARD = (10.4, -2.0)
+
+def scrub_room():
+    """Between the theatre and the ward, 4 x 4 m: two long sinks and the mirror. You see yourself here."""
+    X, Y = SCRUB; o = room(X, Y, 4, 4, doors={("E", 0)}, seed=11, ceiling="ceiling_scrub", gaps={("W", 1)})
+    o += [("sink", X + 2.0, Y + 3.985, 0, 180), ("mirror", X + 2.0, Y + 3.985, 1.56, 180), ("cabinet", X + .45, Y + 3.62, 0, 176), ("trolley_empty", X + 3.35, Y + 3.45, 0, 160), ("debris_a", X + 3.1, Y + 3.05, 0, 200), ("ceilinglight", X + 1.714, Y + 2.0, 3.195, 0), ("wheelchair", X + 2.25, Y + .45, 0, 12)]
+    return o
+
+def ward():
+    """10 x 8 m, six beds, heads to the long walls. Whoever was in them isn't."""
+    X, Y = WARD; o = room(X, Y, 10, 8, doors={("E", 2)}, seed=23, ceiling="ceiling_ward", gaps={("W", 1)}); bed = 1.12
+    for k, (x, kind, dx, a) in enumerate(((2.1, "bed", 0, 0), (5.0, "bed_bloody", .10, 3), (7.9, "bed_bare", -.05, -2))): o += [(kind, X + x + dx, Y + bed, 0, 90 + a), ("cabinet", X + x + .95, Y + .30, 0, (-4, 7, 2)[k])]
+    for k, (x, kind, dx, dy, a) in enumerate(((2.1, "bed_bare", 0, 0, 0), (5.0, "bed", .55, .75, 24), (7.9, "bed_bloody", 0, .05, 2))): o += [(kind, X + x + dx, Y + 8 - bed - dy, 0, -90 + a), ("cabinet", X + x - .95, Y + 7.70, 0, 180 + (3, -9, 0)[k])]
+    o += [("curtain", X + 3.55, Y + 1.25, 0, 90), ("curtain_torn", X + 6.45, Y + 1.30, 0, 86), ("curtain_torn", X + 3.55, Y + 6.75, 0, 92), ("curtain", X + 6.60, Y + 6.70, 0, 90), ("iv", X + 4.1, Y + .75, 0, 70), ("iv", X + 6.9, Y + 6.1, 0, 200), ("wheelchair", X + 4.7, Y + 3.55, 0, 205), ("trolley", X + 8.6, Y + 2.75, 0, 102),
+          ("debris_b", X + 3.7, Y + 3.0, 0, 15), ("debris_c", X + 1.0, Y + 1.1, 0, 60), ("debris_a", X + 9.2, Y + 2.0, 0, 300), ("debris_c", X + 6.9, Y + 7.0, 0, 190), ("lightbox_dead", X + .012, Y + 2.9, 1.62, -90), ("services", X + 5.0, Y + .012, 1.45, 0), ("services", X + 7.9, Y + 7.988, 1.45, 180),
+          ("ceilinglight", X + 2.353 , Y + 4.0, 3.195, 0), ("ceilinglight", X + 7.647, Y + 4.0, 3.195, 0), ("ceilinglight", X + 5.294, Y + 1.538, 3.195, 0), ("ceilinglight", X + 5.294, Y + 6.462, 3.195, 0), ("door", X + 10.03, Y + 4.14, 0, 90), ("door", X + 10.03, Y + 5.86, 0, -90)]
+    return o
+
+def floor_one(): return theatre() + scrub_room() + ward()
+
+def scrub_decals():
+    X, Y = SCRUB; return [("Smear", X + .35, Y + 1.05, 0, "up", 8, .40, .9), ("Drops", X + 1.4, Y + 1.15, 0, "up", 30, .7, .7), ("Smear", X + 2.35, Y + 1.2, 0, "up", -4, .34, 1.3), ("Smear", X + 3.6, Y + 1.0, 0, "up", -10, .36, 1.1), ("Drops", X + 2.05, Y + 3.2, 0, "up", 0, .6, .6), ("Smear", X + 3.99, Y + 2.35, 1.15, 90, -20, .20, .5)] + [("BareFoot_%s" % "LR"[k % 2], X + .25 + .52 * k, Y + (1.42 if k % 2 else 1.20) + .02 * k, 0, "up", 3 + 4 * (k % 2), .115, .27) for k in range(7)]
+
+def ward_decals():
+    X, Y = WARD; return [("Smear", X + .6, Y + 4.9, 0, "up", 14, .36, 1.3), ("Smear", X + 1.9, Y + 4.6, 0, "up", -28, .34, 1.4), ("Smear", X + 3.2, Y + 3.6, 0, "up", -46, .36, 1.5), ("Pool", X + 4.9, Y + 2.35, 0, "up", 100, 1.1, 1.1), ("Drops", X + 4.2, Y + 2.7, 0, "up", 45, .9, .9), ("Spatter", X + 5.0, Y + .022, 1.15, 0, 0, 1.2, 1.2), ("Pool", X + 7.95, Y + 5.6, 0, "up", 0, .7, .7), ("Smear", X + 9.99, Y + 4.7, 1.15, 90, 5, .24, .6)] + [("BareFoot_%s" % "LR"[k % 2], X + .1 + .56 * k, Y + (4.95 if k % 2 else 5.17), 0, "up", 0, .115, .27) for k in range(17)]
+
+def theatre_decals():
+    """(texture, x, y, z, facing, turn, width, length). facing 'up' or the wall's yaw. Old blood: it all came off the table, ran down one side
+    and was dragged out through the doors. The bare footprints are newer: they start at the cut straps, and they aren't yours."""
+    o = [("Pool", 3.22, 2.48, 0, "up", 20, .95, .95), ("Drops", 3.05, 2.30, 0, "up", 70, .8, .8), ("Spatter", 3.55, 2.25, 0, "up", 200, .7, .7)]
+    P = [(3.62, 2.52), (4.35, 2.62), (5.10, 2.86), (5.85, 3.02)]
+    for k in range(3): (a, b), (c, d) = P[k], P[k + 1]; o.append(("Smear", (a + c) / 2, (b + d) / 2, 0, "up", math.degrees(math.atan2(d - b, c - a)), .50 - .06 * k, 1.15 * math.hypot(c - a, d - b)))
+    o += [("Smear", 5.99, 1.55, 1.10, 90, 12, .22, .55), ("Drops", 5.99, 1.62, .55, 90, 0, .35, .5)]
+    x, y, h = 2.35, 2.12, 0.0                                              # barefoot, short steps, round the head of the table and out
+    for k, (px, py) in enumerate([(2.20, 2.28), (2.42, 2.02), (2.98, 2.16), (3.42, 1.86), (3.98, 2.06), (4.42, 2.02), (4.92, 2.38), (5.40, 2.44), (5.78, 2.86)]):
+        q = [(2.20, 2.28), (2.42, 2.02), (2.98, 2.16), (3.42, 1.86), (3.98, 2.06), (4.42, 2.02), (4.92, 2.38), (5.40, 2.44), (5.78, 2.86), (6.2, 3.0)][min(k + 2, 9)]
+        o.append(("BareFoot_L" if k % 2 else "BareFoot_R", px, py, 0, "up", math.degrees(math.atan2(q[1] - py, q[0] - px)), .115, .27))
+    return o

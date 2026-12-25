@@ -34,6 +34,14 @@ UMeleeCombatComponent::UMeleeCombatComponent()
 	WeaponClass = WeaponClasses[0];
 }
 
+void UMeleeCombatComponent::OnlyFists()
+{
+	WeaponClasses.Reset();
+	WeaponClasses.Add(AMeleeFists::StaticClass());
+	WeaponIndex = 0;
+	EquipWeapon(WeaponClasses[0]);
+}
+
 void UMeleeCombatComponent::CycleWeapon()
 {
 	if (WeaponClasses.Num() == 0) return;

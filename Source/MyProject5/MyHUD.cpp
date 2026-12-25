@@ -1,6 +1,7 @@
 #include "MyHUD.h"
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
+#include "AHOpening.h"
 #include "AGun.h"
 #include "BodycamTorchComponent.h"
 #include "BodycamLensComponent.h"
@@ -55,6 +56,24 @@ void AMyHUD::DrawHUD()
             if (FPSPawn->IsDead())
             {
                 DrawDeathScreen(GetWorld()->GetTimeSeconds() - FPSPawn->GetDeathTime());
+                return;
+            }
+
+            // Something scripted has the player's head: nothing on screen but eyelids and what to do
+            if (FPSPawn->IsInScene())
+            {
+                if (const AAHOpening* Opening = AAHOpening::Running(this))
+                {
+                    DrawEyelids(Opening->GetEyesOpen());
+                    const FString Line = Opening->GetPrompt();
+                    if (!Line.IsEmpty())
+                    {
+                        UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+                        float W = 0.f, H = 0.f;
+                        GetTextSize(Line, W, H, Font, 1.2f);
+                        DrawText(Line, FLinearColor(0.80f, 0.72f, 0.60f, 0.85f), Canvas->SizeX * 0.5f - W * 0.5f, Canvas->SizeY * 0.86f, Font, 1.2f);
+                    }
+                }
                 return;
             }
 
@@ -388,6 +407,44 @@ void AMyHUD::DrawTorchBattery(float Battery01, bool bTorchOn, bool bLow)
 
     DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
     DrawRect(Fill, X, Y, BarW * Pct, BarH);
+}
+
+void AMyHUD::DrawEyelids(float Open)
+{
+    // Two lids meeting along a shallow curve a little below the middle, lashes making the edge soft
+    if (Open >= 0.999f)
+    {
+        return;
+    }
+    const float W = Canvas->SizeX, H = Canvas->SizeY;
+    constexpr int32 Strips = 96;
+    constexpr int32 Soft = 7;
+    const float StripW = W / Strips;
+    for (int32 i = 0; i < Strips; ++i)
+    {
+        const float X = (i + 0.5f) / Strips * 2.f - 1.f;
+        const float Arch = 1.f - 0.55f * X * X;
+        const float Meet = H * (0.56f + 0.03f * X * X);
+        const float Top = Meet - Open * Arch * H * 1.25f;
+        const float Bottom = Meet + Open * Arch * H * 0.95f;
+        const float SoftH = H * 0.012f * FMath::Clamp(Open * 6.f, 0.3f, 1.f);
+        if (Top > -SoftH * Soft)
+        {
+            DrawRect(FLinearColor::Black, i * StripW, 0.f, StripW + 1.f, FMath::Max(Top, 0.f));
+            for (int32 s = 0; s < Soft; ++s)
+            {
+                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Top + s * SoftH, StripW + 1.f, SoftH);
+            }
+        }
+        if (Bottom < H + SoftH * Soft)
+        {
+            DrawRect(FLinearColor::Black, i * StripW, Bottom, StripW + 1.f, FMath::Max(H - Bottom, 0.f));
+            for (int32 s = 0; s < Soft; ++s)
+            {
+                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Bottom - (s + 1) * SoftH, StripW + 1.f, SoftH);
+            }
+        }
+    }
 }
 
 void AMyHUD::DrawDeathScreen(float TimeSinceDeath)

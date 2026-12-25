@@ -50,6 +50,9 @@ public:
 
 	/** Show/hide the weapon. Hidden = no sweeps, no damage, mouse untouched. */
 	void SetMeleeActive(bool bActive);
+
+	/** Nothing to hold: bare hands until something is picked up. */
+	void OnlyFists();
 	bool IsMeleeActive() const { return bMeleeActive; }
 
 	UFUNCTION(BlueprintPure, Category = "Melee")

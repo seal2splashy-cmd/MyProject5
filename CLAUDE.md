@@ -83,6 +83,9 @@
   (Docs/BODYCAM_FX.md)
 - UAHAcousticsComponent - room echo measured from the room (Docs/AUDIO.md); AHRealism::PlayAt/PlayOwn/PlayFlesh for all sounds
 - Design: Docs/GAME_DESIGN.md
+- AAHOpening - waking on the operating table: eyelids, pulling free of the strap, the lamp dying, getting up (ah.SkipOpening 1)
+- AAHMirror - a true planar mirror (off-axis scene capture) with the player's MetaHuman in it
+- AAHBadLights - lights and lamp meshes sharing a Bad_* tag flicker and fail together
 
 ## Assets
 - Assets/ holds generated WAVs/PNGs (Tools/generate_assets.py); Tools/ue_setup_project.py imports them
@@ -124,6 +127,9 @@
 - Tools/import_audio_ue58.py imports only new Assets/Audio WAVs (+ loops); Tools/setup_packaging.py edits local
   Config inis for a packaged build (cook /Game/Generated etc. - soft-loaded assets aren't referenced).
 - Content/ is not in git: Claude only sees assets pushed under Assets/ (and Saved/AH_AssetInventory.txt if sent).
+- Hospital: Tools/build_hospital_props_blender.py -> Assets/Hospital/*.fbx, Tools/generate_hospital_textures.py ->
+  Assets/Textures/Hospital, Tools/hospital_layout.py says where everything goes, and Tools/build_hospital_ue59.py
+  (inside the editor) imports it all to /Game/AnomalyHunter/Hospital and builds /Game/Maps/AH_Hospital_F1.
 
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,

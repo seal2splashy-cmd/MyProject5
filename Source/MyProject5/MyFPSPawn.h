@@ -63,6 +63,21 @@ public:
     /** Something has hold of you (the Gaunt): no moving or looking, your view is dragged to its face. */
     void Grab(AActor* By, float Seconds);
 
+    // ---- Scripted moments (AHOpening): something else moves your head, you can only look and click
+    void BeginScene();
+    /** FocusCm > 0: that's the distance you can see sharply. */
+    void SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm = 0.f);
+    /** Hands back control, standing at Feet. */
+    void EndScene(const FVector& Feet, float Yaw);
+    bool IsInScene() const { return bInScene; }
+    FVector2D TakeSceneLook() { const FVector2D Was = SceneLook; SceneLook = FVector2D::ZeroVector; return Was; }
+    int32 TakeSceneClicks() { const int32 Was = SceneClicks; SceneClicks = 0; return Was; }
+    /** Bare hands and nothing else, until a gun is found (GiveGun). */
+    void StartUnarmed();
+    void GiveGun() { bHasGun = true; }
+    float GetStandingEyeHeight() const { return StandingHalfHeight + 60.f; }
+    FVector GetFeetLocation() const;
+
     /** A short pitch jolt of the view (degrees), e.g. a melee impact through the arms. Respects camera-shake settings. */
     void AddViewKick(float Degrees) { LandingShakeImpulse = FMath::Max(LandingShakeImpulse, Degrees); }
     bool IsGrabbed() const { return bGrabbed; }
@@ -642,6 +657,10 @@ private:
     float HeadBobTimer = 0.f;
     float BobAmount = 0.f;
     double FallTopZ = 0.0;           // highest point since your feet left the floor: falls hurt by the drop, not by a number that ran away
+    bool bInScene = false;
+    bool bHasGun = true;
+    FVector2D SceneLook = FVector2D::ZeroVector;
+    int32 SceneClicks = 0;
     float StoopWanted = 0.f, StoopLeft = 0.f, StoopNow = 0.f;
 
     // ---- Head on a neck: the eyes sit in front of and above the neck joint, so looking up/down swings them on a

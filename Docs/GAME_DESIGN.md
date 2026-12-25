@@ -21,6 +21,13 @@ purpose, so getting out means breaking the seal.
 
 First floor: a hospital floor, filthy, abandoned and dark. You scavenge to stay alive.
 
+What the first rooms tell you, if you look (*open*: drafted while building them, not agreed yet):
+- All your straps but the ankles and one wrist were already cut, cleanly. Bare footprints that aren't yours lead from
+  the table, through the scrub room, to the far end of the ward.
+- The swab board says subject 19. Eleven clamps went in and ten came out: "Leave it. It closes on its own."
+  The chest X-ray next to it shows the eleventh, and a second heart.
+- The other X-ray, "day 6", is a hand with a smaller hand growing out of the wrist.
+
 ## Fighting: your body is disposable
 - Limbs come off and grow back, yours and theirs.
 - A torn-off arm is a tool: thrown as bait, jammed in a door.

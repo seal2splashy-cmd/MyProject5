@@ -856,7 +856,7 @@ void AMyFPSPawn::OnGrabbedEnemy()
 
 void AMyFPSPawn::GrabPressed()
 {
-    if (!bIsDead && !bGrabbed && !bIsSliding && Grapple) Grapple->PressGrab();
+    if (!bIsDead && !bInScene && !bGrabbed && !bIsSliding && Grapple) Grapple->PressGrab();
 }
 
 void AMyFPSPawn::GrabReleased()
@@ -868,16 +868,86 @@ void AMyFPSPawn::GrabReleased()
     }
 }
 
+// ------------------------------------------------------------------ scripted moments
+
+void AMyFPSPawn::BeginScene()
+{
+    bInScene = true;
+    SceneLook = FVector2D::ZeroVector;
+    SceneClicks = 0;
+    MovementInput = FVector::ZeroVector;
+    PlanarVelocity = FVector::ZeroVector;
+    Velocity = FVector::ZeroVector;
+    bIsAiming = false;
+    if (Melee) Melee->SetMeleeActive(false);
+    if (CurrentGun) CurrentGun->SetGunHidden(true);
+    if (OperatorArms) OperatorArms->SetVisibility(false, true);
+}
+
+void AMyFPSPawn::SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm)
+{
+    if (!bInScene || !CameraComponent)
+    {
+        return;
+    }
+    // The body goes with the eyes, so sounds, enemies and the mirror know where you are
+    SetActorLocationAndRotation(Eyes - FVector(0.f, 0.f, 60.f), FRotator(0.f, View.Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+    CameraComponent->SetWorldLocationAndRotation(Eyes, View);
+    FPostProcessSettings& Lens = CameraComponent->PostProcessSettings;
+    Lens.bOverride_DepthOfFieldFocalDistance = FocusCm > 0.f;
+    Lens.bOverride_DepthOfFieldFstop = FocusCm > 0.f;
+    Lens.DepthOfFieldFocalDistance = FocusCm;
+    Lens.DepthOfFieldFstop = 1.2f;
+}
+
+void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
+{
+    SetSceneView(Feet + FVector(0.f, 0.f, GetStandingEyeHeight()), FRotator(0.f, Yaw, 0.f));
+    bInScene = false;
+    Velocity = FVector::ZeroVector;
+    PlanarVelocity = FVector::ZeroVector;
+    FallTopZ = GetActorLocation().Z;            // getting up off a table isn't a fall
+    SmoothedCameraRotation = FRotator(0.f, Yaw, 0.f);
+    PreviousControlYaw = Yaw;
+    PreviousControlPitch = 0.f;
+    if (AController* C = GetController())
+    {
+        C->SetControlRotation(SmoothedCameraRotation);
+    }
+    if (OperatorArms) OperatorArms->SetVisibility(true, true);
+    if (bHasGun)
+    {
+        EquipGun();
+    }
+    else if (Melee)
+    {
+        Melee->SetMeleeActive(true);
+    }
+}
+
+void AMyFPSPawn::StartUnarmed()
+{
+    bHasGun = false;
+    bIsAiming = false;
+    if (CurrentGun) CurrentGun->SetGunHidden(true);
+    if (Melee) Melee->OnlyFists();
+}
+
+FVector AMyFPSPawn::GetFeetLocation() const
+{
+    return GetActorLocation() - FVector(0.f, 0.f, CapsuleComponent->GetScaledCapsuleHalfHeight());
+}
+
 void AMyFPSPawn::EquipGun()
 {
-    if (bIsDead) return;
+    if (bIsDead || bInScene || !bHasGun) return;
     if (Melee) Melee->SetMeleeActive(false);
     if (CurrentGun) CurrentGun->SetGunHidden(false);
 }
 
 void AMyFPSPawn::EquipMelee()
 {
-    if (bIsDead) return;
+    if (bIsDead || bInScene) return;
 
     // Already holding a melee weapon? Pressing 2 again swaps to the next one.
     if (IsMeleeEquipped())
@@ -965,6 +1035,14 @@ static TAutoConsoleVariable<float> CVarTestMove(TEXT("ah.TestMove"), 0.f, TEXT("
 void AMyFPSPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+
+    if (bInScene)
+    {
+        // Something else has your head: only the body's own noises carry on
+        UpdateFear(DeltaTime);
+        UpdateBreathing(DeltaTime);
+        return;
+    }
 
     if (const float Auto = CVarTestMove.GetValueOnGameThread(); Auto != 0.f && !bIsDead)
     {
@@ -1569,6 +1647,7 @@ void AMyFPSPawn::Turn(float Value)
 {
     if (bIsDead || bGrabbed) return;
     Value *= LookSensitivity;
+    if (bInScene) { SceneLook.X += Value; return; }
     const bool bHolding = Grapple && Grapple->IsHolding();
     if (bHolding) Value = Grapple->FilterLook(FVector2D(Value, 0.f)).X;
     // While guarding with melee, most of the mouse steers the blade instead of the camera
@@ -1583,6 +1662,7 @@ void AMyFPSPawn::LookUp(float Value)
 {
     if (bIsDead || bGrabbed) return;
     Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f);
+    if (bInScene) { SceneLook.Y -= Value; return; }
     // LookUp is mapped with Scale -1, so flip it for the blade (mouse up = blade up)
     if (Grapple && Grapple->IsHolding()) Value = -Grapple->FilterLook(FVector2D(0.f, -Value)).Y;
     else if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
@@ -1662,6 +1742,7 @@ void AMyFPSPawn::TiltRightReleased() { bTiltRightHeld = false; }
 
 void AMyFPSPawn::StartJump()
 {
+    if (bInScene) return;
     if (bIsOnGround && Stamina >= JumpCost)
     {
         Velocity.Z = JumpVelocity;
@@ -1699,7 +1780,7 @@ void AMyFPSPawn::StopRun()
 
 void AMyFPSPawn::ToggleCrouch()
 {
-    if (bIsSliding) return;
+    if (bIsSliding || bInScene) return;
 
     const bool bSprinting = bIsRunning && bIsOnGround && MovementInput.SizeSquared() > 0.01f;
     if (bSprinting && !bIsCrouching && Stamina >= MinSlideStamina && !bOutOfStamina)
@@ -1815,6 +1896,11 @@ void AMyFPSPawn::OnFirePressed()
     {
         return;
     }
+    if (bInScene)
+    {
+        ++SceneClicks;
+        return;
+    }
 
     if (Grapple && Grapple->IsSteering())
     {
@@ -1872,7 +1958,7 @@ void AMyFPSPawn::OnReloadPressed()
 
 void AMyFPSPawn::OnAimPressed()
 {
-    if (bIsDead) return;
+    if (bIsDead || bInScene) return;
     if (Grapple && Grapple->IsHolding()) { Grapple->SetSteering(true); return; }   // RMB = swing them
     if (IsMeleeEquipped()) { Melee->StartGuard(); return; }   // RMB = guard / steer blade
     bIsAiming = true;

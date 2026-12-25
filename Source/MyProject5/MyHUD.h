@@ -69,6 +69,7 @@ private:
     void DrawHealthBar(float Health, float MaxHealth);
     void DrawStaminaBar(float Stamina, float MaxStamina);
     void DrawTorchBattery(float Battery01, bool bTorchOn, bool bLow);
+    void DrawEyelids(float Open);
     void DrawDeathScreen(float TimeSinceDeath);
     void DrawBodycamOverlay();
     void DrawMission();
