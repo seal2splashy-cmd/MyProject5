@@ -26,6 +26,7 @@
 #include "NavigationSystem.h"
 #include "Misc/PackageName.h"
 #include "RealismUtils.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 // Console: `ah.DebugNoise 1` draws every noise (yellow sphere = how far it carries),
@@ -147,6 +148,7 @@ void AEnemy::Tick(float DeltaTime)
     }
 
     UpdateFootsteps(DeltaTime);
+    UpdateVoice();
 
     if (CVarDebugSenses.GetValueOnGameThread() != 0)
     {
@@ -157,6 +159,10 @@ void AEnemy::Tick(float DeltaTime)
 void AEnemy::SwitchState(EAIState NewState)
 {
     if (State == NewState) return;
+    if (NewState == EAIState::Chase && (State == EAIState::Patrol || State == EAIState::Search))
+    {
+        Voice(TEXT("SW_Enemy_Alert"), 1.f, 4000.f, true);     // it's seen you
+    }
     State = NewState;
 
     ClearPath();   // whatever we were walking to, the new state picks its own target
@@ -813,6 +819,40 @@ void AEnemy::UpdateFootsteps(float DeltaTime)
     AHRealism::PlayAt(this, Sound, Feet, Volume, FootstepPitch * FMath::FRandRange(0.93f, 1.07f), FootstepAudibleRange);
 }
 
+void AEnemy::Voice(const TCHAR* Prefix, float Volume, float Range, bool bInterrupt)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (!bHasVoice || (!bInterrupt && Now < VoiceBusyUntil))
+    {
+        return;
+    }
+    USoundBase* Sound = AHRealism::RandomVariant(Prefix, 0);
+    if (!Sound)
+    {
+        return;
+    }
+    const float Pitch = VoicePitch * VoiceOwnPitch * FMath::FRandRange(0.96f, 1.04f);
+    VoiceBusyUntil = Now + Sound->GetDuration() / FMath::Max(Pitch, 0.1f);
+    AHRealism::PlayAt(this, Sound, GetActorLocation() + FVector(0.f, 0.f, EyeHeight), Volume, Pitch, Range);
+}
+
+void AEnemy::UpdateVoice()
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (NextVoiceTime < 0.f)
+    {
+        VoiceOwnPitch = FMath::FRandRange(0.88f, 1.1f);     // so you can tell two of them apart
+        NextVoiceTime = Now + FMath::FRandRange(0.f, VoiceInterval.Y);
+    }
+    if (Now < NextVoiceTime)
+    {
+        return;
+    }
+    const bool bHunting = State == EAIState::Chase || State == EAIState::Attack;
+    Voice(TEXT("SW_Enemy_Idle"), bHunting ? 0.9f : 0.55f, bHunting ? 3000.f : 1800.f);
+    NextVoiceTime = Now + FMath::FRandRange(VoiceInterval.X, VoiceInterval.Y) * (bHunting ? 0.35f : (State == EAIState::Search ? 0.6f : 1.f));
+}
+
 void AEnemy::DrawDebugSenses() const
 {
     UWorld* World = GetWorld();
@@ -844,6 +884,7 @@ void AEnemy::DrawDebugSenses() const
 
 void AEnemy::PerformAttack()
 {
+    Voice(TEXT("SW_Enemy_Attack"), 1.f, 3000.f, true);
     if (!PlayerPawn) return;
 
     // every broken arm is an arm it can't hit you with
@@ -898,9 +939,14 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 
     if (CurrentHealth <= 0.f)
     {
+        Voice(TEXT("SW_Enemy_Death"), 1.f, 3000.f, true);
         OnDeath();
     }
-    else if (Zone != EAHHitZone::None)
+    else
+    {
+        Voice(TEXT("SW_Enemy_Hurt"), FMath::GetMappedRangeValueClamped(FVector2D(5.f, 40.f), FVector2D(0.5f, 1.f), DamageAmount), 2500.f);
+    }
+    if (CurrentHealth > 0.f && Zone != EAHHitZone::None)
     {
         ReactToBlow(Zone, DamageAmount, BlowDir, bMelee);
     }

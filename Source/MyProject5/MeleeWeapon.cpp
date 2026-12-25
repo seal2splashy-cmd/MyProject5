@@ -291,7 +291,7 @@ void AMeleeWeapon::ApplyLook()
 void AMeleeWeapon::PlayRandom(const TArray<TSoftObjectPtr<USoundBase>>& Sounds, const FVector& Where, float Volume, float Pitch)
 {
 	if (Sounds.Num() == 0) return;
-	if (USoundBase* Sound = Sounds[FMath::RandRange(0, Sounds.Num() - 1)].LoadSynchronous())
+	if (USoundBase* Sound = AHRealism::Best(Sounds[FMath::RandRange(0, Sounds.Num() - 1)]))
 	{
 		AHRealism::PlayAt(this, Sound, Where, Volume * SoundVolume, Pitch, 2500.f);
 	}

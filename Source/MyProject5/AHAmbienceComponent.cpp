@@ -33,6 +33,10 @@ namespace
         { TEXT("SW_Amb_Creak"),      2, 2.f, 0.7f, 0.f,   300.f },   // the building settling
         { TEXT("SW_Amb_Thud"),       2, 1.5f, 1.f, 0.f,   200.f },   // something heavy, somewhere
         { TEXT("SW_Amb_Debris"),     2, 1.f, 0.6f, 200.f, 400.f },   // grit trickling from the ceiling
+        // recorded only: there's no generated version, so without the recordings these just don't happen
+        { TEXT("SW_Amb_Chain"),      8, 1.f, 0.7f, 0.f,   200.f },   // something on the end of a chain
+        { TEXT("SW_Amb_Scrape"),     8, 1.f, 0.8f, 0.f,   100.f },   // metal dragged over the floor
+        { TEXT("SW_Amb_Wail"),       8, 0.35f, 0.6f, 0.f, 100.f },   // somebody. Rare on purpose
     };
 }
 

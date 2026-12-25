@@ -151,7 +151,7 @@ namespace AHRealism
 
     USoundBase* RandomVariant(const TCHAR* Prefix, int32 Count)
     {
-        if (!Prefix || Count <= 0)
+        if (!Prefix)
         {
             return nullptr;
         }
@@ -163,10 +163,12 @@ namespace AHRealism
             int32 Last = INDEX_NONE;
         };
         static TMap<FString, FVariants> Known;
-        FVariants* Set = Known.Find(Prefix);
+        // (asked for with Count 0 = recorded ones only, kept apart from the full list)
+        const FString Key = Count > 0 ? FString(Prefix) : FString(Prefix) + TEXT("*");
+        FVariants* Set = Known.Find(Key);
         if (!Set)
         {
-            Set = &Known.Add(Prefix);
+            Set = &Known.Add(Key);
             for (const TCHAR* Folder : { RecordedFolder, GeneratedFolder })
             {
                 const int32 Most = Folder == RecordedFolder ? 32 : Count;
@@ -197,6 +199,27 @@ namespace AHRealism
         }
         Set->Last = Pick;
         return SoundIn(Set->Folder, FString::Printf(TEXT("%s_%02d"), Prefix, Set->Numbers[Pick]));
+    }
+
+    USoundBase* Best(const TSoftObjectPtr<USoundBase>& Sound)
+    {
+        if (Sound.IsNull())
+        {
+            return nullptr;
+        }
+        FString Name = Sound.GetAssetName();
+        if (Sound.GetLongPackageName().StartsWith(GeneratedFolder))
+        {
+            const int32 Len = Name.Len();
+            const bool bNumbered = Len > 3 && Name[Len - 3] == TEXT('_') && FChar::IsDigit(Name[Len - 2]) && FChar::IsDigit(Name[Len - 1]);
+            const FString Stem = bNumbered ? Name.LeftChop(3) : Name;
+            if (USoundBase* Recorded = RandomVariant(*Stem, 0))
+            {
+                return Recorded;
+            }
+            return GeneratedSound(Name);
+        }
+        return Sound.LoadSynchronous();
     }
 
     USoundAttenuation* Attenuation(float AudibleRange, EHeard Heard)

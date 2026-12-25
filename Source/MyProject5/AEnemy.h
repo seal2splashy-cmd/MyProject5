@@ -399,6 +399,18 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Enemy|Audio")
     float FootstepAudibleRange = 2200.f;
 
+    // ---- Its voice (recorded sounds SW_Enemy_Idle/Alert/Attack/Hurt/Death; silent without them) ----
+    UPROPERTY(EditAnywhere, Category = "Enemy|Audio")
+    bool bHasVoice = true;
+
+    /** 1 = as recorded, lower = bigger. Each one also gets its own small random difference. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Audio", meta = (ClampMin = 0.4, ClampMax = 2.0))
+    float VoicePitch = 1.f;
+
+    /** Seconds between noises while it wanders. Hunting, it's about three times as often. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Audio")
+    FVector2D VoiceInterval = FVector2D(7.f, 18.f);
+
     /** Optional death animation (played before ragdoll takes over). */
     UPROPERTY(EditAnywhere, Category = "Enemy|Animation")
     TSoftObjectPtr<UAnimationAsset> DyingAnim;
@@ -554,6 +566,12 @@ private:
     FTimerHandle TimerHandle_Ragdoll;
 
     void UpdateFootsteps(float DeltaTime);
+    void UpdateVoice();
+    /** Says one of <Prefix>_01... from its mouth. Unless bInterrupt, only if it isn't already making a noise. */
+    void Voice(const TCHAR* Prefix, float Volume, float Range, bool bInterrupt = false);
+    float NextVoiceTime = -1.f;
+    float VoiceBusyUntil = -1.f;
+    float VoiceOwnPitch = 1.f;
     void DrawDebugSenses() const;
     float StepDistance = 0.f;
 

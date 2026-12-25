@@ -94,8 +94,7 @@ AGun::AGun()
 
 void AGun::PlayGunSound(const TSoftObjectPtr<USoundBase>& Sound, float Volume, float PitchJitter, float Pitch)
 {
-    if (Sound.IsNull() || !FPackageName::DoesPackageExist(Sound.ToSoftObjectPath().GetLongPackageName())) return;
-    if (USoundBase* S = Sound.LoadSynchronous())
+    if (USoundBase* S = AHRealism::Best(Sound))
     {
         const float FinalPitch = Pitch * (1.f + FMath::FRandRange(-PitchJitter, PitchJitter));
         AHRealism::PlayOwn(this, S, GetActorLocation(), Volume, FinalPitch, 6000.f);

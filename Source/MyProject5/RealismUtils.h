@@ -65,6 +65,10 @@ namespace AHRealism
      *  generated ones there are; if there are recorded ones, only those are used, however many there are. */
     MYPROJECT5_API USoundBase* RandomVariant(const TCHAR* Prefix, int32 Count);
 
+    /** What to really play for a generated sound set on a class: the recordings of it if there are any
+     *  (<Name>_01, _02 ... or <Name>), else the generated one itself. */
+    MYPROJECT5_API USoundBase* Best(const TSoftObjectPtr<USoundBase>& Sound);
+
     /** Falloff that sounds like the real world: full volume within ~1/10 of Range, quieter and
      *  duller (low-pass) towards Range, muffled when something solid is in between. Cached per range. */
     enum class EHeard : uint8

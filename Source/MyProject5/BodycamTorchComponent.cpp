@@ -146,7 +146,7 @@ void UBodycamTorchComponent::SetTorchOn(bool bOn, bool bPlayClick)
 
     if (bPlayClick)
     {
-        if (USoundBase* Snd = ClickSound.LoadSynchronous())
+        if (USoundBase* Snd = AHRealism::Best(ClickSound))
         {
             UGameplayStatics::PlaySound2D(this, Snd, ClickVolume, bChanged ? 1.f : 0.85f);
         }

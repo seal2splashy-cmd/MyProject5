@@ -69,6 +69,7 @@ AGauntAnomaly::AGauntAnomaly()
     HearingScale = 1.3f;
     FootstepPitch = 0.68f;
     FootstepVolume = 0.9f;
+    bHasVoice = false;    // it has its own (Vocalise)
 
     StandInMesh = GauntAsset<UStaticMesh>(TEXT(""), TEXT("SM_AH_Gaunt"));
     RiggedMesh  = GauntAsset<USkeletalMesh>(TEXT(""), TEXT("SK_AH_Gaunt"));

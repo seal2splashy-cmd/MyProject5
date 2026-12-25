@@ -153,17 +153,17 @@ void AMyFPSPawn::BeginPlay()
     SetupArms();
 
     // Constant bodycam mic hiss (the imported wave is set to loop)
-    if (USoundBase* Amb = AmbienceSound.LoadSynchronous())
+    if (USoundBase* Amb = AHRealism::Best(AmbienceSound))
     {
         AmbienceComponent = UGameplayStatics::SpawnSound2D(this, Amb, AmbienceVolume);
     }
     // Breathing loop: always running, faded in and out with how tired you are
-    if (USoundBase* Breath = BreathSound.LoadSynchronous())
+    if (USoundBase* Breath = AHRealism::Best(BreathSound))
     {
         BreathComponent = UGameplayStatics::SpawnSound2D(this, Breath, 0.01f, 1.f, 0.f, nullptr, false, false);
     }
     // Heartbeat loop: only heard when you're scared; faster (pitched up) the more scared you are
-    if (USoundBase* Heart = HeartbeatSound.LoadSynchronous())
+    if (USoundBase* Heart = AHRealism::Best(HeartbeatSound))
     {
         HeartbeatComponent = UGameplayStatics::SpawnSound2D(this, Heart, 0.01f, 1.f, 0.f, nullptr, false, false);
     }
@@ -669,7 +669,7 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
     CurrentHealth -= bPretend ? 0.f : DamageAmount;
     CurrentHealth = FMath::Max(0.f, CurrentHealth);
 
-    if (USoundBase* S = HurtSound.LoadSynchronous())
+    if (USoundBase* S = AHRealism::Best(HurtSound))
     {
         AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 1.f, FMath::FRandRange(0.9f, 1.05f));   // your own voice comes back off the walls
     }
