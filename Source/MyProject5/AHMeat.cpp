@@ -736,6 +736,10 @@ void UAHFleshPiece::Reshape(FAHGash& G, int32 Seed)
                     Blood = 0.15f + 0.8f * FMath::Square(2.f * Frac) + 0.3f * MeatRough(P, 0.7f, Seed);
                 }
             }
+            if (G.Half < 0.8f)
+            {
+                Blood += 0.55f;         // a bullet hole fills up at once
+            }
             M.Add(P, Blood, Kind, Deep, What);
         }
         if (Prev != INDEX_NONE) M.Band(Prev, First, Columns, false);
