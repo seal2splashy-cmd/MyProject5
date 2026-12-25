@@ -241,9 +241,12 @@ def skins(fresh=True):
         if attributes:
             node, pin = mel.get_material_property_input_node(m, MP.MP_MATERIAL_ATTRIBUTES), mel.get_material_property_input_node_output_name(m, MP.MP_MATERIAL_ATTRIBUTES)
             s = e("SetMaterialAttributes")
-            s.set_editor_property("attribute_set_types", [u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51")[0] if isinstance(u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51"), tuple) else u.Guid.parse_string("B8F50FBA-2A75-4EC1-9EF6-72CFEB27BF51")])
-            log("skin: pins %s" % mel.get_material_expression_input_names(s))
+            g = u.Guid()
+            g.import_text("679FFB172BB5422CAD520483166E0C75")          # that's what the engine calls the opacity mask
+            s.set_editor_property("attribute_set_types", [g])
             names = [str(x) for x in mel.get_material_expression_input_names(s)]
+            if names[-1] != "Opacity Mask":
+                raise RuntimeError("that isn't the mask: %s" % names)
             log("skin: %s %s" % (mel.connect_material_expressions(node, pin, s, names[0]), mel.connect_material_expressions(keep, "", s, names[-1])))
             mel.connect_material_property(s, "", MP.MP_MATERIAL_ATTRIBUTES)
         else:
