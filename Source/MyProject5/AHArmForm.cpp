@@ -25,6 +25,26 @@ namespace
         AMyFPSPawn* You = World ? Cast<AMyFPSPawn>(UGameplayStatics::GetPlayerPawn(World, 0)) : nullptr;
         return You ? You->GetArmForm() : nullptr;
     }
+    FCollisionObjectQueryParams BoneArmBodies()
+    {
+        FCollisionObjectQueryParams Bodies;
+        Bodies.AddObjectTypesToQuery(ECC_Pawn);
+        Bodies.AddObjectTypesToQuery(ECC_PhysicsBody);
+        return Bodies;
+    }
+    /** The gun in your other hand isn't in the way. */
+    void IgnoreYours(const AActor* You, FCollisionQueryParams& Params)
+    {
+        TArray<AActor*> Held;
+        You->GetAttachedActors(Held, true, true);
+        Params.AddIgnoredActors(Held);
+        You->GetAllChildActors(Held, true);
+        Params.AddIgnoredActors(Held);
+        for (TActorIterator<AActor> It(You->GetWorld()); It; ++It)
+        {
+            if (It->GetOwner() == You) Params.AddIgnoredActor(*It);
+        }
+    }
     EAHArmForm FormNamed(const TArray<FString>& Args)
     {
         const FString A = Args.Num() > 0 ? Args[0] : FString();
@@ -227,28 +247,36 @@ bool UAHArmFormComponent::Strike()
     // what you're looking at, or near enough: it's an arm, not a rifle
     const FVector Eye = Cam->GetComponentLocation(), Fwd = Cam->GetForwardVector();
     FCollisionQueryParams Params(SCENE_QUERY_STAT(BoneArm), false, You);
+    IgnoreYours(You, Params);
     AEnemy::SeePastCapsules(GetWorld(), Params);
     Target.Reset();
     TargetBone = NAME_None;
     bTarget = false;
     FHitResult Hit;
+    // the wall first, then anybody who's in front of it
+    float Far = Reach + 25.f;
+    if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Fwd * Far, ECC_Visibility, Params))
+    {
+        bTarget = true;
+        TargetAt = Hit.ImpactPoint;
+        Far = Hit.Distance + 12.f;
+    }
     for (const float Wide : { 2.f, 9.f, 17.f })
     {
-        if (GetWorld()->SweepSingleByChannel(Hit, Eye + Fwd * Wide, Eye + Fwd * (Reach + 25.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(Wide), Params) && !Hit.bStartPenetrating)
+        TArray<FHitResult> All;
+        GetWorld()->SweepMultiByObjectType(All, Eye + Fwd * Wide, Eye + Fwd * FMath::Max(Far, Wide + 1.f), FQuat::Identity, BoneArmBodies(), FCollisionShape::MakeSphere(Wide), Params);
+        for (const FHitResult& One : All)
         {
-            AEnemy* Who = Cast<AEnemy>(Hit.GetActor());
-            if (!Who && Wide > 2.f) continue;        // the wall beside somebody isn't what you meant
+            AEnemy* Who = Cast<AEnemy>(One.GetActor());
+            if (!Who || One.bStartPenetrating || !One.GetComponent() || !Who->IsFleshThere(One)) continue;
             bTarget = true;
-            if (Who)
-            {
-                Target = Who;
-                TargetBone = Hit.BoneName;
-                const USkeletalMeshComponent* Skel = Who->GetMesh();
-                TargetAt = Skel && !TargetBone.IsNone() ? Skel->GetSocketTransform(TargetBone).InverseTransformPosition(Hit.ImpactPoint) : Who->GetActorTransform().InverseTransformPosition(Hit.ImpactPoint);
-                break;
-            }
-            TargetAt = Hit.ImpactPoint;
+            Target = Who;
+            TargetBone = One.BoneName;
+            const USkeletalMeshComponent* Skel = Who->GetMesh();
+            TargetAt = Skel && !TargetBone.IsNone() ? Skel->GetSocketTransform(TargetBone).InverseTransformPosition(One.ImpactPoint) : Who->GetActorTransform().InverseTransformPosition(One.ImpactPoint);
+            break;
         }
+        if (Target.IsValid()) break;
     }
     // the ones on the floor are thin, and you look down at them
     if (!Target.IsValid())
@@ -314,6 +342,7 @@ void UAHArmFormComponent::Land()
         AEnemy::ReportNoise(this, Spot, bClub ? 1300.f : 700.f, You);
         FHitResult Hard;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(BoneArmWall), false, You);
+        IgnoreYours(You, Params);
         if (GetWorld()->LineTraceSingleByChannel(Hard, Eye, Eye + Way * (Reach + 20.f), ECC_Visibility, Params))
         {
             UPrimitiveComponent* Comp = Hard.GetComponent();
@@ -325,7 +354,15 @@ void UAHArmFormComponent::Land()
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(BoneArmHit), false, You);
     AEnemy::SeePastCapsules(GetWorld(), Params);
-    if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Spot + Way * 22.f, ECC_Visibility, Params) || Hit.GetActor() != Who)
+    IgnoreYours(You, Params);
+    TArray<FHitResult> All;
+    GetWorld()->LineTraceMultiByObjectType(All, Eye, Spot + Way * 22.f, BoneArmBodies(), Params);
+    const FHitResult* Mine = All.FindByPredicate([Who](const FHitResult& One) { return One.GetActor() == Who && !One.bStartPenetrating; });
+    if (Mine)
+    {
+        Hit = *Mine;
+    }
+    else
     {
         Hit = FHitResult(Who, Who->GetMesh(), Spot, -Way);
         Hit.BoneName = TargetBone;
