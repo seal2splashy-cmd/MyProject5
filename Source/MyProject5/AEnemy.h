@@ -158,6 +158,7 @@ public:
     AAHTornLimb* TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By, const FAHCut* Cut = nullptr, const FVector* Near = nullptr);
     /** For testing (ah.Cut): opens a limb this far along it (0 shoulder / hip, 1 elbow / knee, 2 wrist / ankle), leaning this much, this deep. */
     void CutAt(int32 LimbIndex, float Along, float LeanDegrees, float Depth, AActor* By);
+    void CutBelly(float High, float LeanDegrees, float Depth, AActor* By);
     /** A blow just took something off it: there was nothing left to stop the blade. */
     bool JustCameApart() const;
 
@@ -456,6 +457,9 @@ protected:
     /** How far a blade goes in for each point of damage it does (cm); a limb comes off when it's three quarters through. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
     float BladeDepth = 0.20f;
+    /** How much of itself it can grow back: an arm is 1, a leg 1.4, half of one 0.6 of that. Picked between these; when it's gone, what comes off stays off. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    FVector2D RegrowReserve = FVector2D(0.9f, 2.3f);
     /** Where the exact cuts can't be made (no flesh to look at): blade damage one arm / leg takes before it comes off. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
     float LimbSeverDamage = 24.f;
@@ -548,12 +552,16 @@ protected:
     struct FSliced { bool bThrough = false, bHead = false; EAHLimb Limb = static_cast<EAHLimb>(0); FVector N = FVector::ZeroVector, Near = FVector::ZeroVector; float D = 0.f; };
     bool Slice(const FHitResult& Hit, const FVector& Dir, float Raw, const class AMeleeWeapon* Blade, FSliced& Out);
     bool FinishCut(const FSliced& Cut, const FVector& Dir, AActor* By);
+    /** The belly's open and it isn't staying in there. */
+    void SpillGuts(int32 Which, const FVector& Along, float Half, AActor* By);
     /** Clean through the neck. That one it doesn't live through. */
     bool LoseHead(const FAHCut& Cut, const FVector& Near, const FVector& Dir, AActor* By);
     void TickNeck(float DeltaTime);
     UPROPERTY(Transient)
     TObjectPtr<class UAHFleshPiece> NeckStump;
-    float NeckSince = 0.f, NeckSpurt = 0.f;
+    float NeckSince = 0.f, NeckSpurt = 0.f, NeckFed = 0.f;
+    UPROPERTY(Transient)
+    TObjectPtr<class UAHGutsComponent> Guts;
     float CameApartAt = -100.f;
     /** What a blow leaves on the skin, and in the air. */
     void Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActor* By);

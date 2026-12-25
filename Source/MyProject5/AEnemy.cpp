@@ -76,6 +76,7 @@ void AEnemy::BeginPlay()
     bDormantNow = bDormant;
     CurrentPatrolTarget = PickNewPatrolPoint();
     PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+    if (Limbs) Limbs->Reserve = FMath::FRandRange(static_cast<float>(RegrowReserve.X), static_cast<float>(RegrowReserve.Y));
 
     // No body at all (no skeletal mesh, and no static mesh a subclass might use instead)?
     // Show the capsule so you can still see and test it.
@@ -907,10 +908,19 @@ void AEnemy::PerformAttack()
 
 // ------------------------------------------------------------------ damage / death
 
+static TAutoConsoleVariable<int32> CVarDummy(TEXT("ah.Dummy"), 0, TEXT("1: enemies only note where they were hit"));
+
 float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     AController* EventInstigator, AActor* DamageCauser)
 {
     const AMeleeWeapon* Blade = Cast<AMeleeWeapon>(DamageCauser);
+    if (CVarDummy.GetValueOnGameThread() > 0)
+    {
+        const FHitResult None;
+        const FHitResult& Hit = DamageEvent.IsOfType(FPointDamageEvent::ClassID) ? static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo : None;
+        UE_LOG(LogTemp, Log, TEXT("[Dummy] %s hit on %s for %.1f"), *GetName(), *Hit.BoneName.ToString(), DamageAmount);
+        return 0.f;
+    }
     if (bDead)
     {
         FSliced Cut;

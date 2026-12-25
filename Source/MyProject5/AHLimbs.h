@@ -50,6 +50,8 @@ namespace AHLimbs
     inline EAHRegion RegionOf(EAHLimb L) { return static_cast<EAHRegion>((IsArm(L) ? 0 : 2) + (IsLeft(L) ? 0 : 1)); }
     inline EAHLimb In(EAHRegion R, bool bUpper) { return R >= EAHRegion::Trunk ? EAHLimb::None : Make(static_cast<int32>(R) < 2, (static_cast<int32>(R) & 1) == 0, bUpper); }
 
+    /** How much it takes to grow one back (UAHLimbsComponent::Reserve). */
+    MYPROJECT5_API float Costs(EAHLimb L);
     /** The bones the tear lies between: upperarm_l -> lowerarm_l, and so on. */
     MYPROJECT5_API FName BoneAbove(EAHLimb L);
     MYPROJECT5_API FName BoneBelow(EAHLimb L);
@@ -58,6 +60,8 @@ namespace AHLimbs
 
     /** The place it tears, as a plane (modelled). */
     MYPROJECT5_API FAHCut TearPlane(EAHLimb L);
+    /** ...and how far along the limb that is (FAHFlesh::AlongLimb). */
+    MYPROJECT5_API float TearsAt(EAHLimb L);
 
     /** Whoever draws the blood: one pool, on the player. */
     MYPROJECT5_API UAHFxComponent* Fx(const UObject* WorldContext);
@@ -110,6 +114,7 @@ public:
     void Lose(EAHLimb L, const FAHCut& Cut, const FVector& Near);
     /** Where it ends and which way the end faces, in the world; false if it's whole. */
     bool GetStump(EAHLimb L, FVector& OutPoint, FVector& OutDir) const;
+    UAHFleshPiece* GetStumpPiece(EAHLimb L) const { return L == EAHLimb::None ? nullptr : Stumps[static_cast<int32>(L)].Get(); }
     /** The exact cut, if that's how it went. */
     const FAHCut& GetCut(EAHRegion Region) const;
     /** ...and the middle of it (modelled). */
@@ -132,6 +137,12 @@ public:
     /** 0 stops it (dead, starving, burned), 2 is twice as fast. */
     float RegrowRate = 1.f;
 
+    /** There's only so much of it in them: an arm takes 1, a leg 1.4, half of one half as much. Below 0: no end to it (you: it's food that runs out). */
+    UPROPERTY(EditAnywhere, Category = "Limbs")
+    float Reserve = -1.f;
+    /** This one's going to grow back. */
+    bool WillGrow(EAHLimb L) const;
+
     /** Raw flesh over the growing limb: M_AH_RawFlesh, scalar Raw 1 -> 0 as the skin closes. */
     UPROPERTY(EditAnywhere, Category = "Limbs")
     TSoftObjectPtr<UMaterialInterface> RawFlesh;
@@ -143,7 +154,7 @@ private:
         bool bBare = false;         // the trouser leg went with it, and that doesn't grow
         float Since = 0.f;          // seconds
         float Grown = 0.f;
-        float NextSpurt = 0.f;
+        float NextSpurt = 0.f, Fed = 0.f;
         bool bPooled = false;
         FAHCut Cut;                 // on: a blade did it
         FVector Middle = FVector::ZeroVector;

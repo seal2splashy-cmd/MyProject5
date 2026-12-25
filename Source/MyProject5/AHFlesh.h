@@ -21,6 +21,8 @@ class USkinnedMeshComponent;
 struct FHitResult;
 
 /** Which part of a body: the shader splits it up the same way. */
+constexpr int32 AHFleshAround = 88;        // how many directions the outline of a limb is measured in
+
 enum class EAHRegion : uint8 { ArmL, ArmR, LegL, LegR, Trunk, Neck };
 
 /** The plane something came off along (modelled). N points towards what came off. */
@@ -28,6 +30,7 @@ struct FAHCut
 {
     FVector N = FVector::ZeroVector;
     float D = 0.f;
+    float Rag = 0.f;            // 0 a blade, 1 it was torn off
     bool IsOn() const { return !N.IsNearlyZero(); }
 };
 
@@ -38,6 +41,11 @@ struct FAHGash
     float Half = 0.f, Gape = 0.f, Depth = 0.f;      // half its length, half its width, cm
     EAHRegion Region = EAHRegion::Trunk;
     FName Bone;
+    bool bSpilled = false;      // what was in there has come out
+    /** How far this is from the middle of a rib (cm; far off where there aren't any). */
+    static float RibAt(const FVector& P);
+    /** Nothing in front of it but skin and muscle. */
+    static bool IsBelly(const FVector& P);
     TArray<FVector> Edge;       // the skin along it, looked up once: middle, one side, the other, which way is out
 };
 
@@ -127,16 +135,28 @@ public:
     /** The middle of the stump, and which way it faces, in the world. */
     FVector GetMiddle() const { return GetComponentTransform().TransformPosition(NowMiddle); }
     FVector GetOut() const { return GetComponentTransform().TransformVectorNoScale(NowOut); }
+    /** The end of an artery (world). */
+    FVector GetVessel(int32 i) const;
+    int32 NumVessels() const { return Vessels.Num(); }
 
 private:
     FVector Middle = FVector::ZeroVector, Out = FVector::UpVector, NowMiddle = FVector::ZeroVector, NowOut = FVector::UpVector;
     /** bStiff: on this one bone (a head on its own keeps the shape it was modelled in). */
     static UAHFleshPiece* Make(USkinnedMeshComponent* Body, FName Bone, bool bStiff);
-    void Show(struct FAHMeat& Meat, EAHRegion Region, float Radius);
-    void Bend();
+    void Frame(const FVector& Along);
+    /** Where something lies across the fibres. */
+    FVector2f Across(const FVector& P) const;
+    void Show(struct FAHMeat& Meat, EAHRegion Region, float Radius, int32 Seed);
+    void Bend(float DeltaTime);
+    FVector Fibre = FVector::UpVector, AcrossX = FVector::RightVector, AcrossY = FVector::ForwardVector;
+    TArray<FVector> Vessels, NowVessels;
+    // what hangs out of it has some weight
+    FVector Swing = FVector::ZeroVector, SwingVel = FVector::ZeroVector, LastWhere = FVector::ZeroVector, LastVel = FVector::ZeroVector;
+    bool bSwings = false;
+    TArray<float> Loose;
     bool bBends = false;
     TWeakObjectPtr<USkinnedMeshComponent> On;
-    TArray<FAHFlesh::FVert> Hung;       // the last of them is its middle
+    TArray<FAHFlesh::FVert> Hung;       // the mesh, then its middle, then the vessels
     TArray<FVector> Normals;
 };
 

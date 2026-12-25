@@ -1,4 +1,6 @@
 #include "AHFxComponent.h"
+#include "AHFlesh.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -187,8 +189,246 @@ void UAHFxComponent::Pool(const FVector& Above, float Radius, float Seconds)
 	}
 }
 
+void UAHFxComponent::Land(const FVector& Where, const FVector& Normal, const FVector& Vel, float Size)
+{
+	if (MarkBudget < 1.f || BloodMarks.Num() == 0)
+	{
+		return;
+	}
+	MarkBudget -= 1.f;
+	const int32 Which = Vel.Size() > 260.f ? BloodMarks.Num() - 1 : 0;
+	const float S = Size * FMath::FRandRange(9.f, 17.f) * (Which > 0 ? 1.7f : 1.f);
+	const FRotator R = (-Normal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
+	if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(GetWorld(), BloodMarks[Which].LoadSynchronous(), FVector(4.f, S, S), Where, R, 150.f))
+	{
+		D->SetFadeScreenSize(0.002f);
+	}
+}
+
+void UAHFxComponent::Jet(const UObject* Of, const FVector& Loc, const FVector& Vel, float Radius)
+{
+	FStream* S = Streams.FindByPredicate([Of](const FStream& One) { return One.Key == Of; });
+	if (!S)
+	{
+		if (Streams.Num() >= 10) return;
+		S = &Streams.AddDefaulted_GetRef();
+		S->Key = Of;
+		S->Of = Of;
+		S->Loc = Loc;
+	}
+	if (!S->bOn)
+	{
+		S->Loc = Loc;       // a new spurt: it doesn't join on to the last one
+		S->Since = 1.f;
+	}
+	const FVector From = S->Loc;
+	S->bOn = true;
+	S->R = Radius;
+	S->Vel = Vel;
+	S->Loc = Loc;
+	const bool bFresh = S->Since >= 1.f;
+	const float Dt = GetWorld() ? FMath::Clamp(GetWorld()->GetDeltaSeconds(), 0.f, 0.05f) : 0.016f;
+	const int32 Num = FMath::Clamp(FMath::CeilToInt(Dt / 0.012f), 1, 4);
+	for (int32 i = 0; i < Num && S->Beads.Num() < 64; ++i)
+	{
+		const float T = (i + 1.f) / Num;
+		FBead B;
+		// what left a moment ago is already on its way
+		const float Gone = Dt * (1.f - T);
+		B.V = Vel * FMath::FRandRange(0.94f, 1.05f) + FMath::VRand() * Vel.Size() * 0.035f;
+		B.P = FMath::Lerp(From, Loc, static_cast<double>(T)) + B.V * Gone;
+		B.R = Radius * FMath::FRandRange(0.8f, 1.2f);
+		B.Age = Gone;
+		B.bFirst = bFresh && i == 0;
+		S->Beads.Add(B);
+	}
+	S->Since = 0.f;
+}
+
+void UAHFxComponent::Feed(const FVector& Above, float Area)
+{
+	UWorld* World = GetWorld();
+	FHitResult Hit;
+	if (!World || !World->LineTraceSingleByObjectType(Hit, Above, Above - FVector(0.f, 0.f, 260.f), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(BloodFeed), false, GetOwner())) || Hit.ImpactNormal.Z < 0.5f)
+	{
+		return;
+	}
+	FPool* Best = nullptr;
+	for (FPool& P : Fed)
+	{
+		const float Reach = FMath::Sqrt(P.Area / UE_PI);
+		if (P.Decal.IsValid() && FMath::Abs(P.At.Z - Hit.ImpactPoint.Z) < 12. && FVector::Dist2D(P.At, Hit.ImpactPoint) < FMath::Max(16.f, Reach * 0.85f))
+		{
+			Best = &P;
+			break;
+		}
+	}
+	if (!Best)
+	{
+		UMaterialInterface* Look = PoolMark.LoadSynchronous();
+		const FRotator R = (-Hit.ImpactNormal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
+		UDecalComponent* D = Look ? UGameplayStatics::SpawnDecalAtLocation(World, Look, FVector(5.f, 1.5f, 1.5f), Hit.ImpactPoint, R, 240.f) : nullptr;
+		if (!D)
+		{
+			return;
+		}
+		D->SetFadeScreenSize(0.001f);
+		if (Fed.Num() >= 24) Fed.RemoveAt(0);
+		Best = &Fed.AddDefaulted_GetRef();
+		Best->Decal = D;
+		Best->At = Hit.ImpactPoint;
+	}
+	Best->Area = FMath::Min(Best->Area + Area, UE_PI * FMath::Square(74.f));
+}
+
+void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector& Dir, const UAHFleshPiece* Stump, float Since, float Lasts, float Big, float& Next, float& FedSoFar, float DeltaTime, const AActor* Who)
+{
+	const float Press = FMath::Exp(-Since / FMath::Max(Lasts, 0.5f));
+	// The heart: faster the more of it is gone, a push and then a longer rest
+	const float Beat = FMath::Frac(Since * FMath::Lerp(1.9f, 1.45f, Press) + 0.88f);
+	const float Push = Since < 0.12f ? 1.f : Beat < 0.34f ? FMath::Sin(Beat / 0.34f * UE_PI) : 0.f;
+	const int32 Num = Stump ? FMath::Min(Stump->NumVessels(), 2) : 1;
+	if (Press > 0.10f && Push > 0.18f)
+	{
+		for (int32 i = 0; i < Num; ++i)
+		{
+			const FVector From = Stump ? Stump->GetVessel(i) : Loc;
+			// each one points its own way a little, and it wanders
+			const FVector Way = (Dir + FVector(FMath::PerlinNoise1D(Since * 0.7f + 11.f * i), FMath::PerlinNoise1D(Since * 0.6f + 31.f + 7.f * i), 0.25f + FMath::PerlinNoise1D(Since * 0.8f + 57.f)) * 0.30).GetSafeNormal();
+			const UObject* Key = i == 0 ? Of : static_cast<const UObject*>(Who);
+			Jet(Key, From, Way * (FMath::Lerp(60.f, 380.f, FMath::Sqrt(Press)) * FMath::Sqrt(Push) * (i == 0 ? 1.f : 0.7f)), FMath::Lerp(0.07f, 0.21f, Press) * Big * (0.6f + 0.4f * Push));
+		}
+	}
+	// the rest of it just wells up and runs
+	Next -= DeltaTime;
+	if (Next <= 0.f)
+	{
+		Next = FMath::Lerp(1.1f, 0.055f, FMath::Sqrt(Press)) * FMath::FRandRange(0.7f, 1.4f);
+		Blood(Loc + Dir * 0.6f + FMath::VRand() * 2.2f * Big, Dir * FMath::Lerp(4.f, 34.f, Press) + FVector(0.f, 0.f, -18.f), Press > 0.45f ? 2 : 1, 0.35f);
+	}
+	if (Since > 0.7f)
+	{
+		Feed(Loc + FVector(0.f, 0.f, 6.f), DeltaTime * (620.f * Press + 6.f * FMath::Exp(-Since / 30.f)) * Big * Big);
+	}
+	FedSoFar += DeltaTime;
+}
+
+void UAHFxComponent::TickStreams(float Dt)
+{
+	UWorld* World = GetWorld();
+	if (!World || (Streams.Num() == 0 && !StreamMesh))
+	{
+		return;
+	}
+	TArray<FVector> V, N;
+	TArray<int32> I;
+	constexpr int32 Sides = 5;
+	for (int32 s = Streams.Num() - 1; s >= 0; --s)
+	{
+		FStream& S = Streams[s];
+		S.bOn = S.Since < 0.001f;       // fed since the last tick
+		S.Since += Dt;
+		int32 LastRing = INDEX_NONE;
+		FVector LastP = FVector::ZeroVector;
+		for (int32 i = 0; i < S.Beads.Num(); ++i)
+		{
+			FBead& B = S.Beads[i];
+			const FVector Was = B.P;
+			if (B.Age > 0.f || Dt > 0.f)
+			{
+				B.V.Z -= 980. * Dt;
+				B.P += B.V * Dt;
+				B.Age += Dt;
+			}
+			bool bGone = B.Age > 1.6f;
+			if (!bGone && (i & 1) == 0)
+			{
+				FHitResult Hit;
+				if (World->LineTraceSingleByObjectType(Hit, Was, B.P + B.V * Dt, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(BloodJet), false, GetOwner())))
+				{
+					Land(Hit.ImpactPoint, Hit.ImpactNormal, B.V, FMath::Clamp(B.R * 3.2f, 0.35f, 0.9f));
+					if (Hit.ImpactNormal.Z > 0.7f) Feed(Hit.ImpactPoint + FVector(0.f, 0.f, 5.f), 5.f);
+					bGone = true;
+				}
+			}
+			if (bGone)
+			{
+				if (i + 1 < S.Beads.Num()) S.Beads[i + 1].bFirst = true;
+				S.Beads.RemoveAt(i--);
+				LastRing = INDEX_NONE;
+				continue;
+			}
+			// It gets thinner as it's drawn out, then it necks into beads, and those are what lands
+			const float Break = FMath::Clamp((B.Age - 0.16f) / 0.30f, 0.f, 1.f);
+			const float Wave = FMath::Sin(static_cast<float>(i) * 2.4f + B.R * 90.f);
+			const float R = B.R * FMath::Max(0.f, 1.f - 0.35f * Break + 0.95f * Break * Wave);
+			const FVector Way = B.V.GetSafeNormal(UE_SMALL_NUMBER, FVector::DownVector);
+			const FVector U = FVector::CrossProduct(Way, FMath::Abs(Way.Z) < 0.9 ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), W = FVector::CrossProduct(Way, U);
+			const int32 Ring = V.Num();
+			for (int32 k = 0; k < Sides; ++k)
+			{
+				const float A = 2.f * UE_PI * k / Sides;
+				const FVector D = U * FMath::Cos(A) + W * FMath::Sin(A);
+				V.Add(B.P + D * R);
+				N.Add(D);
+			}
+			if (LastRing != INDEX_NONE && !B.bFirst && FVector::DistSquared(LastP, B.P) < FMath::Square(16.f))
+			{
+				for (int32 k = 0; k < Sides; ++k)
+				{
+					const int32 n = (k + 1) % Sides;
+					I.Append({ LastRing + k, LastRing + n, Ring + n, LastRing + k, Ring + n, Ring + k });
+				}
+			}
+			LastRing = Ring;
+			LastP = B.P;
+		}
+		if (S.Beads.Num() == 0 && S.Since > 1.2f)
+		{
+			Streams.RemoveAtSwap(s);
+		}
+	}
+	if (!StreamMesh)
+	{
+		StreamMesh = NewObject<UProceduralMeshComponent>(GetOwner(), NAME_None, RF_Transient);
+		StreamMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		StreamMesh->SetCanEverAffectNavigation(false);
+		StreamMesh->SetUsingAbsoluteLocation(true);
+		StreamMesh->SetUsingAbsoluteRotation(true);
+		StreamMesh->SetUsingAbsoluteScale(true);
+		StreamMesh->SetMaterial(0, BloodMaterial.LoadSynchronous());
+		StreamMesh->RegisterComponent();
+		StreamMesh->SetWorldTransform(FTransform::Identity);
+	}
+	if (I.Num() == 0)
+	{
+		StreamMesh->ClearMeshSection(0);
+		return;
+	}
+	StreamMesh->CreateMeshSection_LinearColor(0, V, I, N, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false, false);
+}
+
 void UAHFxComponent::TickDrops(float Dt)
 {
+	TickStreams(Dt);
+	for (int32 i = Fed.Num() - 1; i >= 0; --i)
+	{
+		// it creeps out from under, always a little behind what's been spilled
+		FPool& P = Fed[i];
+		UDecalComponent* D = P.Decal.Get();
+		if (!D)
+		{
+			Fed.RemoveAt(i);
+			continue;
+		}
+		const float Want = FMath::Sqrt(P.Area / UE_PI) * 1.25f;       // (the picture doesn't reach the edge of its square)
+		if (Want > P.Now + 0.05f)
+		{
+			P.Now = FMath::FInterpTo(P.Now, Want, Dt, 0.8f);
+			D->DecalSize = FVector(5.f, FMath::Max(P.Now, 1.5f), FMath::Max(P.Now, 1.5f));
+			D->MarkRenderStateDirty();
+		}
+	}
 	UWorld* World = GetWorld();
 	for (int32 i = Pools.Num() - 1; i >= 0; --i)
 	{
@@ -228,16 +468,9 @@ void UAHFxComponent::TickDrops(float Dt)
 		{
 			P.bActive = false;
 			if (C) { C->SetVisibility(false); }
-			if (bLanded && P.Size0 > 0.3f && MarkBudget >= 1.f && BloodMarks.Num() > 0)
+			if (bLanded && P.Size0 > 0.3f)
 			{
-				MarkBudget -= 1.f;
-				const int32 Which = P.Vel.Size() > 260.f ? BloodMarks.Num() - 1 : 0;
-				const float Size = P.Size0 * FMath::FRandRange(9.f, 17.f) * (Which > 0 ? 1.7f : 1.f);
-				const FRotator R = (-Hit.ImpactNormal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
-				if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(World, BloodMarks[Which].LoadSynchronous(), FVector(4.f, Size, Size), Hit.ImpactPoint, R, 150.f))
-				{
-					D->SetFadeScreenSize(0.002f);
-				}
+				Land(Hit.ImpactPoint, Hit.ImpactNormal, P.Vel, P.Size0);
 			}
 			continue;
 		}

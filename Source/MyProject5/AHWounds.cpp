@@ -272,7 +272,10 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     {
         Through = FMath::Clamp(static_cast<float>(FVector::Dist(Blow.At.P, Far.P)), 3.f, Through * 1.35f);
     }
-    const float Most = bAcross ? Through * 0.80f : bLimb ? 2.4f : 3.8f;
+    const bool bBelly = !bLimb && FAHGash::IsBelly(Blow.At.P);
+    const float Most = bAcross ? Through * 0.80f : bLimb ? 2.4f : bBelly ? 5.6f : 4.6f;
+    // a body is a lot more to get into than an arm is, and there are ribs in front of half of it
+    const float Deep = bLimb || Blow.bHole ? Blow.Depth : Blow.Depth * (bBelly ? 0.60f : 0.45f);
 
     // The same cut again? Then it goes in further
     int32 At = INDEX_NONE;
@@ -292,7 +295,7 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
         float Least = BIG_NUMBER;
         for (int32 i = 0; i < Max; ++i)
         {
-            const float Worth = Opens[i].bOn ? Opens[i].G.Depth * Opens[i].G.Half / (1.f + 0.03f * Opens[i].Age) : -1.f;
+            const float Worth = Opens[i].bOn ? Opens[i].G.Depth * Opens[i].G.Half * (Opens[i].G.bSpilled ? 50.f : 1.f) / (1.f + 0.03f * Opens[i].Age) : -1.f;
             if (Worth < Least)
             {
                 Least = Worth;
@@ -320,7 +323,7 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
         O.Age = 0.f;
     }
     G.Along = FVector::CrossProduct(G.B, G.In);
-    G.Depth = FMath::Min(G.Depth + Blow.Depth, Most);
+    G.Depth = FMath::Min(G.Depth + Deep, Most);
     if (Blow.bHole)
     {
         G.Half = Blow.Half;
@@ -337,9 +340,18 @@ bool UAHWoundsComponent::Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear)
     else
     {
         G.Half = FMath::Clamp(FMath::Max(G.Half, Blow.Half), 1.5f, 12.f);
-        G.Gape = FMath::Clamp(0.24f + 0.24f * G.Depth, 0.25f, 1.15f) * FMath::Clamp(G.Half / 5.f, 0.5f, 1.f);
+        G.Gape = FMath::Clamp(0.24f + 0.26f * G.Depth, 0.25f, 1.45f) * FMath::Clamp(G.Half / 5.f, 0.5f, 1.f);
+        if (bBelly && G.Depth > 3.4f && G.Half > 4.f)
+        {
+            // it's all that was holding it in
+            G.Half = FMath::Max(G.Half, 6.f);
+            G.Gape = FMath::Clamp(0.85f + 0.30f * G.Depth, 1.7f, 2.3f);
+            Blow.bSpilled = !G.bSpilled;
+            G.bSpilled = true;
+        }
     }
     Shape(At, true);
+    Blow.Which = At;
     Blow.Along = G.Along;
     Blow.Half = G.Half;
     Blow.Gape = G.Gape;
@@ -490,7 +502,7 @@ void UAHWoundsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
         bAny = true;
         O.Age += Dt;
         O.Rest += Dt;
-        if (O.Age < 5.f || O.Rest < 0.3f || CloseSeconds <= 0.f || CloseRate <= 0.f)
+        if (O.Age < 5.f || O.Rest < 0.3f || CloseSeconds <= 0.f || CloseRate <= 0.f || O.G.bSpilled)
         {
             continue;
         }

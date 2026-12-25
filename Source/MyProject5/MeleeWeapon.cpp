@@ -483,6 +483,12 @@ void AMeleeWeapon::StartSwing()
 {
 	TakeAim();
 	SwingIndex = PickSwing();
+	if (AMyFPSPawn* Bends = GetPawnOwner(); Bends && Camera.IsValid() && Camera->GetForwardVector().Z < -0.45)
+	{
+		// something low down: the knees and the back go with it, from the wind-up on
+		const float Short = SteerSwing(Camera->GetComponentTransform());
+		if (Short > 4.f) Bends->Stoop(FMath::Min(Short * 0.9f, 38.f), WindSeconds + 0.05f);
+	}
 	bQueued = false;
 	bHeavy = false;
 	HoldTime = 0.f;
@@ -591,6 +597,7 @@ void AMeleeWeapon::EnterPhase(ESwing To)
 	bHasPrevLocal = false;
 	if (bEnded)
 	{
+		UE_LOG(LogTemp, Log, TEXT("[Swing] meant for %s, hit %s"), *AimBone.ToString(), LastHitOn.IsNone() ? TEXT("nothing") : *LastHitOn.ToString());
 		SinceSwing = 0.f;
 	}
 	if (To == ESwing::Strike)
@@ -607,7 +614,14 @@ void AMeleeWeapon::EnterPhase(ESwing To)
 				// you step into it: as far as it takes, if that's a step
 				TakeAim();
 				const float Short = Camera.IsValid() ? SteerSwing(Camera->GetComponentTransform()) : 0.f;
-				Pawn->AddBodyPush(Fwd * FMath::Max(bHeavy ? 95.f : 50.f, FMath::Min(Short * 9.f, 430.f)));
+				const float Down = Camera.IsValid() ? FMath::Max(0.f, static_cast<float>(-Camera->GetForwardVector().Z)) : 0.f;
+				Pawn->AddBodyPush(Fwd * FMath::Max(bHeavy ? 95.f : 50.f, FMath::Min(Short * 9.f, 430.f) * (1.f - 0.6f * Down)));
+				if (Down > 0.3f && Short > 4.f)
+				{
+					Pawn->Stoop(FMath::Min(Short * 1.1f, 42.f), StrikeSeconds * Fatigue + 0.10f);
+				}
+				LastHitOn = NAME_None;
+				UE_LOG(LogTemp, Log, TEXT("[Swing] %d%s for %s on %s: over %.0f, up %.0f, out %.0f, %.0f short"), SwingIndex, bHeavy ? TEXT(" heavy") : TEXT(""), *AimBone.ToString(), *GetNameSafe(AimOn.IsValid() ? AimOn->GetOwner() : nullptr), Steer.Y, Steer.Z, Steer.X, Short);
 			}
 		}
 	}
@@ -1159,6 +1173,7 @@ void AMeleeWeapon::HandleHit(const FHitResult& Hit, const FVector& PointVel)
 	if (bFlesh)
 	{
 		HitThisSwing.Add(HitActor);
+		LastHitOn = Hit.BoneName.IsNone() ? FName(TEXT("capsule")) : Hit.BoneName;
 
 		if (ImpactSpeed >= MinDamageSpeed)
 		{

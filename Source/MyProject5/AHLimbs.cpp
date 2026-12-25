@@ -67,6 +67,7 @@ USkeletalMesh* AHLimbs::Parts()
     return AHMetaHuman::LoadSkeletalMesh(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/SKM_AH_BodyParts.SKM_AH_BodyParts")));
 }
 
+float AHLimbs::Costs(EAHLimb L) { return (IsArm(L) ? 1.f : 1.4f) * (IsUpper(L) ? 1.f : 0.6f); }
 FName AHLimbs::BoneAbove(EAHLimb L) { return FName(CutOf(L).Above); }
 FName AHLimbs::BoneBelow(EAHLimb L) { return FName(CutOf(L).Below); }
 
@@ -81,6 +82,8 @@ bool AHLimbs::Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPo
     OutDir = (B - A).GetSafeNormal(UE_SMALL_NUMBER, FVector::DownVector);
     return true;
 }
+
+float AHLimbs::TearsAt(EAHLimb L) { return CutOf(L).Along + (IsUpper(L) ? 0.f : 1.f); }
 
 FAHCut AHLimbs::TearPlane(EAHLimb L)
 {
@@ -373,15 +376,24 @@ void UAHLimbsComponent::DropBud(EAHLimb L)
     }
 }
 
+bool UAHLimbsComponent::WillGrow(EAHLimb L) const
+{
+    return bRegrows && (Reserve < 0.f || Reserve >= AHLimbs::Costs(L) || Pieces[static_cast<int32>(L)].Grown > 0.f);
+}
+
 void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
 {
     const int32 i = static_cast<int32>(L);
     FPiece& P = Pieces[i];
     USkinnedMeshComponent* Body = Mesh.Get();
     USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
-    if (!Parts || !bRegrows || P.Since < RegrowDelay)
+    if (!Parts || !bRegrows || P.Since < RegrowDelay || (P.Grown <= 0.f && !WillGrow(L)))
     {
         return;
+    }
+    if (P.Grown <= 0.f && Reserve >= 0.f && RegrowRate > 0.f)
+    {
+        Reserve = FMath::Max(0.f, Reserve - AHLimbs::Costs(L));
     }
     P.Grown = FMath::Min(1.f, P.Grown + DeltaTime * RegrowRate / FMath::Max(RegrowSeconds, 0.1f));
     PlaceBud(L);
@@ -435,7 +447,7 @@ void UAHLimbsComponent::PlaceBud(EAHLimb L)
             if (P.Cut.IsOn())
             {
                 BudRaw[i]->SetScalarParameterValue(TEXT("Only"), static_cast<float>(AHLimbs::RegionOf(L)));
-                BudRaw[i]->SetVectorParameterValue(TEXT("From"), FLinearColor(P.Cut.N.X, P.Cut.N.Y, P.Cut.N.Z, P.Cut.D));
+                BudRaw[i]->SetVectorParameterValue(TEXT("From"), FLinearColor(FVector(P.Cut.N * (1. + P.Cut.Rag)).X, FVector(P.Cut.N * (1. + P.Cut.Rag)).Y, FVector(P.Cut.N * (1. + P.Cut.Rag)).Z, P.Cut.D));
             }
             Bud->SetOverlayMaterial(BudRaw[i]);
         }
@@ -465,34 +477,16 @@ void UAHLimbsComponent::Follow(const UAHLimbsComponent* Other)
 void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
 {
     FPiece& P = Pieces[static_cast<int32>(L)];
-    P.NextSpurt -= DeltaTime;
-    if (P.NextSpurt > 0.f || P.Grown > 0.f)
-    {
-        return;
-    }
     FVector Point, Dir;
-    UAHFxComponent* Out = AHLimbs::Fx(this);
+    UAHFxComponent* Out = P.Grown > 0.f || P.Since > 45.f ? nullptr : AHLimbs::Fx(this);
     if (!Out || !GetStump(L, Point, Dir))
     {
         return;
     }
-    // An open artery goes with the heart: hard for a few beats, then it closes by itself
-    const float Press = FMath::Exp(-P.Since / 2.6f);
-    if (!P.bPooled && P.Since > 1.6f)
-    {
-        P.bPooled = true;          // by now it's wherever it's going to lie for a bit
-        Out->Pool(Point + FVector(0.f, 0.f, 12.f), FMath::FRandRange(20.f, 32.f), 7.f);
-    }
-    if (Press > 0.12f)
-    {
-        Out->Blood(Point + Dir * 3.f, Dir * FMath::Lerp(60.f, 330.f, Press), FMath::RoundToInt(FMath::Lerp(3.f, 13.f, Press)), 0.35f);
-        P.NextSpurt = P.Since < 0.25f ? 0.09f : FMath::FRandRange(0.42f, 0.52f);
-    }
-    else
-    {
-        Out->Blood(Point + Dir * 2.f, FVector(0.f, 0.f, -20.f), 1, 0.3f);
-        P.NextSpurt = FMath::FRandRange(0.5f, 1.4f);
-    }
+    const UAHFleshPiece* Stump = Stumps[static_cast<int32>(L)];
+    const bool bLeg = !AHLimbs::IsArm(L);
+    const float Lasts = (bLeg ? 8.f : 5.5f) * (AHLimbs::IsUpper(L) ? 1.25f : 0.8f);
+    Out->Bleed(Stump ? static_cast<const UObject*>(Stump) : this, Point, Dir, Stump, P.Since, Lasts, bLeg ? 1.25f : 0.9f, P.NextSpurt, P.Fed, DeltaTime, GetOwner());
 }
 
 void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

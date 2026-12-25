@@ -65,9 +65,12 @@ public:
         // and what came of it: as it lies on the skin now
         FVector Along = FVector::ForwardVector;
         float Gape = 0.f;
+        bool bSpilled = false;                          // the wall of the belly is through: what's behind it comes out
+        int32 Which = INDEX_NONE;                       // which of the open ones it is
     };
     /** Open it. True if that's the limb through: OutCut is where, OutNear the middle of it. */
     bool Slash(FSlash& Blow, FAHCut& OutCut, FVector& OutNear);
+    UAHFleshPiece* GetPiece(int32 i) const { return i >= 0 && i < Max ? Pieces[i].Get() : nullptr; }
     /** What's open on the far side of this goes with it. To: the bit that came off. */
     void Give(USkinnedMeshComponent* To, EAHRegion Region, const FAHCut& Cut);
 
