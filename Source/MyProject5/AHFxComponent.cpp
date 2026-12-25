@@ -19,7 +19,8 @@ UAHFxComponent::UAHFxComponent()
 	PuffMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_SmokePuff.M_AH_SmokePuff")));
 	SparkMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/FX/M_AH_Spark.M_AH_Spark")));
 	BloodMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Parts/M_AH_BloodDrop.M_AH_BloodDrop")));
-	for (const TCHAR* Mark : { TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Drops.MI_AH_Blood_Drops"), TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Spatter.MI_AH_Blood_Spatter") })
+	PoolMark = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Pool.MI_AH_HospDecal_Pool")));
+	for (const TCHAR* Mark : { TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Drops.MI_AH_HospDecal_Drops"), TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_Spatter.MI_AH_HospDecal_Spatter") })
 	{
 		BloodMarks.Add(TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(Mark)));
 	}
@@ -160,14 +161,52 @@ void UAHFxComponent::Blood(const FVector& Loc, const FVector& Vel, int32 Count, 
 		if (UStaticMeshComponent* C = P->Comp.Get())
 		{
 			C->SetWorldLocation(P->Pos);
+			C->SetWorldScale3D(FVector(P->Size0 * 0.01f));
 			C->SetVisibility(true);
 		}
+	}
+}
+
+void UAHFxComponent::Pool(const FVector& Above, float Radius, float Seconds)
+{
+	UWorld* World = GetWorld();
+	UMaterialInterface* Look = PoolMark.LoadSynchronous();
+	FHitResult Hit;
+	if (!World || !Look || !World->LineTraceSingleByObjectType(Hit, Above, Above - FVector(0.f, 0.f, 220.f), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(BloodPool), false, GetOwner())))
+	{
+		return;
+	}
+	const FRotator R = (-Hit.ImpactNormal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
+	if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(World, Look, FVector(5.f, 2.f, 2.f), Hit.ImpactPoint, R, 240.f))
+	{
+		D->SetFadeScreenSize(0.001f);
+		FPool& P = Pools.AddDefaulted_GetRef();
+		P.Decal = D;
+		P.Radius = Radius;
+		P.Seconds = FMath::Max(Seconds, 0.1f);
 	}
 }
 
 void UAHFxComponent::TickDrops(float Dt)
 {
 	UWorld* World = GetWorld();
+	for (int32 i = Pools.Num() - 1; i >= 0; --i)
+	{
+		// spreads fast, then crawls
+		FPool& P = Pools[i];
+		P.Age += Dt;
+		const float T = FMath::Min(P.Age / P.Seconds, 1.f);
+		if (UDecalComponent* D = P.Decal.Get())
+		{
+			const float Size = FMath::Max(2.f, P.Radius * FMath::Sqrt(T));
+			D->DecalSize = FVector(5.f, Size, Size);
+			D->MarkRenderStateDirty();
+		}
+		if (T >= 1.f || !P.Decal.IsValid())
+		{
+			Pools.RemoveAtSwap(i);
+		}
+	}
 	MarkBudget = FMath::Min(MarkBudget + Dt * 14.f, 9.f);
 	for (FPiece& P : Drops)
 	{
@@ -193,7 +232,7 @@ void UAHFxComponent::TickDrops(float Dt)
 			{
 				MarkBudget -= 1.f;
 				const int32 Which = P.Vel.Size() > 260.f ? BloodMarks.Num() - 1 : 0;
-				const float Size = P.Size0 * FMath::FRandRange(6.f, 12.f) * (Which > 0 ? 1.5f : 1.f);
+				const float Size = P.Size0 * FMath::FRandRange(9.f, 17.f) * (Which > 0 ? 1.7f : 1.f);
 				const FRotator R = (-Hit.ImpactNormal).Rotation() + FRotator(0.f, 0.f, FMath::FRandRange(0.f, 360.f));
 				if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(World, BloodMarks[Which].LoadSynchronous(), FVector(4.f, Size, Size), Hit.ImpactPoint, R, 150.f))
 				{

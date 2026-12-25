@@ -55,8 +55,8 @@ float wet = smoothstep(.95, 1.30, VC.r + A.g * .55); return lerp(c, float3(.032,
 # ...and on the trousers: R blood, G dirt, B the folds (0 in one, 1 on top of one)
 def cloth(e, code, noise, out):
     v = dict(VC=e("VertexColor"), A=noise((.05, .05)), F=noise((.21, .21), (.3, .6)))
-    out(code("""float3 c = lerp(float3(.066, .088, .080), float3(.112, .134, .118), A.a * .6 + F.g * .4); c *= lerp(.42, 1.12, smoothstep(.15, .8, VC.b));
-c = lerp(c, float3(.030, .023, .016), saturate(VC.g * (.45 + .8 * F.a) + smoothstep(.72, .9, A.r) * .5));
+    out(code("""float3 c = lerp(float3(.082, .100, .102), float3(.120, .140, .138), A.a * .6 + F.g * .4); c *= lerp(.42, 1.12, smoothstep(.15, .8, VC.b));
+c = lerp(c, float3(.030, .023, .016), saturate(VC.g * (.45 + .8 * F.a) + smoothstep(.72, .95, A.r) * .18));
 float b = smoothstep(.45, .62, VC.r * (.55 + .7 * F.a)); return lerp(c, lerp(float3(.040, .0060, .0042), float3(.013, .0015, .0011), F.a), b);""", v), "BASE_COLOR")
     out(code("return lerp(.93, .55, smoothstep(.45, .62, VC.r * (.55 + .7 * F.a)));", dict(VC=v["VC"], F=v["F"]), 1), "ROUGHNESS")
     out(code("return .25;", dict(VC=v["VC"]), 1), "SPECULAR")
@@ -84,9 +84,9 @@ float mouth = exp(-(ax * ax) / 30. - pow((P.z - 153.) / 5.5, 2.)) * smoothstep(4
 float mid = exp(-pow(ax / lerp(10., 6., saturate((150. - P.z) / 45.)), 2.)); float run = smoothstep(.66, .80, R.b * .62 + .40 * mid + fine * .3) * smoothstep(.04, .3, mid) * smoothstep(153., 147., P.z) * smoothstep(85., 118., P.z) * smoothstep(0., 5., P.y);
 float hands = smoothstep(30., 46., ax) * smoothstep(120., 104., P.z) * smoothstep(80., 88., P.z);
 float soaked = smoothstep(.50, .64, max(mouth * 1.25, hands * .95) * .62 + A.a * .30 + fine * .35);
-float old = smoothstep(.70, .84, B.a + fine * .3) * .75;
+float old = smoothstep(.76, .92, B.a + fine * .3) * .6;
 return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R))
-    d = code("return float3(saturate(smoothstep(.42, .9, A.a * .65 + F.g * .4) * .55), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
+    d = code("return float3(saturate(smoothstep(.25, 1.05, A.a * .65 + F.g * .4) * .42), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
     v = dict(M=m, D=d)
     k = "float b = M.x * lerp(.70, .96, M.x); float un = 1. - (1. - D.x) * (1. - D.y); "
     out(code(k + """float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x / max(un, .01)));

@@ -73,7 +73,8 @@ void AEnemy::ApplyMissingLimbs()
         {
             if (FBodyInstance* Part = Skel->GetBodyInstance(FName(*FString::Printf(TEXT("%s_%s"), Bone, Side))))
             {
-                Part->SetCollisionEnabled(bOff ? ECollisionEnabled::NoCollision : Skel->GetCollisionEnabled());
+                // still simulated (it's what the stump hangs on), it just doesn't meet anything
+                Part->SetResponseToChannels(bOff ? FCollisionResponseContainer(ECR_Ignore) : Skel->GetCollisionResponseToChannels());
             }
         };
         Touch(bArm ? TEXT("lowerarm") : TEXT("calf"), bWhole);        // a stump of a forearm still gets in the way

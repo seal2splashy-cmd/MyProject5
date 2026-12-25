@@ -122,6 +122,7 @@ private:
         float Since = 0.f;          // seconds
         float Grown = 0.f;
         float NextSpurt = 0.f;
+        bool bPooled = false;
     };
     FPiece Pieces[AHNumLimbs];
     TWeakObjectPtr<USkinnedMeshComponent> Mesh;
@@ -180,7 +181,7 @@ private:
     FName Grip, Root;
     int32 Bites = 0;
     float Age = 0.f, NextTwitch = 0.6f, NextDrip = 0.1f, LastThud = -10.f, ThrownAt = -10.f;
-    bool bHeld = false, bSolid = false;
+    bool bHeld = false, bSolid = false, bPooled = false;
     TWeakObjectPtr<AActor> ThrownBy;
 
     UFUNCTION()

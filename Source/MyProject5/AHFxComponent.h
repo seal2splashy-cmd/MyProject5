@@ -11,6 +11,7 @@
 #include "Components/ActorComponent.h"
 #include "AHFxComponent.generated.h"
 
+class UDecalComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -34,6 +35,8 @@ public:
 
 	/** Blood: Count drops leaving Loc at about Vel (cm/s), spreading by Spread (0 a jet, 1 all over the place). They fall, and mark what they land on. */
 	void Blood(const FVector& Loc, const FVector& Vel, int32 Count, float Spread);
+	/** ...and what collects on the floor under something that's bleeding: spreads to Radius (cm) over Seconds. */
+	void Pool(const FVector& Above, float Radius, float Seconds);
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -49,6 +52,9 @@ public:
 	/** What a drop leaves behind (one of these at random). */
 	UPROPERTY(EditAnywhere, Category = "FX")
 	TArray<TSoftObjectPtr<UMaterialInterface>> BloodMarks;
+
+	UPROPERTY(EditAnywhere, Category = "FX")
+	TSoftObjectPtr<UMaterialInterface> PoolMark;
 
 	UPROPERTY(EditAnywhere, Category = "FX", meta = (ClampMin = 1, ClampMax = 256))
 	int32 MaxDrops = 90;
@@ -80,6 +86,8 @@ private:
 	int32 NextPuff = 0, NextSpark = 0, NextDrop = 0;
 	float MarkBudget = 0.f;      // decals are dear: a few a second
 	void TickDrops(float Dt);
+	struct FPool { TWeakObjectPtr<UDecalComponent> Decal; float Radius = 20.f, Seconds = 5.f, Age = 0.f; };
+	TArray<FPool> Pools;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Owned;

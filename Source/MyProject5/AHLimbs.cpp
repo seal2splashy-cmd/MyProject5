@@ -341,6 +341,11 @@ void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
     }
     // An open artery goes with the heart: hard for a few beats, then it closes by itself
     const float Press = FMath::Exp(-P.Since / 2.6f);
+    if (!P.bPooled && P.Since > 1.6f)
+    {
+        P.bPooled = true;          // by now it's wherever it's going to lie for a bit
+        Out->Pool(Point + FVector(0.f, 0.f, 12.f), FMath::FRandRange(20.f, 32.f), 7.f);
+    }
     if (Press > 0.12f)
     {
         Out->Blood(Point + Dir * 3.f, Dir * FMath::Lerp(60.f, 330.f, Press), FMath::RoundToInt(FMath::Lerp(3.f, 13.f, Press)), 0.35f);
@@ -555,9 +560,16 @@ void AAHTornLimb::Tick(float DeltaTime)
     if (Age < 14.f && NextDrip <= 0.f)
     {
         FVector Point, Dir;
-        if (UAHFxComponent* Out = AHLimbs::Fx(this); Out && AHLimbs::Where(Mesh, Limb, Point, Dir))
+        UAHFxComponent* Out = AHLimbs::Fx(this);
+        const bool bWhere = AHLimbs::Where(Mesh, Limb, Point, Dir);
+        if (Out && bWhere)
         {
             Out->Blood(Point - Dir * 2.f, Dir * -FMath::Lerp(80.f, 8.f, FMath::Min(Age / 3.f, 1.f)), Age < 1.5f ? 3 : 1, 0.5f);
+        }
+        if (Out && bWhere && !bPooled && Age > 2.2f && !bHeld && Mesh->GetPhysicsLinearVelocity(Grip).SizeSquared() < 900.f)
+        {
+            bPooled = true;
+            Out->Pool(Point + FVector(0.f, 0.f, 12.f), FMath::FRandRange(9.f, 15.f), 5.f);
         }
         NextDrip = FMath::Lerp(0.12f, 1.6f, FMath::Min(Age / 10.f, 1.f)) * FMath::FRandRange(0.7f, 1.4f);
     }

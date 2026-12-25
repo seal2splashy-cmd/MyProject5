@@ -57,7 +57,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Grapple")
 	void Slam();
 	/** Both hands on an arm or a leg, and pull. False if that isn't what's in your hand (or the other one is full). */
+	UFUNCTION(BlueprintCallable, Category = "Grapple")
 	bool PressPull();
+	UFUNCTION(BlueprintCallable, Category = "Grapple")
 	void ReleasePull() { bPulling = false; }
 	/** 0..1: how nearly it's off. */
 	float GetTorn01() const { return Torn; }
@@ -68,6 +70,7 @@ public:
 	AAHTornLimb* GetCarried() const { return Carried.Get(); }
 	/** Meat is meat. */
 	bool CanBite() const;
+	UFUNCTION(BlueprintCallable, Category = "Grapple")
 	void Bite();
 
 	/** Drops whatever it has without throwing it (death, being grabbed yourself, level change). */

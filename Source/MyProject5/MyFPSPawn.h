@@ -98,6 +98,7 @@ public:
     /** That arm is there, all of it. (Only the left one comes off so far.) */
     bool HasArm(bool bLeft) const;
     /** Your left forearm. It leaves at that speed (cm/s). False if it's already gone. */
+    UFUNCTION(BlueprintCallable, Category = "Body")
     bool LoseArm(const FVector& Leaving, AActor* By);
     /** 1 = full, 0 = nothing left to heal with. */
     UFUNCTION(BlueprintPure, Category = "Body")
