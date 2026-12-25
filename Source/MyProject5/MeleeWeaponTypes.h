@@ -124,6 +124,7 @@ private:
 	};
 	FPunch Punches[2];                              // right, left
 	float ElbowLift[2] = { 0.f, 0.f };
+	float Cover[2] = { 0.f, 0.f };                  // this hand pulled in to the cheek while the other one's out (0..1)
 	int32 LastHand = 0;
 	bool CanPunch() const;
 	void StartPunch();

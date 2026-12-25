@@ -45,8 +45,8 @@ before. `Tools/meleesim/fist_solve_run.py` finds the angles on the hand's own sk
 
 **Punches** are driven the same way (`AMeleeFists::Drive`): the shoulder loads for 55 ms, the fist goes out in 85, turns
 over as it lands, stays 30 ms and comes home to the chin. A click alternates jab and cross; flick across for a hook from the
-other side, up or down for an uppercut; hold to load it up. Hips and shoulders turn the view, and the next hand can go as
-soon as the last one is on its way back.
+other side, up or down for an uppercut; hold to load it up. Hips and shoulders turn the view, the
+other hand pulls in to the cheek, and it can go as soon as the last one is on its way back.
 
 ## Models
 

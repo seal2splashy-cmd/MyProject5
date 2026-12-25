@@ -1628,7 +1628,14 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 		Fwd = ToCamDir(Final);
 	}
 	Thumb = (Thumb - Fwd * FVector::DotProduct(Thumb, Fwd)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-	T.Grip = Hand;
+	{
+		// a one-handed swing comes right across: the empty hand is pulled back to the chest before it gets there
+		const UMeleeCombatComponent* MeleeComp = Melee.Get();
+		const AMeleeWeapon* Swung = (MeleeComp && MeleeComp->IsMeleeActive()) ? MeleeComp->GetWeapon() : nullptr;
+		const bool bAcross = Swung && !Swung->IsUnarmed() && Swung->IsSwinging();
+		FreeTuck = FMath::FInterpTo(FreeTuck, bAcross ? 1.f : 0.f, Dt, bAcross ? 14.f : 4.f);
+	}
+	T.Grip = Hand + FVector(-15.f, -9.f, -3.f) * (FreeTuck * (1.f - BraceAlpha));
 	T.FwdHint = Fwd;
 	T.Axis = Thumb;
 	const float Curl = FMath::Lerp(FMath::Lerp(FMath::Lerp(RelaxedCurl, 0.55f, Run), 0.2f, FreeReady), 0.03f, BraceAlpha);

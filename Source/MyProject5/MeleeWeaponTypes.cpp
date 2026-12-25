@@ -277,6 +277,8 @@ FVector AMeleeFists::ComputeTargetWorld(const FTransform& CamXf) const
 		}
 		Local += Guard;
 	}
+	// the other hand is out: this one comes in to the cheek, out of its way
+	Local += FVector(-10.f, bSimLeft ? -5.f : 5.f, 2.f) * Cover[bSimLeft ? 1 : 0];
 	return CamXf.TransformPosition(Local);
 }
 
@@ -339,6 +341,7 @@ void AMeleeFists::SnapToTarget(const FTransform& CamXf)
 	SwapLeft();
 	LeftLastCam = CamXf.GetLocation();
 	Punches[0] = Punches[1] = FPunch();
+	Cover[0] = Cover[1] = 0.f;
 	ElbowLift[0] = ElbowLift[1] = 0.f;
 }
 
@@ -348,6 +351,13 @@ void AMeleeFists::Tick(float DeltaSeconds)
 	{
 		StartPunch();
 		bAttackHeld = false;
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		// from the moment the other shoulder loads until that fist is nearly home (a hook crosses the most)
+		const FPunch& Other = Punches[1 - i];
+		const bool bOther = Other.Time >= 0.f && Other.Time < LoadSeconds + ExtendSeconds + LandSeconds + 0.6f * ReturnSeconds;
+		Cover[i] = FMath::FInterpTo(Cover[i], bOther ? (Other.Kind == EPunch::Hook ? 1.f : 0.55f) : 0.f, DeltaSeconds, bOther ? 22.f : 8.f);
 	}
 	Super::Tick(DeltaSeconds);   // right fist (snaps both when holstered or teleported)
 

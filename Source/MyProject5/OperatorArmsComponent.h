@@ -864,6 +864,7 @@ private:
 	float WristSlack[2] = { 0.f, 0.f };             // 0..1: the extra wrist angle a firm contact grip allows
 	FVector ForeDirCam[2] = { FVector::ForwardVector, FVector::ForwardVector };   // elbow -> wrist, last frame (camera space)
 	FVector ArmRootCam[2] = { FVector::ZeroVector, FVector::ZeroVector };       // last frame (camera space)
+	float FreeTuck = 0.f;                        // the empty hand drawn in out of the way of a one-handed swing (0..1)
 	float GripTurn[2] = { 0.f, 0.f }, GripElbow[2] = { 0.f, 0.f };       // eased: hand round the handle, elbow round the arm (radians)
 	double ErgoTurn[2] = { 0.0, 0.0 }, ErgoElbow[2] = { 0.0, 0.0 };      // where the search is
 	bool bHasGripTurn[2] = { false, false };
