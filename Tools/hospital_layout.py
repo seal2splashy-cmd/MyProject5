@@ -103,7 +103,7 @@ def washroom():
     """4 x 6 m. Two rows of basins with their backs to the walls, so the mirrors face each other. Two baths"""
     X, Y = WASH; o = room(X, Y, 4, 6, doors={("S", 0)}, seed=71, blood=("N", 0), drain=(1, 1), ceiling="ceiling_wash")
     for k, y in enumerate((1.35, 2.35, 3.35)): o += [("basin", X + .012, Y + y, 0, -90), ("silver_broken" if k == 1 else "silver", X + .010, Y + y, 1.50, -90), ("basin", X + 3.988, Y + y, 0, 90), ("silver", X + 3.990, Y + y, 1.50, 90)]
-    return o + [("bath", X + 1.05, Y + 5.985, 0, 180), ("bath", X + 2.95, Y + 5.985, 0, 180), ("curtain_torn", X + 2.0, Y + 4.95, 0, 90), ("strip", X + .012, Y + 1.85, 2.10, -90), ("strip", X + 3.988, Y + 2.85, 2.10, 90), ("wheelchair", X + 2.75, Y + .75, 0, 160), ("debris_c", X + 2.1, Y + 3.0, 0, 0), ("ceilinglight", X + 2.2857, Y + 2.7, 3.195, 0),
+    return o + [("bath", X + 1.05, Y + 5.985, 0, 180), ("bath", X + 2.95, Y + 5.985, 0, 180), ("curtain_torn", X + 2.0, Y + 4.95, 0, 90), ("strip", X + .012, Y + 1.85, 2.10, -90), ("strip", X + 1.05, Y + 5.988, 2.10, 180), ("wheelchair", X + 2.75, Y + .75, 0, 160), ("debris_c", X + 2.1, Y + 3.0, 0, 0), ("ceilinglight", X + 2.2857, Y + 2.7, 3.195, 0),
                 ("door", X + .14, Y - .03, 0, -66), ("door", X + 1.86, Y - .03, 0, 180 + 85), ("trolley_empty", X + 3.6, Y + 4.25, 0, 95)]
 
 def lift_lobby():

@@ -404,7 +404,7 @@ def level():
         if p == "lamp":
             return ("AH_OpeningLamp",)
         if p == "strip":
-            return ("Bad_Mirror",) if y < 6. else ("Bad_Wash",) if x < 36. else ()
+            return ("Bad_Mirror",) if y < 6. else ("Bad_WashEnd",) if y > 14. else ("Bad_Wash",)
         if p == "ceilinglight":
             for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
                 if math.hypot(x - lx, y - ly) < .1:
@@ -496,7 +496,7 @@ def level():
     light(*RECT, (33.08, 9.9, 3.12), "BankTube", 90., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
     light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 16., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
     light(*RECT, (34.98, 10.25, 2.06), "WashTube", 85., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
-    light(*POINT, (36.9, 14.1, 2.35), "BathGlow", 30., 2700, atten=480., source_radius=6., volumetric_scattering_intensity=2.)
+    light(*RECT, (35.97, 14.32, 2.06), "BathTube", 48., 4300, tags=("Bad_WashEnd",), aim=(35.97, 13., 1.0), atten=560., source_width=56., source_height=5., **tube)
     light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 170., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
     light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
 
@@ -546,7 +546,7 @@ def level():
         T = X.AHPickupType
         for k, (t, x, y, z, yaw) in enumerate(((T.ORGAN, 9.58, 5.46, .887, 35.), (T.TIN, 11.12, 5.32, 0., 70.), (T.TIN, 16.35, 1.75, 0., 10.), (T.BANDAGE, 16.95, -1.55, 0., 25.), (T.BLOOD_BAG, 21.92, 2.40, .887, 100.),
                                                (T.MAGAZINE, 29.75, 3.55, .902, 15.),
-                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.), (T.FUSE, 31.35, 11.62, .902, 25.), (T.FUSE, 38.62, 11.74, .712, 62.))):
+                                               (T.ORGAN, 31.75, 11.35, .905, 200.), (T.TIN, 22.35, 9.35, 0., 40.), (T.MAGAZINE, 15.85, 9.35, .775, 60.), (T.BANDAGE, 38.50, 12.67, .887, 10.), (T.BLOOD_BAG, 28.30, 9.10, .902, 80.), (T.TIN, 8.95, 8.55, 0., 0.), (T.FUSE, 32.80, 11.10, .902, 25.), (T.FUSE, 38.63, 11.74, .724, 62.))):
             a = spawn(c, world(x, y, z), "Pickup_%d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", t)
             a.rerun_construction_scripts() if hasattr(a, "rerun_construction_scripts") else a.set_actor_location(world(x, y, z + .001), False, False)

@@ -12,6 +12,7 @@
 #include "AGun.h"
 #include "AHArmForm.h"
 #include "AHLeftover.h"
+#include "AHPickup.h"
 #include "AHStampComponent.h"
 #include "GrappleComponent.h"
 #include "AHFxComponent.h"
@@ -432,6 +433,26 @@ void AMyFPSPawn::UpdateFocus()
         if (Thing && Hit.Distance <= Thing->GetInteractRange())
         {
             Focused = Thing;
+            return;
+        }
+    }
+
+    // Something small in a basin or among the clutter: the rim is always in the way of the fat ray, but you can see it
+    {
+        const FVector View = CameraComponent->GetForwardVector();
+        double Nearest = 0.975;         // within about 13 degrees of where you're looking
+        for (TActorIterator<AAHPickup> It(GetWorld()); It; ++It)
+        {
+            const FVector At = It->GetActorLocation() + FVector(0.f, 0.f, 3.f), Way = At - From;
+            const double Far = Way.Size(), On = FVector::DotProduct(Way / FMath::Max(Far, 1.), View);
+            if (Far > It->GetInteractRange() || On < Nearest) continue;
+            FHitResult Rim;
+            if (GetWorld()->LineTraceSingleByChannel(Rim, From, At, ECC_Visibility, Params) && Rim.GetActor() != *It && Rim.Distance < Far - 5.) continue;
+            Nearest = On;
+            Focused = *It;
+        }
+        if (Focused.IsValid())
+        {
             return;
         }
     }
