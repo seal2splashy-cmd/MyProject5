@@ -71,7 +71,7 @@ def material(name, build, **props):
     def code(text, ins, size=3):
         o = e("Custom")
         o.set_editor_property("code", text)
-        o.set_editor_property("output_type", {1: u.CustomMaterialOutputType.CMOT_FLOAT1, 3: u.CustomMaterialOutputType.CMOT_FLOAT3}[size])
+        o.set_editor_property("output_type", {1: u.CustomMaterialOutputType.CMOT_FLOAT1, 3: u.CustomMaterialOutputType.CMOT_FLOAT3, 4: u.CustomMaterialOutputType.CMOT_FLOAT4}[size])
         L = []
         for k in ins:
             c = u.CustomInput()

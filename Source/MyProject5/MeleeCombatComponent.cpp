@@ -22,8 +22,8 @@
 
 UMeleeCombatComponent::UMeleeCombatComponent()
 {
-	BloodSpatterDecal = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Spatter.MI_AH_Blood_Spatter")));
-	BloodDropsDecal = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/ForestResearch/Story/MI_AH_Blood_Drops.MI_AH_Blood_Drops")));
+	BloodSpatterDecal = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshSpatter.MI_AH_HospDecal_FreshSpatter")));
+	BloodDropsDecal = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/Materials/MI_AH_HospDecal_FreshDrops.MI_AH_HospDecal_FreshDrops")));
 	PrimaryComponentTick.bCanEverTick = false; // the weapon ticks itself
 
 	WeaponClasses.Add(AMeleePipe::StaticClass());

@@ -288,7 +288,7 @@ def decal_master():
     own = g.num("OwnColour", 0)
     fresh = g.num("Fresh", 0)
     # old blood: nearly black where it was deep, brown where it was thin, matt and cracked
-    g.out(g.code("float a = saturate(A * 1.4 - .25 * N.a); return lerp(lerp(float3(.034, .011, .0065), float3(.0085, .0035, .0024), a), T.rgb * .22, Own) * (1. - Fresh) + Fresh * lerp(float3(.135, .0050, .0036), float3(.036, .0016, .0012), smoothstep(.15, .95, A));", dict(A=(t, "A"), T=(t, "RGB"), N=(n, "RGBA"), Own=own, Fresh=fresh), 3), "BASE_COLOR")
+    g.out(g.code("float a = saturate(A * 1.4 - .25 * N.a); return lerp(lerp(float3(.034, .011, .0065), float3(.0085, .0035, .0024), a), T.rgb * .22, Own) * (1. - Fresh) + Fresh * lerp(float3(.185, .0070, .0048), float3(.066, .0026, .0019), smoothstep(.15, .95, A));", dict(A=(t, "A"), T=(t, "RGB"), N=(n, "RGBA"), Own=own, Fresh=fresh), 3), "BASE_COLOR")
     g.out(g.code("float crack = smoothstep(.0, .06, abs(N.a - .5)) ; return saturate(A * Opacity * lerp(1., .55 + .45 * crack, smoothstep(.5, .9, A) * (1. - Own)) * smoothstep(-.1, .35, N.r + A * .5));", dict(A=(t, "A"), N=(n, "RGBA"), Opacity=g.num("Opacity", .95), Own=own), 1), "OPACITY")
     g.out(g.code("return lerp(.18, lerp(.5, .28, saturate(Wet * 4. - .5)), Fresh);", dict(Fresh=fresh, Wet=g.num("Wet", .09)), 1), "SPECULAR")
     g.out(g.code("return lerp(lerp(.92, .55, saturate(A * 1.3 - N.a * .5)), lerp(.55, Wet, smoothstep(.2, .8, A)), Fresh);", dict(A=(t, "A"), N=(n, "RGBA"), Fresh=fresh, Wet=g.num("Wet", .09)), 1), "ROUGHNESS")

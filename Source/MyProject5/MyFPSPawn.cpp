@@ -13,6 +13,8 @@
 #include "GrappleComponent.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "AHMetaHumanSetup.h"
+#include "AHWounds.h"
 #include "AHArmsSkin.h"
 #include "MeleeCombatComponent.h"
 #include "InputCoreTypes.h"
@@ -85,6 +87,8 @@ AMyFPSPawn::AMyFPSPawn()
     Melee = CreateDefaultSubobject<UMeleeCombatComponent>(TEXT("Melee"));
     Grapple = CreateDefaultSubobject<UGrappleComponent>(TEXT("Grapple"));
     Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
+    Wounds = CreateDefaultSubobject<UAHWoundsComponent>(TEXT("Wounds"));
+    Wounds->CloseSeconds = 32.f;
     Limbs->RegrowDelay = 6.f;
     Limbs->RegrowSeconds = 17.f;
 
@@ -688,6 +692,18 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
     CurrentHealth -= bPretend ? 0.f : DamageAmount;
     CurrentHealth = FMath::Max(0.f, CurrentHealth);
     LastHurt = GetWorld()->GetTimeSeconds();
+    if (Attacker && DamageAmount >= 4.f && OperatorArms && OperatorArms->GetSkin())
+    {
+        // You get an arm up in time, mostly. It's the arm that pays for it.
+        Wounds->Use(OperatorArms->GetSkin(), AHMetaHuman::LoadMaterial(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Materials/MI_AH_PlayerWounds.MI_AH_PlayerWounds"))));
+        const bool bLeft = HasArm(true) && FMath::RandBool();
+        Wounds->Claw(bLeft, GetPawnViewLocation(), FMath::Clamp(DamageAmount / 30.f, 0.f, 1.f));
+        if (UAHFxComponent* Blood = AHLimbs::Fx(this))
+        {
+            const FVector Arm = OperatorArms->GetSkin()->GetSocketLocation(bLeft ? TEXT("lowerarm_twist_01_l") : TEXT("lowerarm_twist_01_r"));
+            Blood->Blood(Arm, (GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal() * 60.f + FVector(0.f, 0.f, 40.f), 7, 0.6f);
+        }
+    }
     if (Attacker && !bPretend && CurrentHealth > 0.f && DamageAmount >= 10.f && CurrentHealth < MaxHealth * ArmLossHealth && FMath::FRand() < ArmLossChance)
     {
         // it doesn't let go of what it hit
@@ -992,10 +1008,12 @@ void AMyFPSPawn::UpdateFlesh(float DeltaTime)
     {
         Food = FMath::Max(0.f, Food - FoodPerArm * DeltaTime / FMath::Max(Limbs->RegrowSeconds, 1.f) * Limbs->RegrowRate);
     }
+    Wounds->CloseRate = Food > 0.f ? 1.f : 0.25f;
     for (const EAHLimb Back : Limbs->TakeGrown())
     {
         if (Back == EAHLimb::ForearmL)
         {
+            Wounds->Forget(TEXT("lowerarm_l"));     // new skin
             if (Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(false, nullptr);
             AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, GetPawnViewLocation(), 0.4f, 900.f);
             AddArmKick(FVector(12.f, -8.f, 14.f), FVector(8.f, 0.f, -10.f));

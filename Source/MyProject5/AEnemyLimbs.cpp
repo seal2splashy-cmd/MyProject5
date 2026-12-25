@@ -4,6 +4,8 @@
 #include "AEnemy.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "MeleeWeapon.h"
+#include "AHWounds.h"
 #include "RealismUtils.h"
 
 #include "Components/SkeletalMeshComponent.h"
@@ -148,6 +150,58 @@ AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By)
     return Torn;
 }
 
+void AEnemy::Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActor* By)
+{
+    if (!Wounds || !GetMesh())
+    {
+        return;
+    }
+    Wounds->Use(GetMesh());
+    UAHWoundsComponent::FSpot At;
+    if (!Wounds->Find(Hit, Dir, At))
+    {
+        return;
+    }
+    UAHFxComponent* Fx = AHLimbs::Fx(this);
+    const AMeleeWeapon* Weapon = Cast<AMeleeWeapon>(By);
+    const float Hard = FMath::Clamp(Amount / 40.f, 0.f, 1.f);
+    if (!Weapon)
+    {
+        // a bullet: a neat hole going in, a mist back out of it, and the rest goes on through
+        Wounds->Hole(At, FMath::FRandRange(0.42f, 0.56f), FMath::FRandRange(7.f, 20.f));
+        if (Fx)
+        {
+            Fx->Blood(At.Point + At.Normal, At.Normal * 130.f, 6, 0.6f);
+            Fx->Blood(At.Point + Dir * 16.f, Dir * 330.f + FVector(0.f, 0.f, 40.f), 13, 0.28f);
+        }
+        return;
+    }
+    const FVector Skid = FVector::VectorPlaneProject(Dir, At.Normal);
+    const float Into = static_cast<float>(FMath::Abs(FVector::DotProduct(Dir, At.Normal)));
+    if (Weapon->GetSever() > 0.f)
+    {
+        // Drawn across, it opens the way it went; straight in, it's the shape of the edge
+        const FVector Edge = FVector::VectorPlaneProject(Weapon->GetActorForwardVector(), At.Normal);
+        const FVector Along = Into > 0.8f || Skid.SizeSquared() < 0.05f ? Edge : Skid;
+        Wounds->Cut(At, Along, FMath::Lerp(2.6f, 8.5f, Hard) * (Into > 0.8f ? 0.75f : 1.f), FMath::Lerp(0.22f, 0.95f, Hard) * Weapon->GetSever(), FMath::Lerp(5.f, 26.f, Hard));
+        if (Fx && Amount > 2.f)
+        {
+            Fx->Blood(At.Point + At.Normal, Skid * FMath::Lerp(90.f, 260.f, Hard) + At.Normal * 70.f + FVector(0.f, 0.f, 50.f), FMath::RoundToInt(FMath::Lerp(6.f, 24.f, Hard)), 0.4f);
+        }
+        return;
+    }
+    Wounds->Bruise(At, FMath::Lerp(2.2f, 6.f, Hard));
+    if (Amount > (Weapon->IsUnarmed() ? 14.f : 9.f))
+    {
+        // skin splits over bone
+        Wounds->Cut(At, FMath::VRand(), FMath::Lerp(0.9f, 2.8f, Hard), FMath::Lerp(0.28f, 0.75f, Hard), FMath::Lerp(4.f, 16.f, Hard), 1.f);
+        if (Fx)
+        {
+            Fx->Blood(At.Point + At.Normal, Skid * 120.f + At.Normal * 60.f, FMath::RoundToInt(FMath::Lerp(3.f, 14.f, Hard)), 0.6f);
+        }
+    }
+}
+
 bool AEnemy::Chop(EAHHitZone Zone, float Amount, float Sever, const FHitResult& Hit, const FVector& Dir, AActor* By)
 {
     int32 k = INDEX_NONE;
@@ -186,10 +240,12 @@ void AEnemy::TickLimbs(float DeltaTime)
         return;
     }
     Limbs->RegrowRate = bDead ? 0.f : 1.f;
+    if (Wounds) Wounds->CloseRate = Limbs->RegrowRate;
     for (const EAHLimb Back : Limbs->TakeGrown())
     {
         const bool bLeft = AHLimbs::IsLeft(Back);
         const int32 i = bLeft ? 0 : 1;
+        if (Wounds) Wounds->Forget(AHLimbs::BoneAbove(Back));       // new skin
         ChopInjury[(AHLimbs::IsArm(Back) ? 0 : 2) + i] = 0.f;
         if (AHLimbs::IsArm(Back))
         {

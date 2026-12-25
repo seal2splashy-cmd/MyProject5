@@ -3,6 +3,7 @@
 
 #include "AEnemy.h"
 #include "AHLimbs.h"
+#include "AHWounds.h"
 #include "AHMetaHumanBodyComponent.h"
 #include "AHMetaHumanSetup.h"
 #include "Animation/AnimSequence.h"
@@ -62,6 +63,7 @@ AEnemy::AEnemy()
     // Visual only: puts a MetaHuman body on GetMesh() in BeginPlay if one is assembled
     HumanBody = CreateDefaultSubobject<UAHMetaHumanBodyComponent>(TEXT("HumanBody"));
     Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
+    Wounds = CreateDefaultSubobject<UAHWoundsComponent>(TEXT("Wounds"));
 }
 
 void AEnemy::BeginPlay()
@@ -905,6 +907,11 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     const AMeleeWeapon* Blade = Cast<AMeleeWeapon>(DamageCauser);
     if (bDead)
     {
+        if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+        {
+            const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+            Mark(Point.HitInfo, FVector(Point.ShotDirection), DamageAmount, DamageCauser);
+        }
         // A corpse still comes apart
         if (Blade && Blade->GetSever() > 0.f && DamageEvent.IsOfType(FPointDamageEvent::ClassID))
         {
@@ -927,6 +934,7 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
         {
             DamageAmount *= ZoneDamageScale(Zone);
         }
+        Mark(Point.HitInfo, BlowDir, DamageAmount, DamageCauser);
     }
 
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);

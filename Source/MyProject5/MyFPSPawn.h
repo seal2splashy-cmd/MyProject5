@@ -12,6 +12,7 @@ class UAnimationAsset;
 class UMeleeCombatComponent;
 class UGrappleComponent;
 class UAHLimbsComponent;
+class UAHWoundsComponent;
 class UOperatorArmsComponent;
 class UBodycamLensComponent;
 class UAHAcousticsComponent;
@@ -307,6 +308,9 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "Health|Body")
     UAHLimbsComponent* Limbs;
+    /** What they do to your arms (AHWounds.h). */
+    UPROPERTY(VisibleAnywhere, Category = "Health|Body")
+    UAHWoundsComponent* Wounds;
 
     float Food = 80.f;
     float LastHurt = -100.f;

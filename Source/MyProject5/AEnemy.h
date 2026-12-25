@@ -16,6 +16,7 @@
 class UAnimationAsset;
 class AAHTornLimb;
 class UAHLimbsComponent;
+class UAHWoundsComponent;
 class UAHMetaHumanBodyComponent;
 enum class EAHLimb : uint8;
 class UPhysicalAnimationComponent;
@@ -432,6 +433,9 @@ protected:
     /** Which pieces of it are still on. */
     UPROPERTY(VisibleAnywhere, Category = "Enemy|Body")
     TObjectPtr<UAHLimbsComponent> Limbs;
+    /** Cuts, holes and bruises (AHWounds.h). */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Enemy|Body")
+    TObjectPtr<UAHWoundsComponent> Wounds;
 
     /** Blade damage one arm / leg takes before it comes off. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Body")
@@ -518,6 +522,8 @@ protected:
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */
     void ApplyMissingLimbs();
     /** A blade in an arm or a leg: does it go through? True if that took it off. */
+    /** What a blow leaves on the skin, and in the air. */
+    void Mark(const FHitResult& Hit, const FVector& Dir, float Amount, AActor* By);
     bool Chop(EAHHitZone Zone, float Amount, float Sever, const FHitResult& Hit, const FVector& Dir, AActor* By);
     float ChopInjury[4] = { 0.f, 0.f, 0.f, 0.f };     // arm l, arm r, leg l, leg r
     float NextDrag = 0.f;

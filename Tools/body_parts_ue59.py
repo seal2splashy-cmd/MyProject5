@@ -95,12 +95,53 @@ float soaked = smoothstep(.50, .64, max(mouth * 1.12, hands * .80) * .62 + A.a *
 float old = smoothstep(.76, .92, B.a + fine * .3) * .6;
 return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R))
     d = code("return float3(saturate(smoothstep(.25, 1.05, A.a * .65 + F.g * .4) * .42), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
-    v = dict(M=m, D=d)
-    k = "float b = M.x * lerp(.70, .96, M.x); float un = 1. - (1. - D.x) * (1. - D.y * .35); "
-    out(code(k + """float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x / max(un, .01)));
-float3 bl = lerp(float3(.088, .0135, .0085), float3(.026, .0026, .0017), smoothstep(.4, 1., M.x * (.6 + .6 * M.y))); return lerp(u, bl, saturate(b / max(1. - (1. - b) * (1. - un), .001)));""", v), "BASE_COLOR")
-    out(code(k + "return (1. - (1. - b) * (1. - un)) * Amount;", dict(M=m, D=d, Amount=amount), 1), "OPACITY")
-    out(code("return lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);", v, 1), "ROUGHNESS")
+    w = wounds(e, code, P, F)
+    v = dict(M=m, D=d, W=w, F=F, Amount=amount)
+    k = """float b = M.x * lerp(.70, .96, M.x), un = 1. - (1. - D.x) * (1. - D.y * .35); float4 o; o.a = (1. - (1. - b) * (1. - un)) * Amount;
+float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x / max(un, .01)));
+float3 bl = lerp(float3(.088, .0135, .0085), float3(.026, .0026, .0017), smoothstep(.4, 1., M.x * (.6 + .6 * M.y))); o.rgb = lerp(u, bl, saturate(b / max(1. - (1. - b) * (1. - un), .001)));
+float raw = saturate(W.x), deep = saturate(W.x - 1.);
+#define OVER(col, al) { float al_ = saturate(al); float t_ = al_ + o.a * (1. - al_); o.rgb = (col * al_ + o.rgb * o.a * (1. - al_)) / max(t_, .001); o.a = t_; }
+OVER(lerp(float3(.060, .030, .050), float3(.030, .0085, .020), W.w), W.w * .72)
+OVER(float3(.115, .012, .010), W.y * .62)
+OVER(lerp(float3(.120, .0062, .0045), float3(.040, .0024, .0018), smoothstep(.55, 1., W.z)), smoothstep(.0, .35, W.z) * .94)
+float3 meat = lerp(float3(.215, .020, .014), float3(.105, .0065, .0050), F.g); meat = lerp(float3(.36, .150, .070), meat, smoothstep(.30, .62, raw)); meat = lerp(meat, float3(.016, .0011, .0009), deep);
+OVER(meat, smoothstep(.02, .30, raw))
+"""
+    all_ = code(k + "return o;", v, 4)
+    for prop, ch in (("BASE_COLOR", "rgb"), ("OPACITY", "a")):
+        q = e("ComponentMask", **{c: c in ch for c in "rgba"})
+        u.MaterialEditingLibrary.connect_material_expressions(all_, "", q, "")
+        out(q, prop)
+    out(code("""float r = lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);
+r = lerp(r, .20, smoothstep(0., .3, W.z)); r = lerp(r, .13 + .25 * F.g * F.a, smoothstep(.02, .3, W.x)); return r;""", dict(M=m, W=w, F=F), 1), "ROUGHNESS")
+
+
+def wounds(e, code, P, F):
+    """AHWounds.h: raw (0-1, then 1-2 how deep), what's red round it, blood that has run, bruises"""
+    ins = dict(P=P, F=F)
+    for i in range(8):
+        for c in "ABCD":
+            q = e("VectorParameter", parameter_name="Wound%d%s" % (i, c), default_value=u.LinearColor(0, 0, 0, 0))
+            ins["%s%d" % (c, i)] = (q, "RGBA")
+    t = "float raw = 0., deep = 0., rim = 0., run = 0., br = 0.; float n1 = F.a - .5, n2 = F.g;\n"
+    for i in range(8):
+        t += """[branch] if (B#.w != 0.) { float3 d = P - A#.xyz; float z = dot(d, C#.xyz); float H = abs(A#.w), tol = 3. + H * .4;
+[branch] if (dot(d, d) < (H + D#.x + 4.) * (H + D#.x + 4.)) {
+float x = dot(d, B#.xyz), y0 = dot(d, cross(C#.xyz, B#.xyz)), y = y0 + n1 * lerp(.10, .75, D#.w) * saturate(H) + sin(x * .9 + D#.z) * .10 * D#.w; float nr = smoothstep(tol + 1., tol - .5, abs(z)), W = abs(B#.w), wet = D#.y;
+if (A#.w > 0.) { float k = x / H, o = W * sqrt(saturate(1. - k * k)) * (.72 + .56 * n2), s = abs(y) / max(o, .03);
+  raw = max(raw, nr * smoothstep(1.10, .80, s) * step(abs(k), 1.)); deep = max(deep, nr * smoothstep(.72, .10, s) * step(abs(k), 1.) * saturate(W * 2.2));
+  rim = max(rim, nr * smoothstep(o + .35 + W * .9, o, abs(y)) * smoothstep(1.12, .8, abs(k)) * (.5 + .7 * n2)); }
+else { float q = length(float2(x, y)) / H + n1 * .55;
+  if (B#.w > 0.) { raw = max(raw, nr * smoothstep(1.15, .85, q)); deep = max(deep, nr * smoothstep(.85, .45, q)); rim = max(rim, nr * smoothstep(2.7, 1.1, q) * (.5 + .7 * n2)); }
+  else br = max(br, nr * W * smoothstep(1.05, .25, q * (.75 + .6 * n2))); }
+if (D#.x > .05) { float gx = cos(C#.w), gy = sin(C#.w), dn = x * gx + y0 * gy, sd = y0 * gx - x * gy, L = max(A#.w, 0.), g = abs(gy) < .12 ? (gy < 0. ? -.12 : .12) : gy;
+  float from = clamp(-sd / g, -L, L) * gx, span = L * abs(gy) + max(-A#.w, W * .6), u_ = dn - from; float s2 = sd + n1 * .45 * saturate(u_ * .3) + sin(u_ * .55 + D#.z) * .16;
+  float c0 = floor(s2 / .55 + D#.z * 7.), h = frac(sin(c0 * 12.9898 + D#.z * 78.233) * 43758.5453), len = D#.x * (.12 + .95 * h * h) + .3, k = u_ / len, w = (.09 + .14 * h) * (1. - .45 * saturate(k)) + .05 * smoothstep(.80, .95, k);
+  float a = smoothstep(w, w - .08, abs((frac(s2 / .55 + D#.z * 7.) - .5) * .55 + (h - .5) * .12)) * step(.18, h) * smoothstep(-.15, .05, u_) * smoothstep(1., .96, k) * step(abs(sd), span + .12) * smoothstep(tol + 3. + .3 * u_, tol, abs(z));
+  run = max(run, a * (.55 + .45 * wet)); } } }
+""".replace("#", str(i))
+    return code(t + "return float4(raw + deep * step(.6, raw), rim, run, br);", ins, 4)
 
 
 def drop(e, code, noise, out):
@@ -120,6 +161,7 @@ def looks():
     tf.DST = "/Game/AnomalyHunter/Characters/Materials"
     grime = tf.material("M_AH_BloodGrime", filth, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.instance("MI_AH_BloodGrime", grime)
+    tf.instance("MI_AH_PlayerWounds", grime, Amount=0)          # nothing on it until something's been at you
     tf.DST = DST
     return L
 
