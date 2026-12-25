@@ -315,6 +315,19 @@ void AEnemy::DragAlong(float DeltaTime)
         if (!bUp) New.Z = Has.Z;
         Skel->SetPhysicsLinearVelocity(New, false, Bone);
     };
+    // All of it at once, or the parts that aren't being pulled hold back the parts that are
+    auto Haul = [this, Skel, DeltaTime](const FVector& Want, float Rate)
+    {
+        const FVector Short = (Want - Skel->GetPhysicsLinearVelocity(ChestBone)) * (1.f - FMath::Exp(-Rate * DeltaTime));
+        const FBodyInstance* Dug = DragPhase > 0.f ? Skel->GetBodyInstance(HandBone[DragSide]) : nullptr;
+        for (FBodyInstance* Part : Skel->Bodies)
+        {
+            if (Part && Part != Dug && Part->IsInstanceSimulatingPhysics())
+            {
+                Part->SetLinearVelocity(FVector(Short.X, Short.Y, 0.f), true);
+            }
+        }
+    };
     FHitResult Under;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(AEnemyDrag), false, this);
     if (!GetWorld()->LineTraceSingleByObjectType(Under, Chest + FVector(0.f, 0.f, 10.f), Chest - FVector(0.f, 0.f, 70.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
@@ -371,6 +384,7 @@ void AEnemy::DragAlong(float DeltaTime)
         // it squirms, like something on a hook
         const float Wave = FMath::Sin(Now * 5.5f + GetUniqueID());
         const FVector Side = FVector::CrossProduct(FVector::UpVector, Way) * Wave * 60.f;
+        Haul(Way * DragSpeed * 0.16f, 20.f);
         Lean(ChestBone, Way * DragSpeed * 0.16f + Side, 26.f);
         Lean(PelvisBone, Way * DragSpeed * 0.16f - Side, 26.f);
         Smear(Hips, Way);
@@ -406,8 +420,9 @@ void AEnemy::DragAlong(float DeltaTime)
         const float K = (DragPhase - Dig) / (1.f - Dig);
         const float Pull = DragSpeed * FMath::Sin(FMath::Clamp(K, 0.f, 1.f) * PI);
         Lean(HandBone[DragSide], ((DragPlant - Hand) * 14.f).GetClampedToMaxSize(300.f), 50.f, true);
-        Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 22.f), 42.f, High < 17.f && K < 0.5f);
-        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 36.f);
+        Haul(Way * Pull + Across * 10.f, 24.f);
+        Lean(ChestBone, Way * Pull + Across * 10.f + FVector(0.f, 0.f, 26.f), 16.f, High < 17.f && K < 0.5f);
+        Lean(PelvisBone, Way * Pull * 0.95f - Across * 14.f, 12.f);
         Smear(Hips, Way);
     }
     if (DragPhase >= 1.f)
