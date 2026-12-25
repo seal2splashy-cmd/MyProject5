@@ -57,8 +57,9 @@ def cloth(e, code, noise, out):
     v = dict(VC=e("VertexColor"), A=noise((.05, .05)), F=noise((.21, .21), (.3, .6)))
     out(code("""float3 c = lerp(float3(.082, .100, .102), float3(.120, .140, .138), A.a * .6 + F.g * .4); c *= lerp(.42, 1.12, smoothstep(.15, .8, VC.b));
 c = lerp(c, float3(.030, .023, .016), saturate(VC.g * (.45 + .8 * F.a) + smoothstep(.72, .95, A.r) * .18));
-float b = smoothstep(.45, .62, VC.r * (.55 + .7 * F.a)); return lerp(c, lerp(float3(.040, .0060, .0042), float3(.013, .0015, .0011), F.a), b);""", v), "BASE_COLOR")
-    out(code("return lerp(.93, .55, smoothstep(.45, .62, VC.r * (.55 + .7 * F.a)));", dict(VC=v["VC"], F=v["F"]), 1), "ROUGHNESS")
+float s = VC.r * (.62 + .30 * A.g) + (F.a - .5) * .42 * saturate(VC.r * 4.); c = lerp(c, c * float3(.62, .36, .30), smoothstep(.16, .50, s));     // soaked through at the edges, thick in the middle
+return lerp(c, lerp(float3(.052, .0078, .0052), float3(.018, .0021, .0015), smoothstep(.45, .85, s)), smoothstep(.34, .66, s) * .92);""", v), "BASE_COLOR")
+    out(code("return lerp(.93, .60, smoothstep(.40, .75, VC.r * (.55 + .7 * F.a)));", dict(VC=v["VC"], F=v["F"]), 1), "ROUGHNESS")
     out(code("return .25;", dict(VC=v["VC"]), 1), "SPECULAR")
     out(code("return smoothstep(-.1, .55, VC.b);", dict(VC=v["VC"]), 1), "AMBIENT_OCCLUSION")
     # woven, close up; it fades out before the threads get smaller than a pixel

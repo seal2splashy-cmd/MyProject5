@@ -290,8 +290,8 @@ def decal_master():
     # old blood: nearly black where it was deep, brown where it was thin, matt and cracked
     g.out(g.code("float a = saturate(A * 1.4 - .25 * N.a); return lerp(lerp(float3(.034, .011, .0065), float3(.0085, .0035, .0024), a), T.rgb * .22, Own) * (1. - Fresh) + Fresh * lerp(float3(.135, .0050, .0036), float3(.036, .0016, .0012), smoothstep(.15, .95, A));", dict(A=(t, "A"), T=(t, "RGB"), N=(n, "RGBA"), Own=own, Fresh=fresh), 3), "BASE_COLOR")
     g.out(g.code("float crack = smoothstep(.0, .06, abs(N.a - .5)) ; return saturate(A * Opacity * lerp(1., .55 + .45 * crack, smoothstep(.5, .9, A) * (1. - Own)) * smoothstep(-.1, .35, N.r + A * .5));", dict(A=(t, "A"), N=(n, "RGBA"), Opacity=g.num("Opacity", .95), Own=own), 1), "OPACITY")
-    g.out(g.code("return lerp(.18, .5, Fresh);", dict(Fresh=fresh), 1), "SPECULAR")
-    g.out(g.code("return lerp(lerp(.92, .55, saturate(A * 1.3 - N.a * .5)), lerp(.42, .09, smoothstep(.2, .8, A)), Fresh);", dict(A=(t, "A"), N=(n, "RGBA"), Fresh=fresh), 1), "ROUGHNESS")
+    g.out(g.code("return lerp(.18, lerp(.5, .28, saturate(Wet * 4. - .5)), Fresh);", dict(Fresh=fresh, Wet=g.num("Wet", .09)), 1), "SPECULAR")
+    g.out(g.code("return lerp(lerp(.92, .55, saturate(A * 1.3 - N.a * .5)), lerp(.55, Wet, smoothstep(.2, .8, A)), Fresh);", dict(A=(t, "A"), N=(n, "RGBA"), Fresh=fresh, Wet=g.num("Wet", .09)), 1), "ROUGHNESS")
     return g.done()
 
 
@@ -322,7 +322,7 @@ def looks():
         instance("MI_AH_Hosp_" + k, p, dict(Glow=gl, Paint=pa, Rough=ro), dict(Tint=ti), dict(Picture=tex(t)))
     for k in ("Pool", "Smear", "Spatter", "Drops"):
         instance("MI_AH_HospDecal_" + k, d, dict(OwnColour=0, Opacity=.95), None, dict(Picture=tex("T_AH_Blood_" + k)))
-        instance("MI_AH_HospDecal_Fresh" + k, d, dict(OwnColour=0, Opacity=1.15, Fresh=1), None, dict(Picture=tex("T_AH_Blood_" + k)))        # spilled just now
+        instance("MI_AH_HospDecal_Fresh" + k, d, dict(OwnColour=0, Opacity=1.15, Fresh=1, Wet=.12 if k == "Pool" else .38), None, dict(Picture=tex("T_AH_Blood_" + k)))        # spilled just now
     for k in ("BareFoot_L", "BareFoot_R"):
         instance("MI_AH_HospDecal_" + k, d, dict(OwnColour=1, Opacity=1.5), None, dict(Picture=tex("T_AH_" + k)))
     log("materials done")

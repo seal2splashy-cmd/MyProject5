@@ -12,22 +12,23 @@ SRC = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_saved_d
 DST = "/Game/AnomalyHunter/Characters/HuskSkin"
 MH = "/Game/AnomalyHunter/Characters/MetaHumans/Unpacked/"
 MAPS = {"T_Husk_BC_AH": ("Basecolor Baked VT", "T_Body_BC_VT"), "T_Husk_N_AH": ("Normal Baked VT", "T_Body_N_VT"), "T_Husk_SRMF_AH": ("SRMF Baked VT", "T_Body_SRMF_VT")}
-PALLOR = u.LinearColor(.90, 1.24, 1.55, 1.)
+HEAD = {"T_HuskHead_BC_AH": ("Basecolor Baked VT", "T_Head_LOD1_BC_VT"), "T_HuskHead_N_AH": ("Normal Baked VT", "T_Head_LOD1_N_VT")}
+PALLOR = u.LinearColor(.80, 1.04, 1.24, 1.)
 eal, mel = u.EditorAssetLibrary, u.MaterialEditingLibrary
 
-tex = {}
-for name, (param, like) in MAPS.items():
+tex, face, there = {}, {}, {p.split("/")[-1].split(".")[0]: p.split(".")[0] for p in eal.list_assets(MH + "AH_Husk", recursive=True)}
+for name, (param, like) in list(MAPS.items()) + list(HEAD.items()):
     t = u.AssetImportTask()
     for k, v in (("filename", os.path.join(SRC, name + ".png")), ("destination_path", DST), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
         t.set_editor_property(k, v)
     u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
-    a, o = u.load_asset(DST + "/" + name), u.load_asset(MH + "AH_Husk/Body/Baked/" + like)
+    a, o = u.load_asset(DST + "/" + name), u.load_asset(there[like])
     for k in ("compression_settings", "lod_group", "mip_gen_settings", "virtual_texture_streaming", "srgb"):
         a.set_editor_property(k, o.get_editor_property(k))
     if "_N_" in name:
         a.set_editor_property("flip_green_channel", False)
     eal.save_loaded_asset(a)
-    tex[param] = a
+    (tex if name in MAPS else face)[param] = a
 
 for who in ("AH_Husk", "AH_RogueOperator"):
     body = u.load_asset(MH + who + "/Body/Materials/MI_Body_Baked_VT")
@@ -36,6 +37,7 @@ for who in ("AH_Husk", "AH_RogueOperator"):
     for p in eal.list_assets(MH + who, recursive=True):
         if "MI_Face_Skin_Baked" in p:
             skins.append(u.load_asset(p.split(".")[0]))
+            done += [mel.set_material_instance_texture_parameter_value(skins[-1], k, a) for k, a in face.items()]
     for m in skins:
         done.append(mel.set_material_instance_vector_parameter_value(m, "Basecolor Global Multiply Post-Bake", PALLOR))
         mel.update_material_instance(m)

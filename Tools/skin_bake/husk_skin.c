@@ -23,8 +23,11 @@ static void mx(float*c,float a,float r,float g,float b){a=cl(a);c[0]=mixf(c[0],r
 /* pos,nrm cm; col linear in/out; height mm out; rough out (add) */
 void husk(long n,const float*P,const float*N,float*C,float*H,float*R,int ns,const float*S){
   for(long i=0;i<n;i++){const float*p=P+3*i,*m=N+3*i;float*c=C+3*i;float h=0,r=0;
-    float keep=ss(141.5f,131.f,p[2]);                       /* nothing at the neck: it has to meet the head */
-    float ax=fabsf(p[0]);
+    const float keep=1.f;float ax=fabsf(p[0]);
+    if(p[2]>143.f){                                          /* the face: eyes gone back into the skull, hollow cheeks */
+      float a=ax-3.17f,b=p[1]-9.5f,d=p[2]-160.9f;float e=sqrtf(a*a+b*b+d*d*1.35f)+1.3f*(fbm(p,.7f,3,171)-.5f);
+      mx(c,ss(3.7f,1.7f,e)*.72f,c[0]*.36f,c[1]*.25f,c[2]*.36f);
+      a=ax-5.3f;b=p[1]-7.6f;d=p[2]-155.4f;mx(c,expf(-(a*a+b*b+d*d)/6.5f)*.45f,c[0]*.58f,c[1]*.52f,c[2]*.56f);}
     float w[3]={p[0]+2.6f*(fbm(p,.16f,3,3)-.5f)*2,p[1]+2.6f*(fbm(p,.16f,3,13)-.5f)*2,p[2]+2.6f*(fbm(p,.16f,3,23)-.5f)*2};
     float big=fbm(p,.055f,3,41),mid=fbm(p,.21f,4,51),fine=fbm(p,2.1f,4,61),grain=fbm(p,9.f,2,71);
     /* mottling: a loose lace of colour under a thin skin */
@@ -41,6 +44,9 @@ void husk(long n,const float*P,const float*N,float*C,float*H,float*R,int ns,cons
     float n1=net(w,6.4f,1.f,7),n2=net(w,3.1f,1.f,9);
     float wd=.10f+.10f*fbm(p,.3f,2,95);
     float v1=expf(-powf(n1/(wd*1.5f),2)),v2=expf(-powf(n2/(wd*.8f),2))*ss(2.6f,.3f,n1)*.75f;float halo=expf(-powf(n1/.62f,2))*.30f;
+    float up=ss(141.f,147.f,p[2]);if(up>0){                  /* finer on the head: the temples, the scalp, the sides of the neck */
+      float a=ax-6.6f,b=p[1]-3.5f,d=p[2]-164.f;float n3=net(w,2.5f,1.f,17);float th=fmaxf(expf(-(a*a+b*b+d*d)/26.f),fmaxf(ss(.50f,.66f,fbm(p,.16f,3,181)),ss(150.f,146.f,p[2])*.8f));
+      v2=fmaxf(v2,expf(-powf(n3/.085f,2))*th*up*.9f);wh=fmaxf(wh,up*th);wh*=1-.8f*up*ss(5.f,2.5f,sqrtf(p[0]*p[0]+(p[1]-11.f)*(p[1]-11.f)*.5f+(p[2]-154.f)*(p[2]-154.f)));}
     float v=fmaxf(v1,v2)*wh*keep;mx(c,halo*wh*keep,c[0]*.62f,c[1]*.66f,c[2]*.86f);mx(c,v*.72f,.038f,.030f,.042f);
     h+=.34f*fmaxf(expf(-powf(n1/(wd*2.4f),2)),.6f*expf(-powf(n2/(wd*1.5f),2))*ss(2.6f,.3f,n1))*wh*keep;
     /* bruises */
@@ -62,3 +68,10 @@ void husk(long n,const float*P,const float*N,float*C,float*H,float*R,int ns,cons
     /* pores and dead flakes */
     float g=1+(.20f*(grain-.5f)+.16f*(fine-.5f))*keep;c[0]*=g;c[1]*=g;c[2]*=g;h+=(.05f*(fine-.5f)+.03f*(grain-.5f))*keep;
     H[i]=h;R[i]=r+.05f*(fine-.5f)*keep;}}
+/* triangles in UV space -> place and normal per texel */
+void raster(int R,int n,const float*uv,const float*P,const float*N,float*OP,float*ON){
+  for(int t=0;t<n;t++){float x[3],y[3];for(int k=0;k<3;k++){x[k]=uv[6*t+2*k]*R-.5f;y[k]=(1-uv[6*t+2*k+1])*R-.5f;}
+    float d=(x[1]-x[0])*(y[2]-y[0])-(x[2]-x[0])*(y[1]-y[0]);if(fabsf(d)<1e-9f)continue;
+    int x0=fmaxf(0,floorf(fminf(x[0],fminf(x[1],x[2])))),x1=fminf(R-1,ceilf(fmaxf(x[0],fmaxf(x[1],x[2])))),y0=fmaxf(0,floorf(fminf(y[0],fminf(y[1],y[2])))),y1=fminf(R-1,ceilf(fmaxf(y[0],fmaxf(y[1],y[2]))));
+    for(int j=y0;j<=y1;j++)for(int i=x0;i<=x1;i++){float b=((i-x[0])*(y[2]-y[0])-(x[2]-x[0])*(j-y[0]))/d,c=((x[1]-x[0])*(j-y[0])-(i-x[0])*(y[1]-y[0]))/d,a=1-b-c;
+      if(a<-.02f||b<-.02f||c<-.02f)continue;long o=3L*(j*(long)R+i);for(int k=0;k<3;k++){OP[o+k]=a*P[9*t+k]+b*P[9*t+3+k]+c*P[9*t+6+k];ON[o+k]=a*N[9*t+k]+b*N[9*t+3+k]+c*N[9*t+6+k];}}}}
