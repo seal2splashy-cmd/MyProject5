@@ -103,6 +103,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Grapple|Slam")
 	float WatchPitch = -42.f;
 
+	/** ...and how far you bend down with it (cm). */
+	UPROPERTY(EditAnywhere, Category="Grapple|Slam")
+	float SlamStoopCm = 45.f;
+
 	/** Hand + forearm (kg): 2.5% of 80 kg, plus the upper arm that has to move with it. */
 	UPROPERTY(EditAnywhere, Category = "Grapple|Strength")
 	float ArmMassKg = 4.f;

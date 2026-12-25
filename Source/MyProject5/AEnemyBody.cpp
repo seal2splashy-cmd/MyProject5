@@ -368,6 +368,7 @@ bool AEnemy::StartBodyPhysics()
         Skel->bBlendPhysics = true;
         Skel->SetAllPhysicsLinearVelocity(Momentum);
         bBodyPhysics = true;
+        BodyPhysicsSince = static_cast<float>(GetWorld()->GetTimeSeconds());
 
         // flesh damps itself: joints don't swing on like a string puppet's
         for (FBodyInstance* Part : Skel->Bodies)
@@ -734,7 +735,7 @@ void AEnemy::OnBodyHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimit
 void AEnemy::TakeSlam(const FHitResult& Hit, float Into, EAHHitZone Zone, FName Bone)
 {
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
-    if (Now - LastSlamTime < 0.16f || Into < SlamMinSpeed)
+    if (Now - LastSlamTime < 0.16f || Into < SlamMinSpeed || Now - BodyPhysicsSince < 0.25f)
     {
         return;
     }

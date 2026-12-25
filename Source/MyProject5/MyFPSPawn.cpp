@@ -1316,6 +1316,17 @@ void AMyFPSPawn::Tick(float DeltaTime)
             CamLoc.Z += BodyDipZ;
         }
 
+        // Bending down into something (driving a body into the floor): fast down, slower up
+        {
+            StoopLeft -= DeltaTime;
+            const float Want = StoopLeft > 0.f ? StoopWanted : 0.f;
+            StoopNow = FMath::FInterpTo(StoopNow, Want, DeltaTime, Want > StoopNow ? 10.f : 4.5f);
+            if (StoopNow > 0.1f)
+            {
+                CamLoc += HeadClearance(FVector(StoopNow * 0.4f, 0.f, 0.f)) - FVector(0.f, 0.f, FMath::Min(StoopNow, CameraBaseZ + 45.f));
+            }
+        }
+
         // Out of breath: the head rises and falls with each breath
         {
             const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);

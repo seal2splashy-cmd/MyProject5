@@ -501,6 +501,7 @@ protected:
     float LastSlamTime = -1000.f;
     float LastBowlTime = -1000.f;
     FName HeadBone, ChestBone, PelvisBone, HandBone[2];
+    float BodyPhysicsSince = -100.f;     // going limp jolts every joint: no slam counts for a moment after
     FVector PeakVel[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };      // the same, a frame or two ago
     FVector TrackedVel[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };   // head, chest, hips
 

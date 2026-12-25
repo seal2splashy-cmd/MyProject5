@@ -236,7 +236,8 @@ void UGrappleComponent::Slam()
 	SlamUntil = Now + SlamSeconds;
 	if (SlamDir.Z < -0.5f)
 	{
-		WatchUntil = Now + 0.6f;     // you look where you're putting it
+		WatchUntil = Now + 0.6f;     // you look where you're putting it...
+		Pawn->Stoop(SlamStoopCm, SlamSeconds + 0.12f);   // ...and go down with it: an arm alone doesn't reach the floor
 	}
 	Pawn->SpendStamina(SlamStamina);
 	// your weight goes with it: a step in, hips and shoulders first
@@ -614,8 +615,9 @@ void UGrappleComponent::TickHolding(float Dt)
 	Handle->SetTargetLocation(HandPos);
 	Enemy->SetHolderHand(HandPos - Xf.GetUnitAxis(EAxis::X) * 14.f, Grab.Zone == EAHHitZone::Neck || Grab.Zone == EAHHitZone::Head || Grab.Zone == EAHHitZone::Torso);
 
-	// A downward slam that has run out of arm: let it go into the floor
-	if (bSlam && SlamDir.Z < -0.5f && HandVel.Z < -260.f && FVector::Dist(HandPos, From) > ArmReach * 0.93f)
+	// Driven into the floor: let go at the bottom (or when the push has run out)
+	const float AboveFloor = static_cast<float>(HandPos.Z - (Pawn->GetActorLocation().Z - 88.f));
+	if (bSlam && SlamDir.Z < -0.5f && HandVel.Z < -200.f && (AboveFloor < 42.f || Now > SlamUntil - 0.03f))
 	{
 		EndHold(true, false);
 		return;

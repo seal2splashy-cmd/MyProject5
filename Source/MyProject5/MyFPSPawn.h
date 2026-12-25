@@ -73,6 +73,8 @@ public:
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
     void AddBodyDip(float CmPerSec) { BodyDipVel += CmPerSec; }
+    /** Bend at the waist: head and shoulders go this far down (cm) and a bit forward for this long, then come back up. */
+    void Stoop(float Cm, float Seconds) { StoopWanted = FMath::Clamp(Cm, 0.f, 60.f); StoopLeft = Seconds; }
     /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */
     void AddArmKick(const FVector& Loc, const FVector& Rot) { SwayLocVel += Loc; SwayRotVel += Rot; }
     void SpendStamina(float Amount);
@@ -623,6 +625,7 @@ private:
 
     float HeadBobTimer = 0.f;
     float BobAmount = 0.f;
+    float StoopWanted = 0.f, StoopLeft = 0.f, StoopNow = 0.f;
 
     // ---- Head on a neck: the eyes sit in front of and above the neck joint, so looking up/down swings them on a
     // small arc (forward and down to look at your feet) and turning moves them round instead of spinning in place.
