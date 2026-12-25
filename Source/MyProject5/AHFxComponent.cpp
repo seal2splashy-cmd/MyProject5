@@ -235,11 +235,15 @@ void UAHFxComponent::Jet(const UObject* Of, int32 Which, const FVector& Loc, con
 		FBead B;
 		// what left a moment ago is already on its way
 		const float Gone = Dt * (1.f - T);
-		B.V = Vel * FMath::FRandRange(0.94f, 1.05f) + FMath::VRand() * Vel.Size() * 0.035f;
+		// (it wavers, but one bit of it goes nearly the same way as the one before)
+		const float When = static_cast<float>(GetWorld()->GetTimeSeconds()) - Gone + 13.f * Which;
+		const FVector Waver(FMath::PerlinNoise1D(When * 9.f), FMath::PerlinNoise1D(When * 9.f + 31.f), FMath::PerlinNoise1D(When * 9.f + 77.f));
+		B.V = Vel * (1.f + 0.07f * FMath::PerlinNoise1D(When * 13.f + 50.f)) + Waver * (Vel.Size() * 0.05f);
 		B.P = FMath::Lerp(From, Loc, static_cast<double>(T)) + B.V * Gone;
 		B.R = Radius * FMath::FRandRange(0.8f, 1.2f);
 		B.Age = Gone;
 		B.bFirst = bFresh && i == 0;
+		B.bThin = (S->Count++ % 3) == 2 || FMath::FRand() < 0.2f;
 		S->Beads.Add(B);
 	}
 	S->Since = 0.f;
@@ -257,7 +261,7 @@ void UAHFxComponent::Feed(const FVector& Above, float Area)
 	for (FPool& P : Fed)
 	{
 		const float Reach = FMath::Sqrt(P.Area / UE_PI);
-		if (P.Decal.IsValid() && FMath::Abs(P.At.Z - Hit.ImpactPoint.Z) < 12. && FVector::Dist2D(P.At, Hit.ImpactPoint) < FMath::Max(16.f, Reach * 0.85f))
+		if (P.Decal.IsValid() && FMath::Abs(P.At.Z - Hit.ImpactPoint.Z) < 12. && FVector::Dist2D(P.At, Hit.ImpactPoint) < 22.f + Reach)
 		{
 			Best = &P;
 			break;
@@ -295,7 +299,7 @@ void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector&
 			const FVector From = Stump ? Stump->GetVessel(i) : Loc;
 			// each one points its own way a little, and it wanders
 			const FVector Way = (Dir + FVector(FMath::PerlinNoise1D(Since * 0.7f + 11.f * i), FMath::PerlinNoise1D(Since * 0.6f + 31.f + 7.f * i), 0.25f + FMath::PerlinNoise1D(Since * 0.8f + 57.f)) * 0.30).GetSafeNormal();
-			Jet(Of, i, From, Way * (FMath::Lerp(60.f, 380.f, FMath::Sqrt(Press)) * FMath::Sqrt(Push) * (i == 0 ? 1.f : 0.7f)), FMath::Lerp(0.07f, 0.21f, Press) * Big * (0.6f + 0.4f * Push));
+			Jet(Of, i, From, Way * (FMath::Lerp(60.f, 380.f, FMath::Sqrt(Press)) * FMath::Sqrt(Push) * (i == 0 ? 1.f : 0.7f)), FMath::Lerp(0.10f, 0.30f, Press) * Big * (0.6f + 0.4f * Push));
 		}
 	}
 	// the rest of it just wells up and runs
@@ -307,7 +311,7 @@ void UAHFxComponent::Bleed(const UObject* Of, const FVector& Loc, const FVector&
 	}
 	if (Since > 0.7f)
 	{
-		Feed(Loc + FVector(0.f, 0.f, 6.f), DeltaTime * (620.f * Press + 6.f * FMath::Exp(-Since / 30.f)) * Big * Big);
+		Feed(Loc + FVector(0.f, 0.f, 6.f), DeltaTime * (760.f * Press + 6.f * FMath::Exp(-Since / 30.f)) * Big * Big);
 	}
 	FedSoFar += DeltaTime;
 }
@@ -358,9 +362,8 @@ void UAHFxComponent::TickStreams(float Dt)
 				continue;
 			}
 			// It gets thinner as it's drawn out, then it necks into beads, and those are what lands
-			const float Break = FMath::Clamp((B.Age - 0.16f) / 0.30f, 0.f, 1.f);
-			const float Wave = FMath::Sin(static_cast<float>(i) * 2.4f + B.R * 90.f);
-			const float R = B.R * FMath::Max(0.f, 1.f - 0.35f * Break + 0.95f * Break * Wave);
+			const float Break = FMath::Clamp((B.Age - 0.10f) / 0.22f, 0.f, 1.f);
+			const float R = B.R * FMath::Max(0.f, 1.f - 0.30f * Break + (B.bThin ? -1.f : 0.9f) * Break);
 			const FVector Way = B.V.GetSafeNormal(UE_SMALL_NUMBER, FVector::DownVector);
 			const FVector U = FVector::CrossProduct(Way, FMath::Abs(Way.Z) < 0.9 ? FVector::UpVector : FVector::ForwardVector).GetSafeNormal(), W = FVector::CrossProduct(Way, U);
 			const int32 Ring = V.Num();

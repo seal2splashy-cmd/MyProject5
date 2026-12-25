@@ -11,7 +11,7 @@
 
 namespace
 {
-    constexpr int32 GutPoints = 30, GutSides = 9;
+    constexpr int32 GutPoints = 46, GutSides = 10;
     constexpr float GutStep = 1.f / 90.f;
 }
 
@@ -51,16 +51,16 @@ UAHGutsComponent* UAHGutsComponent::Spill(USkeletalMeshComponent* InBody, UAHFle
     {
         FLoop& L = G->Loops.AddDefaulted_GetRef();
         L.Seed = FMath::FRandRange(0.f, 40.f);
-        L.Most = FMath::FRandRange(46.f, 105.f);
-        L.Out = FMath::FRandRange(5.f, 11.f);
-        L.Thick = FMath::FRandRange(1.10f, 1.45f);
+        L.Most = FMath::FRandRange(70.f, 125.f);
+        L.Out = FMath::FRandRange(12.f, 20.f);
+        L.Thick = FMath::FRandRange(1.15f, 1.45f);
         L.Apart = (Num == 1 ? 0.f : (i / (Num - 1.f) * 2.f - 1.f)) * FMath::Max(HalfLength * 0.45f, 1.f);
         L.Points.SetNum(GutPoints);
         for (int32 k = 0; k < GutPoints; ++k)
         {
             const float T = static_cast<float>(k) / (GutPoints - 1);
             FPoint& P = L.Points[k];
-            P.P = Start + Along * (L.Apart + (T - 0.5f) * 1.6f) + Out * (L.Out * 0.45f * FMath::Sin(T * UE_PI)) + FMath::VRand() * 0.1f;
+            P.P = Start + Along * (L.Apart + (T - 0.5f) * 1.6f) + Out * (L.Out * 0.45f * FMath::Sin(T * UE_PI)) + (Along * FMath::Sin(T * 21.f + L.Seed) + FMath::VRand() * 0.4f) * (0.9f * FMath::Sin(T * UE_PI));
             P.Was = P.P - Out * (70.f * GutStep * FMath::Sin(T * UE_PI));
         }
     }
@@ -82,7 +82,9 @@ void UAHGutsComponent::Step(float H)
     // the body itself, roughly: it slides off it, not into it
     struct FBall { FVector A, B; float R; };
     auto At = [Skel](const TCHAR* Bone) { return Skel->GetSocketLocation(Bone); };
-    const FBall Balls[] = { { At(TEXT("pelvis")), At(TEXT("spine_03")), 10.5f }, { At(TEXT("thigh_l")), At(TEXT("calf_l")), 8.f }, { At(TEXT("thigh_r")), At(TEXT("calf_r")), 8.f } };
+    const FVector Low = At(TEXT("pelvis")), High = At(TEXT("spine_03"));
+    const float Belly = FMath::Clamp(static_cast<float>(FVector::Dist(Mouth, FMath::ClosestPointOnSegment(Mouth, Low, High))) + 0.5f, 9.f, 17.f);
+    const FBall Balls[] = { { Low, High, Belly }, { At(TEXT("thigh_l")), At(TEXT("calf_l")), 8.f }, { At(TEXT("thigh_r")), At(TEXT("calf_r")), 8.f } };
     FCollisionQueryParams Params(SCENE_QUERY_STAT(Guts), false, GetOwner());
     const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
     for (FLoop& L : Loops)
@@ -90,7 +92,7 @@ void UAHGutsComponent::Step(float H)
         const FVector Ends[2] = { Mouth + Along * (L.Apart - 0.8f) - Out * 0.8, Mouth + Along * (L.Apart + 0.8f) - Out * 0.8 };
         // how hard it's being pulled at: more of it follows
         const double Taut = (FVector::Dist(L.Points[0].P, L.Points[3].P) + FVector::Dist(L.Points[GutPoints - 1].P, L.Points[GutPoints - 4].P)) / (6. * L.Out / (GutPoints - 1));
-        const float Slip = Age < 2.4f ? FMath::Lerp(20.f, 5.f, Age / 2.4f) : 0.6f;
+        const float Slip = Age < 2.8f ? FMath::Lerp(44.f, 6.f, Age / 2.8f) : 0.6f;
         L.Out = FMath::Min(L.Most, L.Out + H * (Slip + 70.f * static_cast<float>(FMath::Max(0., Taut - 1.04))));
         const double Rest = L.Out / (GutPoints - 1);
         for (int32 k = 1; k < GutPoints - 1; ++k)
@@ -100,7 +102,7 @@ void UAHGutsComponent::Step(float H)
             P.Was = P.P;
             P.P += V.GetClampedToMaxSize(12.) + FVector(0., 0., -980. * H * H);
         }
-        for (int32 Pass = 0; Pass < 9; ++Pass)
+        for (int32 Pass = 0; Pass < 12; ++Pass)
         {
             L.Points[0].P = Ends[0];
             L.Points[GutPoints - 1].P = Ends[1];
@@ -115,23 +117,32 @@ void UAHGutsComponent::Step(float H)
                 B -= Fix;
             }
             // it doesn't fold sharper than it's thick
-            for (int32 k = 0; k + 3 < GutPoints; ++k)
+            for (const int32 Span : { 2, 4 })
             {
-                FVector& A = L.Points[k].P;
-                FVector& B = L.Points[k + 3].P;
-                const FVector D = B - A;
-                const double Long = FMath::Max(D.Size(), 1.e-3), Least = FMath::Min(L.Thick * 1.7, Rest * 2.4);
-                if (Long < Least)
+                const double Least = Rest * (Span == 2 ? 1.80 : 2.75);
+                for (int32 k = 0; k + Span < GutPoints; ++k)
                 {
-                    const FVector Fix = D * ((Long - Least) / Long * 0.3);
-                    A += Fix;
-                    B -= Fix;
+                    FVector& A = L.Points[k].P;
+                    FVector& B = L.Points[k + Span].P;
+                    const FVector D = B - A;
+                    const double Long = FMath::Max(D.Size(), 1.e-3);
+                    if (Long < Least)
+                    {
+                        const FVector Fix = D * ((Long - Least) / Long * 0.35);
+                        A += Fix;
+                        B -= Fix;
+                    }
                 }
             }
         }
+        // It's gathered along one side on a sheet that's fixed inside: however much of it there is, it can only get so far, so it comes out in coils
+        const double Sheet = 5. + 0.17 * L.Out;
         for (int32 k = 2; k < GutPoints - 2; ++k)
         {
             FPoint& P = L.Points[k];
+            const FVector Off = P.P - Mouth;
+            const double Reach = Sheet * (0.62 + 0.38 * FMath::Sin(k * 0.9 + L.Seed)) + 2., Far0 = Off.Size();
+            if (Far0 > Reach) P.P -= Off * ((Far0 - Reach) / Far0 * 0.5);
             for (const FBall& Ball : Balls)
             {
                 const FVector On = FMath::ClosestPointOnSegment(P.P, Ball.A, Ball.B), D = P.P - On;
@@ -140,6 +151,29 @@ void UAHGutsComponent::Step(float H)
                 {
                     P.P = On + D * (Need / Far);
                     P.Was = FMath::Lerp(P.Was, P.P, 0.35);
+                }
+            }
+        }
+    }
+    // and it lies against itself, not in itself
+    for (int32 a = 0; a < Loops.Num(); ++a)
+    {
+        for (int32 b = a; b < Loops.Num(); ++b)
+        {
+            const double Need = (Loops[a].Thick + Loops[b].Thick) * 0.94;
+            for (int32 i = 2; i < GutPoints - 2; ++i)
+            {
+                FVector& P = Loops[a].Points[i].P;
+                for (int32 j = a == b ? i + 3 : 2; j < GutPoints - 2; ++j)
+                {
+                    FVector& Q = Loops[b].Points[j].P;
+                    const FVector D = Q - P;
+                    const double Sq = D.SizeSquared();
+                    if (Sq >= Need * Need || Sq < 1.e-6) continue;
+                    const double Far = FMath::Sqrt(Sq);
+                    const FVector Fix = D * ((Need - Far) / Far * 0.4);
+                    P -= Fix;
+                    Q += Fix;
                 }
             }
         }
@@ -182,19 +216,30 @@ void UAHGutsComponent::Draw()
         const int32 First = V.Num();
         FVector U = FVector::UpVector;
         double Far = 0.;
-        const FVector Last = L.Points[GutPoints - 1].P;
-        for (int32 k = 0; k < GutPoints; ++k)
+        // smoothly from point to point
+        constexpr int32 Rings = (GutPoints - 1) * 2 + 1;
+        TArray<FVector> Path;
+        Path.Reserve(Rings);
+        for (int32 r = 0; r < Rings; ++r)
         {
-            const FVector P = L.Points[k].P;
+            const int32 k = r / 2;
+            const FVector& A = L.Points[k].P;
+            if (!(r & 1)) { Path.Add(A); continue; }
+            const FVector& B = L.Points[k + 1].P;
+            Path.Add((A + B) * 0.5625 - (L.Points[FMath::Max(k - 1, 0)].P + L.Points[FMath::Min(k + 2, GutPoints - 1)].P) * 0.0625);
+        }
+        for (int32 k = 0; k < Rings; ++k)
+        {
+            const FVector P = Path[k];
             if (P.Z < Lowest.Z) Lowest = P;
-            const FVector Way = (L.Points[FMath::Min(k + 1, GutPoints - 1)].P - L.Points[FMath::Max(k - 1, 0)].P).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+            const FVector Way = (Path[FMath::Min(k + 1, Rings - 1)] - Path[FMath::Max(k - 1, 0)]).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
             U = FVector::VectorPlaneProject(U, Way).GetSafeNormal(UE_SMALL_NUMBER, FVector::CrossProduct(Way, FVector::RightVector).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector));
             const FVector W = FVector::CrossProduct(Way, U);
-            if (k > 0) Far += FVector::Dist(P, L.Points[k - 1].P);
+            if (k > 0) Far += FVector::Dist(P, Path[k - 1]);
             // drawn in and blown up along its length, and it moves, slowly, for a while
             const float T = static_cast<float>(Far) * 0.42f + L.Seed;
             const float Alive = FMath::Exp(-Age / 14.f);
-            const float R = L.Thick * (1.f + 0.17f * FMath::PerlinNoise1D(T * 1.4f) + 0.13f * FMath::Sin(T * 2.6f + Age * 0.9f * Alive) * (0.5f + 0.5f * Alive)) * (k == 0 || k == GutPoints - 1 ? 0.7f : 1.f);
+            const float R = L.Thick * (1.f + 0.17f * FMath::PerlinNoise1D(T * 1.4f) + 0.13f * FMath::Sin(T * 2.6f + Age * 0.9f * Alive) * (0.5f + 0.5f * Alive)) * (k == 0 || k == Rings - 1 ? 0.7f : 1.f);
             for (int32 s = 0; s <= GutSides; ++s)
             {
                 const float A = 2.f * UE_PI * s / GutSides;
@@ -204,15 +249,15 @@ void UAHGutsComponent::Draw()
                 if (!bMade)
                 {
                     UV0.Add(FVector2D(FMath::Cos(A) * 1.3f, FMath::Sin(A) * 1.3f));
-                    UV1.Add(FVector2D(k * 1.6f, 4.));
+                    UV1.Add(FVector2D(k * 1.0f, 4.));
                     UV2.Add(FVector2D(FMath::FloorToFloat(L.Seed), 0.));
-                    C.Add(FLinearColor(0.42f + 0.35f * FMath::PerlinNoise1D(T * 0.8f + 9.f), 0.f, 0.5f, 1.f));
+                    C.Add(FLinearColor(0.26f + 0.36f * FMath::PerlinNoise1D(T * 0.8f + 9.f), 0.f, 0.5f, 1.f));
                 }
             }
         }
         if (!bMade)
         {
-            for (int32 k = 0; k + 1 < GutPoints; ++k)
+            for (int32 k = 0; k + 1 < Rings; ++k)
             {
                 for (int32 s = 0; s < GutSides; ++s)
                 {

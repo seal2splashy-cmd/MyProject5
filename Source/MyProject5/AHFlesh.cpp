@@ -457,82 +457,175 @@ FMatrix44f FAHPose::Of(const FAHFlesh::FVert& V)
     return Sum;
 }
 
-void FAHFlesh::Hang(EAHRegion Region, const FVector& Where, float Radius, const TArray<FVector>& Modelled, TArray<FVert>& Out) const
+void FAHPose::Put(const FAHFlesh::FPins& Pins, const TArray<FVector>& N, TArray<FVector>& OutP, TArray<FVector>& OutN)
 {
-    TArray<int32> Near;
-    const FVector3f W(Where);
-    for (float R = Radius; Near.Num() < 40 && R < 200.f; R *= 1.6f)
+    // the skin that's needed, once
+    TArray<FMatrix44f> M;
+    TArray<FVector3f> S;
+    M.SetNumUninitialized(Pins.Skin.Num());
+    S.SetNumUninitialized(Pins.Skin.Num());
+    for (int32 j = 0; j < Pins.Skin.Num(); ++j)
     {
-        Near.Reset();
-        for (const int32 i : Mine[static_cast<int32>(Region)])
-        {
-            if ((Verts[i].P - W).SizeSquared() < R * R) Near.Add(i);
-        }
+        const FAHFlesh::FVert& V = Flesh->Verts[Pins.Skin[j]];
+        M[j] = Of(V);
+        S[j] = FVector3f(M[j].TransformPosition(V.P));
     }
-    Out.SetNum(Modelled.Num());
-    TArray<float> Deep;
-    Deep.SetNum(Modelled.Num());
-    TMap<int16, float> All;
-    for (int32 i = 0; i < Modelled.Num(); ++i)
+    const FMatrix44f Middle = Of(Pins.Middle);
+    OutP.SetNumUninitialized(Pins.All.Num());
+    OutN.SetNumUninitialized(Pins.All.Num());
+    for (int32 i = 0; i < Pins.All.Num(); ++i)
     {
-        const FVector3f P(Modelled[i]);
-        float Least = 1.e9f;
-        int32 Best = Near.Num() > 0 ? Near[0] : 0;
-        for (const int32 n : Near)
-        {
-            const float D = (Verts[n].P - P).SizeSquared();
-            if (D < Least)
-            {
-                Least = D;
-                Best = n;
-            }
-        }
-        Out[i] = Verts[Best];
-        Out[i].P = P;
-        Deep[i] = FMath::Sqrt(Least);
-        for (int32 k = 0; k < 6; ++k) if (Out[i].W[k] > 0.f) All.FindOrAdd(Out[i].B[k]) += Out[i].W[k];
-    }
-    // what's well inside goes with all of the skin round it, not just with the nearest bit: otherwise it creases down the middle
-    All.ValueSort([](float A, float B) { return A > B; });
-    int16 CoreB[3] = { 0, 0, 0 };
-    float CoreW[3] = { 0.f, 0.f, 0.f };
-    int32 Num = 0;
-    float Sum = 0.f;
-    for (const TPair<int16, float>& One : All)
-    {
-        if (Num >= 3) break;
-        CoreB[Num] = One.Key;
-        CoreW[Num++] = One.Value;
-        Sum += One.Value;
-    }
-    for (int32 i = 0; i < Out.Num() && Sum > 0.f; ++i)
-    {
-        const float K = FleshEase(0.8f, 4.f, Deep[i]);
-        if (K <= 0.f) continue;
-        FVert& V = Out[i];
-        for (int32 k = 0; k < 6; ++k) V.W[k] = k < 3 ? V.W[k] * (1.f - K) : 0.f;       // three of its own, and three of everybody's
-        const float Left = V.W[0] + V.W[1] + V.W[2];
+        const FAHFlesh::FPins::FPin& One = Pins.All[i];
+        const FVector3f Way(N[i]);
+        FVector3f P = FVector3f::ZeroVector, Turned = FVector3f::ZeroVector;
         for (int32 k = 0; k < 3; ++k)
         {
-            V.W[k] *= (1.f - K) / FMath::Max(Left, 1.e-4f);
-            V.B[3 + k] = CoreB[k];
-            V.W[3 + k] = K * CoreW[k] / Sum;
+            if (One.B[k] <= 0.f) continue;
+            const FMatrix44f& T = M[One.V[k]];
+            P += (S[One.V[k]] + FVector3f(T.TransformVector(One.Off))) * One.B[k];
+            Turned += FVector3f(T.TransformVector(Way)) * One.B[k];
         }
-        for (int32 a = 0; a < 6; ++a)       // the most first: the zeros end the list
+        if (One.Core > 0.f)
         {
-            for (int32 b = a; b > 0 && V.W[b] > V.W[b - 1]; --b) { Swap(V.W[b], V.W[b - 1]); Swap(V.B[b], V.B[b - 1]); }
+            P = FMath::Lerp(P, FVector3f(Middle.TransformPosition(One.P)), One.Core);
+            Turned = FMath::Lerp(Turned, FVector3f(Middle.TransformVector(Way)), One.Core);
+        }
+        OutP[i] = FVector(P);
+        OutN[i] = FVector(Turned).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+    }
+}
+
+void FAHFlesh::Pin(EAHRegion Region, const FVector& Where, float Radius, const TArray<FVector>& Roots, const TArray<FVector>& P, FPins& Out) const
+{
+    Out = FPins();
+    const TArray<FTri>& From = Tris[static_cast<int32>(Region)];
+    TArray<int32> Near;
+    const FVector3f W(Where);
+    for (float R = Radius; Near.Num() < 60 && R < 200.f; R *= 1.6f)
+    {
+        Near.Reset();
+        for (int32 i = 0; i < From.Num(); ++i)
+        {
+            if (((From[i].A + From[i].B + From[i].C) / 3.f - W).SizeSquared() < R * R) Near.Add(i);
         }
     }
+    // Corners, by where they are: the same place on either side of a seam in the texture is two vertices
+    struct FCorner { FVector3f P; TArray<int32> In; };
+    TArray<FCorner> Corners;
+    TMap<FIntVector, int32> At;
+    for (const int32 t : Near)
+    {
+        for (const FVector3f& C : { From[t].A, From[t].B, From[t].C })
+        {
+            const FIntVector Key(FMath::RoundToInt32(C.X * 100.f), FMath::RoundToInt32(C.Y * 100.f), FMath::RoundToInt32(C.Z * 100.f));
+            int32* Has = At.Find(Key);
+            if (!Has)
+            {
+                Has = &At.Add(Key, Corners.Num());
+                Corners.AddDefaulted_GetRef().P = C;
+            }
+            Corners[*Has].In.AddUnique(t);
+        }
+    }
+    TMap<int32, int32> Mine2;
+    auto Use = [&](int32 V)
+    {
+        if (const int32* Has = Mine2.Find(V)) return *Has;
+        const int32 New = Out.Skin.Add(V);
+        Mine2.Add(V, New);
+        return New;
+    };
+    TMap<int16, float> Bones;
+    Out.All.SetNum(P.Num());
+    for (int32 i = 0; i < P.Num(); ++i)
+    {
+        FPins::FPin& One = Out.All[i];
+        One.P = FVector3f(P[i]);
+        One.Off = FVector3f::ZeroVector;
+        One.Core = 0.f;
+        for (int32 k = 0; k < 3; ++k) { One.V[k] = 0; One.B[k] = 0.f; }
+        if (i > 0 && Roots[i] == Roots[i - 1])          // (all of one tendon)
+        {
+            const FPins::FPin& Last = Out.All[i - 1];
+            for (int32 k = 0; k < 3; ++k) { One.V[k] = Last.V[k]; One.B[k] = Last.B[k]; }
+            One.Core = Last.Core;
+            One.Off = One.P - (Last.P - Last.Off);
+            continue;
+        }
+        const FVector3f Root(Roots[i]);
+        // the nearest corners, then the nearest place on any triangle that meets there
+        int32 Best[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+        float Far[3] = { 1.e9f, 1.e9f, 1.e9f };
+        for (int32 c = 0; c < Corners.Num(); ++c)
+        {
+            const float D = (Corners[c].P - Root).SizeSquared();
+            for (int32 k = 0; k < 3; ++k)
+            {
+                if (D < Far[k])
+                {
+                    for (int32 n = 2; n > k; --n) { Far[n] = Far[n - 1]; Best[n] = Best[n - 1]; }
+                    Far[k] = D;
+                    Best[k] = c;
+                    break;
+                }
+            }
+        }
+        float Least = 1.e9f;
+        for (const int32 c : Best)
+        {
+            if (c == INDEX_NONE) continue;
+            for (const int32 t : Corners[c].In)
+            {
+                const FTri& T = From[t];
+                const FVector On = FMath::ClosestPointOnTriangleToPoint(FVector(Root), FVector(T.A), FVector(T.B), FVector(T.C));
+                const float D = static_cast<float>(FVector::DistSquared(On, FVector(Root)));
+                if (D >= Least - 1.e-6f) continue;
+                Least = D;
+                const FVector3f Q(On), E1 = T.B - T.A, E2 = T.C - T.A, E3 = Q - T.A;
+                const float D11 = FVector3f::DotProduct(E1, E1), D12 = FVector3f::DotProduct(E1, E2), D22 = FVector3f::DotProduct(E2, E2), D31 = FVector3f::DotProduct(E3, E1), D32 = FVector3f::DotProduct(E3, E2);
+                const float Det = D11 * D22 - D12 * D12;
+                One.B[1] = Det > 1.e-9f ? FMath::Clamp((D22 * D31 - D12 * D32) / Det, 0.f, 1.f) : 0.f;
+                One.B[2] = Det > 1.e-9f ? FMath::Clamp((D11 * D32 - D12 * D31) / Det, 0.f, 1.f - One.B[1]) : 0.f;
+                One.B[0] = 1.f - One.B[1] - One.B[2];
+                for (int32 k = 0; k < 3; ++k) One.V[k] = T.V[k];
+                One.Off = One.P - Q;
+            }
+        }
+        if (Least > 1.e8f) continue;
+        One.Core = FleshEase(0.9f, 4.f, FMath::Sqrt(Least));
+        for (int32 k = 0; k < 3; ++k)
+        {
+            const FVert& V = Verts[One.V[k]];
+            for (int32 b = 0; b < 6 && V.W[b] > 0.f; ++b) Bones.FindOrAdd(V.B[b]) += V.W[b] * One.B[k];
+            One.V[k] = Use(One.V[k]);
+        }
+    }
+    // what's well inside goes with all of the skin round it, not just with the nearest bit: otherwise it creases down the middle
+    Bones.ValueSort([](float A, float B) { return A > B; });
+    Out.Middle.P = W;
+    for (int32 k = 0; k < 6; ++k) { Out.Middle.B[k] = 0; Out.Middle.W[k] = 0.f; }
+    int32 Num = 0;
+    float Sum = 0.f;
+    for (const TPair<int16, float>& Bone : Bones)
+    {
+        if (Num >= 4) break;
+        Out.Middle.B[Num] = Bone.Key;
+        Out.Middle.W[Num++] = Bone.Value;
+        Sum += Bone.Value;
+    }
+    for (int32 k = 0; k < Num; ++k) Out.Middle.W[k] /= FMath::Max(Sum, 1.e-6f);
 }
 
 FTransform FAHFlesh::At(const USkinnedMeshComponent* Body, EAHRegion Region, const FVector& Modelled) const
 {
     if (!Body) return FTransform::Identity;
-    TArray<FVert> One;
-    Hang(Region, Modelled, 4.f, { Modelled }, One);
-    const FMatrix M(FAHPose(Body).Of(One[0]));
-    const FQuat Turn = FTransform(M).GetRotation();
-    return FTransform(Turn, M.TransformPosition(Modelled) - Turn.RotateVector(Modelled)) * Body->GetComponentTransform();
+    FPins One;
+    Pin(Region, Modelled, 6.f, { Modelled, Modelled, Modelled }, { Modelled, Modelled, Modelled }, One);
+    if (One.Skin.Num() == 0) return Body->GetComponentTransform();
+    TArray<FVector> P, N;
+    FAHPose(Body).Put(One, { FVector::ForwardVector, FVector::RightVector, FVector::UpVector }, P, N);
+    const FQuat Turn = FRotationMatrix::MakeFromZX(N[2], N[0]).ToQuat();
+    return FTransform(Turn, P[0] - Turn.RotateVector(Modelled)) * Body->GetComponentTransform();
 }
 
 bool FAHFlesh::Locate(const USkinnedMeshComponent* Body, const FHitResult& Hit, const FVector& Dir, FSpot& Model, EAHRegion& Region, FTransform& Out) const

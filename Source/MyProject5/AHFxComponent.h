@@ -96,8 +96,8 @@ private:
 	void TickDrops(float Dt);
 	struct FPool { TWeakObjectPtr<UDecalComponent> Decal; float Radius = 20.f, Seconds = 5.f, Age = 0.f, Area = 0.f, Now = 0.f; FVector At = FVector::ZeroVector; };
 	TArray<FPool> Fed;            // the ones that go on growing
-	struct FBead { FVector P, V; float R, Age; bool bFirst; };
-	struct FStream { TWeakObjectPtr<const UObject> Of; int32 Which = 0; TArray<FBead> Beads; float Since = 0.f; FVector Loc = FVector::ZeroVector, Vel = FVector::ZeroVector; float R = 0.f; bool bOn = false; };
+	struct FBead { FVector P, V; float R, Age; bool bFirst, bThin; };
+	struct FStream { TWeakObjectPtr<const UObject> Of; int32 Which = 0; TArray<FBead> Beads; float Since = 0.f; FVector Loc = FVector::ZeroVector, Vel = FVector::ZeroVector; float R = 0.f; int32 Count = 0; bool bOn = false; };
 	TArray<FStream> Streams;
 	UPROPERTY(Transient)
 	TObjectPtr<class UProceduralMeshComponent> StreamMesh;

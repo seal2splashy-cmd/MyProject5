@@ -81,8 +81,16 @@ public:
     /** The limb's own direction there, away from the body. */
     FVector LimbDir(EAHRegion Region, const FVector& P) const;
 
-    /** Hangs these on the nearest skin (Radius: how far round Where to look), what's deeper inside more and more on all of it together. */
-    void Hang(EAHRegion Region, const FVector& Where, float Radius, const TArray<FVector>& Modelled, TArray<FVert>& Out) const;
+    /** Things pinned to the skin: each to a place on one of its triangles and so far off it, which is where the skin itself goes when it's drawn. */
+    struct FPins
+    {
+        struct FPin { int32 V[3]; float B[3]; FVector3f P, Off; float Core; };      // V: in Skin
+        TArray<FPin> All;
+        TArray<int32> Skin;
+        FVert Middle;               // what carries the inside of it
+    };
+    /** Roots: which bit of skin each goes with, P: where it is (Radius: how far round Where to look). What's deeper inside goes more and more with all of it together. */
+    void Pin(EAHRegion Region, const FVector& Where, float Radius, const TArray<FVector>& Roots, const TArray<FVector>& P, FPins& Out) const;
     /** Modelled -> the world, for the skin just here: what every bone under it has done to it. */
     FTransform At(const USkinnedMeshComponent* Body, EAHRegion Region, const FVector& Modelled) const;
 
@@ -113,6 +121,8 @@ public:
     explicit FAHPose(const USkinnedMeshComponent* InBody) : Body(InBody), Flesh(FAHFlesh::Get()) {}
     /** Modelled -> the component. */
     FMatrix44f Of(const FAHFlesh::FVert& V);
+    /** All of them, in the component. N: turned along with it. */
+    void Put(const FAHFlesh::FPins& Pins, const TArray<FVector>& N, TArray<FVector>& OutP, TArray<FVector>& OutN);
 private:
     const USkinnedMeshComponent* Body;
     const FAHFlesh* Flesh;
@@ -156,7 +166,7 @@ private:
     TArray<float> Loose;
     bool bBends = false;
     TWeakObjectPtr<USkinnedMeshComponent> On;
-    TArray<FAHFlesh::FVert> Hung;       // the mesh, then its middle, then the vessels
+    FAHFlesh::FPins Hung;               // the mesh, then its middle, then the vessels
     TArray<FVector> Normals;
 };
 

@@ -244,8 +244,7 @@ void UAHFleshPiece::Show(FAHMeat& Meat, EAHRegion Region, float Radius, int32 Se
             P.Add(One);
             Root.Add(One);
         }
-        Flesh->Hang(Region, Middle, Radius, Root, Hung);
-        for (int32 i = 0; i < P.Num(); ++i) Hung[i].P = FVector3f(P[i]);
+        Flesh->Pin(Region, Middle, Radius, Root, P, Hung);
     }
     NowVessels = Vessels;
     CreateMeshSection_LinearColor(0, Meat.V, Meat.I, Meat.N, UV0, UV1, UV2, TArray<FVector2D>(), Meat.C, TArray<FProcMeshTangent>(), false, false);
@@ -256,15 +255,17 @@ void UAHFleshPiece::Bend(float DeltaTime)
 {
     const USkinnedMeshComponent* Body = On.Get();
     const int32 Num = Normals.Num();
-    if (!Body || Num == 0 || Hung.Num() != Num + 1 + Vessels.Num())
+    if (!Body || Num == 0 || Hung.All.Num() != Num + 1 + Vessels.Num())
     {
         return;
     }
-    FAHPose Pose(Body);
-    auto At = [&](int32 i) { return FVector(FVector3f(Pose.Of(Hung[i]).TransformPosition(Hung[i].P))); };
+    TArray<FVector> Ways = Normals, V, N;
+    Ways.Add(Out);
+    for (int32 k = 0; k < Vessels.Num(); ++k) Ways.Add(Out);
+    FAHPose(Body).Put(Hung, Ways, V, N);
     const FTransform Comp = GetComponentTransform();
     // What hangs out of it: pulled down, and left behind when the rest of it moves
-    const FVector Where = Comp.TransformPosition(At(Num));
+    const FVector Where = Comp.TransformPosition(V[Num]);
     if (DeltaTime > 1.e-4f && bSwings)
     {
         const FVector Vel = ((Where - LastWhere) / DeltaTime).GetClampedToMaxSize(900.);
@@ -276,19 +277,15 @@ void UAHFleshPiece::Bend(float DeltaTime)
     LastWhere = Where;
     bSwings = true;
     const FVector Pull = Comp.InverseTransformVectorNoScale(FVector(0., 0., -1.) + Swing);
-
-    TArray<FVector> V, N;
-    V.SetNumUninitialized(Num);
-    N.SetNumUninitialized(Num);
     for (int32 i = 0; i < Num; ++i)
     {
-        const FMatrix44f M = Pose.Of(Hung[i]);
-        V[i] = FVector(FVector3f(M.TransformPosition(Hung[i].P))) + Pull * Loose[i];
-        N[i] = FVector(FVector3f(M.TransformVector(FVector3f(Normals[i])))).GetSafeNormal();
+        if (Loose[i] > 0.f) V[i] += Pull * Loose[i];
     }
-    NowMiddle = At(Num);
-    NowOut = FVector(FVector3f(Pose.Of(Hung[Num]).TransformVector(FVector3f(Out)))).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-    for (int32 k = 0; k < Vessels.Num(); ++k) NowVessels[k] = At(Num + 1 + k);
+    NowMiddle = V[Num];
+    NowOut = N[Num];
+    for (int32 k = 0; k < Vessels.Num(); ++k) NowVessels[k] = V[Num + 1 + k];
+    V.SetNum(Num);
+    N.SetNum(Num);
     UpdateMeshSection_LinearColor(0, V, N, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>());
 }
 
