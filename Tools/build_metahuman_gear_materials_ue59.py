@@ -481,6 +481,9 @@ def main():
     skin = build_creature_skin_master()
     build_gaunt_skin(skin)
 
+    if load(CHAR_DIR + "/MI_AH_BloodGrime"):
+        log("done. The husks' grime is made by Tools/body_parts_ue59.py now")
+        return
     blood = build_blood_overlay()
     path = CHAR_DIR + "/MI_AH_BloodGrime"
     mi = load(path)

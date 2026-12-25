@@ -74,6 +74,27 @@ def raw(e, code, noise, out):
     out(code("return lerp(.11, .34, A.g);", v, 1), "ROUGHNESS")
 
 
+def filth(e, code, noise, out):
+    """Over a husk's skin and clothes: the colour of something that hasn't seen daylight, dirt, and what it's been eating - down the chin and the
+    front, and up to the elbows. (Replaces the old M_AH_BloodGrime, whose noise read a position only the vertex shader has: that was the grain.)"""
+    P, amount = e.modelled(), e("ScalarParameter", parameter_name="Amount", default_value=1.)
+    A, B, F, R = noise((.021, .021)), noise((.0075, .0075), (.4, .2)), noise((.17, .17)), noise((.046, .0055), (.2, .3))
+    m = code("""float fine = lerp(F.a, F.g, .4) - .5; float ax = abs(P.x);
+float mouth = exp(-(ax * ax) / 30. - pow((P.z - 153.) / 5.5, 2.)) * smoothstep(4., 9., P.y);
+float mid = exp(-pow(ax / lerp(10., 6., saturate((150. - P.z) / 45.)), 2.)); float run = smoothstep(.66, .80, R.b * .62 + .40 * mid + fine * .3) * smoothstep(.04, .3, mid) * smoothstep(153., 147., P.z) * smoothstep(85., 118., P.z) * smoothstep(0., 5., P.y);
+float hands = smoothstep(30., 46., ax) * smoothstep(120., 104., P.z) * smoothstep(80., 88., P.z);
+float soaked = smoothstep(.50, .64, max(mouth * 1.25, hands * .95) * .62 + A.a * .30 + fine * .35);
+float old = smoothstep(.70, .84, B.a + fine * .3) * .75;
+return float3(max(max(run, soaked), old), F.a, A.a);""", dict(P=P, A=A, B=B, F=F, R=R))
+    d = code("return float3(saturate(smoothstep(.42, .9, A.a * .65 + F.g * .4) * .55), .30 + .16 * A.r, 0);", dict(A=A, F=F))        # dirt, pallor
+    v = dict(M=m, D=d)
+    k = "float b = M.x * lerp(.70, .96, M.x); float un = 1. - (1. - D.x) * (1. - D.y); "
+    out(code(k + """float3 u = lerp(float3(.105, .112, .092), float3(.026, .021, .016), saturate(D.x / max(un, .01)));
+float3 bl = lerp(float3(.046, .0085, .0058), float3(.0125, .0014, .0010), smoothstep(.4, 1., M.x * (.6 + .6 * M.y))); return lerp(u, bl, saturate(b / max(1. - (1. - b) * (1. - un), .001)));""", v), "BASE_COLOR")
+    out(code(k + "return (1. - (1. - b) * (1. - un)) * Amount;", dict(M=m, D=d, Amount=amount), 1), "OPACITY")
+    out(code("return lerp(.66, lerp(.68, .24, smoothstep(.55, 1., M.x * (.5 + .75 * M.z))), M.x);", v, 1), "ROUGHNESS")
+
+
 def drop(e, code, noise, out):
     v = dict(A=noise((.05, .05)))
     out(code("return float3(.042, .0019, .0014) * (.9 + .2 * A.r);", v), "BASE_COLOR")
@@ -88,6 +109,10 @@ def looks():
              cloth=tf.material("M_AH_Trousers", cloth, two_sided=True))
     tf.material("M_AH_RawFlesh", raw, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     tf.material("M_AH_BloodDrop", drop)
+    tf.DST = "/Game/AnomalyHunter/Characters/Materials"
+    grime = tf.material("M_AH_BloodGrime", filth, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    tf.instance("MI_AH_BloodGrime", grime)
+    tf.DST = DST
     return L
 
 

@@ -66,6 +66,9 @@ public:
 	/** That hand has something in it. */
 	bool IsBusy() const { return IsHolding() || IsCarrying(); }
 	AAHTornLimb* GetCarried() const { return Carried.Get(); }
+	/** Meat is meat. */
+	bool CanBite() const;
+	void Bite();
 
 	/** Drops whatever it has without throwing it (death, being grabbed yourself, level change). */
 	void LetGo();

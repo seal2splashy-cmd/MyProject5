@@ -336,9 +336,9 @@ void AMyHUD::FindFlesh()
         return;
     }
     bLookedForFlesh = true;
-    // the last is the nerve again: two of them can be on screen at different levels, and one material can only show one
+    // the third is the nerve again: two of them can be on screen at different levels, and one material can only show one
     for (const TCHAR* Path : { TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Muscle.MI_AH_UI_Muscle"), TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve"),
-        TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve") })
+        TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve"), TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Gut.MI_AH_UI_Gut") })
     {
         UMaterialInterface* Look = Cast<UMaterialInterface>(FSoftObjectPath(Path).TryLoad());
         FleshLooks.Add(Look ? UMaterialInstanceDynamic::Create(Look, this) : nullptr);
@@ -383,7 +383,11 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
     ShownStamina = FMath::FInterpTo(ShownStamina, Stamina, Delta, 10.f);
 
     // Only there while it has something to say
-    const bool bNews = Health < 0.995f || Stamina < 0.97f || HurtFlash > 0.05f;
+    const float Food = Pawn->GetHunger01();
+    ShownFood = FMath::FInterpTo(ShownFood, Food, Delta, 3.f);
+    const bool bHungry = Food < 0.35f || !Pawn->HasArm(true) || FMath::Abs(ShownFood - Food) > 0.004f;
+    FoodAlpha = FMath::FInterpTo(FoodAlpha, bHungry ? 1.f : 0.f, Delta, bHungry ? 5.f : 0.7f);
+    const bool bNews = bHungry || Health < 0.995f || Stamina < 0.97f || HurtFlash > 0.05f;
     BodyHold = bNews ? 3.f : BodyHold - Delta;
     BodyAlpha = FMath::FInterpTo(BodyAlpha, BodyHold > 0.f ? 1.f : 0.f, Delta, BodyHold > 0.f ? 6.f : 1.2f);
     if (BodyAlpha < 0.01f)
@@ -395,6 +399,21 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
     const float Swell = Beat * FMath::Lerp(5.f, 1.f, ShownHealth);
     DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
     DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, BodyAlpha * FMath::Clamp((1.f - ShownStamina) * 12.f + 0.35f, 0.f, 1.f), 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
+
+    if (FoodAlpha > 0.02f)
+    {
+        // it knots when there's nothing in it
+        const float Knot = Food < 0.2f ? FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 1.9f), 3.f) : 0.f;
+        DrawFlesh(3, ShownFood, 52.f, 998.f, 262.f, 34.f, BodyAlpha * FoodAlpha, Knot, FMath::Clamp(0.2f - Food, 0.f, 0.2f) * 4.f);
+        if (Food <= 0.f && (Health < 0.99f || !Pawn->HasArm(true)))
+        {
+            AHType::Draw(Canvas, TEXT("Nothing left to heal with"), 330.f * AHType::Scale(Canvas), Canvas->SizeY - 78.f * AHType::Scale(Canvas), 25.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.8f * BodyAlpha));
+        }
+    }
+    if (Pawn->GetOwnTear01() > 0.f)
+    {
+        DrawFlesh(2, 1.f - Pawn->GetOwnTear01(), 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, 0.f, Pawn->GetOwnTear01());
+    }
 
     if (const UBodycamTorchComponent* Torch = Pawn->GetTorch())
     {

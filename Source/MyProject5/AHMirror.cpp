@@ -331,6 +331,11 @@ void AAHMirror::Tick(float DeltaTime)
     {
         return;
     }
+    if (Player->GetLimbs() && !bFollows)
+    {
+        bFollows = true;
+        Limbs->Follow(Player->GetLimbs());
+    }
     const FVector Eye = Player->GetPawnViewLocation();
     const FVector To = Eye - GetActorLocation();
     const float Out = static_cast<float>(FVector::DotProduct(To, GetActorForwardVector()));

@@ -11,6 +11,9 @@
 #include "AEnemy.h"
 #include "AGun.h"
 #include "GrappleComponent.h"
+#include "AHFxComponent.h"
+#include "AHLimbs.h"
+#include "AHArmsSkin.h"
 #include "MeleeCombatComponent.h"
 #include "InputCoreTypes.h"
 #include "TimerManager.h"
@@ -81,6 +84,9 @@ AMyFPSPawn::AMyFPSPawn()
     // Physics melee
     Melee = CreateDefaultSubobject<UMeleeCombatComponent>(TEXT("Melee"));
     Grapple = CreateDefaultSubobject<UGrappleComponent>(TEXT("Grapple"));
+    Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
+    Limbs->RegrowDelay = 6.f;
+    Limbs->RegrowSeconds = 17.f;
 
     // Bodycam lens look (post-process on the camera) and chest torch
     BodycamLens = CreateDefaultSubobject<UBodycamLensComponent>(TEXT("BodycamLens"));
@@ -477,11 +483,19 @@ void AMyFPSPawn::Interact()
     {
         Thing->Interact(this);
     }
+    else if (Grapple && Grapple->CanBite())
+    {
+        Grapple->Bite();
+    }
 }
 
 FString AMyFPSPawn::GetInteractPrompt() const
 {
     const AAHInteractable* Thing = Focused.Get();
+    if (!Thing && Grapple && Grapple->CanBite())
+    {
+        return TEXT("Eat");
+    }
     return Thing ? Thing->GetPrompt(this) : FString();
 }
 
@@ -673,6 +687,12 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 
     CurrentHealth -= bPretend ? 0.f : DamageAmount;
     CurrentHealth = FMath::Max(0.f, CurrentHealth);
+    LastHurt = GetWorld()->GetTimeSeconds();
+    if (Attacker && !bPretend && CurrentHealth > 0.f && DamageAmount >= 10.f && CurrentHealth < MaxHealth * ArmLossHealth && FMath::FRand() < ArmLossChance)
+    {
+        // it doesn't let go of what it hit
+        LoseArm((Attacker->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 240.f + FVector(0.f, 0.f, 110.f), DamageCauser);
+    }
 
     if (USoundBase* S = AHRealism::Best(HurtSound))
     {
@@ -870,6 +890,122 @@ void AMyFPSPawn::GrabReleased()
     {
         Grapple->SetSteering(false);
         Grapple->ReleaseGrab();
+    }
+}
+
+// ------------------------------------------------------------------ disposable
+
+bool AMyFPSPawn::HasArm(bool bLeft) const
+{
+    return !Limbs || !Limbs->IsReady() || Limbs->IsArmWhole(bLeft);
+}
+
+bool AMyFPSPawn::LoseArm(const FVector& Velocity, AActor* By)
+{
+    UAHArmsSkinComponent* Skin = OperatorArms ? OperatorArms->GetSkin() : nullptr;
+    if (!Skin || !Limbs || !Limbs->IsReady() || !Limbs->IsArmWhole(true) || bIsDead)
+    {
+        return false;
+    }
+    if (Grapple) Grapple->LetGo();
+    FVector Point = GetPawnViewLocation(), Dir = GetActorForwardVector();
+    AHLimbs::Where(Skin, EAHLimb::ForearmL, Point, Dir);
+    if (AAHTornLimb* Off = AAHTornLimb::TearFrom(this, Skin, EAHLimb::ForearmL, Limbs->GetSkin(), false, Velocity))
+    {
+        Off->Throw(Velocity, this);
+    }
+    Limbs->Lose(EAHLimb::ForearmL);
+    if (Melee) Melee->SetOffhandBusy(true, nullptr);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+    {
+        Fx->Blood(Point, Dir * 190.f + FVector(0.f, 0.f, 50.f), 24, 0.7f);
+        Fx->Blood(Point, Velocity * 0.5f, 12, 0.3f);
+    }
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Point, 1.f, 2600.f);
+    if (USoundBase* S = AHRealism::Best(HurtSound))
+    {
+        AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 1.4f, 0.84f);
+    }
+    AEnemy::ReportNoise(this, GetPawnViewLocation(), 1500.f, this);
+    Fear = FMath::Min(1.f, Fear + 0.5f);
+    AddViewKick(9.f);
+    AddBodyDip(-85.f);
+    AddArmKick(FVector(-70.f, 30.f, -40.f), FVector(-30.f, 20.f, 35.f));
+    LastHurt = GetWorld()->GetTimeSeconds();
+    return true;
+}
+
+void AMyFPSPawn::OwnArmPressed()
+{
+    bTearingOwn = !bIsDead && !bInScene && !bGrabbed && HasArm(true) && Limbs && Limbs->IsReady() && !(Grapple && Grapple->IsBusy());
+}
+
+void AMyFPSPawn::OwnArmReleased()
+{
+    bTearingOwn = false;
+}
+
+void AMyFPSPawn::UpdateFlesh(float DeltaTime)
+{
+    if (bIsDead || !Limbs)
+    {
+        return;
+    }
+    const float Now = GetWorld()->GetTimeSeconds();
+
+    // Your own arm. You have to mean it.
+    if (bTearingOwn && HasArm(true))
+    {
+        OwnTear += DeltaTime / 1.5f;
+        AddArmKick(FVector(FMath::FRandRange(-9.f, 5.f), FMath::FRandRange(-9.f, 9.f), FMath::FRandRange(-6.f, 7.f)) * (0.3f + OwnTear), FVector(FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-3.f, 3.f), FMath::FRandRange(-4.f, 4.f)) * (0.3f + OwnTear));
+        AddViewKick(0.3f + 1.6f * OwnTear);
+        const FVector At = GetPawnViewLocation() + GetActorForwardVector() * 30.f - FVector(0.f, 0.f, 25.f);
+        if (OwnTearStage == 0)
+        {
+            OwnTearStage = 1;
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, At, 1.f, 900.f);
+        }
+        else if (OwnTearStage == 1 && OwnTear > 0.55f)
+        {
+            OwnTearStage = 2;
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, At, 1.f, 1800.f);
+            if (USoundBase* S = AHRealism::Best(HurtSound)) AHRealism::PlayOwn(this, S, GetPawnViewLocation(), 0.9f, 0.95f);
+        }
+        if (OwnTear >= 1.f)
+        {
+            bTearingOwn = false;
+            CurrentHealth = FMath::Max(1.f, CurrentHealth - 8.f);
+            LoseArm((CameraComponent ? CameraComponent->GetForwardVector() : GetActorForwardVector()) * 760.f + FVector(0.f, 0.f, 150.f), this);
+        }
+    }
+    else
+    {
+        OwnTear = FMath::Max(0.f, OwnTear - DeltaTime * 1.5f);
+        OwnTearStage = OwnTear > 0.f ? OwnTearStage : 0;
+    }
+
+    // Everything you grow has to come from somewhere
+    Food = FMath::Max(0.f, Food - FoodPerMinute * DeltaTime / 60.f);
+    const float Before = Limbs->GetGrown(EAHLimb::ForearmL);
+    Limbs->RegrowRate = Food > 0.f ? 1.f : 0.f;
+    if (!Limbs->IsArmWhole(true) && Before > 0.f)
+    {
+        Food = FMath::Max(0.f, Food - FoodPerArm * DeltaTime / FMath::Max(Limbs->RegrowSeconds, 1.f) * Limbs->RegrowRate);
+    }
+    for (const EAHLimb Back : Limbs->TakeGrown())
+    {
+        if (Back == EAHLimb::ForearmL)
+        {
+            if (Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(false, nullptr);
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, GetPawnViewLocation(), 0.4f, 900.f);
+            AddArmKick(FVector(12.f, -8.f, 14.f), FVector(8.f, 0.f, -10.f));
+        }
+    }
+    if (Food > 0.f && CurrentHealth < MaxHealth && PendingHeal <= 0.f && Now - LastHurt > SelfHealDelay)
+    {
+        const float Heal = FMath::Min(SelfHealRate * DeltaTime, MaxHealth - CurrentHealth);
+        CurrentHealth += Heal;
+        Food = FMath::Max(0.f, Food - Heal * FoodPerHealth);
     }
 }
 
@@ -1594,6 +1730,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         PendingHeal -= Heal;
     }
 
+    UpdateFlesh(DeltaTime);
     UpdateFocus();
     UpdateFear(DeltaTime);
     UpdateBreathing(DeltaTime);
@@ -1647,6 +1784,10 @@ void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
 
     // F uses whatever you're looking at (doors, pickups); T is the chest torch
     PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AMyFPSPawn::Interact);
+
+    // Your own arm (hold)
+    PlayerInputComponent->BindKey(EKeys::X, IE_Pressed,  this, &AMyFPSPawn::OwnArmPressed);
+    PlayerInputComponent->BindKey(EKeys::X, IE_Released, this, &AMyFPSPawn::OwnArmReleased);
     PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, this, &AMyFPSPawn::ToggleTorch);
 }
 
@@ -1977,7 +2118,7 @@ void AMyFPSPawn::OnFireReleased()
 
 void AMyFPSPawn::OnReloadPressed()
 {
-    if (Grapple && Grapple->IsBusy()) return;   // no hand free for the magazine
+    if ((Grapple && Grapple->IsBusy()) || !HasArm(true)) return;   // no hand free for the magazine
     if (!bIsDead && !IsMeleeEquipped() && CurrentGun) CurrentGun->StartReload();
 }
 
@@ -2152,7 +2293,7 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     // Physiological tremor: always there, tiny, 8-12 Hz; tiredness and fear make it bigger
     TremorTime += DeltaTime;
     {
-        const float Hands = Grapple && Grapple->IsBusy() ? OneHandedWobble : 1.f;
+        const float Hands = (Grapple && Grapple->IsBusy()) || !HasArm(true) ? OneHandedWobble : 1.f;
         const float Amp = TremorDegrees * Hands * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
         // the slow part: a wander at 1-4 Hz (three octaves), bigger side to side
         const float Slow = WanderDegrees * Hands * (1.f + 1.5f * Fatigue + 1.5f * Fear);

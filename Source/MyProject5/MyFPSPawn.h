@@ -11,6 +11,7 @@ class USkeletalMesh;
 class UAnimationAsset;
 class UMeleeCombatComponent;
 class UGrappleComponent;
+class UAHLimbsComponent;
 class UOperatorArmsComponent;
 class UBodycamLensComponent;
 class UAHAcousticsComponent;
@@ -91,6 +92,19 @@ public:
 
     // ---- Free hand / grappling (UGrappleComponent, Docs/GRAPPLE.md)
     UGrappleComponent* GetGrapple() const { return Grapple; }
+
+    // ---- Your body is disposable (AHLimbs.h)
+    const UAHLimbsComponent* GetLimbs() const { return Limbs; }
+    /** That arm is there, all of it. (Only the left one comes off so far.) */
+    bool HasArm(bool bLeft) const;
+    /** Your left forearm. It leaves at Velocity. False if it's already gone. */
+    bool LoseArm(const FVector& Velocity, AActor* By);
+    /** 1 = full, 0 = nothing left to heal with. */
+    UFUNCTION(BlueprintPure, Category = "Body")
+    float GetHunger01() const { return FMath::Clamp(Food / 100.f, 0.f, 1.f); }
+    void Eat(float Amount) { Food = FMath::Min(100.f, Food + Amount); }
+    /** 0..1 while you're pulling your own arm off. */
+    float GetOwnTear01() const { return OwnTear; }
     UMeleeCombatComponent* GetMelee() const { return Melee; }
     /** A shove to the whole body (cm/s, horizontal). */
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
@@ -271,6 +285,36 @@ private:
 
     /** What the camera is pointed at, if it's usable and close enough. */
     TWeakObjectPtr<AAHInteractable> Focused;
+
+    /** You close up by yourself, a while after the last time you were hurt: health per second... */
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0))
+    float SelfHealRate = 1.4f;
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0))
+    float SelfHealDelay = 7.f;
+    /** ...and what it takes out of you: food per point of health, for a whole forearm, and just for being alive (per minute). */
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0))
+    float FoodPerHealth = 0.35f;
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0))
+    float FoodPerArm = 24.f;
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0))
+    float FoodPerMinute = 2.2f;
+    /** Below this much of your health, a hard enough blow can take your arm with it (this often). */
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0, ClampMax = 1))
+    float ArmLossHealth = 0.45f;
+    UPROPERTY(EditAnywhere, Category = "Health|Body", meta = (ClampMin = 0, ClampMax = 1))
+    float ArmLossChance = 0.3f;
+
+    UPROPERTY(VisibleAnywhere, Category = "Health|Body")
+    UAHLimbsComponent* Limbs;
+
+    float Food = 80.f;
+    float LastHurt = -100.f;
+    float OwnTear = 0.f;
+    int32 OwnTearStage = 0;
+    bool bTearingOwn = false;
+    void OwnArmPressed();
+    void OwnArmReleased();
+    void UpdateFlesh(float DeltaTime);
 
     /** Health per second while a bandage works. */
     UPROPERTY(EditAnywhere, Category = "Health", meta = (ClampMin = 1))

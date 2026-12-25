@@ -15,6 +15,7 @@
 #include "GameFramework/Actor.h"
 #include "AHLimbs.generated.h"
 
+class UAHFxComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPhysicsAsset;
@@ -48,6 +49,9 @@ namespace AHLimbs
     /** Where the tear is right now (world), and which way the limb goes from there. */
     MYPROJECT5_API bool Where(const USkinnedMeshComponent* Body, EAHLimb L, FVector& OutPoint, FVector& OutDir);
 
+    /** Whoever draws the blood: one pool, on the player. */
+    MYPROJECT5_API UAHFxComponent* Fx(const UObject* WorldContext);
+
     /** Whose skin it is: on every slot that's skin. */
     MYPROJECT5_API void SetSkin(USkinnedMeshComponent* Body, UMaterialInterface* Skin);
     /** Show only this limb: its skin, its cloth and its torn end. bOuterGone: the outer half had already come off. */
@@ -77,6 +81,8 @@ public:
     /** Body must already show AHLimbs::Parts(). bArmsOnly: first person, there's nothing else to see. */
     void Use(USkinnedMeshComponent* Body, UMaterialInterface* Skin, bool bArmsOnly = false);
     bool IsReady() const { return Mesh.IsValid(); }
+    /** Show whatever this one shows (you, in the mirror). */
+    void Follow(const UAHLimbsComponent* Other);
     UMaterialInterface* GetSkin() const { return SkinLook; }
 
     /** This half isn't there (torn off itself, or it went with the half above). Still true while it's growing. */
@@ -131,6 +137,8 @@ private:
 
     void Refresh();
     void Grow(EAHLimb L, float DeltaTime);
+    void PlaceBud(EAHLimb L);
+    TWeakObjectPtr<const UAHLimbsComponent> Leader;
     void Bleed(EAHLimb L, float DeltaTime);
     void DropBud(EAHLimb L);
 };
@@ -157,6 +165,9 @@ public:
     FVector GetAxis() const;
     void SetHeld(bool bNow);
     void Throw(const FVector& Velocity, AActor* By);
+    /** There's only so much on it. */
+    bool CanBite() const { return Bites < (AHLimbs::IsUpper(Limb) ? 5 : 3); }
+    void Bite() { ++Bites; }
 
     UPROPERTY(EditAnywhere, Category = "Limb")
     float ThrownDamage = 9.f;
@@ -167,8 +178,9 @@ private:
 
     EAHLimb Limb = EAHLimb::ForearmL;
     FName Grip, Root;
+    int32 Bites = 0;
     float Age = 0.f, NextTwitch = 0.6f, NextDrip = 0.1f, LastThud = -10.f, ThrownAt = -10.f;
-    bool bHeld = false;
+    bool bHeld = false, bSolid = false;
     TWeakObjectPtr<AActor> ThrownBy;
 
     UFUNCTION()

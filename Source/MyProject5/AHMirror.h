@@ -120,6 +120,7 @@ private:
     TObjectPtr<UAnimSequence> Walk;
 
     bool bWalking = false;
+    bool bFollows = false;
     // ---- leaning in
     enum class ELean : uint8 { No, In, Looking, Scream, After, Out };
     ELean Leaning = ELean::No;

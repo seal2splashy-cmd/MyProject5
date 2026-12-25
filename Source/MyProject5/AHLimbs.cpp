@@ -41,11 +41,22 @@ namespace
         }
     }
 
-    UAHFxComponent* Fx(const UObject* WorldContext)
+}
+
+UAHFxComponent* AHLimbs::Fx(const UObject* WorldContext)
+{
+    APawn* Player = UGameplayStatics::GetPlayerPawn(WorldContext, 0);
+    if (!Player)
     {
-        const APawn* Player = UGameplayStatics::GetPlayerPawn(WorldContext, 0);
-        return Player ? Player->FindComponentByClass<UAHFxComponent>() : nullptr;
+        return nullptr;
     }
+    UAHFxComponent* Found = Player->FindComponentByClass<UAHFxComponent>();
+    if (!Found)
+    {
+        Found = NewObject<UAHFxComponent>(Player, TEXT("BloodFx"));       // the guns and the fists have their own; this one's for blood
+        Found->RegisterComponent();
+    }
+    return Found;
 }
 
 // ------------------------------------------------------------------ the mesh
@@ -247,8 +258,24 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
         return;
     }
     P.Grown = FMath::Min(1.f, P.Grown + DeltaTime * RegrowRate / FMath::Max(RegrowSeconds, 0.1f));
+    PlaceBud(L);
+    if (P.Grown >= 1.f)
+    {
+        DropBud(L);
+        P.bGone = false;
+        Finished.Add(L);
+        Refresh();
+    }
+}
+
+void UAHLimbsComponent::PlaceBud(EAHLimb L)
+{
+    const int32 i = static_cast<int32>(L);
+    const FPiece& P = Pieces[i];
+    USkinnedMeshComponent* Body = Mesh.Get();
+    USkeletalMesh* Parts = Body ? AHLimbs::Parts() : nullptr;
     FVector Point, Dir;
-    if (!AHLimbs::Where(Body, L, Point, Dir))
+    if (!Parts || !AHLimbs::Where(Body, L, Point, Dir))
     {
         return;
     }
@@ -276,7 +303,10 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
             Bud->SetOverlayMaterial(BudRaw[i]);
         }
         Buds[i] = Bud;
-        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Point, 0.8f, 1200.f);
+        if (!Leader.IsValid())
+        {
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Point, 0.8f, 1200.f);
+        }
     }
     // Small and in a hurry at first, then slower; it swells with the pulse
     const float Beat = FMath::Max(0.f, FMath::Sin(P.Since * 8.2f)) * FMath::Max(0.f, FMath::Sin(P.Since * 8.2f));
@@ -287,13 +317,12 @@ void UAHLimbsComponent::Grow(EAHLimb L, float DeltaTime)
     {
         BudRaw[i]->SetScalarParameterValue(TEXT("Raw"), 1.f - FMath::SmoothStep(0.55f, 1.f, P.Grown));
     }
-    if (P.Grown >= 1.f)
-    {
-        DropBud(L);
-        P.bGone = false;
-        Finished.Add(L);
-        Refresh();
-    }
+}
+
+void UAHLimbsComponent::Follow(const UAHLimbsComponent* Other)
+{
+    Leader = Other;
+    SetComponentTickEnabled(Other != nullptr);
 }
 
 void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
@@ -305,7 +334,7 @@ void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
         return;
     }
     FVector Point, Dir;
-    UAHFxComponent* Out = Fx(this);
+    UAHFxComponent* Out = AHLimbs::Fx(this);
     if (!Out || !AHLimbs::Where(Mesh.Get(), L, Point, Dir))
     {
         return;
@@ -327,6 +356,26 @@ void UAHLimbsComponent::Bleed(EAHLimb L, float DeltaTime)
 void UAHLimbsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    if (const UAHLimbsComponent* Other = Leader.Get())
+    {
+        for (int32 i = 0; i < AHNumLimbs; ++i)
+        {
+            const bool bChanged = Pieces[i].bGone != Other->Pieces[i].bGone;
+            const bool bBare = Pieces[i].bBare || Other->Pieces[i].bBare;
+            Pieces[i] = Other->Pieces[i];
+            Pieces[i].bBare = bBare;
+            if (bChanged)
+            {
+                DropBud(static_cast<EAHLimb>(i));
+                Refresh();
+            }
+            if (Pieces[i].bGone && Pieces[i].Grown > 0.f)
+            {
+                PlaceBud(static_cast<EAHLimb>(i));
+            }
+        }
+        return;
+    }
     bool bAny = false;
     for (int32 i = 0; i < AHNumLimbs; ++i)
     {
@@ -393,6 +442,7 @@ AAHTornLimb* AAHTornLimb::TearFrom(AActor* Owner, USkeletalMeshComponent* From, 
     M->SetCollisionProfileName(TEXT("Ragdoll"));
     M->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
     M->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    M->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);      // it starts inside the body it came off: not till it's clear of it
     Limb->Root = AHLimbs::BoneAbove(L);
     if (!M->GetBodyInstance(Limb->Root))
     {
@@ -471,7 +521,7 @@ void AAHTornLimb::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimi
     LastThud = Now;
     const float Hard = FMath::Clamp(Speed / 700.f, 0.1f, 1.f);
     AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, Hit.ImpactPoint, Hard, 2000.f);
-    if (UAHFxComponent* Out = Fx(this))
+    if (UAHFxComponent* Out = AHLimbs::Fx(this))
     {
         Out->Blood(Hit.ImpactPoint, Hit.ImpactNormal * 90.f, 3, 0.9f);
     }
@@ -496,11 +546,16 @@ void AAHTornLimb::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
     Age += DeltaTime;
+    if (!bSolid && Age > 0.5f)
+    {
+        bSolid = true;
+        Mesh->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
+    }
     NextDrip -= DeltaTime;
     if (Age < 14.f && NextDrip <= 0.f)
     {
         FVector Point, Dir;
-        if (UAHFxComponent* Out = Fx(this); Out && AHLimbs::Where(Mesh, Limb, Point, Dir))
+        if (UAHFxComponent* Out = AHLimbs::Fx(this); Out && AHLimbs::Where(Mesh, Limb, Point, Dir))
         {
             Out->Blood(Point - Dir * 2.f, Dir * -FMath::Lerp(80.f, 8.f, FMath::Min(Age / 3.f, 1.f)), Age < 1.5f ? 3 : 1, 0.5f);
         }

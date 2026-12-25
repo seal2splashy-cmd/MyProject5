@@ -102,14 +102,11 @@ AAHTornLimb* AEnemy::TakeLimb(EAHLimb Limb, const FVector& Pull, AActor* By)
 
     AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Point, 1.f, 3200.f);
     ReportNoise(this, Point, 1400.f, By);
-    if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this))
     {
-        if (UAHFxComponent* Fx = Player->FindComponentByClass<UAHFxComponent>())
-        {
-            Fx->Blood(Point, Dir * 170.f + FVector(0.f, 0.f, 70.f), 26, 0.8f);
-            Fx->Blood(Point, Pull * 0.6f, 14, 0.4f);
-            Fx->Puff(Point, Dir * 40.f, 3.f, 20.f, 0.5f, 0.55f, FLinearColor(0.12f, 0.006f, 0.005f));
-        }
+        Fx->Blood(Point, Dir * 170.f + FVector(0.f, 0.f, 70.f), 26, 0.8f);
+        Fx->Blood(Point, Pull * 0.6f, 14, 0.4f);
+        Fx->Puff(Point, Dir * 40.f, 3.f, 20.f, 0.5f, 0.55f, FLinearColor(0.12f, 0.006f, 0.005f));
     }
     const int32 i = bLeft ? 0 : 1;
     if (bArm)

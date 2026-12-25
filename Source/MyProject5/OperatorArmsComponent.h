@@ -655,6 +655,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Debug")
 	bool bDrawDebug = false;
 
+	/** What's drawn (null when this component draws itself). */
+	UAHArmsSkinComponent* GetSkin() const { return Skin; }
+
 	/** Draw the arms with the body's own muscle and skin correctives (AHArmsSkin.h). Off, or if the body has none:
 	 *  the older hand-made version (helper joints and flesh pads below). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin")

@@ -3,6 +3,7 @@
 #include "GrappleComponent.h"
 
 #include "AGun.h"
+#include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "MeleeCombatComponent.h"
 #include "MeleeWeapon.h"
@@ -82,6 +83,10 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 	if (!Cam || !World)
 	{
 		return false;
+	}
+	if (const AMyFPSPawn* Me = GetPawn(); Me && !Me->HasArm(true))
+	{
+		return false;       // with what?
 	}
 	const FVector Eye = Cam->GetComponentLocation();
 	const FVector View = Cam->GetForwardVector();
@@ -1055,6 +1060,35 @@ void UGrappleComponent::TickCarrying(float Dt)
 	}
 }
 
+bool UGrappleComponent::CanBite() const
+{
+	const AAHTornLimb* Limb = Carried.Get();
+	return Phase == EPhase::Carrying && Limb && Limb->CanBite() && Cooldown <= 0.f;
+}
+
+void UGrappleComponent::Bite()
+{
+	AMyFPSPawn* Pawn = GetPawn();
+	AAHTornLimb* Limb = Carried.Get();
+	if (!Pawn || !CanBite())
+	{
+		return;
+	}
+	Limb->Bite();
+	Cooldown = 0.75f;
+	Pawn->Eat(15.f);
+	const FVector Mouth = Pawn->GetPawnViewLocation() + Pawn->GetActorForwardVector() * 14.f - FVector(0.f, 0.f, 9.f);
+	HandVel += (Mouth - HandPos) * 9.f;
+	Pawn->AddViewKick(1.6f);
+	Pawn->AddBodyDip(-22.f);
+	AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Flesh_Tear"), 4), Mouth, 0.5f, 1.35f, 700.f);
+	AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Mouth, 0.7f, 600.f);
+	if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+	{
+		Fx->Blood(Mouth, FVector(0.f, 0.f, -60.f), 5, 0.6f);
+	}
+}
+
 void UGrappleComponent::Drop(bool bThrow)
 {
 	AMyFPSPawn* Pawn = GetPawn();
@@ -1068,6 +1102,10 @@ void UGrappleComponent::Drop(bool bThrow)
 	Phase = EPhase::Idle;
 	Cooldown = 0.3f;
 	SetHandsBusy(false);
+	if (Pawn && !Pawn->HasArm(true) && Pawn->GetMelee())
+	{
+		Pawn->GetMelee()->SetOffhandBusy(true, nullptr);
+	}
 	if (!Limb)
 	{
 		return;

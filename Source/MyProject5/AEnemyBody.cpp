@@ -501,6 +501,7 @@ void AEnemy::KnockDown(float Seconds, const FVector& Velocity)
         StaggerUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + FMath::Min(Seconds, 1.2f);
         return;
     }
+    BodyHolder.Reset();
     GetMesh()->SetAllPhysicsLinearVelocity(Velocity, true);
     Stun = FMath::Max(Stun, Seconds * 0.6f);
     BodyState = EAHBodyState::Down;
@@ -753,7 +754,8 @@ void AEnemy::TakeSlam(const FHitResult& Hit, float Into, EAHHitZone Zone, FName 
 
     const float Over = (Into - SlamMinSpeed) / 100.f;
     const bool bSkull = Zone == EAHHitZone::Head || Zone == EAHHitZone::Neck;
-    const float Amount = Over * SlamDamagePer100 * (bSkull ? 2.2f : (bLimb ? 0.35f : 1.f));
+    // Falling over by itself isn't being thrown: it knows how to land
+    const float Amount = Over * SlamDamagePer100 * (bSkull ? 2.2f : (bLimb ? 0.35f : 1.f)) * (BodyHolder.IsValid() ? 1.f : 0.2f);
     AddStun(Over * (bSkull ? 0.5f : 0.22f) + 0.15f);
 
     if (AActor* Holder = BodyHolder.Get())

@@ -2,6 +2,7 @@
 
 #include "OperatorArmsComponent.h"
 #include "AHArmsSkin.h"
+#include "AHLimbs.h"
 #include "AHGaitData.h"
 
 #include "AGun.h"
@@ -176,7 +177,12 @@ void UOperatorArmsComponent::MakeSkin()
 	}
 	UAHArmsSkinComponent* New = NewObject<UAHArmsSkinComponent>(GetOwner(), NAME_None, RF_Transient);
 	New->SetupAttachment(this);
-	New->SetSkeletalMeshAsset(Body);
+	// the same body, but the arms come off (AHLimbs.h)
+	UAHLimbsComponent* Limbs = GetOwner()->FindComponentByClass<UAHLimbsComponent>();
+	USkeletalMesh* Parts = Limbs ? AHLimbs::Parts() : nullptr;
+	const bool bParts = Parts && Parts->GetPostProcessAnimBlueprint() && AHMetaHuman::SkeletonsCompatible(Parts->GetSkeleton(), Body->GetSkeleton());
+	UMaterialInterface* OwnSkin = Body->GetMaterials().Num() > 0 ? Body->GetMaterials()[0].MaterialInterface : nullptr;
+	New->SetSkeletalMeshAsset(bParts ? Parts : Body);
 	New->SetAnimInstanceClass(UAHPoseCopyAnimInstance::StaticClass());
 	New->SetOnlyOwnerSee(true);
 	New->SetForcedLOD(1);
@@ -187,6 +193,10 @@ void UOperatorArmsComponent::MakeSkin()
 			*Body->GetPostProcessAnimBlueprint()->GetName());
 		New->DestroyComponent();
 		return;
+	}
+	if (bParts)
+	{
+		Limbs->Use(New, OwnSkin, true);
 	}
 	Skin = New;
 	bHideSkin = true;           // this component keeps solving, the skin is what gets drawn
@@ -209,9 +219,15 @@ void UOperatorArmsComponent::KeepSkinTexturesLoaded(float Dt)
 	SkinTextureTimer = 0.1f;
 	const UMeshComponent* Drawn = Skin ? static_cast<const UMeshComponent*>(Skin.Get()) : this;
 	const ERHIFeatureLevel::Type Level = World->GetFeatureLevel();
-	for (int32 Slot = 0; Slot < Drawn->GetNumMaterials(); ++Slot)
+	const UMaterialInterface* Last = nullptr;
+	for (int32 Slot = 0; Slot < FMath::Min(Drawn->GetNumMaterials(), 9); ++Slot)      // the skin comes first
 	{
 		const UMaterialInterface* Material = Drawn->GetMaterial(Slot);
+		if (Material == Last)
+		{
+			continue;
+		}
+		Last = Material;
 		const FMaterialRenderProxy* Proxy = Material ? Material->GetRenderProxy() : nullptr;
 		if (Proxy)
 		{
