@@ -663,8 +663,8 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
         if (Mood == EAHTekeMood::Leaping)
         {
             // both arms out in front, fingers wide
-            const float Rise = Smooth01(0.f, 0.35f, MoodTime());
-            const FVector Want = Shoulders + Fwd * FMath::Lerp(50.f, 40.f, Rise) + Side * Out * 25.f + FVector(0.f, 0.f, FMath::Lerp(0.f, 30.f, Rise));
+            const float Climb = Smooth01(0.f, 0.35f, MoodTime());
+            const FVector Want = Shoulders + Fwd * FMath::Lerp(50.f, 40.f, Climb) + Side * Out * 25.f + FVector(0.f, 0.f, FMath::Lerp(0.f, 30.f, Climb));
             H.At = FMath::VInterpTo(H.At, Want, DeltaTime, 16.f);
             H.Curl = FMath::FInterpTo(H.Curl, 0.75f, DeltaTime, 12.f);
             H.Phase = 1.f;
