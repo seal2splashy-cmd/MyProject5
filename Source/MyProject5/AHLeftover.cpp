@@ -1134,7 +1134,7 @@ void AAHLeftover::Animate(float Dt)
         for (int32 f = 0; f < 5; ++f)
         {
             const float Ph = Gait * 2.f * UE_PI - f * 1.25f;
-            CurlTo[f] = 0.34f + Amount * (0.5f + 0.5f * FMath::Sin(Ph)) + (f == 0 ? -0.1f : 0.f);
+            CurlTo[f] = 0.08f + 0.03f * f + Amount * (0.5f + 0.5f * FMath::Sin(Ph));
         }
         CurlRate = 40.f;
         NextTap -= Dt * Speed;
@@ -1211,7 +1211,7 @@ void AAHLeftover::Animate(float Dt)
             FVector At = Foot + Facing * 14.f + Side * (1.6f * FMath::Sin(Gait * UE_PI));
             At.Z = FloorZ + 0.8f * FMath::Abs(FMath::Sin(Gait * 2.f * UE_PI));
             Stand(At, 38.f + 5.f * FMath::Sin(Gait * 2.f * UE_PI));
-            RunFingers(V / 62.f, 0.75f);
+            RunFingers(V / 62.f, 0.7f);
             WristRate = 45.f;
             EndTo = WristTo - Facing * Whole * 0.60f + Side * (5.f * FMath::Sin(Gait * UE_PI));
             EndTo.Z = FloorZ + 7.f + 4.f * FMath::Abs(FMath::Sin(Gait * UE_PI));
@@ -1256,8 +1256,8 @@ void AAHLeftover::Animate(float Dt)
     }
     case EAHLeftoverMood::Coiled:
         Stand(FVector(Contact.X, Contact.Y, FloorZ), 16.f);
-        for (int32 f = 0; f < 5; ++f) CurlTo[f] = 0.75f;
-        EndTo = WristTo - Facing * Whole * 0.42f;
+        for (int32 f = 0; f < 5; ++f) CurlTo[f] = 0.6f;
+        EndTo = WristTo - Facing * Whole * 0.5f;
         EndTo.Z = FloorZ + 6.f;
         EndPull = 160.f;
         Keen = 1.f;
@@ -1283,12 +1283,12 @@ void AAHLeftover::Animate(float Dt)
     {
         // from where you are: an arm coming up out of your own collar
         const float Grip = 0.5f + 0.5f * FMath::Sin(Clock * 6.5f);
-        WristTo = View.TransformPosition(FVector(12.5f, 3.f * Out, -14.5f + 0.7f * Grip));
-        FingersTo = View.TransformVectorNoScale(FVector(-0.62f, -0.55f * Out, -0.15f)).GetSafeNormal();
-        PalmTo = View.TransformVectorNoScale(FVector(-0.75f, 0.3f * Out, -0.5f)).GetSafeNormal();
-        PoleTo = View.TransformVectorNoScale(FVector(0.35f, 0.45f * Out, 0.85f));
+        WristTo = View.TransformPosition(FVector(19.f, 2.f * Out, -11.5f + 0.6f * Grip));
+        FingersTo = View.TransformVectorNoScale(FVector(-0.72f, -0.5f * Out, 0.12f)).GetSafeNormal();
+        PalmTo = View.TransformVectorNoScale(FVector(-0.55f, 0.6f * Out, -0.55f)).GetSafeNormal();
+        PoleTo = View.TransformVectorNoScale(FVector(0.45f, 0.75f * Out, 0.12f + 0.2f * FMath::Sin(Clock * 2.9f)));
         for (int32 f = 0; f < 5; ++f) CurlTo[f] = 0.72f + 0.22f * Grip;
-        EndTo = View.TransformPosition(FVector(43.f, (13.f + 6.f * FMath::Sin(Clock * 3.7f)) * Out, -24.f + 5.f * FMath::Sin(Clock * 5.1f)));
+        EndTo = View.TransformPosition(FVector(46.f, (1.f + 8.f * FMath::Sin(Clock * 3.7f)) * Out, -27.f + 6.f * FMath::Sin(Clock * 5.1f)));
         EndPull = 85.f;
         WristRate = 60.f;
         TurnRate = 25.f;
@@ -1459,7 +1459,7 @@ void AAHLeftover::Animate(float Dt)
     {
         const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.011f), 1, 5);
         const float H = Dt / Steps;
-        const float Shortest = bHasElbow ? FMath::Max(FMath::Abs(LengthFore - LengthUpper) + 4.f, Whole * 0.34f) : LengthFore, Longest = bHasElbow ? Whole * 0.985f : LengthFore;
+        const float Shortest = bHasElbow ? FMath::Max(FMath::Abs(LengthFore - LengthUpper) + 4.f, Whole * 0.46f) : LengthFore, Longest = bHasElbow ? Whole * 0.985f : LengthFore;
         End += (Wrist - WristWas) * (Mood == EAHLeftoverMood::Knot || IsOnYou() ? 0.85 : 0.35);
         for (int32 i = 0; i < Steps; ++i)
         {
@@ -1495,7 +1495,7 @@ void AAHLeftover::Animate(float Dt)
     const FVector Along = Line.GetSafeNormal(UE_SMALL_NUMBER, -Facing);
     if (bFree && !bAir)
     {
-        PoleTo = FMath::Lerp(PoleTo, FVector::VectorPlaneProject(Pole, FVector::UpVector).GetSafeNormal(UE_SMALL_NUMBER, Side * Out) + FVector::UpVector * 0.12f, 0.2);        // it falls over to one side
+        PoleTo = FVector::VectorPlaneProject(Pole, FVector::UpVector).GetSafeNormal(0.02, Side * Out) + FVector::UpVector * 0.06f;        // it falls over to one side
     }
     Pole = FMath::VInterpTo(Pole, PoleTo.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector), Dt, bFree ? 5.f : 14.f);
     const FVector Bend = FVector::VectorPlaneProject(Pole, Along).GetSafeNormal(UE_SMALL_NUMBER, FVector::VectorPlaneProject(FVector::UpVector, Along).GetSafeNormal(UE_SMALL_NUMBER, Side));
