@@ -2,6 +2,8 @@
 
 #include "AHPickup.h"
 #include "AEnemy.h"
+#include "AHFxComponent.h"
+#include "AHLimbs.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 #include "Components/SceneComponent.h"
@@ -10,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "UObject/ConstructorHelpers.h"
 
 AAHPickup::AAHPickup()
@@ -20,6 +23,8 @@ AAHPickup::AAHPickup()
     static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
     CubeMesh = CubeFinder.Succeeded() ? CubeFinder.Object : nullptr;
     CylinderMesh = CylinderFinder.Succeeded() ? CylinderFinder.Object : nullptr;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    SphereMesh = SphereFinder.Succeeded() ? SphereFinder.Object : nullptr;
 
     Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
     RootComponent = Root;
@@ -114,7 +119,34 @@ void AAHPickup::BuildLook()
         Shape(Detail, CubeMesh, FVector(3.f, 5.6f, 3.3f), FVector(3.6f, 0.f, 1.6f), FRotator::ZeroRotator,
             FLinearColor(0.03f, 0.03f, 0.03f));
         break;
+
+    case EAHPickupType::BloodBag:
+        // 450 ml lying on its back: it slumps, so it's thin at the edges and fat in the middle; the label's gone yellow
+        Shape(Body, SphereMesh, FVector(19.f, 12.5f, 4.4f), FVector(0.f, 0.f, 1.9f), FRotator::ZeroRotator, FLinearColor(0.085f, 0.004f, 0.006f));
+        Shape(Detail, CubeMesh, FVector(8.f, 7.f, 0.2f), FVector(0.5f, 0.f, 4.08f), FRotator::ZeroRotator, FLinearColor(0.55f, 0.50f, 0.36f));
+        break;
+
+    case EAHPickupType::Tin:
+        // A 400 g tin, the paper half off it
+        Shape(Body, CylinderMesh, FVector(7.3f, 7.3f, 10.8f), FVector(0.f, 0.f, 5.4f), FRotator::ZeroRotator, FLinearColor(0.42f, 0.41f, 0.39f));
+        Shape(Detail, CylinderMesh, FVector(7.42f, 7.42f, 7.6f), FVector(0.f, 0.f, 5.2f), FRotator::ZeroRotator, FLinearColor(0.22f, 0.10f, 0.045f));
+        break;
+
+    case EAHPickupType::Organ:
+        // A kidney dish, and what's meant to be in one
+        Shape(Body, CylinderMesh, FVector(22.f, 12.f, 1.6f), FVector(0.f, 0.f, 0.8f), FRotator::ZeroRotator, FLinearColor(0.34f, 0.35f, 0.36f));
+        Shape(Detail, SphereMesh, FVector(11.5f, 6.4f, 5.f), FVector(0.f, 0.3f, 3.6f), FRotator(0.f, 14.f, 4.f), FLinearColor(0.16f, 0.022f, 0.016f));
+        if (const FString Raw(TEXT("/Game/AnomalyHunter/Characters/Materials/M_AH_RawFlesh")); FPackageName::DoesPackageExist(Raw))
+        {
+            Detail->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, *(Raw + TEXT(".M_AH_RawFlesh"))));
+        }
+        break;
     }
+}
+
+float AAHPickup::GetFood() const
+{
+    return FoodAmount >= 0.f ? FoodAmount : Type == EAHPickupType::BloodBag ? 26.f : Type == EAHPickupType::Tin ? 34.f : 46.f;
 }
 
 FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
@@ -132,6 +164,12 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
         return TEXT("Swap torch battery");
     case EAHPickupType::Torch:
         return TEXT("Take the torch");
+    case EAHPickupType::BloodBag:
+        return User && User->GetHunger01() > 0.97f ? TEXT("Blood (you're full)") : TEXT("Drink it");
+    case EAHPickupType::Tin:
+        return User && User->GetHunger01() > 0.97f ? TEXT("Tinned meat (you're full)") : TEXT("Eat");
+    case EAHPickupType::Organ:
+        return User && User->GetHunger01() > 0.97f ? TEXT("Somebody's kidney (you're full)") : TEXT("Eat it");
     }
     return FString();
 }
@@ -151,6 +189,25 @@ void AAHPickup::Interact(AMyFPSPawn* User)
     case EAHPickupType::Bandage:  bUsed = User->UseBandage(HealAmount); Sound = TEXT("SW_Pickup_Bandage"); break;
     case EAHPickupType::Battery:  bUsed = User->TakeBattery(BatteryAmount); break;
     case EAHPickupType::Torch:    User->GiveTorch(); bUsed = true; break;
+    default: bUsed = User->GetHunger01() <= 0.97f; break;
+    }
+    if (bUsed && IsFood())
+    {
+        // nobody's watching
+        const FVector Mouth = User->GetPawnViewLocation() + User->GetActorForwardVector() * 14.f - FVector(0.f, 0.f, 9.f);
+        User->Eat(GetFood());
+        User->AddBodyDip(-26.f);
+        User->AddViewKick(1.4f);
+        User->AddArmKick(FVector(-20.f, 14.f, 46.f), FVector(16.f, 0.f, 0.f));
+        if (Type != EAHPickupType::Tin)
+        {
+            if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(Mouth, FVector(0.f, 0.f, -60.f), Type == EAHPickupType::BloodBag ? 9 : 5, 0.5f);
+        }
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(Type == EAHPickupType::Organ ? TEXT("SW_Flesh_Tear") : TEXT("SW_Flesh_Squeeze"), 3), Mouth, 0.55f, 1.3f, 700.f);
+        // (a tin has to be got into)
+        AEnemy::ReportNoise(this, GetActorLocation(), Type == EAHPickupType::Tin ? 420.f : 200.f, User);
+        Destroy();
+        return;
     }
     if (!bUsed)
     {

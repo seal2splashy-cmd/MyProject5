@@ -3,6 +3,7 @@
 #include "GrappleComponent.h"
 
 #include "AGun.h"
+#include "AHDoor.h"
 #include "AHFxComponent.h"
 #include "AHLeftover.h"
 #include "AHLimbs.h"
@@ -250,8 +251,34 @@ void UGrappleComponent::ReleaseGrab()
 	}
 	else if (Phase == EPhase::Carrying)
 	{
+		if (AAHDoor* Door = GetDoorToJam())
+		{
+			AAHTornLimb* Limb = Carried.Get();
+			Drop(false);
+			Door->JamWith(Limb, GetPawn());
+			return;
+		}
 		Drop(true);
 	}
+}
+
+AAHDoor* UGrappleComponent::GetDoorToJam() const
+{
+	const AMyFPSPawn* Pawn = GetPawn();
+	AAHDoor* Door = Pawn && Phase == EPhase::Carrying && Carried.IsValid() ? Cast<AAHDoor>(Pawn->GetFocused()) : nullptr;
+	return Door && Door->CanJam() ? Door : nullptr;
+}
+
+bool UGrappleComponent::Take(AAHTornLimb* Limb)
+{
+	const AMyFPSPawn* Pawn = GetPawn();
+	if (Phase != EPhase::Idle || !Limb || !Pawn || !Pawn->HasArm(true))
+	{
+		return false;
+	}
+	Carry(Limb);
+	bButton = true;
+	return Phase == EPhase::Carrying;
 }
 
 void UGrappleComponent::LetGo()
@@ -947,7 +974,7 @@ FString UGrappleComponent::GetPrompt() const
 	}
 	if (Phase == EPhase::Carrying)
 	{
-		return Fist.IsValid() ? TEXT("Hold LMB: crush it   let go: throw") : TEXT("Let go: throw");
+		return Fist.IsValid() ? TEXT("Hold LMB: crush it   let go: throw") : GetDoorToJam() ? TEXT("Let go: through the door handles") : TEXT("Let go: throw");
 	}
 	if (Phase == EPhase::Idle && Candidate.Crawler.IsValid())
 	{

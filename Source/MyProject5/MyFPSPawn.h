@@ -116,6 +116,8 @@ public:
     /** Something has your foot: this much of your speed is left. Call it every frame it does. */
     void Hobble(float Left) { HobbleLeft = FMath::Min(HobbleLeft, Left); }
     class UAHStampComponent* GetStamp() const { return Stamp; }
+    /** What F would use. */
+    AAHInteractable* GetFocused() const { return Focused.Get(); }
     void Stoop(float Cm, float Seconds) { StoopWanted = FMath::Clamp(Cm, 0.f, 60.f); StoopLeft = Seconds; }
     /** A jolt through the arms: camera-space cm/s, and pitch/yaw/roll deg/s. */
     void AddArmKick(const FVector& Loc, const FVector& Rot) { SwayLocVel += Loc; SwayRotVel += Rot; }

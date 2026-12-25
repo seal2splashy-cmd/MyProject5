@@ -71,6 +71,10 @@ public:
 	AAHTornLimb* GetCarried() const { return Carried.Get(); }
 	/** The one that has you by the throat, if there is one. */
 	static AAHLeftover* OnThroat(const UWorld* World);
+	/** The door in front of you, if what you're carrying would hold it shut. */
+	class AAHDoor* GetDoorToJam() const;
+	/** Gives you this to carry. False if there's no hand for it. */
+	bool Take(AAHTornLimb* Limb);
 	/** Meat is meat. */
 	bool CanBite() const;
 	UFUNCTION(BlueprintCallable, Category = "Grapple")

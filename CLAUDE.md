@@ -39,6 +39,7 @@
 - AAHTeke (AHTeke) - AEnemy, blind, hunts by sound; own small state machine (EAHTekeMood) run from all four state handlers; no
   animations: UPoseableMeshComponent posed every frame (planted hands -> arm IK -> back), Verlet spine/gut/hair. Only
   Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git
+- AAHDoor - F opens it; let go of a carried limb at a shut one (V) and it goes through the handles (JamWith): enemies have to shove until the bone goes. Test: ah.JamDoor
 - AAHLeftover (AHLeftover) - AEnemy, a severed arm that crawls: feels you through the floor (FeelRange: still/creeping/walking/running), plays dead till you look
   away, runs on its fingers, leaps for the throat or takes an ankle and climbs, waits on ceilings (bOverhead), three or more tie into a knot. Cuts and bullets only
   put it down for a while; Crush() ends it: UAHStampComponent (your heel, F, shows your own leg), UGrappleComponent's fist (V, hold LMB), a door that's really

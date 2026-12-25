@@ -20,7 +20,10 @@ enum class EAHPickupType : uint8
     Magazine,
     Bandage,
     Battery,
-    Torch           // lying where somebody dropped it, still on
+    Torch,          // lying where somebody dropped it, still on
+    BloodBag,       // food, of a kind: growing an arm back takes a lot out of you
+    Tin,
+    Organ           // in a steel dish, for somebody who never came
 };
 
 UCLASS()
@@ -54,7 +57,13 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Pickup", meta = (EditCondition = "Type == EAHPickupType::Battery", ClampMin = 0.05, ClampMax = 1))
     float BatteryAmount = 0.7f;
 
+    /** How full it makes you (0-100). Below 0: what that sort of thing usually does. */
+    UPROPERTY(EditAnywhere, Category = "Pickup")
+    float FoodAmount = -1.f;
+
 private:
+    float GetFood() const;
+    bool IsFood() const { return Type == EAHPickupType::BloodBag || Type == EAHPickupType::Tin || Type == EAHPickupType::Organ; }
     void BuildLook();
 
     UPROPERTY(VisibleAnywhere)
@@ -74,4 +83,7 @@ private:
 
     UPROPERTY()
     UStaticMesh* CylinderMesh = nullptr;
+
+    UPROPERTY()
+    UStaticMesh* SphereMesh = nullptr;
 };

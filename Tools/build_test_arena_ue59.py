@@ -189,13 +189,29 @@ def build():
     left = unreal.load_class(None, "/Script/MyProject5.AHLeftover")
     if left:
         # three on the floor (they'll tie themselves together), and one that waits on the ceiling
-        for i, (x, y) in enumerate(((-620, 620), (-700, 700), (-600, 760))):
+        for i, (x, y) in enumerate(((-620, 540), (-720, 590), (-560, 610))):
             a = spawn(cls, (x, y, 0), (0, 40 * i, 0))
             a.set_editor_property("enemy_class", left)
             a.set_editor_property("harmless", True)
             a.set_editor_property("respawn_seconds", 25.0)
             a.set_editor_property("label", "LEFTOVERS\nstamp on them" if i == 0 else "")
             a.set_actor_label("Spawner_Leftover_%d" % i)
+
+    # a door at the end of the corridor: put an arm through the handles and see how long it lasts
+    swing = unreal.load_class(None, "/Script/MyProject5.AHDoor")
+    if swing:
+        a = spawn(swing, (-50, -837, 0), (0, 0, 0))
+        for k, v in dict(width=173.0, height=217.0, show_frame=False).items():
+            a.set_editor_property(k, v)
+        a.set_actor_label("Door_Jam")
+        sign((-64, -837, 250), 180, "carry an arm, let go of it here")
+    # something to eat
+    food = unreal.load_class(None, "/Script/MyProject5.AHPickup")
+    if food and hasattr(unreal.AHPickupType, "ORGAN"):
+        for i, (k, y) in enumerate((("BLOOD_BAG", 395), ("TIN", 420), ("ORGAN", 445))):
+            a = spawn(food, (-345, y, 80), (0, 15 * i, 0))
+            a.set_editor_property("type", getattr(unreal.AHPickupType, k))
+            a.set_actor_label("Food_" + k)
 
     nav = spawn(unreal.NavMeshBoundsVolume, (0, 0, H / 2))
     if nav:

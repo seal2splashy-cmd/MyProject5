@@ -780,6 +780,26 @@ void AAHTornLimb::SetHeld(bool bNow)
     Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 }
 
+void AAHTornLimb::SetJammed(bool bNow)
+{
+    SetLifeSpan(bNow ? 0.f : 180.f);
+    Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    Mesh->SetCollisionResponseToChannel(ECC_WorldDynamic, bNow ? ECR_Ignore : ECR_Block);
+    Mesh->SetCollisionResponseToChannel(ECC_WorldStatic, bNow ? ECR_Ignore : ECR_Block);
+}
+
+FVector AAHTornLimb::GetFarPoint(FName& OutBone) const
+{
+    if (Grip == Root)
+    {
+        // half of one: the same bone at both ends
+        OutBone = Grip;
+        return FMath::Lerp(Mesh->GetSocketLocation(Grip), Mesh->GetSocketLocation(AHLimbs::BoneBelow(Limb)), 0.12f);
+    }
+    OutBone = Root;
+    return FMath::Lerp(Mesh->GetSocketLocation(Grip), Mesh->GetSocketLocation(Root), 0.28f);
+}
+
 void AAHTornLimb::Throw(const FVector& Velocity, AActor* By)
 {
     ThrownBy = By;

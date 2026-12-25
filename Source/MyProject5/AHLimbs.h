@@ -237,6 +237,11 @@ public:
     /** Where it was cut (modelled). False if it came apart in one of the old places. */
     bool GetCut(FAHCut& Out, FVector& Middle) const { Out = CutAt; Middle = CutMiddle; return CutAt.IsOn() && Opening; }
     UMaterialInterface* GetSkin() const { return SkinLook; }
+    /** Put through the handles of a door (AAHDoor): both ends are held there, and it's in nobody's way. */
+    void SetJammed(bool bNow);
+    /** Somewhere solid at the other end of it from the grip, and the body that's part of. */
+    FVector GetFarPoint(FName& OutBone) const;
+    int32 GetBites() const { return Bites; }
     /** It's an arm, all of it's there, and nobody has it. */
     bool CanGetUp() const { return AHLimbs::IsArm(Limb) && bWhole && !bHeld && Bites == 0; }
 

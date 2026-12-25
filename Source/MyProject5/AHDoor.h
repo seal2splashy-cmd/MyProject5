@@ -12,6 +12,8 @@
 #include "AHDoor.generated.h"
 
 class UBoxComponent;
+class AEnemy;
+class AAHTornLimb;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class USceneComponent;
@@ -37,6 +39,12 @@ public:
     bool IsOpen() const { return TargetAlpha > 0.5f; }
     bool IsLocked() const { return bLocked; }
     void SetLocked(bool bInLocked);
+
+    // ---- An arm (or a leg) through the handles
+    /** It's shut, and there's nothing in it yet. */
+    bool CanJam() const { return !bLocked && TargetAlpha < 0.5f && OpenAlpha < 0.06f && !Jam.IsValid(); }
+    bool IsJammed() const { return Jam.IsValid(); }
+    void JamWith(class AAHTornLimb* Limb, AMyFPSPawn* By);
 
 protected:
     virtual void BeginPlay() override;
@@ -103,7 +111,22 @@ protected:
     UPROPERTY(EditAnywhere, Category = "Door|Noise")
     float RattleNoiseRange = 350.f;
 
+    /** Shoves an arm is good for (one of them, about every second and a half). A leg takes twice that. */
+    UPROPERTY(EditAnywhere, Category = "Door|Jam")
+    float ArmHolds = 9.f;
+
 private:
+    void Shove(AEnemy* By);
+    /** bBroke: it gave. */
+    AAHTornLimb* Unjam(bool bBroke);
+    void TickJam(float Dt);
+    UPROPERTY(VisibleAnywhere, Category = "Door|Jam")
+    class UPhysicsHandleComponent* JamNear;
+    UPROPERTY(VisibleAnywhere, Category = "Door|Jam")
+    class UPhysicsHandleComponent* JamFar;
+    TWeakObjectPtr<AAHTornLimb> Jam;
+    float JamLeft = 0.f, JamMax = 1.f, NextShove = 0.f, JamKick = 0.f, JamApart = 28.f, JamSide = 1.f, PushSide = 1.f;
+
     void Layout();
     void ApplySwing();
     void DoorSound(const TCHAR* Prefix, int32 Variants, float Volume, float NoiseRange, AActor* NoiseMaker);
