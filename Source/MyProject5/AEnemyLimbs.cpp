@@ -280,7 +280,7 @@ void AEnemy::DragAlong(float DeltaTime)
     if (Now > NextDrag)
     {
         NextDrag = Now + 1.f;
-        UE_LOG(LogTemp, Log, TEXT("[Crawl] %s: passive %d, down for %.1f more, stun %.2f, tone %.2f, phase %.2f, front %.2f, chest %.0f cm/s, spin %.1f"), *GetName(), bPassive ? 1 : 0, DownUntil - Now, Stun, MuscleTone, DragPhase, DragFront,
+        UE_LOG(LogTemp, Log, TEXT("[Crawl] %s: passive %d, down for %.1f more, stun %.2f, tone %.2f, phase %.2f, front %.2f, upright %.2f, away %.0f, chest %.0f cm/s, spin %.1f"), *GetName(), bPassive ? 1 : 0, DownUntil - Now, Stun, MuscleTone, DragPhase, DragFront, DragUp, FVector::Dist2D(PlayerPawn ? PlayerPawn->GetActorLocation() : FVector::ZeroVector, GetActorLocation()),
             Skel ? Skel->GetPhysicsLinearVelocity(ChestBone).Size() : 0.f, Skel ? Skel->GetPhysicsAngularVelocityInRadians(ChestBone).Size() : 0.f);
     }
     if (!Skel || bPassive || Now < DownUntil || Stun > 0.6f || !PlayerPawn || DeltaTime <= 0.f)
@@ -305,6 +305,7 @@ void AEnemy::DragAlong(float DeltaTime)
     const FVector Front = FVector::CrossProduct(Spine, Skel->GetSocketLocation(ShL) - Skel->GetSocketLocation(ShR)).GetSafeNormal();
 
     DragFront = static_cast<float>(Front.Z);
+    DragUp = static_cast<float>(Spine.Z);
 
     // Everything here nudges how the bodies are already moving rather than putting them anywhere: they still lie on, and catch on, what's there
     // (up and down is left to its weight, unless it's holding something up)
@@ -335,31 +336,6 @@ void AEnemy::DragAlong(float DeltaTime)
         return;     // still falling
     }
     const float Floor = static_cast<float>(Under.ImpactPoint.Z), High = static_cast<float>(Chest.Z) - Floor;
-    // All of it at once, or the parts that aren't being pulled hold back the parts that are
-    auto Haul = [this, Skel, DeltaTime](const FVector& Want, float Rate)
-    {
-        const FVector Short = (Want - Skel->GetPhysicsLinearVelocity(ChestBone)) * (1.f - FMath::Exp(-Rate * DeltaTime));
-        const FBodyInstance* Dug = DragPhase > 0.f ? Skel->GetBodyInstance(HandBone[DragSide]) : nullptr;
-        for (FBodyInstance* Part : Skel->Bodies)
-        {
-            if (Part && Part != Dug && Part->IsInstanceSimulatingPhysics())
-            {
-                Part->SetLinearVelocity(FVector(Short.X, Short.Y, 0.f), true);
-            }
-        }
-    };
-    FHitResult Under;
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(AEnemyDrag), false, this);
-    if (!GetWorld()->LineTraceSingleByObjectType(Under, Chest + FVector(0.f, 0.f, 10.f), Chest - FVector(0.f, 0.f, 70.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
-    {
-        return;     // still falling
-    }
-    const float Floor = static_cast<float>(Under.ImpactPoint.Z), High = static_cast<float>(Chest.Z) - Floor;
-    auto Twist = [Skel, DeltaTime](FName Bone, const FVector& Want, float Rate)
-    {
-        const FVector Has = Skel->GetPhysicsAngularVelocityInRadians(Bone);
-        Skel->SetPhysicsAngularVelocityInRadians(FMath::Lerp(Has, Want, 1.f - FMath::Exp(-Rate * DeltaTime)), false, Bone);
-    };
 
     // Flat, face down, and pointing at you. Until it's over, only over: which way it points can wait.
     const bool bOver = Front.Z < (DragPhase > 0.f ? -0.15f : -0.45f) && FMath::Abs(Spine.Z) < 0.62f;

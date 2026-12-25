@@ -549,6 +549,10 @@ void AEnemy::TickBody(float DeltaTime)
         Want = BodyState == EAHBodyState::Held
             ? Awake * FMath::Lerp(0.45f, 1.f, GetHealth01())
             : FMath::Max(0.12f, FMath::SmoothStep(DownUntil - 0.7f, DownUntil + 0.3f, Now) * 0.5f) * FMath::Max(Awake, 0.2f);
+        if (BodyState == EAHBodyState::Down && !CanStand())
+        {
+            Want *= 0.45f;      // what it knows how to do is stand: too much of that and it folds up on the floor
+        }
     }
     SetMuscleTone(FMath::FInterpTo(MuscleTone, Want, DeltaTime, Want < MuscleTone ? 9.f : 2.5f));
 
