@@ -188,6 +188,7 @@ void UAHArmFormComponent::Set(EAHArmForm New)
         Form = New;
         Longer = New == EAHArmForm::Long ? 1.f : 0.f;
         Next = EAHArmForm::Normal;
+        NoteAt = -100.f;
         return;
     }
     Limbs->Restore();
@@ -436,13 +437,13 @@ bool UAHArmFormComponent::GetHand(FVector& OutHand, FVector& OutFwd, FVector& Ou
     const bool bClub = Form == EAHArmForm::Club;
     const float Walk = FMath::Clamp(You->GetPlanarSpeed() / 300.f, 0.f, 1.6f), Stride = You->GetStridePhase();
     // carried low and to the side: it's heavy, and it doesn't fold up
-    const FVector Idle = (bClub ? FVector(27.f, -22.f, -23.f) : FVector(28.f, -21.f, -21.f))
+    const FVector Idle = (bClub ? FVector(37.f, -15.5f, -16.5f) : FVector(37.f, -16.f, -17.5f))
         + FVector(1.6f * FMath::Sin(Stride), 1.f * FMath::Cos(Stride), 1.2f * FMath::Abs(FMath::Sin(Stride))) * Walk
         + FVector(0.f, 0.f, 0.45f * FMath::Sin(Clock * 1.5f)) + FVector(-6.f, -3.f, -8.f) * FMath::Clamp(You->GetPlanarSpeed() / 480.f - 0.7f, 0.f, 1.f);
     OutHand = Idle;
-    OutFwd = bClub ? FVector(0.8f, 0.18f, 0.55f) : FVector(0.93f, 0.16f, 0.32f);
+    OutFwd = bClub ? FVector(0.80f, 0.22f, 0.52f) : FVector(0.90f, 0.20f, 0.36f);
     OutThumb = FVector(-0.25f, 0.45f, 0.85f);
-    OutElbow = FVector(-0.25f, -0.55f, -0.8f);
+    OutElbow = FVector(-0.30f, -0.65f, -0.70f);
     if (Phase < 0.f)
     {
         return true;
