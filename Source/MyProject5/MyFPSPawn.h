@@ -68,8 +68,9 @@ public:
 
     // ---- Scripted moments (AHOpening): something else moves your head, you can only look and click
     void BeginScene();
-    /** FocusCm > 0: that's the distance you can see sharply. */
-    void SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm = 0.f);
+    /** FocusCm > 0: that's the distance you can see sharply. FOV 0: your usual one. */
+    void SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm = 0.f, float FOV = 0.f);
+    float GetBaseFOV() const { return BaseFOV; }
     /** Hands back control, standing at Feet. */
     void EndScene(const FVector& Feet, float Yaw);
     bool IsInScene() const { return bInScene; }

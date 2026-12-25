@@ -111,6 +111,7 @@ namespace AHType
         {
             Out[0] = FChar::ToUpper(Out[0]);
         }
+        Out.ReplaceInline(TEXT("mouse y"), TEXT("mouse Y"), ESearchCase::CaseSensitive);
         return Out;
     }
 }

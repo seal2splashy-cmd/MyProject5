@@ -465,6 +465,7 @@ def level():
     light(*RECT, (1.24, 2.70, 1.74), "MonitorGlow", 2., colour=(.12, 1., .45), aim=(2.8, 3.4, 1.4), atten=300., source_width=18., source_height=13., barn_door_length=0.)
     light(*RECT, (7.914, 4.0, 3.12), "ScrubTube", 230., 6300, tags=("Bad_Scrub",), aim=(7.914, 4.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
     light(*RECT, (8.2, 5.86, 2.03), "MirrorTube", 75., 5200, tags=("Bad_Mirror",), aim=(8.2, 4.9, 1.45), atten=420., source_width=56., source_height=5., barn_door_length=0.)
+    light(*RECT, (8.2, 5.95, 1.50), "MirrorBounce", 9., 5200, tags=("Bad_Mirror",), aim=(8.2, 4.9, 1.50), atten=160., source_width=100., source_height=55., barn_door_length=0.)          # what the glass throws back in your face
     light(*RECT, (18.047, 2.0, 3.12), "WardTube", 430., 6000, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
     light(*POINT, (20.15, 3.0, 2.55), "WardExit", 26., colour=(1., .07, .03), atten=600., source_radius=5.)
 

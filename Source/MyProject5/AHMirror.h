@@ -18,6 +18,7 @@
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USceneCaptureComponent2D;
+class UAHFaceComponent;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UPoseableMeshComponent;
@@ -47,7 +48,11 @@ public:
 
     /** How close your eyes come when you lean in (cm). */
     UPROPERTY(EditAnywhere, Category = "Mirror")
-    float LeanTo = 34.f;
+    float LeanTo = 25.f;
+
+    /** ...and how narrow your eyes go (degrees across the screen): you only look at the one thing. */
+    UPROPERTY(EditAnywhere, Category = "Mirror", meta = (ClampMin = 30, ClampMax = 110))
+    float LeanFOV = 56.f;
 
     /** Only works with the player this close (cm). */
     UPROPERTY(EditAnywhere, Category = "Mirror")
@@ -121,11 +126,14 @@ private:
     TWeakObjectPtr<AMyFPSPawn> Leaner;
     FVector FromEyes = FVector::ZeroVector, FromFeet = FVector::ZeroVector;
     FRotator FromView = FRotator::ZeroRotator;
+    float FromFOV = 90.f;
     FVector2D Gaze = FVector2D::ZeroVector;
     bool bHasScreamed = false;
     bool bTorn = false;                 // the sound of it, once
     float Jaw = 0.f, Tear = 0.f;        // the head's two shapes
-    TWeakObjectPtr<USkeletalMeshComponent> HeadMesh;
+
+    UPROPERTY(VisibleAnywhere, Category = "Mirror")
+    TObjectPtr<UAHFaceComponent> HeadMesh;
 
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> HeadBlood;

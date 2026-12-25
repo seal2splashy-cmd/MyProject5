@@ -889,7 +889,7 @@ void AMyFPSPawn::BeginScene()
     if (OperatorArms) OperatorArms->SetVisibility(false, true);
 }
 
-void AMyFPSPawn::SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm)
+void AMyFPSPawn::SetSceneView(const FVector& Eyes, const FRotator& View, float FocusCm, float FOV)
 {
     if (!bInScene || !CameraComponent)
     {
@@ -898,6 +898,7 @@ void AMyFPSPawn::SetSceneView(const FVector& Eyes, const FRotator& View, float F
     // The body goes with the eyes, so sounds, enemies and the mirror know where you are
     SetActorLocationAndRotation(Eyes - FVector(0.f, 0.f, 60.f), FRotator(0.f, View.Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     CameraComponent->SetWorldLocationAndRotation(Eyes, View);
+    CameraComponent->SetFieldOfView(FOV > 0.f ? FOV : BaseFOV);
     FPostProcessSettings& Lens = CameraComponent->PostProcessSettings;
     Lens.bOverride_DepthOfFieldFocalDistance = FocusCm > 0.f;
     Lens.bOverride_DepthOfFieldFstop = FocusCm > 0.f;

@@ -103,7 +103,7 @@ def bar(e, code, tex, num):
     N = tex(NOISE, code("return UV * float2(.9, .11);", dict(UV=uv), 2), None, ST.SAMPLERTYPE_LINEAR_COLOR)
     ins = dict(UV=uv, A=A, D=D, N=N, Level=level, Pulse=pulse, Hurt=hurt)
     edge = "float edge = Level * .97 + .015 + (N.a - .5) * .045 * step(Level, .985) + step(.985, Level) * .1; float dead = smoothstep(edge - .006, edge + .006, UV.x); float raw = exp(-pow((UV.x - edge) / .012, 2.)) * step(Level, .985);\n"
-    c = code(edge + "float3 a = A.rgb * .58 * (1. + .45 * Pulse + .9 * Hurt); a = lerp(a, float3(.75, .03, .015) * (.3 + A.g * 2.), Hurt * .5); float3 c = lerp(a, D.rgb * .5, dead); return c + float3(.42, .018, .008) * raw * max(A.a, D.a);", ins, 3)
+    c = code(edge + "float3 a = A.rgb * .46 * (1. + .45 * Pulse + .9 * Hurt); a = lerp(a, float3(.75, .03, .015) * (.3 + A.g * 2.), Hurt * .5); float3 c = lerp(a, D.rgb * .5, dead); return c + float3(.42, .018, .008) * raw * max(A.a, D.a);", ins, 3)
     a = code(edge + "return Alpha * lerp(A.a, D.a * .92, dead);", dict(UV=uv, A=A, D=D, N=N, Level=level, Alpha=alpha), 1)
     return c, a
 

@@ -1,6 +1,7 @@
 // AHMirror.cpp
 
 #include "AHMirror.h"
+#include "AHFaceComponent.h"
 #include "AHMetaHumanSetup.h"
 #include "MyFPSPawn.h"
 #include "Animation/AnimSequence.h"
@@ -58,6 +59,13 @@ AAHMirror::AAHMirror()
     Shown->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Shown->SetVisibleInSceneCaptureOnly(true);
     Shown->SetBoundsScale(3.f);
+
+    HeadMesh = CreateDefaultSubobject<UAHFaceComponent>(TEXT("TornHead"));
+    HeadMesh->SetupAttachment(Shown);
+    HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HeadMesh->SetVisibleInSceneCaptureOnly(true);
+    HeadMesh->SetBoundsScale(3.f);
+    HeadMesh->SetVisibility(false);
 
     GlassMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Hospital/M_AH_Mirror.M_AH_Mirror")));
     BodyOverlay = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/MI_AH_PlayerBlood_Body.MI_AH_PlayerBlood_Body")));
@@ -139,14 +147,14 @@ void AAHMirror::MakeBody()
         {
             if (Torn)
             {
-                Skin->SetSkeletalMeshAsset(Torn);
-                Skin->EmptyOverrideMaterials();
-                Skin->SetLeaderPoseComponent(Shown, true);
-                HeadMesh = Skin;
+                Skin->SetVisibility(false);
+                HeadMesh->SetSkeletalMeshAsset(Torn);
+                HeadMesh->SetLeaderPoseComponent(Shown, true);
+                HeadMesh->SetVisibility(true);
                 if (UMaterialInterface* Blood = AHMetaHuman::LoadMaterial(FaceOverlay.ToSoftObjectPath()))
                 {
                     HeadBlood = UMaterialInstanceDynamic::Create(Blood, this);
-                    Skin->SetOverlayMaterial(HeadBlood);
+                    HeadMesh->SetOverlayMaterial(HeadBlood);
                 }
             }
             else
@@ -327,7 +335,7 @@ void AAHMirror::Tick(float DeltaTime)
 
 FString AAHMirror::GetPrompt(const AMyFPSPawn* User) const
 {
-    return Leaning == ELean::No ? TEXT("Gaze closer") : FString();
+    return Leaning == ELean::No ? TEXT("Look closer") : FString();
 }
 
 void AAHMirror::Interact(AMyFPSPawn* User)
@@ -340,6 +348,7 @@ void AAHMirror::Interact(AMyFPSPawn* User)
     FromEyes = User->GetPawnViewLocation();
     FromFeet = User->GetFeetLocation();
     FromView = User->GetViewRotation();
+    FromFOV = User->GetBaseFOV();
     Gaze = FVector2D::ZeroVector;
     LeanTime = 0.f;
     Leaning = ELean::In;
@@ -349,11 +358,9 @@ void AAHMirror::Interact(AMyFPSPawn* User)
 
 void AAHMirror::PushFace()
 {
-    if (USkeletalMeshComponent* Skin = HeadMesh.Get())
-    {
-        Skin->SetMorphTarget(TEXT("Scream"), Jaw);
-        Skin->SetMorphTarget(TEXT("Wider"), Tear);
-    }
+    HeadMesh->Pull(TEXT("Scream"), Jaw);
+    HeadMesh->Pull(TEXT("Wider"), Tear);
+    HeadMesh->UpdateFollowerComponent();
     if (HeadBlood)
     {
         HeadBlood->SetScalarParameterValue(TEXT("Fresh"), Tear);
@@ -376,7 +383,7 @@ void AAHMirror::Lean(float DeltaTime)
     Gaze.Y = FMath::Clamp(Gaze.Y + Turn.Y * 0.5, -20.0, 20.0);
 
     // Hands on the edge of the sink, swaying a little, breathing on the glass
-    const FVector Close = GetActorTransform().TransformPosition(FVector(LeanTo, 0.f, -7.f)) + FVector(0.f, 0.f, 0.35f * FMath::Sin(Now * 1.9f))
+    const FVector Close = GetActorTransform().TransformPosition(FVector(LeanTo, 0.f, -8.f)) + FVector(0.f, 0.f, 0.35f * FMath::Sin(Now * 1.9f))
         + GetActorRightVector() * (0.5f * FMath::Sin(Now * 0.7f));
     const FRotator Facing = (-GetActorForwardVector()).Rotation();
     const FRotator CloseView(Gaze.Y + 0.4f * FMath::Sin(Now * 1.9f + 0.6f), Facing.Yaw + Gaze.X, 1.2f * FMath::Sin(Now * 0.5f));
@@ -483,5 +490,5 @@ void AAHMirror::Lean(float DeltaTime)
     FVector Eyes = FMath::Lerp(FromEyes, Close, In) + FVector(0.f, 0.f, 5.f * FMath::Sin(In * PI)) + Shake;
     FRotator View = FMath::Lerp(FromView, CloseView, In);
     View.Roll += static_cast<float>(Shake.Y) * 2.f;
-    Player->SetSceneView(Eyes, View);
+    Player->SetSceneView(Eyes, View, 0.f, FMath::Lerp(FromFOV, LeanFOV, In));
 }

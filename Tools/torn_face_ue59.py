@@ -138,16 +138,17 @@ def blood(e, code, noise, out):
 float face = smoothstep(.40 - .10 * Fresh, .60 - .10 * Fresh, VC.r + fine * .36) * Use;
 float down = saturate((153. - P.z) / 65.);                                       // 0 under the chin, 1 at the belly
 float w = lerp(7.5, 3.2, down); float mid = exp(-pow(abs(P.x + 1.6 * (A.r - .5)) / w, 2.));
-float run = smoothstep(.60, .72, R.b * .70 + .42 * mid + fine * .20 - .30 * smoothstep(.35, 1., down)) * smoothstep(.02, .30, mid) * smoothstep(154., 150., P.z) * smoothstep(1., 6., P.y);
+float run = smoothstep(.70, .80, R.b * .58 + .20 * A.a + .36 * mid + fine * .24 - .30 * smoothstep(.35, 1., down)) * smoothstep(.02, .30, mid) * smoothstep(154., 150., P.z) * smoothstep(1., 6., P.y);
 float smear = smoothstep(.80, .90, A.r + fine * .22) * .6;
 return float3(max(max(face, run), smear), F.a, A.a);""", dict(P=P, VC=VC, Use=use, Fresh=fresh, A=A, R=R, F=F))
-    # under the blood: grey, and grimy in patches
-    k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = .20; float b = M.x * lerp(.72, .97, M.x);
-float under = max(dirt, pale); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F))
+    # under the blood: grey, and grimy in patches. The head's own skin is lighter and redder than the body's (its skin has been worked on
+    # since, Tools/apply_operator_skin_ue59.py), so on the head this layer also brings the two together
+    k = code("""float dirt = smoothstep(.45, .95, A.a * .7 + F.g * .35) * .34; float pale = lerp(.20, .54, Use); float b = M.x * lerp(.72, .97, M.x);
+float under = max(dirt, pale); return float3(b, under, saturate(b + under * (1. - b)));""", dict(M=m, A=A, F=F, Use=use))
     v = dict(M=m, K=k)
     out(code("""float3 b = lerp(float3(.042, .0070, .0048), float3(.0115, .0013, .0010), smoothstep(.45, 1., M.x * (.6 + .6 * M.y)));
 b = lerp(b, float3(.085, .0040, .0032), Fresh * .75);
-float3 u = lerp(float3(.33, .315, .275), float3(.055, .045, .032), smoothstep(.20, .34, K.y)); return lerp(u, b, saturate(K.x / max(K.z, .001)));""", dict(M=m, K=k, Fresh=fresh)), "BASE_COLOR")
+float3 u = lerp(lerp(float3(.33, .315, .275), float3(.055, .040, .030), smoothstep(.20, .34, K.y)), float3(.062, .056, .046), Use); return lerp(u, b, saturate(K.x / max(K.z, .001)));""", dict(M=m, K=k, Fresh=fresh, Use=use)), "BASE_COLOR")
     out(code("return K.z;", v, 1), "OPACITY")
     out(code("return lerp(.62, lerp(.70, lerp(.26, .10, Fresh), smoothstep(.5, 1., M.x * (.55 + .7 * M.z))), M.x);", dict(M=m, Fresh=fresh), 1), "ROUGHNESS")
 
