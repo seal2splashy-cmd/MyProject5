@@ -48,7 +48,7 @@ Our own designs. Folklore and legends are the starting point, never somebody els
 
 | | What it is | How it dies |
 |---|---|---|
-| The Choir | patients grown into one thing, singing. Three stages: **the Vestment** (a robe of skin, faces and hands in it), **the Bellows** (a ribcage with two lungs, five heads; swells, then screams), **the Listeners** (seven heads on seven arms, fast) | pull it apart: rip the skin off, burst the lungs, pull the heads off one by one |
+| The Choir | patients grown into one thing, singing. Three stages: **the Vestment** (a robe of skin, faces and hands in it), **the Bellows** (a ribcage with two lungs, five heads; swells, then screams), **the Listeners** (seven heads on seven arms, fast) | pull it apart with both hands: five pieces of skin (its hands get hold of you while you do it), then hide from the scream behind something solid and burst the lungs while they're full, then pull seven heads off something blind that hunts by ear. It stops singing to listen. A thrown head is a noise |
 | Bloom | keeps growing teeth, eyes, hands | burn or freeze it |
 | Leftovers | a severed arm that carried on growing | crush it |
 | Patient Zero | copies parts of whoever it touches | feed it your own poisoned arm |

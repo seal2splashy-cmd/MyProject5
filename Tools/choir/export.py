@@ -2,6 +2,7 @@
 import bpy,sys,json,math,numpy as np; from mathutils import Vector,noise; from mathutils.bvhtree import BVHTree
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra; from scipy.spatial import cKDTree
 N=sys.argv[1]; NAME=dict(v='Vestment',b='Bellows',l='Listeners')[N]; z=np.load(N+'_weld.npz'); W,inv=z['W'],z['inv']; d=np.load(('v_lo' if N=='v' else N+'_fix')+'.npz'); I=d['I'].astype(int); U=d['U'].copy(); U[:,1]=1-U[:,1]; TI=inv[I]; k=(TI[:,0]!=TI[:,1])&(TI[:,1]!=TI[:,2])&(TI[:,0]!=TI[:,2]); T=TI[k]; UV=U[I[k]]; r=np.load(N+'_rig.npz'); J=json.load(open(N+'_bones.json')); ix,w=r['ix'],r['w']; names=J['names']; slot=np.zeros(len(T),int); slots=['skin']; col=np.ones((len(W),4)); col[:,1]=0
+if N=='b': lu=[names.index('lung_l'),names.index('lung_r')]; col[:,1]=(np.isin(ix,lu)*w).sum(1)          # green: how much of it is lung
 if N=='v':
     B=BVHTree.FromPolygons(W.tolist(),T.tolist()); vu=np.zeros((len(W),2)); vu[T.ravel()]=UV.reshape(-1,2)
     for q,az,px,py in(('A',0,180,195),('E',135,237,202)):

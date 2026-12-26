@@ -139,6 +139,20 @@ public:
     /** For testing: as if X was held. */
     UFUNCTION(BlueprintCallable, Category = "Body")
     void PullMouth(bool bPull) { bTearingMouth = bPull; }
+    // ---- both mouse buttons, with the Choir in front of you (AHChoir.h)
+    /** Something of it, off, and in your hands: it stays there till you let a button go. */
+    void TakeFromChoir(class AAHChoirSkin* Sheet, class AAHChoirHead* Head);
+    /** It isn't in your hands any more. */
+    void LostChoir() { bOnChoir = false; }
+    /** Bare hands. With something in the right one, only the left's any use. */
+    bool HasBothHands() const;
+    /** Where your hands are if they're on it, or on a bit of it (world). Kind: 0 skin, 1 a head. */
+    bool GetChoirHands(FVector& L, FVector& R, int32& Kind) const;
+    FString GetChoirPrompt() const;
+    class AAHChoir* GetChoir() const { return bOnChoir ? Choir.Get() : nullptr; }
+    /** For testing: as if both buttons were down, and the mouse going this way. */
+    UFUNCTION(BlueprintCallable, Category = "Choir")
+    void HoldChoir(bool bDown, const FVector2D& Mouse);
     /** A shove to the whole body (cm/s, horizontal). */
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
@@ -372,6 +386,15 @@ private:
     int32 OwnTearStage = 0;
     bool bTearingOwn = false;
     void UpdateMouth(float DeltaTime);
+    bool TryChoir();
+    void UpdateChoir(float DeltaTime);
+    void DropFromChoir();
+    TWeakObjectPtr<class AAHChoir> Choir;
+    TWeakObjectPtr<class AAHChoirSkin> ChoirSheet;
+    TWeakObjectPtr<class AAHChoirHead> ChoirHead;
+    bool bOnChoir = false, bMouseL = false, bMouseR = false, bCouldChoir = false;
+    float NextLookForChoir = 0.f;
+    FVector2D ChoirMouse = FVector2D::ZeroVector;
     void UpdateHead(float DeltaTime);
     TWeakObjectPtr<AActor> MouthFor;
     float MouthOffered = -10.f, MouthTear = 0.f, MouthOpen = 0.f, NextRip = 0.f, MouthDrip = 0.f;

@@ -1,5 +1,6 @@
 #include "MyHUD.h"
 #include "AHArmForm.h"
+#include "AHChoir.h"
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
 #include "AHOpening.h"
@@ -162,7 +163,17 @@ void AMyHUD::DrawHUD()
                 AHType::Draw(Canvas, Note, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.80f, 34.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.9f * Alpha), AHType::EAlign::Middle);
             }
         }
-        if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
+        const FString ChoirLine = ViewPawn->GetChoirPrompt();
+        if (!ChoirLine.IsEmpty())
+        {
+            AHType::Draw(Canvas, ChoirLine, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.885f, 27.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.8f), AHType::EAlign::Middle);
+            if (const AAHChoir* On = ViewPawn->GetChoir())
+            {
+                // how much of it is still on, and shaking the more it's got hold of you
+                DrawFlesh(2, 1.f - On->GetTorn01(), 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, On->GetClutch01(), On->GetClutch01());
+            }
+        }
+        else if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
         {
             const FString Line = Hand->GetPrompt();
             if (!Line.IsEmpty())

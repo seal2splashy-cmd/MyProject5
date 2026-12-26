@@ -802,6 +802,8 @@ private:
 	void DriveFreeHand(FHandTarget& T, int32& InOutSource, float Dt);
 	/** Fingers hooked in the corners of your own mouth, pulling (AMyFPSPawn::OfferMouth). */
 	void HandsToMouth(FHandTarget* Targets, int32* Sources) const;
+	/** Fistfuls of the Choir, or one of its heads between them. */
+	void HandsToChoir(FHandTarget* Targets, int32* Sources) const;
 
 	FQuat MeshBasis = FQuat::Identity;   // mesh (fwd, right, up) -> component
 	FVector ShoulderMid = FVector::ZeroVector;

@@ -11,6 +11,7 @@
 #include "AEnemy.h"
 #include "AGun.h"
 #include "AHArmForm.h"
+#include "AHChoir.h"
 #include "AHLeftover.h"
 #include "AHPickup.h"
 #include "AHStampComponent.h"
@@ -1179,6 +1180,119 @@ void AMyFPSPawn::UpdateHead(float DeltaTime)
     else if (Shaking.Turns >= 3 && Shaking.Turns > Nodding.Turns) HeadAnswer = -1;
 }
 
+// ------------------------------------------------------------------ the Choir
+
+bool AMyFPSPawn::HasBothHands() const
+{
+    const AMeleeWeapon* InHand = Melee && Melee->IsMeleeActive() ? Melee->GetWeapon() : nullptr;
+    return HasArm(true) && HasArm(false) && (InHand ? InHand->IsUnarmed() : CurrentGun == nullptr) && !(ArmForm && ArmForm->HasBone());
+}
+
+bool AMyFPSPawn::TryChoir()
+{
+    AAHChoir* It = Choir.Get();
+    if (!It || bOnChoir || bIsDead || bInScene || bGrabbed || ChoirHead.IsValid() || ChoirSheet.IsValid() || Stamina < 6.f
+        || !(HasArm(true) || HasBothHands()) || (Grapple && Grapple->IsBusy()) || !It->Grip(this))
+    {
+        return false;
+    }
+    bOnChoir = true;
+    bIsAiming = false;
+    if (Melee) Melee->StopGuard();
+    if (bIsRunning) StopRun();
+    return true;
+}
+
+void AMyFPSPawn::HoldChoir(bool bDown, const FVector2D& Mouse)
+{
+    ChoirMouse = bDown ? Mouse : FVector2D::ZeroVector;
+    bMouseL = bMouseR = bDown;
+    if (bDown) TryChoir();
+    else DropFromChoir();
+}
+
+void AMyFPSPawn::TakeFromChoir(AAHChoirSkin* Sheet, AAHChoirHead* Head)
+{
+    bOnChoir = false;
+    ChoirSheet = Sheet;
+    ChoirHead = Head;
+    if (!(bMouseL && bMouseR)) DropFromChoir();
+}
+
+void AMyFPSPawn::DropFromChoir()
+{
+    if (bOnChoir && Choir.IsValid())
+    {
+        Choir->LetGo();
+    }
+    bOnChoir = false;
+    const FVector Dir = GetEyeRotation().Vector();
+    if (AAHChoirSkin* Sheet = ChoirSheet.Get()) Sheet->Drop(PlanarVelocity + Dir * 60.f);
+    if (AAHChoirHead* Head = ChoirHead.Get()) Head->Throw(PlanarVelocity + Dir * 640.f + FVector(0.f, 0.f, 130.f), this);
+    ChoirSheet.Reset();
+    ChoirHead.Reset();
+}
+
+void AMyFPSPawn::UpdateChoir(float DeltaTime)
+{
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (!Choir.IsValid() && Now > NextLookForChoir)
+    {
+        NextLookForChoir = Now + 0.7f;
+        for (TActorIterator<AAHChoir> It(GetWorld()); It; ++It)
+        {
+            Choir = *It;
+            break;
+        }
+    }
+    AAHChoir* It = Choir.Get();
+    if (bIsDead || bGrabbed)
+    {
+        DropFromChoir();
+    }
+    bCouldChoir = It && !bOnChoir && !ChoirHead.IsValid() && !ChoirSheet.IsValid() && !bIsDead && !bGrabbed && It->CanGrip(this);
+    if (bOnChoir && It && !ChoirMouse.IsZero())
+    {
+        It->Pull(ChoirMouse * DeltaTime);
+    }
+    FVector L, R;
+    int32 Kind = 0;
+    if ((ChoirSheet.IsValid() || ChoirHead.IsValid()) && GetChoirHands(L, R, Kind))
+    {
+        if (AAHChoirSkin* Sheet = ChoirSheet.Get()) Sheet->Hold(L, R);
+        if (AAHChoirHead* Head = ChoirHead.Get()) Head->Hold((L + R) * 0.5f, FRotator(0.f, GetEyeRotation().Yaw + 90.f, 0.f).Quaternion());        // looking back at you
+    }
+}
+
+bool AMyFPSPawn::GetChoirHands(FVector& L, FVector& R, int32& Kind) const
+{
+    if (bOnChoir && Choir.IsValid())
+    {
+        Kind = Choir->GetStage() == 3 ? 1 : 0;
+        Choir->GetHands(L, R);
+        return true;
+    }
+    if (!CameraComponent || !(ChoirSheet.IsValid() || ChoirHead.IsValid()))
+    {
+        return false;
+    }
+    Kind = ChoirHead.IsValid() ? 1 : 0;
+    const FTransform Cam = CameraComponent->GetComponentTransform();
+    L = Cam.TransformPosition(Kind == 1 ? FVector(38.f, -10.5f, -15.f) : FVector(33.f, -14.f, -13.f));
+    R = Cam.TransformPosition(Kind == 1 ? FVector(38.f, 10.5f, -15.f) : FVector(33.f, 14.f, -13.f));
+    return true;
+}
+
+FString AMyFPSPawn::GetChoirPrompt() const
+{
+    if (ChoirHead.IsValid()) return TEXT("Let go: throw it");
+    if (ChoirSheet.IsValid()) return TEXT("Let go: drop it");
+    const AAHChoir* It = Choir.Get();
+    if (!It) return FString();
+    if (bOnChoir) return TEXT("Drag the mouse away: pull");
+    return bCouldChoir ? (It->GetStage() == 3 ? TEXT("Hold both mouse buttons: take its head") : TEXT("Hold both mouse buttons: get hold of its skin")) : FString();
+}
+
 void AMyFPSPawn::OfferMouth(AActor* To)
 {
     MouthFor = To;
@@ -1536,6 +1650,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         CurrentLookInput = 0.f;
     }
     UpdateGrab(DeltaTime);
+    UpdateChoir(DeltaTime);
 
     CurrentSpeed = FMath::FInterpTo(CurrentSpeed, DesiredSpeed, DeltaTime, SpeedInterp);
 
@@ -2131,7 +2246,8 @@ void AMyFPSPawn::Turn(float Value)
     Value *= LookSensitivity;
     if (bInScene) { SceneLook.X += Value; return; }
     const bool bHolding = Grapple && Grapple->IsHolding();
-    if (bHolding) Value = Grapple->FilterLook(FVector2D(Value, 0.f)).X;
+    if (bOnChoir && Choir.IsValid()) { Choir->Pull(FVector2D(Value, 0.f)); Value *= 0.10f; }
+    else if (bHolding) Value = Grapple->FilterLook(FVector2D(Value, 0.f)).X;
     // While guarding with melee, most of the mouse steers the blade instead of the camera
     else if (Melee) Value = Melee->FilterLook(FVector2D(Value, 0.f)).X;
     // inside the deadzone the gun moves, not the view: only what turns the view drives the turn sway
@@ -2146,7 +2262,8 @@ void AMyFPSPawn::LookUp(float Value)
     Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f);
     if (bInScene) { SceneLook.Y -= Value; return; }
     // LookUp is mapped with Scale -1, so flip it for the blade (mouse up = blade up)
-    if (Grapple && Grapple->IsHolding()) Value = -Grapple->FilterLook(FVector2D(0.f, -Value)).Y;
+    if (bOnChoir && Choir.IsValid()) { Choir->Pull(FVector2D(0.f, -Value)); Value *= 0.10f; }
+    else if (Grapple && Grapple->IsHolding()) Value = -Grapple->FilterLook(FVector2D(0.f, -Value)).Y;
     else if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
     const float ViewLook = ConsumeFreeAim(Value, false);
     CurrentLookInput = ViewLook;
@@ -2373,6 +2490,7 @@ void AMyFPSPawn::OnFirePressed()
     if (LastFireFrame == GFrameCounter) return;
     LastFireFrame = GFrameCounter;
 
+    bMouseL = true;
     if (bIsDead) return;
     if (const AAHPlayerController* Menu = Cast<AAHPlayerController>(GetController()); Menu && Menu->WasClickForMenu())
     {
@@ -2383,6 +2501,9 @@ void AMyFPSPawn::OnFirePressed()
         ++SceneClicks;
         return;
     }
+
+    if (bMouseR && TryChoir()) return;        // both hands in it
+    if (ChoirHead.IsValid() || ChoirSheet.IsValid()) return;
 
     if (Grapple && Grapple->IsSteering())
     {
@@ -2434,6 +2555,8 @@ void AMyFPSPawn::OnFirePressed()
 
 void AMyFPSPawn::OnFireReleased()
 {
+    bMouseL = false;
+    DropFromChoir();
     if (Grapple) Grapple->ReleasePull();
     if (Melee) Melee->ReleaseAttack();     // a wound-up blow is let go
 }
@@ -2446,7 +2569,10 @@ void AMyFPSPawn::OnReloadPressed()
 
 void AMyFPSPawn::OnAimPressed()
 {
+    bMouseR = true;
     if (bIsDead || bInScene) return;
+    if (bMouseL && TryChoir()) return;
+    if (ChoirHead.IsValid() || ChoirSheet.IsValid()) return;
     if (Grapple && Grapple->IsHolding()) { Grapple->SetSteering(true); return; }   // RMB = swing them
     if (IsMeleeEquipped()) { Melee->StartGuard(); return; }   // RMB = guard / steer blade
     bIsAiming = true;
@@ -2458,6 +2584,8 @@ void AMyFPSPawn::OnAimPressed()
 
 void AMyFPSPawn::OnAimReleased()
 {
+    bMouseR = false;
+    DropFromChoir();
     if (Grapple) Grapple->SetSteering(false);
     if (Melee) Melee->StopGuard();
     bIsAiming = false;

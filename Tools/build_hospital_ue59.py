@@ -528,7 +528,7 @@ def level():
         b = spawn(box, world(*Y.FUSES), "FuseBox", yaw=180., group="Game")
         b.set_editor_property("lift", a)
     husk = X.load_class(None, "/Script/MyProject5.Enemy")
-    for k, (x, y, yaw) in enumerate(((19.6, 14.9, 200.), (12.6, 9.4, 80.))):          # one watching the television, one waiting for the lift
+    for k, (x, y, yaw) in enumerate(((25.6, 10.3, 200.), (12.6, 9.4, 80.))):          # one in the X-ray room, one waiting for the lift
         if husk:
             spawn(husk, world(x, y, 1.), "Participant_%d" % k, yaw=yaw, group="Game")
 
@@ -545,6 +545,10 @@ def level():
             for p, v in (("glass_size", X.Vector2D(60., 80.)), ("sharpness", 1024), ("works_within", 340.), ("look_closer", False)):
                 a.set_editor_property(p, v)
         spawn(c, world(36.92, 11.4, .9), "SmilingWoman", yaw=90., group="Game")
+    c = X.load_class(None, "/Script/MyProject5.AHChoir")           # in the ring of chairs, with its back to the door
+    if c:
+        a = spawn(c, world(17.3, 14.15, .97), "Choir", yaw=-90., group="Game")
+        a.set_editor_property("room_middle", world(18.8, 12.4) - world(17.3, 14.15))
     c = X.load_class(None, "/Script/MyProject5.AHPickup")          # somebody's torch, dropped on the way out, pointing into the ward
     if c and hasattr(X.AHPickupType, "TORCH"):
         t = spawn(c, world(9.55, 2.62, .005), "DroppedTorch", yaw=-9., group="Game")

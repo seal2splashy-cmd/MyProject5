@@ -1790,6 +1790,39 @@ void UOperatorArmsComponent::HandsToMouth(FHandTarget* Targets, int32* Sources) 
 	}
 }
 
+void UOperatorArmsComponent::HandsToChoir(FHandTarget* Targets, int32* Sources) const
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	const USceneComponent* Eye = GetAttachParent();
+	FVector Where[2];		// right, left, like the targets
+	int32 Kind = 0;
+	if (!Pawn || !Eye || !bFullBody || !Pawn->GetChoirHands(Where[1], Where[0], Kind))
+	{
+		return;
+	}
+	const FTransform EyeT = Eye->GetComponentTransform();
+	for (int32 i = Pawn->HasBothHands() ? 0 : 1; i < 2; ++i)
+	{
+		if (!Pawn->HasArm(i == 1)) continue;
+		const float Side = i == 1 ? -1.f : 1.f;
+		FHandTarget& T = Targets[i];
+		T = FHandTarget();
+		Sources[i] = 6;
+		T.Grip = EyeT.InverseTransformPosition(Where[i]);
+		T.Grip = FVector(FMath::Clamp(T.Grip.X, 15.0, 64.0), FMath::Clamp(T.Grip.Y, -46.0, 46.0), FMath::Clamp(T.Grip.Z, -48.0, 30.0));
+		const FVector Palm = (Kind == 1 ? FVector(0.12f, -Side, 0.05f) : FVector(0.45f, -Side * 0.45f, -0.80f)).GetSafeNormal();
+		T.FwdHint = Kind == 1 ? FVector(0.80f, 0.f, 0.60f) : FVector(0.86f, -Side * 0.18f, 0.44f);
+		T.FwdHint = (T.FwdHint - Palm * FVector::DotProduct(T.FwdHint, Palm)).GetSafeNormal();
+		const FVector Thumb = FVector::CrossProduct(T.FwdHint, Palm) * (i == 1 ? 1.f : -1.f);
+		T.Axis = Thumb.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		T.ElbowDir = FVector(-0.15f, Side * 0.55f, -0.8f).GetSafeNormal();
+		T.bRelaxed = true;
+		T.Openness = Kind == 1 ? 0.85f : 2.f;
+		T.Curl = Kind == 1 ? 0.3f : 0.95f;
+		T.IndexCurl = Kind == 1 ? 0.25f : 0.9f;
+	}
+}
+
 // ------------------------------------------------------------------ tick
 
 void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -1869,6 +1902,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	DriveFreeHand(Targets[1], Sources[1], Dt);
 	FitMeleeHands(Targets, Sources, Dt);
 	HandsToMouth(Targets, Sources);
+	HandsToChoir(Targets, Sources);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)
