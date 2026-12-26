@@ -8,6 +8,6 @@ Outside Unreal, with Blender as a module (bpy). The paths in these are where the
 3. `tri.py`, `bake.py head body` (with `bake.c` built as `bake.so`)  white skin, wool, satin, patent leather and gloves: `T_Smile_*.png`.
 4. In Unreal: `Tools/smile_ue59.py`.
 
-`voice.py` makes her sounds (espeak-ng, then the breath put back in).
+`voice.py` makes her shears and heels, then `voice_smooth.py` makes what she says and her laugh (it needs `voice.py` for the words).
 
 The model itself, the FBX and the pictures aren't in the repo.
