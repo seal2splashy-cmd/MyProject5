@@ -3,6 +3,7 @@
 #include "AHQuarters.h"
 #include "AEnemy.h"
 #include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -326,8 +327,16 @@ AAHCard::AAHCard()
     PrimaryActorTick.bCanEverTick = false;
     Paper = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Paper"));
     RootComponent = Paper;
-    Paper->SetCollisionProfileName(TEXT("BlockAll"));
+    Paper->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Paper->SetCanEverAffectNavigation(false);
+    Reach = CreateDefaultSubobject<UBoxComponent>(TEXT("Reach"));
+    Reach->SetupAttachment(Paper);
+    Reach->SetBoxExtent(FVector(13.f, 13.f, 9.f));
+    Reach->SetRelativeLocation(FVector(0.f, 0.f, 6.f));
+    Reach->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Reach->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Reach->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+    Reach->SetCanEverAffectNavigation(false);
     DressQuarters(Paper, TEXT("SM_AH_Q_Card"));
 }
 

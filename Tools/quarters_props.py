@@ -111,7 +111,8 @@ def make(B):
         for i in range(n + 1): G.append([b.verts.new((8 * i / n, D / 2 - (D / 2 - .1) * math.cos(pi * j / m), 5.30 + 1.62 * math.sin(pi * j / m) ** .8)) for j in range(m + 1)])
         for i in range(n):
             for j in range(m): b.faces.new((G[i][j], G[i][j + 1], G[i + 1][j + 1], G[i + 1][j]))
-        p._take(b, "q_sky"); ob = p.done(.2, 0); me = ob.data; S = B.SLOTS.index("q_sky")
+        p._take(b, "q_sky"); ob = p.done(.2, 0); me = ob.data; me.flip_normals();          # you're underneath
+        S = B.SLOTS.index("q_sky")
         for f in me.polygons:
             for li in f.loop_indices: c = me.vertices[me.loops[li].vertex_index].co; me.uv_layers[0].data[li].uv = ((k * 8 + c.x) / 24, math.acos(max(-1, min(1, (D / 2 - c.y) / (D / 2 - .1)))) / pi)
         return ob

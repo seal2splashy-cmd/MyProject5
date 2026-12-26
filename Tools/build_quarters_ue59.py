@@ -36,7 +36,7 @@ HOSP = H["DST"]
 DST = "/Game/AnomalyHunter/Quarters"
 MAP = "/Game/Maps/AH_Quarters"
 TAG = "AH_Quarters"
-SRC = os.path.join(PROJECT, "Assets", "Quarters")
+SRC = os.path.join(HERE, "Quarters") if os.path.isdir(os.path.join(HERE, "Quarters")) else os.path.join(PROJECT, "Assets", "Quarters")
 TEX = os.path.join(PROJECT, "Assets", "Textures", "Quarters")
 eal, put, err, folder, import_file, world, G, ST, MP, tex = (H[k] for k in ("eal", "put", "err", "folder", "import_file", "world", "G", "ST", "MP", "tex"))
 def log(m): X.log("[quarters] " + m)
@@ -263,7 +263,8 @@ def level():
             put(a, k, v, True)
     c = cls("AHCard")
     if c:
-        spawn(c, world(*Y.CARD), "Card", yaw=24., group="Game")
+        a = spawn(c, world(*Y.CARD), "Card", yaw=96., group="Game")
+        a.set_actor_scale3d(X.Vector(1.25, 1.25, 1.25))
     c = cls("AHPunchClock")
     if c:
         for k, (x, y, z, yaw) in Y.CLOCKS.items():
@@ -336,7 +337,7 @@ def level():
             les.save_current_level()
             log("nav mesh saved")
     wait["h"] = X.register_slate_post_tick_callback(later)
-    log("built %s: %d pieces, %d lights" % (MAP, n, k))
+    log("built %s: %d pieces, %d lights" % (MAP, n, len(Y.lights())))
 
 
 def main():

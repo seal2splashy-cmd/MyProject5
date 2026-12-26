@@ -48,6 +48,8 @@
   Crush() kills her. Mesh: Tools/build_teke_blender.py (+ skin_bake/drain_skin.py), imported by Tools/teke_ue59.py; MetaHuman-derived, not in git
 - Hospital floor: Tools/hospital_layout.py (metres) -> build_hospital_ue59.py map. Props: build_hospital_props_blender.py + hospital_props_two.py -> Assets/Hospital.
   AAHDoor can wear a modelled leaf (LeafMesh) and be bolted from one side (bBolted, the side local +X points to)
+- AHQuarters (AAHRoutine = lights out + your card, AAHCard, AAHPunchClock, AAHDinner, AAHBaths, AAHValve) - the second floor, /Game/Maps/AH_Quarters. Actor tags Day / Night / Resident / Speaker.
+  Built by Tools/quarters_*.py + build_quarters_ue59.py; Docs/QUARTERS.md. `ah.Night`, `ah.Punch`, `ah.Drain`, `ah.GoTo x y`
 - AAHLift + AAHFuseBox (AHLift) - the way off the first floor: two fuses (AHPickup Fuse) -> switch -> it comes in 38 s, loudly -> get in, press the button -> fade, level restarts
 - UAHArmFormComponent (AHArmForm) - what your left arm grows back as (EAHArmForm: Normal, Long, Spike, Club): unlocked + last thing eaten (EAHMeat, AEnemy::GetMeat).
   Long: UOperatorArmsComponent::Lengthen. Spike/Club: UAHLimbsComponent::PlaceTool puts SM_AH_Arm_* on the stump (mirrors too), V = Strike(), damage goes through a hidden

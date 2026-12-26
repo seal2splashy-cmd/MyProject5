@@ -13,7 +13,7 @@ LOOKS = dict(
     q_coping=(None, 1, (.46, .43, .35), 0, .55, 1., .7, .4, 0, F1, .5), q_trim=(None, 1, (.105, .052, .028), 0, .38, .8, .4, .4, 0, F2, .15), q_orange=(None, 1, (.36, .115, .022), 0, .40, .8, .5, .3, 0, F2, .15), q_cream=(None, 1, (.48, .42, .29), 0, .40, .9, .6, .4, 0, F1, .15), q_brown=(None, 1, (.105, .055, .030), 0, .75, .8, .4, .3, 0, F2, .5),
     q_quilt=("Carpet", 1.1, (.70, .62, .45), 0, .95, .8, .3, 0, 0, F1, .7), q_iron=(None, 1, (.035, .040, .036), .3, .5, .7, .4, .5, 1, F2, .5), q_leaf=(None, 1, (.045, .105, .030), 0, .42, 1., .2, 0, 0, F1, .1), q_wax=(None, 1, (.50, .43, .28), 0, .35, .4, .3, 0, 0, F2, .1), q_white=(None, 1, (.62, .60, .54), 0, .7, 1., .8, .3, 0, F1, .2))
 # pictures and things that glow: texture, glow (nits), paint, rough, tint
-PICTURES = dict(q_signs=("Signs", 0, .75, .5, (1, 1, 1)), q_sky=("Sky", 46., .5, .85, (1, .97, .90)), q_mural_a=("Mural_A", 0, .8, .8, (1, 1, 1)), q_mural_b=("Mural_B", 0, .8, .8, (1, 1, 1)), q_mural_c=("Mural_C", 0, .8, .8, (1, 1, 1)), q_screen=("Screen", 60., 0, .12, (1, 1, 1)),
+PICTURES = dict(q_signs=("Signs", 0, .75, .5, (1, 1, 1)), q_sky=("Sky", 17., .5, .85, (1, .97, .90)), q_mural_a=("Mural_A", 0, .8, .8, (1, 1, 1)), q_mural_b=("Mural_B", 0, .8, .8, (1, 1, 1)), q_mural_c=("Mural_C", 0, .8, .8, (1, 1, 1)), q_screen=("Screen", 60., 0, .12, (1, 1, 1)),
                 q_globe=(None, 420., .6, .3, (1, .74, .42)), q_blind=(None, 26., .6, .8, (1, .66, .30)), q_shade=(None, 60., .6, .8, (1, .60, .28)), q_flame=(None, 900., 0, .5, (1, .48, .12)))
 NOT_NANITE = ("Street_S_Glass", "Street_N_Glass", "Bedside")
 
@@ -103,23 +103,26 @@ LAMPS = (1, 3, 6, 8, 11, 13, 16, 19, 20, 22, 25, 27)                 # the bedro
 def lights():
     """kind, x, y, z, lumens, kelvin or colour, reach m, tag, extra. Rects look straight down unless aim is given. Day goes out at lights out, Night comes on, Bad_ is dying, Always is"""
     o = []; W, D_ = (1.0, .74, .42), None
-    for k in range(8): o.append(("rect", 22. + 8 * k, 40., 5.25, 2100., 6300, 14., "Day", dict(w=6., h=7.)))
+    for k in range(8): o.append(("rect", 22. + 8 * k, 40., 5.25, 6400., 5600, 14., "Day", dict(w=6., h=7.)))
     for k in range(9): [o.append(("point", 21.8 + 7.1 * k, (37.4 if k % 2 else 42.6) + s * .42, 2.62, 260., 2700, 8., "Day", dict(r=14.))) for s in (-1, 1)]
     for n, x, y, z, yaw, tag in props():
         f = (math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)))
         if tag in (None, "Dead"): continue
-        if n == "h:ceilinglight": big = z > 3.9; o.append(("rect", x, y, z - .08, 700. if big else 330., 5200, 11. if big else 8., tag, dict(w=1.1, h=.5)))
+        if n == "h:ceilinglight": big = z > 3.9; o.append(("rect", x, y, z - .08, 900. if big else 430., 5200, 11. if big else 8., tag, dict(w=1.1, h=.5)))
         elif n == "Sconce": o.append(("point", x + f[0] * .12, y + f[1] * .12, z + .10, 90., 2600, 5.5, tag, dict(r=4.)))
-        elif n == "Pendant": o.append(("spot", x, y, z - 1.0, 640., 2700, 7., tag, dict(cone=64., aim=(x, y, 0))))
+        elif n == "Pendant": o.append(("spot", x, y, z - 1.0, 1150., 2700, 7., tag, dict(cone=64., aim=(x, y, 0))))
         elif n == "Bedside": c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); o.append(("point", x - .08 * c - .2 * s, y - .08 * s + .2 * c, .84, 110., 2500, 5., tag, dict(r=6.)))
         elif n == "DressingTable": o.append(("rect", x + f[0] * .14, y + f[1] * .14, 1.4, 160., 2700, 7., tag, dict(w=1.1, h=.8, aim=(x + f[0], y + f[1], 1.2))))
     o += [("rect", x, 16., 4.9, 1300., 5600, 14., t, dict(w=.4, h=5.)) for x, t in ((10., "Day"), (18., "Day"), (26., "Bad_Pool"))]
     o += [("rect", 9.2, y, -1.5, 320., (.25, .85, .75), 12., "Day", dict(w=.8, h=.4, aim=(20., y, -1.7))) for y in (13., 19.)]
-    o += [("spot", 74., 62.6, 4.5, 2200., (1., .35, .22), 14., "Day", dict(cone=26., aim=(74., 55., 3.9))), ("spot", 66., 48., 4.5, 2600., (.95, .62, .36), 20., "Day", dict(cone=40., aim=(75., 56., 0.))), ("spot", 82., 48., 4.5, 1500., (.55, .60, 1.), 20., "Day", dict(cone=36., aim=(72., 57., 0.)))]
-    o += [("rect", 55.4, 27., 3.2, 260., 6800, 13., "Day", dict(w=5., h=2.4, aim=(66., 27., 1.)))]
+    o += [("spot", 74., 62.6, 4.05, 7000., (1., .35, .22), 18., "Day", dict(cone=26., aim=(74., 55., 3.9))), ("spot", 66., 48., 4.1, 7000., (.95, .62, .36), 20., "Day", dict(cone=40., aim=(75., 56., 0.))), ("spot", 82., 48., 4.1, 4500., (.55, .60, 1.), 20., "Day", dict(cone=36., aim=(72., 57., 0.)))]
+    o += [("rect", x, 55., 4.4, 650., 2900, 13., "Day", dict(w=1.6, h=1.6)) for x in (69., 79.)]
+    o += [("spot", 71.4, 27., 3.5, 5200., (.80, .92, 1.), 22., "Day", dict(cone=13., aim=(54.1, 27., 2.15)))]          # the projector's running. There's no film in it
+    o += [("rect", 55.4, 27., 2.4, 420., 6800, 14., "Day", dict(w=6., h=2.6, aim=(66., 27., 1.)))]
     o += [("rect", 71.35, 27.4, 1.32, 42., (.25, 1., .62), 5., "Always", dict(w=.5, h=.36, aim=(69., 27.4, 1.2)))]
-    o += [("point", x, y, .55, l, 1850, 7., "Always", dict(r=9., flicker=1)) for x, y, l in ((83.7, 14.3, 60.), (83.7, 15.9, 60.), (75.4, 15., 34.))]
+    o += [("point", x, y, .55, l, 1850, 7., "Always", dict(r=9., flicker=1)) for x, y, l in ((83.7, 14.3, 260.), (83.7, 15.9, 260.), (75.4, 15., 90.))]
     o += [("rect", 57.0 - .9, 14., 1.9, 26., (.45, .62, 1.), 6., "Always", dict(w=.5, h=.4, aim=(60., 14., 1.)))]
+    o += [("spot", 10.60, 42.74, 1.17, 210., 2700, 4., "Always", dict(cone=62., aim=(10.66, 42.52, .76)))]                      # the lamp on the desk in arrivals: that's where your card is
     # when it's out: exits, and not many
     red = (1., .06, .03); o += [("point", x, y, z, 30., red, 7., "Night", dict(r=5.)) for x, y, z in ((18.7, 40., 3.2), (81.3, 40., 3.0), (48., 45., 3.0), (48., 47., 3.2), (19., 47., 2.4), (19., 58., 2.4), (19., 71., 2.4), (72., 47.2, 2.6), (24., 33., 2.6), (26.2, 25.3, 2.8), (12., 25., 4.4), (45.4, 33.3, 3.), (61.4, 33.3, 3.), (76.6, 33.3, 2.7), (40., 74.6 - 1.2, 2.9), (86., 40., 3.), (10., 40., 3.), (4., 53., 2.3), (30.6, 53., 2.3), (4., 65., 2.3), (30.6, 65., 2.3))]
     return o
@@ -135,7 +138,7 @@ def doors():
 LIFT_IN, LIFT_OUT, START = (6.06, 40.), (95.94, 40.), (5.0, 40.)
 CLOCKS = dict(bath=(9.012, 16., -1.35, -90), dinner=(43.6, 63.92, 1.35, 180), bed=(20.75, 60.062, 1.35, 0))        # bath: on the end wall, under two and a half metres of water
 VALVE = (32.062 + .62, 17.2, 1.10, -90); WATER_TOP = -.16
-CARD = (11.2, 42.42, .762)
+CARD = (10.72, 42.46, .775)
 RESIDENTS = [(4.2, 53., 90), (13., 65., -90), (26., 53., 180), (19., 60., 0), (45., 55.6, 30), (55., 51., 200), (30., 40., 90), (60., 39.4, -90), (74.4, 59., 10), (64., 16., 0), (79., 25., 180), (46., 23., 90)]
 DINNER = (43.75, 53.02, .775, 30)
 PICKUPS = [("MAGAZINE", 11.6, 42.3, .762, 20), ("BANDAGE", 9.3, 30.1, 0, 0), ("TIN", 55.1, 64.35, .64, 0), ("TIN", 57.3, 64.35, 1.11, 0), ("TIN", 47.2, 64.3, .64, 0), ("ORGAN", 43.2, 70.1, .902, 30), ("BLOOD_BAG", 57., 72.6, 0, 0), ("MAGAZINE", 77.4, 28.9, .762, 0), ("MAGAZINE", 64.4, 13.1, .902, 50), ("BANDAGE", 15.2, 72.4, .85, 0), ("BATTERY", 86.8, 32.6, .762, 0), ("BATTERY", 42.9, 15.4, .902, 0),

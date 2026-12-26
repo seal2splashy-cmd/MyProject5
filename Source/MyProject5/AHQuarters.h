@@ -18,6 +18,7 @@
 
 class AEnemy;
 class UAudioComponent;
+class UBoxComponent;
 class UPostProcessComponent;
 class UStaticMeshComponent;
 
@@ -113,6 +114,9 @@ public:
 private:
     UPROPERTY(VisibleAnywhere, Category = "Card")
     TObjectPtr<UStaticMeshComponent> Paper;
+    /** What you have to be looking at: the card itself is a millimetre thick. */
+    UPROPERTY(VisibleAnywhere, Category = "Card")
+    TObjectPtr<UBoxComponent> Reach;
 };
 
 UCLASS()
