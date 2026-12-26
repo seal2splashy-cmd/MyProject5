@@ -27,8 +27,8 @@ namespace
     constexpr float ChoirTall = 95.f, ChoirLow = 44.f;      // half heights: standing, and on its hands
     constexpr float ChoirReach = 178.f;                     // from your eyes, stepping in
 
-    // ah.Choir [start | 1 | 2 | 3 | take | song]
-    FAutoConsoleCommandWithWorldAndArgs CmdChoir(TEXT("ah.Choir"), TEXT("The Choir: 1, 2, 3 = that body, take = one more piece / lung / head. Makes one in front of you if there isn't one"),
+    // ah.Choir [1 | 2 | 3 | take | hear]
+    FAutoConsoleCommandWithWorldAndArgs CmdChoir(TEXT("ah.Choir"), TEXT("The Choir: 1, 2, 3 = that body, take = one more piece / lung / head, hear = you made a noise. Makes one in front of you if there isn't one"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
             APawn* Player = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
@@ -50,6 +50,7 @@ namespace
             }
             const FString What = Args.Num() > 0 ? Args[0].ToLower() : TEXT("");
             if (What == TEXT("take")) It->TakeOne();
+            else if (What == TEXT("hear")) It->HearNoise(Player->GetActorLocation(), 3000.f, Player);
             else if (What.IsNumeric()) It->Skip(FCString::Atoi(*What));
         }));
 }

@@ -672,14 +672,14 @@ void AAHChoir::PoseListeners(float Dt)
     const float Since = MoodTime(), Now = static_cast<float>(GetWorld()->GetTimeSeconds());
     const FVector Vel = GetVelocity(), VelIn = T.InverseTransformVectorNoScale(Lag), KnockIn = T.InverseTransformVectorNoScale(Knock);
     const float V = static_cast<float>(Vel.Size2D());
-    const bool bRising = Stage == 2, bDead = Mood == EAHChoirMood::Finished, bHush = Mood == EAHChoirMood::Listening;
-    const float Rise = bRising ? ChoirEase(1.2f, MoodFor, Since) : 1.f, Dying = bDead ? ChoirEase(0.05f, 1.5f, Since) : 0.f;
+    const bool bRising = Stage == 2, bOver = Mood == EAHChoirMood::Finished, bHush = Mood == EAHChoirMood::Listening;
+    const float Rise = bRising ? ChoirEase(1.2f, MoodFor, Since) : 1.f, Dying = bOver ? ChoirEase(0.05f, 1.5f, Since) : 0.f;
 
     for (FAHChoirLeg& L : ListenerLegs)
     {
         if (L.At.IsZero()) { L.At = L.From = L.To = T.TransformPosition(L.Home); L.Phase = 1.f; }
     }
-    if (bDead)
+    if (bOver)
     {
         // they slide out from under it
         for (int32 i = 0; i < ListenerLegs.Num(); ++i)
@@ -700,8 +700,8 @@ void AAHChoir::PoseListeners(float Dt)
     float HighTo = bHush ? 7.f : Mood == EAHChoirMood::Feeling ? -13.f : -FMath::GetMappedRangeValueClamped(FVector2f(100.f, 600.f), FVector2f(2.f, 25.f), V);
     if (Mood == EAHChoirMood::Reeling) HighTo = IsGripped() ? -9.f : 3.f;
     if (bRising) HighTo = FMath::Lerp(-55.f, 0.f, Rise);
-    if (bDead) HighTo = -78.f;
-    High = bRising ? HighTo : FMath::FInterpTo(High, HighTo, Dt, bDead ? 3.2f : 5.f);
+    if (bOver) HighTo = -78.f;
+    High = bRising ? HighTo : FMath::FInterpTo(High, HighTo, Dt, bOver ? 3.2f : 5.f);
     B.Begin();
     const float Still = bHush ? 0.25f : 1.f, Alive = 1.f - Dying;
     const float Stride = FMath::GetMappedRangeValueClamped(FVector2f(40.f, 500.f), FVector2f(0.f, 1.f), V);
@@ -760,7 +760,7 @@ void AAHChoir::PoseListeners(float Dt)
         // an ear at it, not a face
         FVector At = At0 + H.Fwd * 100.f + FVector(90.f * ChoirDrift(Clock * 0.5f, i * 3.f), 0.f, 50.f * ChoirDrift(Clock * 0.43f, i * 5.f));
         float Tilt = 14.f * ChoirDrift(Clock * 0.5f, i * 1.9f);
-        if (bKnows && !bDead)
+        if (bKnows && !bOver)
         {
             At = EarTo;
             Tilt = bHush ? (i % 2 ? 34.f : -34.f) : Tilt * 0.6f;
@@ -770,7 +770,7 @@ void AAHChoir::PoseListeners(float Dt)
         if (Mood == EAHChoirMood::Hunting) Jaw = 11.f + 3.f * FMath::Sin(Clock * 13.f + i);
         if (Mood == EAHChoirMood::Reeling || Now - StruckAt < 0.5f) Jaw = 15.f;
         if (bHush) Jaw = 1.f;
-        if (bDead) Jaw = 9.f;
+        if (bOver) Jaw = 9.f;
         Look(B, H.Name, H.Fwd, H.Up, 3, At, 62.f, Tilt + 25.f * Snap * Still, Jaw, bKnows ? 210.f : 80.f, 11 + i, Dt);
     }
     B.Solve();
