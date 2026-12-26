@@ -81,10 +81,10 @@ def day_room():
     """8 x 8 m. Six chairs in a ring, all but one pushed over backwards; a television; the desk that runs the speakers; two pillars, which are what there is to stand behind"""
     X, Y = DAY; o = room(X, Y, 8, 8, doors={("S", 1)}, seed=59, blood=("N", 2), ceiling="ceiling_day"); cx, cy = X + 2.5, Y + 5.75
     o += [("desk", X + 1.30, Y + 1.98, 0, -90), ("chair", X + .48, Y + 2.25, 0, -72), ("board", X + .012, Y + 1.9, 1.6, -90), ("cabinet", X + .40, Y + 3.95, 0, -90), ("speaker", X + .012, Y + 3.2, 2.5, -90), ("television", X + 6.1, Y + 7.988, 2.05, 180), ("low_table", X + 6.3, Y + 6.3, 0, 8),
-          ("chairs", X + 6.1, Y + 4.55, 0, 3), ("chairs", X + 6.35, Y + 3.15, 0, -5), ("chairs", X + 7.62, Y + 1.5, 0, 90), ("services", X + 7.988, Y + 4.4, 1.45, 90), ("wheelchair", X + 4.7, Y + 6.95, 0, 215), ("iv", X + 5.85, Y + 2.0, 0, 10), ("trolley", X + 5.0, Y + .55, 0, 4)]
+          ("chairs", X + 6.55, Y + 4.55, 0, 3), ("chairs", X + 6.35, Y + 3.15, 0, -5), ("chairs", X + 7.62, Y + 1.5, 0, 90), ("services", X + 7.988, Y + 4.4, 1.45, 90), ("wheelchair", X + 4.7, Y + 6.95, 0, 215), ("iv", X + 5.85, Y + 2.0, 0, 10), ("trolley", X + 5.0, Y + .55, 0, 4)]
     for k in range(6): a = k * math.pi / 3 + .35; q = 1.15 + (.30 if k != 4 else 0); o.append(("chair_down" if k != 4 else "chair", cx + q * math.cos(a), cy + q * math.sin(a), 0, math.degrees(a) + 90 + (0, 14, -9, 20, 0, -16)[k]))
-    for px, py in ((X + 4.5, Y + 1.7), (X + 4.5, Y + 5.2)): o += [(k, x, y, z, a) for x, y, a in ((px, py + 1, 0), (px + 1, py, 180), (px, py, 90), (px + 1, py + 1, -90)) for k, z in (("tiles_1m", 0), ("plaster_1m", 2.1))]
-    return o + [("debris_a", X + 3.9, Y + 4.3, 0, 45), ("debris_b", X + 1.1, Y + 7.2, 0, 10), ("debris_c", X + 6.9, Y + .9, 0, 80), ("ceilinglight", X + 2.4615, Y + 2.1538, 3.195, 0), ("ceilinglight", X + 6.1538, Y + 5.8462, 3.195, 0), ("door", X + 2.14, Y - .03, 0, -58), ("door", X + 3.86, Y - .03, 0, 180 + 12), ("lightbox_dead", X + 7.988, Y + 6.2, 1.62, 90)]
+    for px, py in ((X + 4.5, Y + 1.25), (X + 4.5, Y + 4.0)): o += [(k, x, y, z, a) for x, y, a in ((px, py + 1, 0), (px + 1, py, 180), (px, py, 90), (px + 1, py + 1, -90)) for k, z in (("tiles_1m", 0), ("plaster_1m", 2.1))]
+    return o + [("strip", X + 2.9, Y + 7.988, 2.10, 180), ("debris_a", X + 3.7, Y + 3.7, 0, 45), ("debris_b", X + 1.1, Y + 7.2, 0, 10), ("debris_c", X + 6.9, Y + .9, 0, 80), ("ceilinglight", X + 2.4615, Y + 2.1538, 3.195, 0), ("ceilinglight", X + 6.1538, Y + 5.8462, 3.195, 0), ("door", X + 2.14, Y - .03, 0, -58), ("door", X + 3.86, Y - .03, 0, 180 + 12), ("lightbox_dead", X + 7.988, Y + 6.2, 1.62, 90)]
 
 def xray_room():
     """6 x 6 m. The table, and a lead screen to stand behind"""

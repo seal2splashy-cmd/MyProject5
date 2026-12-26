@@ -404,9 +404,11 @@ def level():
         if p == "lamp":
             return ("AH_OpeningLamp",)
         if p == "strip":
+            if 14.8 < x < 22.8 and y > 8.4:
+                return ("Bad_DayEnd",)
             return ("Bad_Mirror",) if y < 6. else ("Bad_WashEnd",) if y > 14. else ("Bad_Wash",)
         if p == "ceilinglight":
-            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
+            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_DayDoor", 17.262, 10.554), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
                 if math.hypot(x - lx, y - ly) < .1:
                     return (tag,)
         return ()
@@ -490,6 +492,8 @@ def level():
     light(*RECT, (17.5, 7.2, 3.12), "BackTubeWest", 120., 6200, tags=("Bad_BackWest",), aim=(17.5, 7.201, 0), atten=800., source_width=50., source_height=110., **tube)
     light(*RECT, (29.5, 7.2, 3.12), "BackTubeEast", 150., 5400, tags=("Bad_BackEast",), aim=(29.5, 7.201, 0), atten=850., source_width=50., source_height=110., **tube)
     light(*RECT, (20.954, 14.246, 3.12), "DayTube", 330., 6000, tags=("Bad_Day",), aim=(20.954, 14.247, 0), atten=1100., source_width=110., source_height=50., **tube)
+    light(*RECT, (17.262, 10.554, 3.12), "DayTubeDoor", 125., 4600, tags=("Bad_DayDoor",), aim=(17.262, 10.555, 0), atten=900., source_width=110., source_height=50., **tube)          # on its front, when it comes
+    light(*RECT, (17.70, 16.32, 2.06), "DayStrip", 95., 3300, tags=("Bad_DayEnd",), aim=(17.4, 14.2, 1.3), atten=620., source_width=56., source_height=5., **tube)          # ...and round the edge of it, before that
     light(*RECT, (14.95, 10.4, 1.05), "DeskKeys", 5., colour=(1., .30, .06), aim=(15.6, 10.4, .8), atten=260., source_width=20., source_height=6., barn_door_length=0.)          # the tape machine's still on
     light(*RECT, (24.64, 12.9, 3.12), "XRayTube", 130., 6400, tags=("Bad_XRay",), aim=(24.64, 12.901, 0), atten=800., source_width=110., source_height=50., **tube)
     light(*RECT, (23.79, 8.53, 1.62), "XRayRoomGlow", 26., 5600, aim=(23.79, 11., 1.4), atten=650., source_width=88., source_height=44., barn_door_length=0.)
