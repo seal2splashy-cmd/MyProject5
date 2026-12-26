@@ -1,0 +1,5 @@
+libergo.so
+*.jpg
+__pycache__/
+tuned.json
+path_*.json

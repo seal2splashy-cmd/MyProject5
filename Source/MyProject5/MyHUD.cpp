@@ -1,10 +1,23 @@
 #include "MyHUD.h"
+#include "AHArmForm.h"
+#include "GrappleComponent.h"
 #include "MyFPSPawn.h"
+#include "AHOpening.h"
+#include "AHType.h"
+#include "CanvasItem.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "AGun.h"
+#include "BodycamTorchComponent.h"
+#include "BodycamLensComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/DateTime.h"
+#include "Camera/PlayerCameraManager.h"
+#include "FacilityMissionDirector.h"
+#include "AHPlayerController.h"
 
 void AMyHUD::DrawHUD()
 {
@@ -15,6 +28,30 @@ void AMyHUD::DrawHUD()
     float ScreenX = Canvas->SizeX * 0.5f;
     float ScreenY = Canvas->SizeY * 0.5f;
     bool bDrawCrosshair = true;
+    CrosshairGapPx = 0.f;
+    CrosshairAlpha = 1.f;
+
+    // The REC / timestamp burn-in belongs to the bodycam footage look only (Settings > BODYCAM EFFECTS)
+    if (bShowBodycamOverlay)
+    {
+        const APlayerController* OverlayPC = GetOwningPlayerController();
+        const AMyFPSPawn* OverlayPawn = OverlayPC ? Cast<AMyFPSPawn>(OverlayPC->GetPawn()) : nullptr;
+        const UBodycamLensComponent* OverlayLens = OverlayPawn ? OverlayPawn->GetBodycamLens() : nullptr;
+        if (OverlayLens && OverlayLens->IsBodycamLook())
+        {
+            DrawBodycamOverlay();
+        }
+    }
+
+    // Title / pause / settings take over the screen (the game is paused behind them)
+    if (AAHPlayerController* MenuPC = Cast<AAHPlayerController>(GetOwningPlayerController()))
+    {
+        if (MenuPC->GetMenu() != EAHMenu::None)
+        {
+            DrawMenu(MenuPC);
+            return;
+        }
+    }
 
     APlayerController* PC = GetOwningPlayerController();
     if (PC)
@@ -27,105 +64,481 @@ void AMyHUD::DrawHUD()
                 return;
             }
 
+            // Something scripted has the player's head: nothing on screen but eyelids and what to do
+            if (FPSPawn->IsInScene())
+            {
+                {
+                    const AAHOpening* Opening = AAHOpening::Running(this);
+                    if (Opening)
+                    {
+                        DrawEyelids(Opening->GetEyesOpen());
+                    }
+                    const FString Line = Opening ? Opening->GetPrompt() : FPSPawn->GetScenePrompt();
+                    if (!Line.IsEmpty())
+                    {
+                        DrawHint(Line, 0.75f + 0.20f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 2.6f));
+                    }
+                }
+                return;
+            }
+
             // No crosshair with melee - you aim with your body, like real life
             bDrawCrosshair = !FPSPawn->IsMeleeEquipped();
+            const bool bMeleeOut = !bDrawCrosshair;
 
-            if (!bDrawCrosshair)
-            {
-                const FString Label = FPSPawn->GetMeleeWeaponName().ToUpper() + TEXT("   [2] swap");
-                DrawText(Label, FLinearColor(1.f, 1.f, 1.f, 0.7f),
-                    Canvas->SizeX - 260.f, Canvas->SizeY - 64.f, GEngine ? GEngine->GetMediumFont() : nullptr);
-            }
+            DrawHeld(FPSPawn);
 
             if (AGun* Gun = FPSPawn->GetCurrentGun())
             {
-                if (bDrawCrosshair)
+                if (!bMeleeOut)
                 {
                     const FVector AimWorldPoint = Gun->GetMuzzleAimPoint(AimProjectionDistance);
 
                     FVector2D ScreenPos;
                     if (PC->ProjectWorldLocationToScreen(AimWorldPoint, ScreenPos, true))
                     {
+                        // Follow the bodycam lens warp so the crosshair sits on what the gun points at
+                        if (const UBodycamLensComponent* Lens = FPSPawn->GetBodycamLens())
+                        {
+                            ScreenPos = Lens->DistortScreenPoint(ScreenPos, FVector2D(Canvas->SizeX, Canvas->SizeY));
+                        }
                         ScreenX = ScreenPos.X;
                         ScreenY = ScreenPos.Y;
                     }
 
-                    // Ammo, bottom right
-                    const FString Ammo = Gun->IsReloading()
-                        ? FString(TEXT("RELOADING"))
-                        : FString::Printf(TEXT("%d / %d"), Gun->GetAmmoInMag(), Gun->GetReserveAmmo());
-                    DrawText(Ammo, FLinearColor(1.f, 1.f, 1.f, 0.8f),
-                        Canvas->SizeX - 160.f, Canvas->SizeY - 64.f, GEngine ? GEngine->GetMediumFont() : nullptr);
+                    // Open the crosshair to the gun's real accuracy cone; fade it out as the sights come up
+                    float FOV = 90.f;
+                    if (PC->PlayerCameraManager)
+                    {
+                        FOV = PC->PlayerCameraManager->GetFOVAngle();
+                    }
+                    const float PxPerDeg = Canvas->SizeX / FMath::Max(FOV, 1.f);
+                    CrosshairGapPx = Gun->GetCurrentSpreadDeg() * PxPerDeg;
+                    CrosshairAlpha = 1.f - FMath::Clamp((Gun->GetAimAlpha() - 0.5f) * 2.f, 0.f, 1.f);
                 }
             }
 
-            DrawHealthBar(FPSPawn->GetHealth(), FPSPawn->GetMaxHealth());
-            DrawStaminaBar(FPSPawn->GetStamina(), FPSPawn->GetMaxStamina());
+            DrawBody(FPSPawn);
         }
     }
 
-    if (bDrawCrosshair)
+    // Off by default (weapons are aimed with the sights); Settings > CROSSHAIR turns it on
+    const AAHPlayerController* SettingsPC = Cast<AAHPlayerController>(GetOwningPlayerController());
+    const bool bCrosshairWanted = SettingsPC ? SettingsPC->ShowCrosshair() : bCrosshairWithoutController;
+    if (bCrosshairWanted && bDrawCrosshair && CrosshairAlpha > 0.01f)
     {
         DrawCrosshairAt(ScreenX, ScreenY);
     }
+
+    // What F will do
+    const AMyFPSPawn* ViewPawn = PC ? Cast<AMyFPSPawn>(PC->GetPawn()) : nullptr;
+    if (ViewPawn && !ViewPawn->IsDead())
+    {
+        const FString Prompt = ViewPawn->GetInteractPrompt();
+        if (!Prompt.IsEmpty())
+        {
+            DrawHint(TEXT("F    ") + Prompt);
+        }
+        {
+            // what she says, and what you can say back
+            float Loud = 0.f, Faint = 0.f;
+            const FString& Said = ViewPawn->GetHeard(Loud);
+            if (Loud > 0.01f && !Said.IsEmpty())
+            {
+                AHType::Draw(Canvas, Said, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.735f, 44.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Loud), AHType::EAlign::Middle);
+            }
+            const FString& Could = ViewPawn->GetSuggestion(Faint);
+            if (Faint > 0.01f && !Could.IsEmpty())
+            {
+                AHType::Draw(Canvas, Could, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.795f, 25.f, AHType::EFace::Regular, AHType::Dim.CopyWithNewOpacity(0.95f * Faint), AHType::EAlign::Middle);
+            }
+        }
+        if (const UAHArmFormComponent* Arm = ViewPawn->GetArmForm())
+        {
+            float Alpha = 0.f;
+            const FString& Note = Arm->GetNote(Alpha);
+            if (Alpha > 0.01f && !Note.IsEmpty())
+            {
+                AHType::Draw(Canvas, Note, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.80f, 34.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.9f * Alpha), AHType::EAlign::Middle);
+            }
+        }
+        if (const UGrappleComponent* Hand = ViewPawn->GetGrapple())
+        {
+            const FString Line = Hand->GetPrompt();
+            if (!Line.IsEmpty())
+            {
+                const float Y = Canvas->SizeY * 0.885f;
+                AHType::Draw(Canvas, Line, Canvas->SizeX * 0.5f, Y, 27.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Hand->IsHolding() ? 0.85f : 0.7f), AHType::EAlign::Middle);
+                if (Hand->IsHolding())
+                {
+                    // how solid your grip still is
+                    const float Grip = Hand->GetTorn01() > 0.f ? 1.f - Hand->GetTorn01() : Hand->GetGrip01();      // or how much of the arm is still on
+                    DrawFlesh(2, Grip, 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, 0.f, 1.f - Grip);
+                }
+            }
+        }
+        if (ViewPawn->IsHealing())
+        {
+            AHType::Draw(Canvas, TEXT("Closing up"), 62.f * AHType::Scale(Canvas), Canvas->SizeY - 232.f * AHType::Scale(Canvas), 26.f, AHType::EFace::Italic);
+        }
+    }
+
+    DrawMission();
+}
+
+void AMyHUD::DrawMission()
+{
+    // Find the level's mission director (once a second until there is one: most maps have none)
+    if (!MissionDirector.IsValid())
+    {
+        const float Now = GetWorld()->GetTimeSeconds();
+        if (Now < NextDirectorSearch)
+        {
+            return;
+        }
+        NextDirectorSearch = Now + 1.f;
+        MissionDirector = AFacilityMissionDirector::Get(this);
+    }
+    const AFacilityMissionDirector* Director = MissionDirector.Get();
+    if (!Director || !Director->ShowsHUD())
+    {
+        return;
+    }
+
+    UFont* Small = GEngine ? GEngine->GetSmallFont() : nullptr;
+    UFont* Medium = GEngine ? GEngine->GetMediumFont() : nullptr;
+    const float T = GetWorld()->GetTimeSeconds();
+
+    // ---- the end screen
+    if (Director->IsMissionComplete())
+    {
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.62f), 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
+        UFont* Large = GEngine ? GEngine->GetLargeFont() : nullptr;
+        const int32 Secs = FMath::FloorToInt(Director->GetMissionTime());
+        const FString Title = TEXT("EXTRACTION CONFIRMED");
+        const FString Stats = FString::Printf(TEXT("Mission time  %02d:%02d      Checkpoints used  %d"),
+            Secs / 60, Secs % 60, Director->GetDeaths());
+        float W = 0.f, H = 0.f;
+        GetTextSize(Title, W, H, Large, 2.f);
+        const float Y = Canvas->SizeY * 0.42f;
+        DrawText(Title, FLinearColor(0.4f, 1.f, 0.5f, 1.f), (Canvas->SizeX - W) * 0.5f, Y, Large, 2.f);
+        float SW = 0.f, SH = 0.f;
+        GetTextSize(Stats, SW, SH, Medium, 1.f);
+        DrawText(Stats, FLinearColor(0.9f, 0.9f, 0.88f, 0.95f), (Canvas->SizeX - SW) * 0.5f, Y + H + 18.f, Medium, 1.f);
+        const float RestartIn = Director->GetRestartIn();
+        if (RestartIn >= 0.f)
+        {
+            const FString Again = FString::Printf(TEXT("Restarting in %d"), FMath::CeilToInt(RestartIn));
+            float AW = 0.f, AH = 0.f;
+            GetTextSize(Again, AW, AH, Small, 1.2f);
+            DrawText(Again, FLinearColor(0.7f, 0.7f, 0.7f, 0.8f), (Canvas->SizeX - AW) * 0.5f, Y + H + SH + 40.f, Small, 1.2f);
+        }
+        return;
+    }
+
+    // ---- objective, top left, like a bodycam operator's tasking overlay
+    {
+        const float Age = Director->GetObjectiveAge();
+        const bool bFresh = Age < 4.f;
+        const float Flash = bFresh ? 0.5f + 0.5f * FMath::Cos(Age * 6.f) : 0.f;
+        const FString Head = Director->IsBreached() ? TEXT("OBJECTIVE  //  ALARM") : TEXT("OBJECTIVE");
+        const FString Body = Director->GetObjectiveText();
+        float HW = 0.f, HH = 0.f, BW = 0.f, BH = 0.f;
+        GetTextSize(Head, HW, HH, Small, 1.1f);
+        GetTextSize(Body, BW, BH, Small, 1.25f);
+        const float X = 28.f;
+        const float Y = 24.f;
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.38f + 0.2f * Flash), X - 10.f, Y - 6.f, FMath::Max(HW, BW) + 20.f, HH + BH + 16.f);
+        DrawRect(Director->IsBreached() ? FLinearColor(0.9f, 0.15f, 0.1f, 0.9f) : FLinearColor(1.f, 0.62f, 0.12f, 0.9f),
+            X - 10.f, Y - 6.f, 3.f, HH + BH + 16.f);
+        const bool bAlarmBlink = Director->IsBreached() && FMath::Fmod(T, 0.9f) < 0.45f;
+        DrawText(Head, bAlarmBlink ? FLinearColor(1.f, 0.3f, 0.25f, 0.95f) : FLinearColor(1.f, 0.7f, 0.25f, 0.85f), X, Y, Small, 1.1f);
+        DrawText(Body, FLinearColor(0.95f, 0.95f, 0.92f, 0.8f + 0.2f * Flash), X, Y + HH + 4.f, Small, 1.25f);
+    }
+
+    // ---- mission messages, lower middle
+    FString MsgText;
+    FLinearColor MsgColour = FLinearColor::White;
+    float MsgAlpha = 0.f;
+    if (Director->GetCurrentMessage(MsgText, MsgColour, MsgAlpha) && MsgAlpha > 0.01f)
+    {
+        float W = 0.f, H = 0.f;
+        GetTextSize(MsgText, W, H, Medium, 1.f);
+        const float X = (Canvas->SizeX - W) * 0.5f;
+        const float Y = Canvas->SizeY * 0.30f;
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f * MsgAlpha), X - 14.f, Y - 6.f, W + 28.f, H + 12.f);
+        MsgColour.A = MsgAlpha;
+        DrawText(MsgText, MsgColour, X, Y, Medium, 1.f);
+    }
+}
+
+void AMyHUD::DrawBodycamOverlay()
+{
+    // What real body-worn cameras burn into the corner of their footage
+    UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+    const UBodycamLensComponent* Lens = nullptr;
+    if (const APlayerController* OwnerPC = GetOwningPlayerController())
+    {
+        if (const AMyFPSPawn* P = Cast<AMyFPSPawn>(OwnerPC->GetPawn()))
+        {
+            Lens = P->GetBodycamLens();
+        }
+    }
+    const bool bHeld = Lens && Lens->IsFrameHeld();
+    const float SignalLoss = Lens ? Lens->GetSignalLoss() : 0.f;
+
+    const FDateTime Now = FDateTime::Now();
+    if (!bHeld || LastStamp.IsEmpty())
+    {
+        LastStamp = FString::Printf(TEXT("%04d-%02d-%02d  %02d:%02d:%02d"),
+            Now.GetYear(), Now.GetMonth(), Now.GetDay(), Now.GetHour(), Now.GetMinute(), Now.GetSecond());
+    }
+    const FString Stamp = LastStamp;     // frozen while frames are being dropped
+
+    const float Right = Canvas->SizeX - 24.f;
+    float W = 0.f, H = 0.f;
+    GetTextSize(Stamp, W, H, Font, 1.2f);
+    const float X = Right - W;
+    const float Y = 22.f;
+
+    const FLinearColor Text(0.95f, 0.95f, 0.92f, 0.85f);
+    DrawText(Stamp, Text, X, Y, Font, 1.2f);
+    DrawText(CameraUnitId, Text, X, Y + H + 2.f, Font, 1.2f);
+
+    // REC with a blinking red dot - or, when the signal is breaking up, NO SIGNAL flickering in
+    const double Time = GetWorld()->GetRealTimeSeconds();
+    const bool bOn = FMath::Fmod(Time, 1.0) < 0.6;
+    const bool bNoSignal = SignalLoss > 0.55f && FMath::FRand() < SignalLoss * 0.8f;
+    const FString Rec = bNoSignal ? FString(TEXT("NO SIGNAL")) : FString(TEXT("REC"));
+    float RW = 0.f, RH = 0.f;
+    GetTextSize(Rec, RW, RH, Font, 1.2f);
+    const float RecX = X - RW - 26.f;
+    if (bOn && !bHeld && !bNoSignal)
+    {
+        DrawRect(FLinearColor(0.9f, 0.05f, 0.05f, 0.9f), RecX - 14.f, Y + RH * 0.5f - 4.f, 8.f, 8.f);
+    }
+    DrawText(Rec, bNoSignal ? FLinearColor(1.f, 0.2f, 0.15f, 0.95f) : Text, RecX, Y, Font, 1.2f);
 }
 
 void AMyHUD::DrawCrosshairAt(float X, float Y)
 {
     if (!Canvas) return;
 
-    const float Inner = LineGap;
-    const float Outer = LineGap + LineLength;
+    const float Inner = LineGap + CrosshairGapPx;
+    const float Outer = Inner + LineLength;
+    const FLinearColor OutlineColorNow(OutlineColor.R, OutlineColor.G, OutlineColor.B, OutlineColor.A * CrosshairAlpha);
+    const FLinearColor CrosshairColorNow(CrosshairColor.R, CrosshairColor.G, CrosshairColor.B, CrosshairColor.A * CrosshairAlpha);
 
     // Outline pass
-    DrawLine(X - Outer, Y, X - Inner, Y, OutlineColor, OutlineThickness);
-    DrawLine(X + Inner, Y, X + Outer, Y, OutlineColor, OutlineThickness);
-    DrawLine(X, Y - Outer, X, Y - Inner, OutlineColor, OutlineThickness);
-    DrawLine(X, Y + Inner, X, Y + Outer, OutlineColor, OutlineThickness);
+    DrawLine(X - Outer, Y, X - Inner, Y, OutlineColorNow, OutlineThickness);
+    DrawLine(X + Inner, Y, X + Outer, Y, OutlineColorNow, OutlineThickness);
+    DrawLine(X, Y - Outer, X, Y - Inner, OutlineColorNow, OutlineThickness);
+    DrawLine(X, Y + Inner, X, Y + Outer, OutlineColorNow, OutlineThickness);
 
     // Fill pass
-    DrawLine(X - Outer, Y, X - Inner, Y, CrosshairColor, LineThickness);
-    DrawLine(X + Inner, Y, X + Outer, Y, CrosshairColor, LineThickness);
-    DrawLine(X, Y - Outer, X, Y - Inner, CrosshairColor, LineThickness);
-    DrawLine(X, Y + Inner, X, Y + Outer, CrosshairColor, LineThickness);
+    DrawLine(X - Outer, Y, X - Inner, Y, CrosshairColorNow, LineThickness);
+    DrawLine(X + Inner, Y, X + Outer, Y, CrosshairColorNow, LineThickness);
+    DrawLine(X, Y - Outer, X, Y - Inner, CrosshairColorNow, LineThickness);
+    DrawLine(X, Y + Inner, X, Y + Outer, CrosshairColorNow, LineThickness);
 
     // Centre dot outline
-    DrawRect(OutlineColor,
+    DrawRect(OutlineColorNow,
         X - DotRadius - 1.f, Y - DotRadius - 1.f,
         (DotRadius + 1.f) * 2.f, (DotRadius + 1.f) * 2.f);
     // Centre dot fill
-    DrawRect(CrosshairColor,
+    DrawRect(CrosshairColorNow,
         X - DotRadius, Y - DotRadius,
         DotRadius * 2.f, DotRadius * 2.f);
 }
 
-void AMyHUD::DrawHealthBar(float Health, float MaxHealth)
+// ------------------------------------------------------------------ flesh
+
+void AMyHUD::FindFlesh()
 {
-    const float Pct = FMath::Clamp(Health / FMath::Max(MaxHealth, 1.f), 0.f, 1.f);
-    const float BarW = 240.f;
-    const float BarH = 14.f;
-    const float X = 40.f;
-    const float Y = Canvas->SizeY - 60.f;
-
-    FLinearColor FillColor;
-    if (Pct > 0.6f)      FillColor = FLinearColor(0.1f, 0.8f, 0.1f);
-    else if (Pct > 0.3f) FillColor = FLinearColor(0.9f, 0.7f, 0.1f);
-    else                 FillColor = FLinearColor(0.9f, 0.1f, 0.1f);
-
-    DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
-    DrawRect(FillColor, X, Y, BarW * Pct, BarH);
+    if (bLookedForFlesh)
+    {
+        return;
+    }
+    bLookedForFlesh = true;
+    // the third is the nerve again: two of them can be on screen at different levels, and one material can only show one
+    for (const TCHAR* Path : { TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Muscle.MI_AH_UI_Muscle"), TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve"),
+        TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Nerve.MI_AH_UI_Nerve"), TEXT("/Game/AnomalyHunter/UI/MI_AH_UI_Gut.MI_AH_UI_Gut") })
+    {
+        UMaterialInterface* Look = Cast<UMaterialInterface>(FSoftObjectPath(Path).TryLoad());
+        FleshLooks.Add(Look ? UMaterialInstanceDynamic::Create(Look, this) : nullptr);
+    }
+    UMaterialInterface* Behind = Cast<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/UI/M_AH_UI_FleshWall.M_AH_UI_FleshWall")).TryLoad());
+    Wall = Behind ? UMaterialInstanceDynamic::Create(Behind, this) : nullptr;
 }
 
-void AMyHUD::DrawStaminaBar(float Stamina, float MaxStamina)
+void AMyHUD::DrawFlesh(int32 Which, float Level, float X, float Y, float W, float H, float Alpha, float Pulse, float Hurt)
 {
-    const float Pct = FMath::Clamp(Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
-    const float BarW = 240.f;
-    const float BarH = 6.f;
-    const float X = 40.f;
-    const float Y = Canvas->SizeY - 40.f;
+    FindFlesh();
+    const float S = AHType::Scale(Canvas);
+    const float Left = X * S + (Canvas->SizeX - 1920.f * S) * (X > 480.f ? 0.5f : 0.f);      // centred things stay centred on any shape of screen
+    const float Top = Canvas->SizeY - (1080.f - Y) * S;
+    UMaterialInstanceDynamic* Look = FleshLooks.IsValidIndex(Which) ? FleshLooks[Which] : nullptr;
+    if (!Look)
+    {
+        // not imported yet
+        DrawRect(FLinearColor(0.02f, 0.012f, 0.01f, 0.7f * Alpha), Left, Top + H * S * 0.25f, W * S, H * S * 0.5f);
+        DrawRect(FLinearColor(Which == 0 ? 0.42f : 0.55f, Which == 0 ? 0.03f : 0.42f, Which == 0 ? 0.025f : 0.24f, Alpha), Left, Top + H * S * 0.25f, W * S * Level, H * S * 0.5f);
+        return;
+    }
+    Look->SetScalarParameterValue(TEXT("Level"), Level);
+    Look->SetScalarParameterValue(TEXT("Alpha"), Alpha);
+    Look->SetScalarParameterValue(TEXT("Pulse"), Pulse);
+    Look->SetScalarParameterValue(TEXT("Hurt"), Hurt);
+    DrawMaterialSimple(Look, Left, Top, W * S, H * S);
+}
 
-    DrawRect(FLinearColor(0.1f, 0.1f, 0.1f, 0.5f), X, Y, BarW, BarH);
-    DrawRect(FLinearColor(0.2f, 0.5f, 1.f, 0.85f), X, Y, BarW * Pct, BarH);
+void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
+{
+    const float Delta = FMath::Min(static_cast<float>(GetWorld()->GetDeltaSeconds()), 0.1f);
+    const float Health = FMath::Clamp(Pawn->GetHealth() / FMath::Max(Pawn->GetMaxHealth(), 1.f), 0.f, 1.f);
+    const float Stamina = FMath::Clamp(Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f), 0.f, 1.f);
+
+    if (Health < ShownHealth - 0.01f)
+    {
+        HurtFlash = 1.f;
+    }
+    HurtFlash = FMath::FInterpTo(HurtFlash, 0.f, Delta, 2.2f);
+    ShownHealth = FMath::FInterpTo(ShownHealth, Health, Delta, Health < ShownHealth ? 9.f : 2.5f);     // it chars at once and grows back slowly
+    ShownStamina = FMath::FInterpTo(ShownStamina, Stamina, Delta, 10.f);
+
+    // Only there while it has something to say
+    const float Food = Pawn->GetHunger01();
+    ShownFood = FMath::FInterpTo(ShownFood, Food, Delta, 3.f);
+    const bool bHungry = Food < 0.35f || !Pawn->HasArm(true) || FMath::Abs(ShownFood - Food) > 0.004f;
+    FoodAlpha = FMath::FInterpTo(FoodAlpha, bHungry ? 1.f : 0.f, Delta, bHungry ? 5.f : 0.7f);
+    const bool bNews = bHungry || Health < 0.995f || Stamina < 0.97f || HurtFlash > 0.05f;
+    BodyHold = bNews ? 3.f : BodyHold - Delta;
+    BodyAlpha = FMath::FInterpTo(BodyAlpha, BodyHold > 0.f ? 1.f : 0.f, Delta, BodyHold > 0.f ? 6.f : 1.2f);
+    if (BodyAlpha < 0.01f)
+    {
+        return;
+    }
+    // beats harder the less there is of it
+    const float Beat = FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * FMath::Lerp(12.f, 6.5f, ShownHealth)), 6.f);
+    const float Swell = Beat * FMath::Lerp(5.f, 1.f, ShownHealth);
+    DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
+    DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, BodyAlpha * FMath::Clamp((1.f - ShownStamina) * 12.f + 0.35f, 0.f, 1.f), 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
+
+    if (FoodAlpha > 0.02f)
+    {
+        // it knots when there's nothing in it
+        const float Knot = Food < 0.2f ? FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 1.9f), 3.f) : 0.f;
+        DrawFlesh(3, ShownFood, 52.f, 998.f, 262.f, 34.f, BodyAlpha * FoodAlpha, Knot, FMath::Clamp(0.2f - Food, 0.f, 0.2f) * 4.f);
+        if (Food <= 0.f && (Health < 0.99f || !Pawn->HasArm(true)))
+        {
+            AHType::Draw(Canvas, TEXT("Nothing left to heal with"), 330.f * AHType::Scale(Canvas), Canvas->SizeY - 78.f * AHType::Scale(Canvas), 25.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.8f * BodyAlpha));
+        }
+    }
+    if (Pawn->GetMouthTear01() > 0.f)
+    {
+        DrawFlesh(2, 1.f - Pawn->GetMouthTear01(), 960.f - 150.f, 920.f, 300.f, 26.f, 0.95f, 0.f, Pawn->GetMouthTear01());
+    }
+    if (Pawn->GetOwnTear01() > 0.f)
+    {
+        DrawFlesh(2, 1.f - Pawn->GetOwnTear01(), 960.f - 100.f, 920.f, 200.f, 22.f, 0.95f, 0.f, Pawn->GetOwnTear01());
+    }
+
+    if (const UBodycamTorchComponent* Torch = Pawn->GetTorch())
+    {
+        if (Torch->IsBatteryLow() && Torch->IsTorchOn())
+        {
+            const float S = AHType::Scale(Canvas);
+            AHType::Draw(Canvas, TEXT("The torch is dying"), 62.f * S, Canvas->SizeY - 74.f * S, 25.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(0.7f));
+        }
+    }
+}
+
+void AMyHUD::DrawHeld(const AMyFPSPawn* Pawn)
+{
+    FString Name, Note;
+    const AGun* Gun = Pawn->GetCurrentGun();
+    if (Pawn->IsMeleeEquipped())
+    {
+        Name = AHType::Sentence(Pawn->GetMeleeWeaponName());
+        if (Name.Contains(TEXT("fist")))
+        {
+            Name = TEXT("Bare hands");
+        }
+    }
+    else if (Gun)
+    {
+        Name = Gun->IsReloading() ? FString(TEXT("Reloading")) : FString::Printf(TEXT("%d"), Gun->GetAmmoInMag());
+        const int32 Mags = Gun->GetSpareMagCount();
+        Note = Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+    }
+    const float Delta = FMath::Min(static_cast<float>(GetWorld()->GetDeltaSeconds()), 0.1f);
+    if (Name != LastHeld)
+    {
+        LastHeld = Name;
+        HeldHold = 3.5f;
+    }
+    HeldHold -= Delta;
+    HeldAlpha = FMath::FInterpTo(HeldAlpha, HeldHold > 0.f ? 1.f : 0.f, Delta, HeldHold > 0.f ? 8.f : 1.5f);
+    const float S = AHType::Scale(Canvas);
+    const float Right = Canvas->SizeX - 60.f * S;
+    AHType::Draw(Canvas, Name, Right, Canvas->SizeY - 112.f * S, 40.f, AHType::EFace::SemiBold, AHType::Bone.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
+    AHType::Draw(Canvas, Note, Right, Canvas->SizeY - 64.f * S, 26.f, AHType::EFace::Italic, AHType::Dim.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
+}
+
+void AMyHUD::DrawHint(const FString& Line, float Alpha)
+{
+    AHType::Draw(Canvas, Line, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.925f, 30.f, AHType::EFace::Italic, AHType::Bone.CopyWithNewOpacity(Alpha), AHType::EAlign::Middle);
+}
+
+void AMyHUD::DrawWall(float Alpha, float Reach)
+{
+    FindFlesh();
+    if (!Wall)
+    {
+        DrawRect(FLinearColor(0.012f, 0.004f, 0.004f, 0.9f * Alpha), 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
+        return;
+    }
+    Wall->SetScalarParameterValue(TEXT("Alpha"), Alpha);
+    Wall->SetScalarParameterValue(TEXT("Reach"), Reach);
+    DrawMaterialSimple(Wall, 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
+}
+
+void AMyHUD::DrawEyelids(float Open)
+{
+    // Two lids meeting along a shallow curve a little below the middle, lashes making the edge soft
+    if (Open >= 0.999f)
+    {
+        return;
+    }
+    const float W = Canvas->SizeX, H = Canvas->SizeY;
+    constexpr int32 Strips = 96;
+    constexpr int32 Soft = 7;
+    const float StripW = W / Strips;
+    for (int32 i = 0; i < Strips; ++i)
+    {
+        const float X = (i + 0.5f) / Strips * 2.f - 1.f;
+        const float Arch = 1.f - 0.55f * X * X;
+        const float Meet = H * (0.56f + 0.03f * X * X);
+        const float Top = Meet - Open * Arch * H * 1.25f;
+        const float Bottom = Meet + Open * Arch * H * 0.95f;
+        const float SoftH = H * 0.012f * FMath::Clamp(Open * 6.f, 0.3f, 1.f);
+        if (Top > -SoftH * Soft)
+        {
+            DrawRect(FLinearColor::Black, i * StripW, 0.f, StripW + 1.f, FMath::Max(Top, 0.f));
+            for (int32 s = 0; s < Soft; ++s)
+            {
+                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Top + s * SoftH, StripW + 1.f, SoftH);
+            }
+        }
+        if (Bottom < H + SoftH * Soft)
+        {
+            DrawRect(FLinearColor::Black, i * StripW, Bottom, StripW + 1.f, FMath::Max(H - Bottom, 0.f));
+            for (int32 s = 0; s < Soft; ++s)
+            {
+                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Bottom - (s + 1) * SoftH, StripW + 1.f, SoftH);
+            }
+        }
+    }
 }
 
 void AMyHUD::DrawDeathScreen(float TimeSinceDeath)
@@ -136,11 +549,66 @@ void AMyHUD::DrawDeathScreen(float TimeSinceDeath)
 
     if (TimeSinceDeath > 0.6f)
     {
-        UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
-        const FString Msg = TEXT("SIGNAL LOST");
-        float W = 0.f, H = 0.f;
-        GetTextSize(Msg, W, H, Font, 2.f);
-        DrawText(Msg, FLinearColor(0.85f, 0.1f, 0.1f, 1.f),
-            (Canvas->SizeX - W) * 0.5f, (Canvas->SizeY - H) * 0.5f, Font, 2.f);
+        const float S = AHType::Scale(Canvas);
+        const float In = FMath::SmoothStep(0.6f, 2.2f, TimeSinceDeath);
+        AHType::Draw(Canvas, TEXT("You stopped healing"), Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f - 50.f * S, 76.f, AHType::EFace::SemiBold,
+            FLinearColor(0.50f, 0.035f, 0.025f, In), AHType::EAlign::Middle);
     }
+}
+
+void AMyHUD::DrawMenu(AAHPlayerController* MenuPC)
+{
+    const float W = Canvas->SizeX, H = Canvas->SizeY;
+    const float S = AHType::Scale(Canvas);
+    const EAHMenu Which = MenuPC->GetMenu();
+
+    // The wall covers the title; paused, it has only grown in from the side
+    DrawRect(FLinearColor(0.f, 0.f, 0.f, Which == EAHMenu::Title ? 0.80f : 0.45f), 0.f, 0.f, W, H);
+    DrawWall(1.f, Which == EAHMenu::Title ? 1.f : 0.62f);
+
+    const float Left = 170.f * S;
+    float Y = 210.f * S;
+    if (Which == EAHMenu::Title)
+    {
+        AHType::Draw(Canvas, TEXT("Subject 19"), Left - 6.f * S, Y, 138.f, AHType::EFace::SemiBold);
+        AHType::Draw(Canvas, TEXT("Leave it. It closes on its own."), Left, Y + 158.f * S, 36.f, AHType::EFace::Italic, AHType::Dim);
+        Y += 300.f * S;
+    }
+    else
+    {
+        AHType::Draw(Canvas, Which == EAHMenu::Pause ? TEXT("Held still") : TEXT("Settings"), Left - 4.f * S, Y - 30.f * S, 84.f, AHType::EFace::SemiBold);
+        Y += 120.f * S;
+    }
+
+    TArray<FAHMenuLine> Lines;
+    MenuPC->GetMenuLines(Lines);
+    TArray<FBox2D> Rects;
+    const float RowW = 760.f * S;
+    const float RowH = FMath::Min(62.f * S, (H - Y - 130.f * S) / FMath::Max(Lines.Num(), 1));
+    const float Px = FMath::Min(42.f, RowH / S * 0.70f);
+    for (int32 i = 0; i < Lines.Num(); ++i)
+    {
+        const bool bSel = i == MenuPC->GetSelected();
+        const float RowY = Y + i * RowH;
+        const FLinearColor Ink = bSel ? AHType::Bone : AHType::Dim;
+        const float LabelW = AHType::Draw(Canvas, AHType::Sentence(Lines[i].Label), Left + (bSel ? 16.f * S : 0.f), RowY, Px, bSel ? AHType::EFace::SemiBold : AHType::EFace::Regular, Ink);
+        if (bSel)
+        {
+            // a live nerve under what you're on
+            const float Under = Lines[i].Value.IsEmpty() ? LabelW / S + 34.f : RowW / S;
+            const float NerveY = 1080.f - (H - (RowY + Px * S * 1.12f)) / S;
+            DrawFlesh(1, 1.f, Left / S, NerveY, Under, 13.f, 0.95f, 0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetRealTimeSeconds()) * 4.f), 0.f);
+        }
+        if (!Lines[i].Value.IsEmpty())
+        {
+            AHType::Draw(Canvas, AHType::Sentence(Lines[i].Value), Left + RowW, RowY, Px, AHType::EFace::Italic, Ink, AHType::EAlign::Right);
+        }
+        Rects.Add(FBox2D(FVector2D(Left - 14.f * S, RowY), FVector2D(Left + RowW, RowY + RowH)));
+    }
+    MenuPC->SetMenuRects(Rects);
+
+    const TCHAR* Hint = Which == EAHMenu::Settings
+        ? TEXT("Left and right to change, Esc to go back")
+        : (Which == EAHMenu::Pause ? TEXT("Enter or click, Esc to go on (P in the editor)") : TEXT("Enter or click"));
+    AHType::Draw(Canvas, Hint, Left, H - 96.f * S, 27.f, AHType::EFace::Italic, AHType::Dim);
 }

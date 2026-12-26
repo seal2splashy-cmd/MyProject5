@@ -1,0 +1,134 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/SpotLightComponent.h"
+#include "BodycamTorchComponent.generated.h"
+
+class USoundBase;
+class UTextureLightProfile;
+
+/**
+ * Chest-mounted tactical LED torch, photometrically like a real 1000 lm weapon/chest light
+ * (SureFire X300U / Streamlight TLR-1 HL class: ~1000 lm, 10-13 kcd peak):
+ *  - 12,000 cd peak (OnIntensity, candelas), 6000 K, a 1.2 cm emitter for slightly soft shadows
+ *  - the beam shape comes from a real IES (LM-63) reflector profile, Assets/IES/IES_AH_TacticalTorch.ies,
+ *    imported by Tools/setup_realistic_lighting_ue59.py: hot spot (~9 deg), reflector rim, dim spill to ~30 deg.
+ *    Without it the component falls back to a plain cone at a matching brightness.
+ *  - shadowed through MegaLights (or VSM / shadow maps when MegaLights is off), lights volumetric fog (beam)
+ * Attach it to the camera: it rides with the camera's position but turns with a little lag, aims where
+ * you're looking (converging at AimDistance), shimmers slightly, and runs on a battery that drains while on
+ * and recharges while off. Below LowBatteryLevel it dims and starts to stutter; at empty it cuts out.
+ */
+UCLASS(ClassGroup = (Lights), meta = (BlueprintSpawnableComponent))
+class MYPROJECT5_API UBodycamTorchComponent : public USpotLightComponent
+{
+    GENERATED_BODY()
+
+public:
+    UBodycamTorchComponent();
+
+    void Toggle();
+    void SetTorchOn(bool bOn, bool bPlayClick = true);
+
+    bool  IsTorchOn() const   { return bTorchOn; }
+    float GetBattery01() const { return Battery; }
+    bool  IsBatteryLow() const { return Battery < LowBatteryLevel; }
+    bool  CanAddBattery() const { return bUseBattery && Battery < 0.97f; }
+    /** Swap in a found battery (adds Amount of a full charge). False if it's already full. */
+    bool  AddBattery(float Amount);
+
+    virtual void BeginPlay() override;
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType,
+        FActorComponentTickFunction* ThisTickFunction) override;
+
+    // ---- Tweak live in PIE (select the pawn, Torch component). Cone angles, colour,
+    //      attenuation and shadows are the normal spot light settings.
+
+    UPROPERTY(EditAnywhere, Category = "Torch")
+    bool bStartOn = true;
+
+    /** Peak beam intensity when fully on (candelas, at the centre of the hot spot). */
+    UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0"))
+    float OnIntensity = 12000.f;
+
+    /** Real reflector beam profile (TextureLightProfile imported from Assets/IES). Missing = plain cone. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam")
+    TSoftObjectPtr<UTextureLightProfile> BeamProfile;
+
+    /**
+     * Without the IES profile the cone is lit evenly out to the inner angle, so the same peak would put out
+     * several times the light: this scales it back to about the same lumens (~700 lm out of the front).
+     */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam", meta = (ClampMin = "0", ClampMax = "1"))
+    float NoProfileIntensityScale = 0.15f;
+
+    /** LED colour temperature (K). Cool-white tactical LEDs are 5700-6500 K. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Beam", meta = (ClampMin = "1700", ClampMax = "12000"))
+    float BeamTemperature = 6000.f;
+
+    /** Where the torch sits relative to the camera (X forward, Y right, Z up, cm). */
+    UPROPERTY(EditAnywhere, Category = "Torch")
+    FVector MountOffset = FVector(14.f, -22.f, -2.f);
+
+    /** The beam aims at the point this far along the view, so it lines up with what you look at. */
+    UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "50"))
+    float AimDistance = 900.f;
+
+    /** How quickly the beam catches up when you turn. Lower = heavier, more lag. */
+    UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1"))
+    float FollowSpeed = 11.f;
+
+    /** Slight constant brightness shimmer (fraction). */
+    UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0", ClampMax = "0.5"))
+    float Shimmer = 0.03f;
+
+    UPROPERTY(EditAnywhere, Category = "Torch|Battery")
+    bool bUseBattery = true;
+
+    /** Seconds of light from full. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Battery", meta = (ClampMin = "1"))
+    float BatteryLifeSeconds = 420.f;
+
+    /** Seconds to recharge from empty while switched off. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Battery", meta = (ClampMin = "1"))
+    float RechargeSeconds = 150.f;
+
+    /** Below this the beam dims and stutters. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Battery", meta = (ClampMin = "0", ClampMax = "1"))
+    float LowBatteryLevel = 0.2f;
+
+    /** Can't switch back on until it has recharged to this. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Battery", meta = (ClampMin = "0", ClampMax = "1"))
+    float MinBatteryToSwitchOn = 0.05f;
+
+    UPROPERTY(EditAnywhere, Category = "Torch|Audio")
+    TSoftObjectPtr<USoundBase> ClickSound;
+
+    UPROPERTY(EditAnywhere, Category = "Torch|Audio", meta = (ClampMin = "0"))
+    float ClickVolume = 0.7f;
+
+    /**
+     * First-person arms and gun are drawn at FirstPersonScale (0.5) of their distance, so the chest torch would
+     * hit them with 1/0.5^2 = 4x the light it should (blown-out orange hands). They sit on lighting channel 1
+     * instead, and this matched copy of the beam - channel 1 only, scaled by FirstPersonScale^2 - lights them.
+     */
+    UPROPERTY(EditAnywhere, Category = "Torch|First Person", meta = (ClampMin = "0", ClampMax = "1"))
+    float FirstPersonSpillScale = 0.25f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<USpotLightComponent> FirstPersonSpill;
+
+private:
+    void ApplyBeamProfile();
+    void UpdateAim(float DeltaTime, bool bSnap);
+    float ComputeBrightness(float DeltaTime);
+
+    bool  bTorchOn = false;
+    float Battery = 1.f;
+    float PowerAlpha = 0.f;       // 0..1 fade so switching isn't a hard pop
+    float ShimmerTime = 0.f;
+    float StutterTimer = 0.f;     // >0 while a low-battery dropout is happening
+    float StutterLevel = 1.f;
+    FQuat AimRotation = FQuat::Identity;
+    float IntensityScale = 1.f;   // NoProfileIntensityScale when the IES profile is missing
+};

@@ -1,0 +1,21 @@
+IESNA:LM-63-2002
+[TEST] Synthetic profile, MyProject5 photoreal pass (Dec 2026) - not a lab measurement
+[MANUFAC] Anomaly Hunter (game asset)
+[LUMCAT] AH-TL1000
+[LUMINAIRE] Tactical LED torch, 1000 lm class, smooth parabolic reflector, 32 mm head
+[LAMP] Single high-power white LED, ~6000 K
+[OTHER] Rotationally symmetric. I(t) = 11320 exp(-t^2/(2*4^2)) hot spot (FWHM ~9.4 deg)
+[OTHER] + 700 exp(-(t-8.5)^2/(2*2^2)) reflector rim + 680 cd spill to 13 deg, cosine fade to 0 at 31 deg.
+[OTHER] Peak 12000 cd, ~724 lm out of the front (a real 1000 lm light loses ~25% in the reflector/lens).
+[OTHER] 0 deg = beam axis (photometric nadir); Unreal maps it to the spot light's forward axis.
+TILT=NONE
+1 -1 1.0 71 1 1 2 -0.032 -0.032 0.0
+1.0 1.0 12.0
+0.0 0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10.0 10.5 11.0 11.5 12.0 12.5 13.0 13.5
+14.0 14.5 15.0 15.5 16.0 16.5 17.0 17.5 18.0 18.5 19.0 19.5 20.0 21.0 22.0 23.0 24.0 25.0 26.0 27.0 28.0 29.0 30.0 31.0
+32.0 33.0 34.0 35.0 36.0 37.0 38.0 39.0 40.0 45.0 50.0 55.0 60.0 65.0 70.0 75.0 80.0 85.0 90.0
+0.0
+12000.1 11912.1 11652.3 11232.9 10673.4 9999.4 9240.7 8430.3 7601.6 6786.7 6014.1 5305.7 4675.5 4127.6 3656.5 3249.6
+2890.5 2563.8 2259.1 1972.3 1705.8 1465.6 1258.5 1088.8 957.1 860.5 793.3 747.5 715.6 692.1 673.1 655.9 638.9 621.0
+601.9 581.2 559.0 535.3 510.1 483.8 456.3 399.1 340.0 281.0 223.7 170.0 121.5 79.5 45.6 20.5 5.2 0.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0

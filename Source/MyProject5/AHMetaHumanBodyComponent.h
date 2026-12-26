@@ -1,0 +1,161 @@
+// AHMetaHumanBodyComponent.h
+// Gives a human enemy (AEnemy / ASmartEnemy) a MetaHuman body when one is assembled: the body skeletal
+// mesh goes on the Character's own mesh component (so AI, hit traces and the ragdoll keep working
+// unchanged), the face and clothing follow it by leader pose, hair/eyebrows are added as grooms if the
+// HairStrands plugin is loaded. Locomotion is engine-only (UGauntAnimInstance's sequence mixer, no
+// AnimBP): idle / walk / run picked from the real speed, rate-matched to it, an attack clip when the
+// enemy swings. Profiles: Docs/METAHUMAN_CHARACTERS.md. Nothing happens when the MetaHuman isn't in the
+// project, or when the enemy already has a mesh (a Blueprint child), unless bReplaceExistingMesh.
+// Visual only - no AI state is read except speed, IsDead() and the last attack time.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "AHMetaHumanBodyComponent.generated.h"
+
+class UAnimSequence;
+class UAnimationAsset;
+class UMaterialInterface;
+class USceneComponent;
+class USkeletalMeshComponent;
+
+UCLASS(ClassGroup = (Rendering), meta = (BlueprintSpawnableComponent))
+class MYPROJECT5_API UAHMetaHumanBodyComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UAHMetaHumanBodyComponent();
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Profile in Config/AHMetaHumans.json. "Auto" = RogueOperator on ASmartEnemy, Husk on AEnemy;
+	 *  "None" (or empty) = off. */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	FString ProfileName = TEXT("Auto");
+
+	/** Replace a mesh a Blueprint child already assigned. */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	bool bReplaceExistingMesh = false;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	bool bShowFace = true;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	bool bShowClothing = true;
+
+	/** Hair, eyebrows, eyelashes as grooms (needs the HairStrands plugin, on with MetaHumans). */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	bool bShowGrooms = true;
+
+	/** MetaHumans face +Y; a Character faces +X. */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	float MeshYaw = -90.f;
+
+	// ---- Locomotion clips. The profile's anims win; these are the UE5 Mannequin clips from the Third
+	//      Person template (MetaHuman bodies play them once the skeletons are marked compatible -
+	//      Tools/create_operator_metahuman_ue59.py does that). Missing clips: the body stays in its pose.
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation")
+	TSoftObjectPtr<UAnimationAsset> DefaultIdle;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation")
+	TSoftObjectPtr<UAnimationAsset> DefaultWalk;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation")
+	TSoftObjectPtr<UAnimationAsset> DefaultRun;
+
+	/** Above this (cm/s) it runs. */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 50))
+	float RunSpeedThreshold = 280.f;
+
+	/** Ground speed the walk / run clips were authored at, for rate matching (no foot sliding). */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 20))
+	float NominalWalkSpeed = 160.f;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 50))
+	float NominalRunSpeed = 400.f;
+
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 0.05, ClampMax = 0.5))
+	float BlendSeconds = 0.18f;
+
+	/** True once the MetaHuman body is on the mesh. */
+	bool IsApplied() const { return bApplied; }
+
+	/** The profile's death clip if it fits the body (else null: AEnemy goes straight to ragdoll). */
+	UAnimSequence* GetDeathAnim() const { return DeathClip; }
+
+	/** How long getting up off the floor takes (the stand-up clip at the rate it's played). */
+	float GetGetUpSeconds() const;
+
+	/** Applies the body now (called from BeginPlay; safe to call again). */
+	bool ApplyBody();
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	FString ResolveProfileName() const;
+	void UpdateLocomotion(float DeltaTime);
+
+	bool bApplied = false;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USceneComponent>> Followers;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> IdleClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WalkClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> RunClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> AttackClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DeathClip;
+
+	// ambush + reactions (any can be missing)
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DormantClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> DormantLyingClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WakeClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> WakeLyingClip;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> HitClip;
+
+	/** Thrashing: what its muscles are trying to do while something has hold of it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> AgonizeClip;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> AttackClips;
+
+	bool bWasGettingUp = false;
+	float GetUpRate() const;
+
+	bool bWasScreaming = false;
+	float LastSeenHitTime = -1000.f;
+	float HitUntil = -1.f;
+	bool bRestartHit = false;
+	UAnimSequence* CurrentAttack = nullptr;
+
+	TWeakObjectPtr<USkeletalMeshComponent> BodyMesh;
+	float SmoothedSpeed = 0.f;
+	bool bMoving = false;
+	bool bRunning = false;
+	float LastSeenAttackTime = -1000.f;
+	float AttackUntil = -1.f;
+	bool bRestartAttack = false;
+	UAnimSequence* CurrentClip = nullptr;
+};
