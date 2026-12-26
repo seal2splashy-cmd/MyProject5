@@ -31,6 +31,12 @@ namespace
         const float T = FMath::Clamp((X - A) / (B - A), 0.f, 1.f);
         return T * T * (3.f - 2.f * T);
     }
+    /** What her hair mustn't go into: her skull, her chest, her shoulders. Where they are as she was modelled (cm) */
+    struct FSmileBall { bool bHead; FVector At; float R; };
+    const FSmileBall SmileBalls[] = {
+        { true, FVector(0.f, 2.6f, 161.5f), 8.6f }, { false, FVector(6.5f, 6.5f, 126.f), 11.2f }, { false, FVector(-6.5f, 6.5f, 126.f), 11.2f }, { false, FVector(0.f, 1.f, 138.f), 9.f },
+        { false, FVector(14.5f, -.5f, 137.5f), 7.2f }, { false, FVector(-14.5f, -.5f, 137.5f), 7.2f }, { false, FVector(0.f, 1.5f, 118.f), 12.f }, { false, FVector(0.f, -3.f, 130.f), 8.f } };
+
     /** The turn that takes one direction (and what's beside it) to another. */
     FQuat SmileTurn(const FVector& From, const FVector& FromSide, const FVector& To, const FVector& ToSide)
     {
@@ -754,6 +760,16 @@ bool AAHSmile::BuildBody()
             const int32 a = S.Bones[FMath::Min(i, S.Bones.Num() - 2)], b = S.Bones[FMath::Min(i + 1, S.Bones.Num() - 1)];
             S.Length.Add(static_cast<float>((Rest[b] - Rest[a]).Size()));
         }
+        for (const FSmileBall& Ball : SmileBalls)
+        {
+            // as she was modelled nothing's touching: what's in the way then isn't really in the way
+            float R = Ball.R;
+            for (int32 i = 1; i < S.Bones.Num(); ++i)
+            {
+                R = FMath::Min(R, static_cast<float>(FVector::Dist(Rest[S.Bones[i]], Ball.At)) - 0.2f);
+            }
+            S.Room.Add(FMath::Max(R, 0.f));
+        }
         Strands.Add(MoveTemp(S));
     }
     const int32 Suit = Made->GetMaterials().IndexOfByPredicate([](const FSkeletalMaterial& M) { return M.MaterialSlotName.ToString().StartsWith(TEXT("suit")); });
@@ -856,14 +872,12 @@ void AAHSmile::Swing(FStrand& S, float Dt, float Part, const TArray<FQuat>& Q, c
         S.Hook = HookNow;
         return;
     }
-    // what it mustn't go into: her skull, her chest and her shoulders
-    struct FBall { FVector At; float R; };
-    const FVector C = P[Chest], RC = Rest[Chest];
-    auto OnChest = [&](float X, float Y, float Z) { return C + Q[Chest].RotateVector(FVector(X, Y, Z) - RC); };
-    const FBall Balls[] = {
-        { P[Head] + Turned.RotateVector(FVector(0.f, 2.6f, 161.5f) - Rest[Head]), 8.6f },
-        { OnChest(6.5f, 6.5f, 126.f), 11.2f }, { OnChest(-6.5f, 6.5f, 126.f), 11.2f }, { OnChest(0.f, 1.f, 138.f), 9.f },
-        { OnChest(14.5f, -.5f, 137.5f), 7.2f }, { OnChest(-14.5f, -.5f, 137.5f), 7.2f }, { OnChest(0.f, 1.5f, 118.f), 12.f }, { OnChest(0.f, -3.f, 130.f), 8.f } };
+    FVector Balls[UE_ARRAY_COUNT(SmileBalls)];
+    for (int32 i = 0; i < UE_ARRAY_COUNT(SmileBalls); ++i)
+    {
+        const int32 On = SmileBalls[i].bHead ? Head : Chest;
+        Balls[i] = P[On] + Q[On].RotateVector(SmileBalls[i].At - Rest[On]);
+    }
     const FVector Fall(0.f, 0.f, -980.f * Dt * Dt);
     for (int32 i = 1; i < N; ++i)
     {
@@ -884,10 +898,10 @@ void AAHSmile::Swing(FStrand& S, float Dt, float Part, const TArray<FQuat>& Q, c
             {
                 Me = FMath::Lerp(Me, S.P[i - 1] + Stiff * S.Length[i - 1], i == 1 ? 0.55f : 0.10f);
             }
-            for (const FBall& Ball : Balls)
+            for (int32 k = 0; k < UE_ARRAY_COUNT(SmileBalls); ++k)
             {
-                const FVector D = Me - Ball.At;
-                if (D.SizeSquared() < FMath::Square(Ball.R)) Me = Ball.At + D.GetSafeNormal() * Ball.R;
+                const FVector D = Me - Balls[k];
+                if (D.SizeSquared() < FMath::Square(S.Room[k])) Me = Balls[k] + D.GetSafeNormal() * S.Room[k];
             }
             const FVector Dir = (Me - S.P[i - 1]).GetSafeNormal(UE_SMALL_NUMBER, Stiff);
             Me = S.P[i - 1] + Dir * S.Length[i - 1];

@@ -155,6 +155,7 @@ private:
         TArray<int32> Bones;
         TArray<FVector> P, Was;             // one more than there are bones
         TArray<float> Length;
+        TArray<float> Room;                 // how big each thing it lies against may be, for this one
         FVector Hook = FVector::ZeroVector;
     };
     struct FFoot

@@ -207,7 +207,7 @@ for sd,sg in((0,1),(1,-1)):                                                # the
     for a in range(len(Z)-1):
         for c in range(len(Y)-1):
             if show[a:a+2,c:c+2].all():
-                q=[(a,c),(a,c+1),(a+1,c+1),(a+1,c)]; q=q if sg<0 else q[::-1]
+                q=[(a,c),(a,c+1),(a+1,c+1),(a+1,c)]; q=q if sg>0 else q[::-1]
                 for t in((0,1,2),(0,2,3)): F=[pv(*q[k]) for k in t]; face(F,'skin_head',[uvp(*q[k]) for k in t]); HF.append(F); nf+=1
     print('new skin',sd,nf)
 HT=BVHTree.FromPolygons(V,HF)
@@ -230,9 +230,9 @@ for s in 'lr':
     for i in range(1,m+1):
         a=pi*.345*i/m; bul=1+.012*smooth(.36,.0,a); rows.append([vert(ce+Vector((math.sin(a)*math.cos(2*pi*k/n),-math.cos(a),math.sin(a)*math.sin(2*pi*k/n)))*r*bul,(0,0,0,1),W_) for k in range(n)])
     U=lambda i,k:(.5+.215625*(i/m)*math.cos(2*pi*k/n),.5+.215625*(i/m)*math.sin(2*pi*k/n))
-    for k in range(n): face((pole,rows[0][(k+1)%n],rows[0][k]),'eye',[(.5,.5),U(1,k+1),U(1,k)])
+    for k in range(n): face((pole,rows[0][k],rows[0][(k+1)%n]),'eye',[(.5,.5),U(1,k),U(1,k+1)])
     for i in range(m-1):
-        for k in range(n): face((rows[i][k],rows[i][(k+1)%n],rows[i+1][(k+1)%n],rows[i+1][k]),'eye',[U(i+1,k),U(i+1,k+1),U(i+2,k+1),U(i+2,k)])
+        for k in range(n): face((rows[i+1][k],rows[i+1][(k+1)%n],rows[i][(k+1)%n],rows[i][k]),'eye',[U(i+2,k),U(i+2,k+1),U(i+1,k+1),U(i+1,k)])
 exec(open('/home/claude/bunny/hair.py').read())
 # ---------------------------------------------------------------- one mesh, centimetres
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; sc.unit_settings.scale_length=.01; me=bpy.data.meshes.new('Smile'); me.from_pydata([p*100 for p in V],[],[f[0] for f in F_])
