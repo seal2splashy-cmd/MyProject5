@@ -746,7 +746,7 @@ void AAHChoir::PoseListeners(float Dt)
         }
         if (IsGripped() && Gripped == i && Stage == 3)
         {
-            const FVector Go = T.InverseTransformVectorNoScale(PullDir).GetClampedToMaxSize(17.f);
+            const FVector Go = T.InverseTransformVectorNoScale(PullDir).GetClampedToMaxSize(52.f);
             for (int32 j = 2; j <= 3; ++j) B.Move(B.I(FString::Printf(TEXT("neck_%s_%d"), H.Name, j)), Go * 0.30f);
             B.Move(GripBone != INDEX_NONE ? GripBone : B.I(FString(TEXT("head_")) + H.Name), Go * 0.4f);
         }

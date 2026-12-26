@@ -1278,8 +1278,8 @@ bool AMyFPSPawn::GetChoirHands(FVector& L, FVector& R, int32& Kind) const
     }
     Kind = ChoirHead.IsValid() ? 1 : 0;
     const FTransform Cam = CameraComponent->GetComponentTransform();
-    L = Cam.TransformPosition(Kind == 1 ? FVector(38.f, -10.5f, -15.f) : FVector(33.f, -14.f, -13.f));
-    R = Cam.TransformPosition(Kind == 1 ? FVector(38.f, 10.5f, -15.f) : FVector(33.f, 14.f, -13.f));
+    L = Cam.TransformPosition(Kind == 1 ? FVector(38.f, -10.5f, -15.f) : FVector(47.f, -17.f, -27.f));
+    R = Cam.TransformPosition(Kind == 1 ? FVector(38.f, 10.5f, -15.f) : FVector(47.f, 17.f, -27.f));
     return true;
 }
 

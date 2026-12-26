@@ -190,14 +190,14 @@ void AAHChoir::SetStage(int32 New)
     UCharacterMovementComponent* Move = GetCharacterMovement();
     if (New == 3)
     {
-        SetShape(38.f, ChoirLow);
+        SetShape(33.f, ChoirLow);
         EyeHeight = 30.f;
         if (Move)
         {
             Move->bOrientRotationToMovement = true;
             Move->MaxAcceleration = 3000.f;
             Move->BrakingDecelerationWalking = 1700.f;
-            Move->MaxStepHeight = 42.f;
+            Move->MaxStepHeight = 60.f;          // nothing in a hospital's in its way
         }
     }
     if (Bodies[0].IsReady()) Meshes[0]->SetVisibility(New == 1);
@@ -651,6 +651,13 @@ void AAHChoir::ThinkListeners(float Dt, AMyFPSPawn* You)
         MoveTowards(HeardAt, Dt, -600.f, 1.f);
         StuckFor = GetVelocity().Size2D() < 70.f ? StuckFor + Dt : 0.f;
         const float Left = static_cast<float>(FVector::Dist2D(Me, HeardAt));
+        if (StuckFor > 0.3f && !bSaid && Left > 150.f)
+        {
+            // over it, then
+            bSaid = true;
+            StuckFor = 0.f;
+            LaunchCharacter((HeardAt - Me).GetSafeNormal2D() * 430.f + FVector(0.f, 0.f, 330.f), true, true);
+        }
         if (Strike(118.f) || Left < 80.f || StuckFor > 0.7f || T > MoodFor)
         {
             SetMood(EAHChoirMood::Feeling);
@@ -1145,7 +1152,16 @@ void AAHChoir::TickGrip(float Dt)
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
     const FVector Want = Eye.GetUnitAxis(EAxis::Y) * PullOff.X * 0.42f + Eye.GetUnitAxis(EAxis::Z) * PullOff.Y * 0.34f - Eye.GetUnitAxis(EAxis::X) * 17.f * Str
         + FMath::VRand() * 0.8f * Str + Eye.GetUnitAxis(EAxis::Z) * 0.7f * FMath::Sin(Now * 41.f) * Str;
-    PullDir = FMath::VInterpTo(PullDir, Want, Dt, 14.f);
+    if (Stage == 1)
+    {
+        PullDir = FMath::VInterpTo(PullDir, Want, Dt, 14.f);
+    }
+    else
+    {
+        // it comes to you: there's a lot of neck in there
+        const FVector Ideal = You->GetPawnViewLocation() + Eye.GetUnitAxis(EAxis::X) * 58.f - Eye.GetUnitAxis(EAxis::Z) * 13.f + Want;
+        PullDir = (PullDir + (Ideal - At) * FMath::Min(1.f, Dt * 7.f)).GetClampedToMaxSize(52.f);
+    }
 
     // you've stepped in to it, and your feet are planted
     const FVector To = (At - You->GetPawnViewLocation());

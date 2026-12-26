@@ -70,17 +70,19 @@ def body(which, kind, fresh):
         c = dict(BC=T["bc"], M=M, A=A, B=B, VC=VC, Side=e("TwoSidedSign"))
         flesh = "float3 meat = lerp(float3(.060, .0038, .0030), float3(.235, .021, .015), smoothstep(.25, .80, A.a)); meat = lerp(meat, float3(.33, .150, .070), smoothstep(.62, .85, B.a) * .45); "
         red = {"robe": "float r = max(M.y, step(Side, 0.));", "head": "float r = max(max(M.y, smoothstep(.12, .55, VC.g + (B.g - .5) * .5)), step(Side, 0.));"}.get(kind, "float r = max(M.y, step(Side, 0.) * .85);")
-        extra = ""
+        # dead: most of the colour's gone out of it, and it's gone purple where the blood's settled
+        keep = .80 if kind == "bellows" else .50
+        extra = "float grey = dot(base, float3(.30, .59, .11)); base = lerp(grey.xxx, base, %.2f) * float3(1.08, 1.05, 1.06); base = lerp(base, base * float3(.70, .50, .60), smoothstep(.50, .78, B.r * .6 + A.g * .4) * %.2f); " % (keep, .25 if kind == "bellows" else .62)
         if kind == "bellows":
             c["Full"] = k("Full")
             # stretched, they go pale and pink and you can see what's in them
-            extra = "float t = saturate(VC.g * 1.2) * Full; float vein = 1. - smoothstep(.0, .055, abs(A.g - .5)); base = lerp(base, lerp(float3(.52, .165, .135), float3(.23, .020, .022), vein * .75), t * .62);"
+            extra += "float t = saturate(VC.g * 1.2) * Full; float vein = 1. - smoothstep(.0, .055, abs(A.g - .5)); base = lerp(base, lerp(float3(.52, .165, .135), float3(.23, .020, .022), vein * .75), t * .62);"
         out(code(flesh + red + "float3 base = BC;" + extra + "return lerp(base, meat, r);", c), "BASE_COLOR")
         g = dict(ORM=T["orm"], M=M, B=B, Side=c["Side"], VC=VC)
         out(code(red + "return lerp(clamp(ORM.g * .78, .10, .9), lerp(.12, .30, B.g), r);", g, 1), "ROUGHNESS")
         out(code("return lerp(.48, .62, M.y);", dict(M=M), 1), "SPECULAR")
         s = dict(BC=T["bc"], M=M)
-        glow = "return lerp(BC * float3(.62, .26, .22), float3(.20, .016, .010), M.y);"
+        glow = "return lerp(dot(BC, float3(.3, .59, .11)) * float3(.62, .30, .27), float3(.20, .016, .010), M.y);"
         if kind == "bellows":
             s.update(VC=VC, Full=c["Full"])
             glow = "return lerp(BC * float3(.62, .26, .22), float3(.70, .14, .10), saturate(VC.g * 1.2) * Full);"
