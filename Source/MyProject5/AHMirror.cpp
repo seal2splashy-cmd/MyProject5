@@ -383,7 +383,7 @@ void AAHMirror::Interact(AMyFPSPawn* User)
 
 void AAHMirror::PushFace()
 {
-    HeadMesh->Pull(TEXT("Scream"), Jaw);
+    HeadMesh->Pull(TEXT("Scream"), FMath::Max(Jaw, 0.28f * Yours));         // it doesn't quite shut any more
     HeadMesh->Pull(TEXT("Wider"), FMath::Max(Tear, Yours));
     HeadMesh->UpdateFollowerComponent();
     if (HeadBlood)
