@@ -1,5 +1,7 @@
 # Game design
 
+**The floors above the hospital, who lives on them, and the ending: `Docs/FLOORS.md`.** Where the two disagree, that one's newer.
+
 Working notes for what the game is. Anything marked *open* hasn't been decided.
 
 ## The world
