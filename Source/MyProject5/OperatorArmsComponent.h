@@ -800,6 +800,8 @@ private:
 	FVector BraceNormal = FVector::RightVector;
 	/** Left hand: takes over the target while it's grabbing or free. */
 	void DriveFreeHand(FHandTarget& T, int32& InOutSource, float Dt);
+	/** Fingers hooked in the corners of your own mouth, pulling (AMyFPSPawn::OfferMouth). */
+	void HandsToMouth(FHandTarget* Targets, int32* Sources) const;
 
 	FQuat MeshBasis = FQuat::Identity;   // mesh (fwd, right, up) -> component
 	FVector ShoulderMid = FVector::ZeroVector;

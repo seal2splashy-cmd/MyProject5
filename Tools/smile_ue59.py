@@ -126,7 +126,7 @@ float m = max(f * 1.15, g) * K * 1.5 + (A.r - .5) * .55 + (B.g - .5) * .35; floa
     L["mask"] = tf.material("M_AH_SmileMask", plain((.0095, .0095, .0110), .88, .25), two_sided=True)
     L["brow"] = tf.material("M_AH_SmileBrow", plain((.0050, .0042, .0042), .5, .3), two_sided=True)
     L["hair_under"] = tf.material("M_AH_SmileScalp", plain((.0032, .0028, .0028), .75, .15), two_sided=True)
-    L["steel"] = tf.material("M_AH_SmileSteel", plain((.52, .52, .50), .20, .5, 1.))
+    L["steel"] = tf.material("M_AH_SmileSteel", plain((.72, .72, .70), .30, .5, 1.))
     log({k: v.get_name() for k, v in L.items()})
     return L
 

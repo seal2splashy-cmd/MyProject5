@@ -95,7 +95,8 @@ AAHSmile::AAHSmile()
         Move->MaxAcceleration = 900.f;
         Move->BrakingDecelerationWalking = 900.f;
         Move->GroundFriction = 6.f;
-        Move->MaxStepHeight = 32.f;
+        Move->MaxStepHeight = 46.f;                     // she steps over what's come down
+        Move->SetWalkableFloorAngle(78.f);
     }
     Body = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("SmileBody"));
     Body->SetupAttachment(GetCapsuleComponent());
@@ -288,6 +289,9 @@ void AAHSmile::SetMood(EAHSmileMood New)
         SwitchState(EAIState::Search);
         break;
     case EAHSmileMood::Unmasking:
+        UnmaskFrom = MoodSince;
+        SwitchState(EAIState::Search);
+        break;
     case EAHSmileMood::AskingAgain:
     case EAHSmileMood::Watching:
         SwitchState(EAIState::Search);
@@ -439,6 +443,37 @@ void AAHSmile::ThinkInGlass(float DeltaTime, AMyFPSPawn* You)
     }
 }
 
+void AAHSmile::GoTo(const FVector& Target, float DeltaTime, float StopDist)
+{
+    const FVector Me = GetActorLocation(), To = (Target - Me).GetSafeNormal2D();
+    const float Far = static_cast<float>(FVector::Dist2D(Me, Target));
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    if (Far <= StopDist)
+    {
+        MoveTowards(Me, DeltaTime, 1.e6f, 0.f);
+        return;
+    }
+    if (Far < 700.f && HasLineOfSightToPlayer())
+    {
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(SmileGo), true, this);
+        const float Look = FMath::Min(55.f, Far - StopDist + 5.f);
+        const FVector Middle(Me.X, Me.Y, Me.Z - SmileHalf + 48.f + 62.f);          // nothing under 48 cm stops her
+        for (const float Aside : { 0.f, 25.f, -25.f, 50.f, -50.f, 75.f, -75.f, 100.f, -100.f })
+        {
+            const FVector Dir = To.RotateAngleAxis(Aside * (bGoLeft ? -1.f : 1.f), FVector::UpVector);
+            FHitResult Hit;
+            if (!GetWorld()->SweepSingleByObjectType(Hit, Middle, Middle + Dir * Look, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(23.f, 62.f), Params))
+            {
+                if (FMath::Abs(Aside) > 1.f) bGoLeft = Aside * (bGoLeft ? -1.f : 1.f) < 0.f;       // and she keeps to that side of it
+                Move->MaxWalkSpeed = MoveSpeed;
+                AddMovementInput(Dir, FMath::Clamp((Far - StopDist) / 50.f, 0.35f, 1.f));
+                return;
+            }
+        }
+    }
+    MoveTowards(Target, DeltaTime, StopDist, 1.f);
+}
+
 void AAHSmile::Stab(AMyFPSPawn* You)
 {
     const FVector At = You->GetPawnViewLocation() - FVector(0.f, 0.f, 28.f);
@@ -543,7 +578,7 @@ void AAHSmile::Think(float DeltaTime)
         // a step nearer now and then, never quite at arm's length
         const float Keep = bAgain ? 95.f : 135.f;
         MoveSpeed = WalkingSpeed * 0.7f;
-        if (Far > Keep && T > 1.2f) MoveTowards(Them, DeltaTime, Keep, 1.f); else Brake();
+        if (Far > Keep && T > 1.2f) GoTo(Them, DeltaTime, Keep); else Brake();
         FaceYou(200.f);
         if (!bSaid && T > 0.45f)
         {
@@ -577,8 +612,16 @@ void AAHSmile::Think(float DeltaTime)
     }
 
     case EAHSmileMood::Unmasking:
-        Brake();
         FaceYou(200.f);
+        if (Far > 150.f && T < 0.5f && Now - UnmaskFrom < 3.5f)
+        {
+            // near enough for you to see it properly, first
+            MoveSpeed = WalkingSpeed;
+            GoTo(Them, DeltaTime, 140.f);
+            MoodSince = Now;
+            break;
+        }
+        Brake();
         if (T > 0.75f && !bSaid)
         {
             bSaid = true;
@@ -608,7 +651,7 @@ void AAHSmile::Think(float DeltaTime)
         MoveSpeed = FMath::Min(CuttingSpeed + AngerSpeed * Hurts, 470.f);
         FaceYou(300.f);
         const bool bStabbing = Now - StabAt < 0.75f;
-        if (T < 0.5f || bStabbing) Brake(); else MoveTowards(Them, DeltaTime, 62.f, 1.f);
+        if (T < 0.5f || bStabbing) Brake(); else GoTo(Them, DeltaTime, 62.f);
         NextSnip -= DeltaTime;
         if (NextSnip < 0.f && !bStabbing)
         {
@@ -639,7 +682,7 @@ void AAHSmile::Think(float DeltaTime)
         if (!bStruck)
         {
             MoveSpeed = WalkingSpeed * 1.8f;
-            if (Far > 58.f) MoveTowards(Them, DeltaTime, 52.f, 1.f); else Brake();
+            if (Far > 58.f) GoTo(Them, DeltaTime, 52.f); else Brake();
             if (Far < 74.f && T > 1.1f)
             {
                 bStruck = true;
@@ -668,9 +711,9 @@ void AAHSmile::Think(float DeltaTime)
         // she comes to see. If you stop, or can't look at her while you do it, you've only made it worse
         const float Torn = You->GetMouthTear01();
         FaceYou(260.f);
-        MoveSpeed = WalkingSpeed * 0.75f;
+        MoveSpeed = WalkingSpeed * 1.05f;
         const float Want = FMath::Lerp(FMath::Clamp(WatchedFrom, 80.f, 260.f), 66.f, FMath::Clamp(Torn, 0.f, 1.f));
-        if (Far > Want + 6.f) MoveTowards(Them, DeltaTime, Want, 1.f); else Brake();
+        if (Far > Want + 6.f) GoTo(Them, DeltaTime, Want); else Brake();
         if (Torn >= 1.f)
         {
             Answer(EAHSmileAnswer::Same);
@@ -1097,7 +1140,7 @@ void AAHSmile::Animate(float Dt)
         if (!bL)
         {
             // the shears hand
-            if (Mood == EAHSmileMood::AskingAgain || Mood == EAHSmileMood::Watching) { To = FVector(25.f, -17.f, 6.f + 0.8f * Breath); Pose = AtFace; Rate = 3.5f; }
+            if (Mood == EAHSmileMood::AskingAgain || Mood == EAHSmileMood::Watching) { To = FVector(17.f, -17.f, 7.f + 0.8f * Breath); Pose = AtFace; Rate = 3.5f; }
             if (Mood == EAHSmileMood::Pleased) { To = FVector(22.f, -20.f, -4.f); Pose = AtFace; Rate = 4.f; }
             if (Mood == EAHSmileMood::Cutting) { To = FVector(22.f, -23.f, -4.f + 3.f * FMath::Sin(Clock * 5.f)); Pose = AtFace; Rate = 8.f; }
             if (Now - StabAt < 0.75f)
@@ -1134,8 +1177,16 @@ void AAHSmile::Animate(float Dt)
         FVector Fingers = -FVector::UpVector + CFwd * 0.18f, Palm = -CLeft * Out;
         if (Pose == AtFace)
         {
-            Fingers = bL ? (-CLeft * 0.55f + CUp * 0.75f + CFwd * 0.1f) : (CLeft * 0.72f + CFwd * 0.45f + CUp * 0.22f);
-            Palm = bL ? (-CFwd * 0.8f - CLeft * 0.4f) : -CFwd;
+            Fingers = -CLeft * 0.55f + CUp * 0.75f + CFwd * 0.1f;
+            Palm = -CFwd * 0.8f - CLeft * 0.4f;
+            if (!bL)
+            {
+                // the blades go the way her thumb does: up beside her face, or leaning at you
+                const FVector Blade = (Mood == EAHSmileMood::Cutting ? CUp * 0.62f + CFwd * 0.70f + CLeft * 0.30f : CUp * 0.90f + CLeft * 0.42f + CFwd * 0.15f).GetSafeNormal();
+                Palm = CLeft * 0.75f - CFwd * 0.55f;
+                Palm = (Palm - Blade * FVector::DotProduct(Palm, Blade)).GetSafeNormal();
+                Fingers = FVector::CrossProduct(Blade, Palm);
+            }
         }
         if (Pose == Reaching)
         {
@@ -1179,7 +1230,7 @@ void AAHSmile::Animate(float Dt)
             {
                 const int32* Bone = Index.Find(*FString::Printf(TEXT("%s_%02d_%s"), Names[f], j, bL ? TEXT("l") : TEXT("r")));
                 if (!Bone) continue;
-                float Curl = bL ? (Pose == Down ? 13.f + 2.5f * f : Pose == AtFace ? 20.f + 4.f * f : 24.f) + 2.f * FMath::Sin(Clock * (0.7f + 0.2f * f) + f) : 42.f - 4.f * (j == 3) + 5.f * SmileEase(0.f, 0.12f, Clock - SnipAt) * (1.f - SmileEase(0.12f, 0.3f, Clock - SnipAt));
+                float Curl = bL ? (Pose == Down ? 13.f + 2.5f * f : Pose == AtFace ? 20.f + 4.f * f : 24.f) + 2.f * FMath::Sin(Clock * (0.7f + 0.2f * f) + f) : (j == 1 ? 58.f : j == 2 ? 66.f : 40.f) + 6.f * SmileEase(0.f, 0.12f, Clock - SnipAt) * (1.f - SmileEase(0.12f, 0.3f, Clock - SnipAt));
                 if (f == 4) Curl = bL ? 8.f : 17.f;
                 Turned = Turned * (f == 4 ? FQuat(RestFingers, FMath::DegreesToRadians(Curl * Out)) : FQuat(Knuckles, FMath::DegreesToRadians(Curl)));
                 Hang(*Bone, Turned);

@@ -130,6 +130,8 @@ private:
     /** The room's lights go for this long. */
     void Dark(float Seconds);
     void Snip(float Volume);
+    /** Straight to you, round what's in the way and over what's come down. */
+    void GoTo(const FVector& Target, float DeltaTime, float StopDist);
     void Stab(AMyFPSPawn* You);
 
     UPROPERTY(VisibleInstanceOnly, Category = "Smile")
@@ -139,7 +141,8 @@ private:
     float InRoomFor = 0.f, SeenFor = 0.f, UnseenFor = 0.f, AwayUntil = 0.f, FacedFor = 0.f;
     int32 Nearer = 0, Asked = 0, Hurts = 0;
     bool bSaid = false, bHinted = false, bStruck = false;
-    float NextSnip = 0.f, StabAt = -10.f, NextStab = 0.f, LostFor = 0.f, DarkUntil = -1.f, WatchedFrom = 0.f;
+    float NextSnip = 0.f, StabAt = -10.f, NextStab = 0.f, LostFor = 0.f, DarkUntil = -1.f, WatchedFrom = 0.f, UnmaskFrom = 0.f;
+    bool bGoLeft = false;
     struct FLit { TWeakObjectPtr<class ULightComponent> Light; bool bWas = true; };
     TArray<FLit> Lit;
     UPROPERTY(Transient)

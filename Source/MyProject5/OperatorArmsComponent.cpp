@@ -1756,6 +1756,40 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	}
 }
 
+void UOperatorArmsComponent::HandsToMouth(FHandTarget* Targets, int32* Sources) const
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	const float Torn = Pawn && bFullBody ? Pawn->GetMouthTear01() : 0.f;
+	if (Torn <= 0.f || (Pawn->IsTearingMouth() == false && Torn < 0.25f))
+	{
+		return;
+	}
+	const UMeleeCombatComponent* MeleeComp = Melee.Get();
+	const AMeleeWeapon* Held = MeleeComp && MeleeComp->IsMeleeActive() ? MeleeComp->GetWeapon() : nullptr;
+	const bool bBothFree = Held && Held->IsUnarmed();
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	const float Wide = FMath::Pow(Torn, 1.6f);
+	for (int32 i = bBothFree ? 0 : 1; i < 2; ++i)
+	{
+		const float Side = i == 1 ? -1.f : 1.f;         // left is -Y
+		// it doesn't come smoothly: they strain, and shake
+		const float Shake = (0.15f + 0.55f * Torn) * FMath::Sin(Now * (37.f + 5.f * i)) + 0.35f * FMath::Sin(Now * 23.f + 2.f * i);
+		FHandTarget& T = Targets[i];
+		T = FHandTarget();
+		Sources[i] = 5;
+		T.Grip = FVector(17.f + 2.f * Wide, Side * (7.5f + 11.f * Wide + 0.4f * Shake), -13.f + 1.5f * Wide + 0.5f * Shake);
+		T.FwdHint = FVector(-0.42f, -Side * (0.62f - 0.35f * Wide), 0.60f).GetSafeNormal();
+		const FVector Palm = FVector(-0.85f, Side * 0.25f, -0.45f).GetSafeNormal();
+		const FVector Thumb = FVector::CrossProduct(T.FwdHint, Palm) * (i == 1 ? 1.f : -1.f);
+		T.Axis = (Thumb - T.FwdHint * FVector::DotProduct(Thumb, T.FwdHint)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		T.ElbowDir = FVector(0.1f, Side * 0.75f, -0.65f).GetSafeNormal();
+		T.bRelaxed = true;
+		T.Openness = 1.35f;
+		T.Curl = 0.5f;
+		T.IndexCurl = 0.42f;
+	}
+}
+
 // ------------------------------------------------------------------ tick
 
 void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -1834,6 +1868,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	GatherTargets(Targets, Sources);
 	DriveFreeHand(Targets[1], Sources[1], Dt);
 	FitMeleeHands(Targets, Sources, Dt);
+	HandsToMouth(Targets, Sources);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)

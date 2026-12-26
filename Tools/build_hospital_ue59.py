@@ -496,6 +496,7 @@ def level():
     light(*RECT, (33.08, 9.9, 3.12), "BankTube", 90., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
     light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 16., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
     light(*RECT, (34.98, 10.25, 2.06), "WashTube", 85., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
+    light(*RECT, (38.86, 11.25, 2.06), "WashTubeEast", 46., 4600, tags=("Bad_Wash",), aim=(37.2, 11.45, 1.25), atten=480., source_width=56., source_height=5., **tube)          # what you see in the mirror under it is lit by this
     light(*RECT, (35.97, 14.32, 2.06), "BathTube", 48., 4300, tags=("Bad_WashEnd",), aim=(35.97, 13., 1.0), atten=560., source_width=56., source_height=5., **tube)
     light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 170., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
     light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 26., colour=(1., .07, .03), atten=500., source_radius=5.)

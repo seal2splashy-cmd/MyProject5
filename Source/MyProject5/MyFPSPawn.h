@@ -131,6 +131,7 @@ public:
     /** 0..1 while you're pulling it; 1 = all the way. */
     UFUNCTION(BlueprintPure, Category = "Body")
     float GetMouthTear01() const { return MouthTear; }
+    bool IsTearingMouth() const { return bTearingMouth; }
     /** How far open it's stayed (mirrors show it). Closes slowly, and never quite. */
     float GetMouthOpen() const { return MouthOpen; }
     UFUNCTION(BlueprintCallable, Category = "Body")
