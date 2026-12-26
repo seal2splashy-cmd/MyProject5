@@ -18,7 +18,7 @@ def talk(text,voice='en-gb+f2',base=178.,slow=1.28,end=0.,breath=.32,speed=125,s
     # nothing hard in it: less of the top, a little more chest
     L+=np.log(10)/10*(-4.5*np.clip(np.log2(np.maximum(hz,1)/2600),0,2.)-10*np.exp(-((hz-3100)/500)**2)*.35-3.*np.exp(-((hz-190)/130)**2)+2.*np.exp(-((hz-2900)/900)**2))
     v=(f>0).astype(float); vv=G(v[i]*(1-k[:,0])+v[j]*k[:,0],1.); on=vv>.45
-    g=np.where(f>0,np.log(np.maximum(f,1)),np.nan); ok=~np.isnan(g); g=np.interp(np.arange(len(f)),np.where(ok)[0],g[ok]); g=g[i]*(1-k[:,0])+g[j]*k[:,0]; g=G(g,16); g=(g-g.mean())*1.05; u=np.linspace(0,1,n)
+    g=np.where(f>0,np.log(np.maximum(f,1)),np.nan); ok=~np.isnan(g); g=np.interp(np.arange(len(f)),np.where(ok)[0],g[ok]); g=g[i]*(1-k[:,0])+g[j]*k[:,0]; g=G(g,16); g=.24*np.tanh((g-np.median(g[on]))*1.05/.24); u=np.linspace(0,1,n)
     g=g+end*np.clip((u-.55)/.45,0,1)**1.6; sec=np.arange(n)*.005; g+=.010*np.clip((u-.3)/.5,0,1)*np.sin(2*np.pi*4.3*sec+r.uniform(0,6))+.006*G(r.standard_normal(n),40)*9
     F=np.where(on,np.exp(g)*base,0.); br=breath*np.clip(.35+np.maximum(hz,0)/3500,0,1.6); A=np.clip(A+br*(1-A),0,1)
     y=pw.synthesize(F.astype(np.float64),np.exp(L).astype(np.float64).copy(order='C'),A.astype(np.float64).copy(order='C'),fs,5.); y=resample_poly(y,SR//np.gcd(SR,fs),fs//np.gcd(SR,fs)); return y/np.abs(y).max()
