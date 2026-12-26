@@ -2,6 +2,7 @@
 // The way off the first floor: a bed lift with no power (AAHLift) and its fuse box (AAHFuseBox).
 // Two of the box's three fuses are gone. They're in the washroom and the tissue bank (AHPickup.h, Fuse). Put them back and throw the switch,
 // and the lift comes: it takes its time, and everything on the floor can hear it.
+// It goes up. The next floor has one you arrive in (Arrive) and one that wants a full card (NeedsCard, AHQuarters.h) and turns the lights out as it comes.
 //
 // The lift's origin is on the floor in the middle of its doorway. The doors span local X, the lobby is on the -Y side, the car on the +Y side.
 // The box's origin is the middle of its back, facing local -Y. Meshes: Tools/hospital_props_two.py (lift, liftleaf, liftcar, fusebox, fuseswitch).
@@ -49,12 +50,20 @@ protected:
     /** How far off it's heard coming (cm). */
     UPROPERTY(EditAnywhere, Category = "Lift")
     float NoiseRange = 2600.f;
-    /** What's said when you've gone. There's nothing below yet. */
+    /** Where it takes you. If there's no such level yet, LastLine, and this one again. */
     UPROPERTY(EditAnywhere, Category = "Lift")
-    FString LastLine = TEXT("First floor. End.");
+    FName NextLevel = TEXT("/Game/Maps/AH_Quarters");
+    UPROPERTY(EditAnywhere, Category = "Lift")
+    FString LastLine = TEXT("That's as far as it goes, for now");
+    /** You're in it when the level starts. It opens, waits for you to get out, and shuts for good. */
+    UPROPERTY(EditAnywhere, Category = "Lift")
+    bool bArrive = false;
+    /** No fuses: it wants your card, with all its holes in. */
+    UPROPERTY(EditAnywhere, Category = "Lift")
+    bool bNeedsCard = false;
 
 private:
-    enum class EState : uint8 { Dead, Coming, Opening, Waiting, Closing, Down, Gone };
+    enum class EState : uint8 { Dead, Coming, Arriving, Opening, Waiting, Closing, Down, Gone };
     void Go(EState New);
     void Place();
     bool IsInside(const AActor* Who) const;
@@ -73,6 +82,7 @@ private:
 
     EState State = EState::Dead;
     float Time = 0.f, Open = 0.f, NextNoise = 0.f, NextClunk = 0.f, Shake = 0.f;
+    float Outside = 0.f;
     float CarLumens = 0.f;
 };
 

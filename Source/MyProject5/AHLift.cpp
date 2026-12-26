@@ -4,6 +4,7 @@
 #include "AEnemy.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "AHQuarters.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -80,7 +81,15 @@ void AAHLift::BeginPlay()
 {
     Super::BeginPlay();
     CarLumens = CarLight->Intensity;
-    Go(EState::Dead);
+    Go(bArrive ? EState::Arriving : EState::Dead);
+    if (bArrive)
+    {
+        if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); PC && PC->PlayerCameraManager)
+        {
+            PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 2.6f, FLinearColor::Black);
+        }
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_BlastDoor_Motor"), 1), GetActorLocation() + GetActorRightVector() * 130.f + FVector(0.f, 0.f, 260.f), 0.7f, 0.62f, 2500.f);
+    }
     Place();
 }
 
@@ -97,7 +106,7 @@ void AAHLift::Go(EState New)
 {
     State = New;
     Time = 0.f;
-    const bool bCar = State >= EState::Opening;
+    const bool bCar = State >= EState::Arriving;
     Car->SetVisibility(bCar);
     CarLight->SetVisibility(bCar);
     CallLight->SetVisibility(State != EState::Dead && State != EState::Gone);
@@ -135,15 +144,35 @@ FString AAHLift::GetPrompt(const AMyFPSPawn* User) const
 {
     switch (State)
     {
-    case EState::Dead: return TEXT("No power");
+    case EState::Dead:
+        if (bArrive) return FString();
+        if (bNeedsCard)
+        {
+            const AAHRoutine* Hours = AAHRoutine::Get(this);
+            if (!Hours || !Hours->HasCard()) return TEXT("It wants a card");
+            return Hours->IsCardFull() ? FString(TEXT("Put your card in")) : TEXT("Your card isn't finished: ") + Hours->StillToDo();
+        }
+        return TEXT("No power");
     case EState::Coming: return TEXT("It's coming");
-    case EState::Waiting: return IsInside(User) ? FString(TEXT("Go down")) : FString();
+    case EState::Waiting: return !bArrive && IsInside(User) ? FString(TEXT("Go up")) : FString();
     default: return FString();
     }
 }
 
 void AAHLift::Interact(AMyFPSPawn* User)
 {
+    if (bArrive)
+    {
+        return;
+    }
+    if (AAHRoutine* Hours = bNeedsCard && State == EState::Dead ? AAHRoutine::Get(this) : nullptr; Hours && Hours->IsCardFull())
+    {
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Power_On"), 1), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1.f, 0.9f, 3500.f);
+        Call();
+        // everybody up, to see you off
+        Hours->LightsOut(true);
+        return;
+    }
     if (State == EState::Waiting && IsInside(User))
     {
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Torch_Click"), 1), User->GetPawnViewLocation(), 1.f, 0.55f, 900.f);
@@ -174,6 +203,33 @@ void AAHLift::Tick(float DeltaTime)
 
     switch (State)
     {
+    case EState::Arriving:
+        Shake = FMath::Clamp((3.6f - Time) * 0.8f, 0.f, 1.f);
+        if (You && Now > NextClunk && Time < 3.4f)
+        {
+            NextClunk = Now + FMath::FRandRange(0.5f, 1.2f);
+            You->AddViewKick(FMath::FRandRange(0.4f, 1.2f));
+            Clunk(FMath::FRandRange(0.15f, 0.45f), FMath::FRandRange(0.5f, 0.8f));
+        }
+        if (Time >= 4.4f)
+        {
+            Shake = 0.f;
+            Go(EState::Opening);
+            Clunk(0.9f, 0.5f);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Terminal_Accept"), 1), GetActorLocation() + FVector(0.f, 0.f, 230.f), 0.9f, 0.55f, 3500.f);
+        }
+        break;
+    case EState::Waiting:
+        if (bArrive)
+        {
+            Outside = You && !IsInside(You) ? Outside + DeltaTime : 0.f;
+            if (Outside > 5.f)
+            {
+                Go(EState::Closing);
+                Clunk(0.7f, 0.7f);
+            }
+        }
+        break;
     case EState::Coming:
         NextNoise -= DeltaTime;
         if (NextNoise < 0.f)
@@ -208,13 +264,18 @@ void AAHLift::Tick(float DeltaTime)
         break;
     case EState::Closing:
         Open = 1.f - FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(Time / DoorSeconds, 0.f, 1.f), 1.7f);
-        if (Open < 0.45f && You && !IsInside(You))
+        if (You && (bArrive ? IsInside(You) : Open < 0.45f && !IsInside(You)))
         {
             Go(EState::Opening);        // you stepped out: it thinks better of it
             Time = DoorSeconds * (1.f - Open);
             break;
         }
-        if (Time >= DoorSeconds)
+        if (Time >= DoorSeconds && bArrive)
+        {
+            Open = 0.f;
+            Go(EState::Dead);       // and there's no calling it back
+        }
+        else if (Time >= DoorSeconds)
         {
             Go(EState::Down);
             Clunk(1.f, 0.6f);
@@ -239,6 +300,11 @@ void AAHLift::Tick(float DeltaTime)
         if (Time > 7.6f)
         {
             Go(EState::Gone);
+            if (!NextLevel.IsNone() && FPackageName::DoesPackageExist(NextLevel.ToString()))
+            {
+                UGameplayStatics::OpenLevel(this, NextLevel);
+                break;
+            }
             if (You)
             {
                 You->BeginScene();

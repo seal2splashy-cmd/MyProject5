@@ -203,8 +203,9 @@ return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud
 """
 
 
-def master():
-    g = G("M_AH_Hospital")
+def master(pattern=False):
+    """pattern: with a picture for its colour (Pattern, every Size metres): the quarters' wallpaper and carpets"""
+    g = G("M_AH_HospitalPattern" if pattern else "M_AH_Hospital")
     put(g.m, "used_with_nanite", True)
     noise = tex("T_AH_GrimeNoise")
     wp = g.e("WorldPosition")
@@ -227,10 +228,17 @@ def master():
         ins["S%d" % k] = (s, "RGBA")
     M = g.code(MASKS, ins, 4)
     rgb = lambda s: (s, "RGB")
+    if pattern:
+        size = g.e("Divide", const_a=1.)
+        g.l(g.num("Size", 1), size, "B")
+        pat = g.sample(g.op("Multiply", g.e("TextureCoordinate"), size), tex(None), ST.SAMPLERTYPE_COLOR, "Pattern")
+        colour = g.op("Multiply", (pat, "RGB"), g.mask(g.vec("Colour", (.6, .6, .6)), "rgb"))
+    else:
+        colour = g.vec("Colour", (.5, .5, .5))
     base = g.code("""float3 c = Colour.rgb * M.a;
 c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
 c = lerp(c, lerp(float3(.055, .021, .010), float3(.19, .080, .031), S2.g * S1.a * 1.6), M.g);
-return lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);""", dict(M=M, Colour=g.vec("Colour", (.5, .5, .5)), Film=g.vec("Film", (.085, .07, .048)), S1=(S[1], "RGBA"), S2=(S[2], "RGBA")), 3)
+return lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);""", dict(M=M, Colour=colour, Film=g.vec("Film", (.085, .07, .048)), S1=(S[1], "RGBA"), S2=(S[2], "RGBA")), 3)
     rough = g.code("float r = lerp(Rough * lerp(.85, 1.3, S1.a), .84, M.r); r = lerp(r, .93, M.g); return saturate(lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b));", dict(M=M, Rough=g.num("Rough", .5), S1=(S[1], "RGBA")), 1)
     metal = g.code("return Metal * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b);", dict(M=M, Metal=g.num("Metal", 0)), 1)
     tc = g.e("TextureCoordinate", u_tiling=2.3, v_tiling=2.3)
