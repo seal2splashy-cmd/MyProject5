@@ -1,0 +1,8 @@
+# Rigging the people in the quarters
+
+The models come out of Meshy and stay out of the repo. `fit.py <name>` (Blender's Python) puts one on the MetaHumans' skeleton in the pose it was made in:
+
+1. `ruler.py <name>` draws it from the front and the side with a grid in metres. Read the joints off it into `joints.json`.
+2. `fit.py <name>` moves the skeleton's bones there, works out which bit of skin belongs to which bone, cuts arms loose from the hips they were hanging against and patches what was hidden behind them, and writes `out/SKM_AH_Q_<name>.fbx`.
+3. `pose.py <name>` bends it about, to look at.
+4. Copy the FBX and the three maps (`T_Res_<name>_bc`, `_n`, `_orm`) to `Saved/dev/people` and run `Tools/quarters_people_ue59.py` in Unreal.

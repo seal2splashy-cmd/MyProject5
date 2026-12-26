@@ -18,6 +18,7 @@ class UAnimSequence;
 class UAnimationAsset;
 class UMaterialInterface;
 class USceneComponent;
+class USkeletalMesh;
 class USkeletalMeshComponent;
 
 UCLASS(ClassGroup = (Rendering), meta = (BlueprintSpawnableComponent))
@@ -34,6 +35,10 @@ public:
 	 *  "None" (or empty) = off. */
 	UPROPERTY(EditAnywhere, Category = "MetaHuman")
 	FString ProfileName = TEXT("Auto");
+
+	/** Somebody else's whole body on the same skeleton (face, clothes and all in one mesh): the profile's clips, nothing else of it (AHResident.h). */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman")
+	TSoftObjectPtr<USkeletalMesh> OtherBody;
 
 	/** Replace a mesh a Blueprint child already assigned. */
 	UPROPERTY(EditAnywhere, Category = "MetaHuman")

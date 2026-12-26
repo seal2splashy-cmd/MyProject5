@@ -287,10 +287,12 @@ def level():
         a = spawn(c, world(14.1, 72.105, 1.5), "WashMirror", yaw=-90., group="Game")
         for p, v in (("glass_size", X.Vector2D(60., 80.)), ("sharpness", 1024), ("works_within", 340.), ("look_closer", False)):
             a.set_editor_property(p, v)
-    c = cls("Enemy")
+    c = cls("AHResident")
     if c:
+        W = (X.AHResidentKind.THIRD_HAND, X.AHResidentKind.TWO_SLEEPERS, X.AHResidentKind.CROOKED_ARM)
         for k, (x, y, yaw) in enumerate(Y.RESIDENTS):
-            spawn(c, world(x, y, 1.), "Resident_%02d" % k, yaw=-yaw, tags=("Resident",), group="Game")
+            a = spawn(c, world(x, y, 1.), "Resident_%02d" % k, yaw=-yaw, tags=("Resident",), group="Game")
+            a.set_editor_property("who", W[(0, 1, 2, 0, 2, 0, 1, 2, 0, 1, 0, 2)[k % 12]])
     c = cls("AHPickup")
     if c:
         for k, (t, x, y, z, yaw) in enumerate(Y.PICKUPS):

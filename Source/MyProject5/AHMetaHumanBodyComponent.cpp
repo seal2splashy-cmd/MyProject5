@@ -77,10 +77,17 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 		return false;
 	}
 
+	USkeletalMesh* Other = OtherBody.IsNull() ? nullptr : AHMetaHuman::LoadSkeletalMesh(OtherBody.ToSoftObjectPath());
+	const bool bOther = Other && AHMetaHuman::SkeletonsCompatible(Other->GetSkeleton(), Body->GetSkeleton());
+	if (bOther)
+	{
+		Body = Other;
+	}
+
 	// The same body, prepared to come apart (AHLimbs.h)
 	UMaterialInterface* OwnSkin = Body->GetMaterials().Num() > 0 ? Body->GetMaterials()[0].MaterialInterface : nullptr;
 	UAHLimbsComponent* Limbs = Character->FindComponentByClass<UAHLimbsComponent>();
-	USkeletalMesh* Parts = Limbs ? AHLimbs::Parts() : nullptr;
+	USkeletalMesh* Parts = Limbs && !bOther ? AHLimbs::Parts() : nullptr;
 	if (Parts && AHMetaHuman::SkeletonsCompatible(Parts->GetSkeleton(), Body->GetSkeleton()))
 	{
 		Body = Parts;
@@ -109,7 +116,7 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	Skel->SetCastShadow(true);
 	Skel->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 
-	if (UMaterialInterface* Overlay = AHMetaHuman::LoadMaterial(Profile.OverlayMaterial))
+	if (UMaterialInterface* Overlay = bOther ? nullptr : AHMetaHuman::LoadMaterial(Profile.OverlayMaterial))
 	{
 		Skel->SetOverlayMaterial(Overlay);
 	}
@@ -120,7 +127,10 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	Options.bGrooms = bShowGrooms;
 	Options.bCastShadow = true;
 	TArray<USceneComponent*> Made;
-	AHMetaHuman::AddFollowers(Character, Skel, Profile, Options, Made);
+	if (!bOther)
+	{
+		AHMetaHuman::AddFollowers(Character, Skel, Profile, Options, Made);
+	}
 	for (USceneComponent* Comp : Made)
 	{
 		Followers.Add(Comp);
