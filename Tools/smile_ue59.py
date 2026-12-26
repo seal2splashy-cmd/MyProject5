@@ -116,7 +116,7 @@ float m = max(f * 1.15, g) * K * 1.5 + (A.r - .5) * .55 + (B.g - .5) * .35; floa
         out(code("return .82;", dict(ORM=T["orm"]), 1), "OPACITY")
         out(code("return normalize(float3(N.xy * .5, N.z));", dict(N=T["n"])), "NORMAL")          # her skin's nearly china
 
-    L = dict(suit=tf.material("M_AH_SmileSuit", suit), skin_head=tf.material("M_AH_SmileSkin", skin, **SSS), eye=tf.material("M_AH_SmileEye", eye), hair=tf.material("M_AH_SmileHair", hair, two_sided=True))
+    L = dict(suit=tf.material("M_AH_SmileSuit", suit), skin_head=tf.material("M_AH_SmileSkin", skin, two_sided=True, **SSS), eye=tf.material("M_AH_SmileEye", eye), hair=tf.material("M_AH_SmileHair", hair, two_sided=True))
     L["lip"] = tf.material("M_AH_SmileCut", wet((.20, .020, .017), (.055, .003, .003)), two_sided=True, **SSS)
     L["mouth"] = tf.material("M_AH_SmileMouth", wet((.060, .006, .006), (.012, .001, .001)), two_sided=True, **SSS)
     L["tongue"] = tf.material("M_AH_SmileTongue", wet((.30, .060, .058), (.16, .022, .022)), **SSS)

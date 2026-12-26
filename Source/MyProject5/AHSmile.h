@@ -120,6 +120,7 @@ private:
     /** Which way she can be seen: not at all, only in mirrors, or properly. */
     void Show(int32 How);
     bool InRoom(const FVector& Where, float Spare = 0.f) const;
+    /** Inside the room, and not in the furniture. */
     FVector KeepInRoom(const FVector& Where) const;
     /** How squarely you're looking at her face: 1 = right at it. */
     float YouFace(const AMyFPSPawn* You) const;

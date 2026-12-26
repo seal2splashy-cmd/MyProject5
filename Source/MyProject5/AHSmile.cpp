@@ -153,7 +153,26 @@ bool AAHSmile::InRoom(const FVector& Where, float Spare) const
 
 FVector AAHSmile::KeepInRoom(const FVector& Where) const
 {
-    return FVector(FMath::Clamp(Where.X, Home.X - RoomHalf.X + 38.f, Home.X + RoomHalf.X - 38.f), FMath::Clamp(Where.Y, Home.Y - RoomHalf.Y + 38.f, Home.Y + RoomHalf.Y - 38.f), Where.Z);
+    auto Inside = [this](const FVector& P)
+    {
+        return FVector(FMath::Clamp(P.X, Home.X - RoomHalf.X + 38.f, Home.X + RoomHalf.X - 38.f), FMath::Clamp(P.Y, Home.Y - RoomHalf.Y + 38.f, Home.Y + RoomHalf.Y - 38.f), P.Z);
+    };
+    const FVector First = Inside(Where);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(SmileRoom), true, this);
+    // as near to there as there's room for her: baths, basins, what's come down from the ceiling
+    for (int32 Ring = 0; Ring <= 5; ++Ring)
+    {
+        for (int32 k = 0; k < (Ring == 0 ? 1 : 10); ++k)
+        {
+            const FVector Try = Inside(First + FVector(24.f * Ring, 0.f, 0.f).RotateAngleAxis(36.f * k, FVector::UpVector));
+            const float Z = FloorUnder(FVector(Try.X, Try.Y, Home.Z));
+            if (FMath::Abs(Z - (Home.Z - SmileHalf)) < 24.f && !GetWorld()->OverlapAnyTestByObjectType(FVector(Try.X, Try.Y, Z + 106.f), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(23.f, 78.f), Params))
+            {
+                return Try;
+            }
+        }
+    }
+    return First;
 }
 
 void AAHSmile::Show(int32 How)
@@ -881,9 +900,13 @@ void AAHSmile::Swing(FStrand& S, float Dt, float Part, const TArray<FQuat>& Q, c
     const FVector Fall(0.f, 0.f, -980.f * Dt * Dt);
     for (int32 i = 1; i < N; ++i)
     {
-        const FVector Go = (S.P[i] - S.Was[i]) * 0.93f;
+        const FVector Go = (S.P[i] - S.Was[i]) * 0.90f;
         S.Was[i] = S.P[i];
         S.P[i] += Go.GetClampedToMaxSize(6.f) + Fall;
+        // the lower it is the more it lies on her than hangs from her
+        const FVector& Was = i < N - 1 ? Rest[S.Bones[i]] : Rest[S.Bones[N - 2]] * 2.0 - Rest[S.Bones[N - 3]];
+        const FVector Lies = P[Chest] + Q[Chest].RotateVector(Was - Rest[Chest]);
+        S.P[i] = FMath::Lerp(S.P[i], Lies, 0.09f * static_cast<float>(i) / static_cast<float>(N - 1));
     }
     S.P[0] = Start;
     for (int32 Pass = 0; Pass < 4; ++Pass)
@@ -901,7 +924,11 @@ void AAHSmile::Swing(FStrand& S, float Dt, float Part, const TArray<FQuat>& Q, c
             for (int32 k = 0; k < UE_ARRAY_COUNT(SmileBalls); ++k)
             {
                 const FVector D = Me - Balls[k];
-                if (D.SizeSquared() < FMath::Square(S.Room[k])) Me = Balls[k] + D.GetSafeNormal() * S.Room[k];
+                if (D.SizeSquared() < FMath::Square(S.Room[k]))
+                {
+                    Me = Balls[k] + D.GetSafeNormal() * S.Room[k];
+                    S.Was[i] = FMath::Lerp(S.Was[i], Me, 0.4f);         // it doesn't slide about on cloth
+                }
             }
             const FVector Dir = (Me - S.P[i - 1]).GetSafeNormal(UE_SMALL_NUMBER, Stiff);
             Me = S.P[i - 1] + Dir * S.Length[i - 1];
