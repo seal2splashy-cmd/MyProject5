@@ -127,7 +127,7 @@ def lights():
     for k in range(6): t = 2 * math.pi * k / 6; o.append(("spot", CENTRE[0] + 4.4 * math.cos(t), CENTRE[1] + 4.4 * math.sin(t), 7.3, 9000., (.72, .36, 1.), 16., "Grow_T", dict(cone=58., aim=(CENTRE[0] + 1.2 * math.cos(t), CENTRE[1] + 1.2 * math.sin(t), 1.5))))
     o.append(("point", *CENTRE, 6.6, 5000., (.60, .25, 1.), 18., "Grow_T", dict(r=30.)))
     for n, x, y, z, yaw, tag, s in props():
-        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 1500. if z > 5 else 950. if big else 480., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
+        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 2400. if z > 5 else 1700. if big else 850., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
         elif n == "Console": c, q = math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)); o.append(("rect", x + .30 * c, y + .30 * q, 1.42, 60., (.45, .5, 1.), 5., "Always", dict(w=2., h=.3, aim=(x + 3 * c, y + 3 * q, 1.2))))
     o += [("point", 94., 65.6, 1.25, 420., 1700, 9., "Always", dict(r=16., flicker=1))]
     red = (1., .05, .03); o += [("point", x, y, z, 34., red, 7., "Exit", dict(r=5.)) for x, y, z in ((24., 42.4, 4.0), (24., 31.6, 4.0), (60., 48.4, 4.0), (60., 25.6, 4.0), (45.6, 45., 3.9), (45.6, 29., 3.9), (73.6, 37., 3.9), (73.6, 45., 2.8), (18.4, 50.3, 2.8), (18.4, 22.6, 2.8), (73.6, 53., 2.8), (73.6, 18., 2.8), (80.4, 37., 2.8))]
@@ -140,7 +140,7 @@ def doors():
         x0, y0, x1, y1 = P.hole(d); o.append((d[0], d[1], (x0 + x1) / 2, (y0 + y1) / 2, 0 if y0 == y1 else 90, d[2], P.door_height(d), d[2] > 1))
     return o
 # who, x, y, yaw
-FOES = dict(Starved=[(36., 45.4, 0), (66., 45., 180), (84., 63.4, 90), (52., 20.4 + 4., 0), (10., 24., 0)], Bloom=[(40., 51.8, 90), (28., 23.2, 0), (66., 16.4, 180)], Flock=[(76.4, 12.6, 40), (77.6, 14., 200), (87., 12.8, 100), (76.6, 23.6, 300), (87.6, 24., 20), (86.4, 22.8, 150), (82., 18.6, 90)], Redcap=[(83.6, 53.6, 180)], Orchard=[(*CENTRE, -90)])
+FOES = dict(Starved=[(40., 61., 0), (66., 9., 180), (84., 63.4, 90), (10., 24., 0), (80., 29., 0)], Bloom=[(40., 51.8, 90), (28., 23.2, 0), (66., 16.4, 180)], Flock=[(76.4, 12.6, 40), (77.6, 14., 200), (87., 12.8, 100), (76.6, 23.6, 300), (87.6, 24., 20), (86.4, 22.8, 150), (82., 18.6, 90)], Redcap=[(83.6, 53.6, 180)], Orchard=[(*CENTRE, -90)])
 PICKUPS = [("MAGAZINE", 40.4, 32.9, .762, 20), ("BANDAGE", 23.3, 9.7, .902, 0), ("TIN", 22.7, 9.5, .902, 0), ("MAGAZINE", 38.3, 8.8, .762, 0), ("BATTERY", 6.9, 41.3, 0, 0), ("BLOOD_BAG", 15.4, 29.6, 0, 0), ("BLOOD_BAG", 4.8, 24.2, 0, 0), ("BANDAGE", 94.3, 15.4, .93, 0), ("ORGAN", 81.6, 52.5, .885, 30), ("ORGAN", 83.5, 55.5, .885, 0), ("MAGAZINE", 72.8, 49.4, 0, 0), ("TIN", 45.2, 61.2, 0, 0), ("BANDAGE", 47.2, 8.7, 0, 0), ("MAGAZINE", 88.8, 43., 0, 0), ("BATTERY", 91.2, 27.2, 0, 0), ("MAGAZINE", 14.2, 6.2, 0, 0), ("ORGAN", 6.8, 9.8, 0, 0), ("BANDAGE", 90.9, 61.2, 0, 0)]
 
 def crops():

@@ -98,8 +98,8 @@ void AAHTenant::PostInitializeComponents()
 {
     if (HumanBody && !Wearing.IsEmpty())
     {
-        const FString Name = TEXT("SKM_AH_Q_") + Wearing;
-        HumanBody->OtherBody = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(FString::Printf(TEXT("/Game/AnomalyHunter/Characters/Quarters/%s.%s"), *Name, *Name)));
+        const FString Path = TEXT("/Game/AnomalyHunter/Characters/") + Folder + Wearing;
+        HumanBody->OtherBody = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(Path + TEXT(".") + FPackageName::GetShortName(Path)));
     }
     Super::PostInitializeComponents();
 }

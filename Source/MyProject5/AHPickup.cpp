@@ -10,6 +10,8 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
@@ -57,6 +59,18 @@ AAHPickup::AAHPickup()
     Beam->SetVisibility(false);
 
     InteractRange = 190.f;
+}
+
+AAHPickup* AAHPickup::Drop(UWorld* World, EAHPickupType What, const FVector& Where)
+{
+    const FTransform At(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Where);
+    AAHPickup* One = World ? World->SpawnActorDeferred<AAHPickup>(StaticClass(), At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn) : nullptr;
+    if (One)
+    {
+        One->Type = What;
+        UGameplayStatics::FinishSpawningActor(One, At);
+    }
+    return One;
 }
 
 void AAHPickup::OnConstruction(const FTransform& Transform)

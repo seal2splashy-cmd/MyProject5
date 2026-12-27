@@ -2,6 +2,8 @@
 // [Rebuilt Oct 2026 from coursework excerpts; senses, hearing, Search and NavMesh added Nov 2026]
 
 #include "AEnemy.h"
+#include "AHFarm.h"
+#include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "AHWounds.h"
 #include "AHMetaHumanBodyComponent.h"
@@ -22,6 +24,7 @@
 #include "GameFramework/DamageType.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
 #include "MeleeWeapon.h"
 #include "MyFPSPawn.h"
 #include "NavigationPath.h"
@@ -125,6 +128,11 @@ void AEnemy::Tick(float DeltaTime)
         return;
     }
     const float Now = GetWorld()->GetTimeSeconds();
+    TickCold(DeltaTime);
+    if (IsFrozen())
+    {
+        return;
+    }
     if (Now < ScreamUntil)
     {
         FacePlayer(DeltaTime);
@@ -145,7 +153,7 @@ void AEnemy::Tick(float DeltaTime)
     if (BaseMoveSpeed > 0.f)
     {
         MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f)
-            * (bLegBroken[0] ? BrokenLegSpeedScale : 1.f) * (bLegBroken[1] ? BrokenLegSpeedScale : 1.f);
+            * (1.f - 0.65f * FMath::Min(1.f, Cold)) * (bLegBroken[0] ? BrokenLegSpeedScale : 1.f) * (bLegBroken[1] ? BrokenLegSpeedScale : 1.f);
     }
 
     switch (State)
@@ -169,6 +177,57 @@ void AEnemy::Tick(float DeltaTime)
     {
         DrawDebugSenses();
     }
+}
+
+bool AEnemy::IsFrozen() const { return FrozenUntil > 0.f && GetWorld() && GetWorld()->GetTimeSeconds() < FrozenUntil; }
+
+void AEnemy::Chill(float Amount)
+{
+    if (bDead || IsFrozen())
+    {
+        return;
+    }
+    Cold += Amount;
+    if (Cold < 1.f)
+    {
+        return;
+    }
+    Cold = 1.f;
+    FrozenUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + FrozenSeconds;
+    if (UCharacterMovementComponent* Move = GetCharacterMovement()) Move->StopMovementImmediately();
+    SetStiff(true);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_F_Freeze"), 1), GetActorLocation(), 1.f, 1.f, 3000.f);
+}
+
+void AEnemy::SetStiff(bool bStiff)
+{
+    USkeletalMeshComponent* Skel = GetMesh();
+    if (!Skel)
+    {
+        return;
+    }
+    Skel->bPauseAnims = bStiff;
+    static const TCHAR* const Frost = TEXT("/Game/AnomalyHunter/Farm/Materials/M_AH_F_Frost");
+    if (bStiff)
+    {
+        WornBefore = Skel->GetOverlayMaterial();
+        if (FPackageName::DoesPackageExist(Frost)) Skel->SetOverlayMaterial(LoadObject<UMaterialInterface>(nullptr, *(FString(Frost) + TEXT(".M_AH_F_Frost"))));
+    }
+    else
+    {
+        Skel->SetOverlayMaterial(WornBefore);
+    }
+}
+
+void AEnemy::TickCold(float DeltaTime)
+{
+    if (FrozenUntil > 0.f && !IsFrozen())
+    {
+        FrozenUntil = -1.f;
+        Cold = 0.55f;
+        SetStiff(false);
+    }
+    if (FrozenUntil < 0.f) Cold = FMath::Max(0.f, Cold - 0.09f * DeltaTime);
 }
 
 void AEnemy::SwitchState(EAIState NewState)
@@ -507,6 +566,7 @@ void AEnemy::ReportNoise(const UObject* WorldContext, const FVector& Location, f
         DrawDebugSphere(World, Location, Range, 20, FColor::Yellow, false, 1.2f, 0, 1.f);
     }
 
+    Range = AAHCrops::Overheard(World, Location, Range);         // the ears pass it on (AHFarm.h)
     for (TActorIterator<AEnemy> It(World); It; ++It)
     {
         AEnemy* Enemy = *It;
@@ -978,6 +1038,12 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
         }
     }
 
+    const bool bWasFrozen = IsFrozen();
+    if (bWasFrozen)
+    {
+        DamageAmount *= FrozenDamageScale;
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Glass"), 2), GetActorLocation(), 1.f, 0.7f, 3000.f);
+    }
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
     CurrentHealth = FMath::Clamp(CurrentHealth - DamageAmount, 0.f, MaxHealth);
@@ -1002,8 +1068,26 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 
     if (CurrentHealth <= 0.f)
     {
-        if (!NeckStump) Voice(TEXT("SW_Enemy_Death"), 1.f, 3000.f, true);      // nothing left to scream with
+        if (!NeckStump && !bWasFrozen) Voice(TEXT("SW_Enemy_Death"), 1.f, 3000.f, true);      // nothing left to scream with
         OnDeath();
+        if (bWasFrozen)
+        {
+            // it doesn't fall over. It breaks
+            SetStiff(false);
+            FrozenUntil = -1.f;
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Glass"), 2), GetActorLocation(), 1.f, 0.5f, 4500.f);
+            if (UAHFxComponent* Fx = AHLimbs::Fx(this))
+            {
+                Fx->Blood(GetActorLocation() + FVector(0.f, 0.f, 20.f), BlowDir * 160.f, 40, 1.f);
+                for (int32 i = 0; i < 5; ++i) Fx->Puff(GetActorLocation() + FMath::VRand() * 40.f, FMath::VRand() * 90.f, 20.f, 90.f, 1.2f, 0.4f, FLinearColor(0.85f, 0.9f, 1.f));
+            }
+            for (int32 i = 0; i < AHNumLimbs; ++i)
+            {
+                const EAHLimb Limb = static_cast<EAHLimb>(i);
+                if (CanLose(Limb) && FMath::FRand() < 0.7f) TakeLimb(Limb, FMath::VRand() * 220.f + BlowDir * 180.f + FVector(0.f, 0.f, 120.f), DamageCauser);
+            }
+            return Applied;
+        }
     }
     else
     {
@@ -1018,7 +1102,7 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     {
         return Applied;
     }
-    if (CurrentHealth > 0.f && Zone != EAHHitZone::None)
+    if (CurrentHealth > 0.f && Zone != EAHHitZone::None && !bWasFrozen)
     {
         ReactToBlow(Zone, DamageAmount, BlowDir, bMelee);
     }

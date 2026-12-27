@@ -268,7 +268,7 @@ def level():
         a = spawn(c, world(*Y.LIFT_IN), "Lift_Arrivals", yaw=90., group="Game")
         put(a, "arrive", True, True)
         a = spawn(c, world(*Y.LIFT_OUT), "Lift_Departures", yaw=-90., group="Game")
-        for k, v in (("needs_card", True), ("journey", 34.), ("next_level", X.Name("None")), ("last_line", "The third floor. It isn't built yet")):
+        for k, v in (("needs_card", True), ("journey", 34.), ("next_level", X.Name("/Game/Maps/AH_Farm")), ("last_line", "The third floor (build_farm_ue59.py)")):
             put(a, k, v, True)
     c = cls("AHCard")
     if c:

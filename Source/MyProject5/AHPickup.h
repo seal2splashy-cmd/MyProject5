@@ -41,6 +41,8 @@ public:
     virtual void Interact(AMyFPSPawn* User) override;
 
     EAHPickupType GetType() const { return Type; }
+    /** One of them, there on the floor. */
+    static AAHPickup* Drop(UWorld* World, EAHPickupType What, const FVector& Where);
 
 protected:
     UPROPERTY(EditAnywhere, Category = "Pickup")

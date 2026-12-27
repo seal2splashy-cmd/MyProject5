@@ -37,6 +37,7 @@ public:
 protected:
     /** SKM_AH_Q_<this> */
     FString Wearing;
+    FString Folder = TEXT("Quarters/SKM_AH_Q_");
 
     AMyFPSPawn* You() const;
     /** Within so many degrees of the middle of your view, and nothing in the way. */

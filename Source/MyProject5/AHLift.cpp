@@ -2,6 +2,7 @@
 
 #include "AHLift.h"
 #include "AEnemy.h"
+#include "AHFarm.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "AHQuarters.h"
@@ -152,6 +153,12 @@ FString AAHLift::GetPrompt(const AMyFPSPawn* User) const
             if (!Hours || !Hours->HasCard()) return TEXT("It wants a card");
             return Hours->IsCardFull() ? FString(TEXT("Put your card in")) : TEXT("Your card isn't finished: ") + Hours->StillToDo();
         }
+        if (bNeedsPower)
+        {
+            const AAHFarm* Farm = AAHFarm::Get(this);
+            const int32 Lit = Farm ? Farm->CountOn() : 0;
+            return Lit ? FString::Printf(TEXT("No power. The lamps have it all: %d still lit"), Lit) : FString(TEXT("Call it"));
+        }
         return TEXT("No power");
     case EState::Coming: return TEXT("It's coming");
     case EState::Waiting: return !bArrive && IsInside(User) ? FString(TEXT("Go up")) : FString();
@@ -171,6 +178,12 @@ void AAHLift::Interact(AMyFPSPawn* User)
         Call();
         // everybody up, to see you off
         Hours->LightsOut(true);
+        return;
+    }
+    if (const AAHFarm* Farm = bNeedsPower && State == EState::Dead ? AAHFarm::Get(this) : nullptr; Farm && Farm->CountOn() == 0)
+    {
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Power_On"), 1), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1.f, 0.9f, 3500.f);
+        Call();
         return;
     }
     if (State == EState::Waiting && IsInside(User))

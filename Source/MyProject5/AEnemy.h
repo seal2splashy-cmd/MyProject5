@@ -171,6 +171,12 @@ public:
     // ---- Being hit: on the body, not on the capsule round it (which is 30 cm out from the ribs and has no arms) ----
     /** Its body has shapes a trace can find: then the capsule doesn't count. */
     bool HasBodyShapes() const;
+    // ---- Cold (AAHJet) ----
+    /** This much colder: at 1 it's frozen solid for a while, and anything that hits it then goes a lot deeper. */
+    virtual void Chill(float Amount);
+    UFUNCTION(BlueprintPure, Category = "Enemy|Body")
+    bool IsFrozen() const;
+    float GetCold() const { return Cold; }
     /** For anything that wants to know what it really hit. */
     static void SeePastCapsules(const UWorld* World, FCollisionQueryParams& Params);
     /** That hit is on a part that's still there. */
@@ -651,6 +657,18 @@ protected:
     float BaseMoveSpeed = 0.f;
     float LastHitTime = -1000.f;
     void TickDormant(float DeltaTime);
+
+    // cold
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float FrozenSeconds = 8.f;
+    UPROPERTY(EditAnywhere, Category = "Enemy|Body")
+    float FrozenDamageScale = 2.6f;
+    float Cold = 0.f, FrozenUntil = -1.f;
+    /** Stiff as it is, or not any more. */
+    virtual void SetStiff(bool bStiff);
+    void TickCold(float DeltaTime);
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInterface> WornBefore;
 
 private:
     void EnableRagdoll();

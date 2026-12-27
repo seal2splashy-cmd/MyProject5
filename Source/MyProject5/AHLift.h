@@ -61,6 +61,9 @@ protected:
     /** No fuses: it wants your card, with all its holes in. */
     UPROPERTY(EditAnywhere, Category = "Lift")
     bool bNeedsCard = false;
+    /** No fuses either: the grow lamps have all the power there is (AHFarm.h). */
+    UPROPERTY(EditAnywhere, Category = "Lift")
+    bool bNeedsPower = false;
 
 private:
     enum class EState : uint8 { Dead, Coming, Arriving, Opening, Waiting, Closing, Down, Gone };
