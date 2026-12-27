@@ -332,13 +332,13 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 	else if (bRunning && (RunClip || WalkClip))
 	{
 		Want = RunClip ? RunClip.Get() : WalkClip.Get();
-		const float Nominal = (Want == RunClip.Get()) ? NominalRunSpeed : NominalWalkSpeed;
+		const float Nominal = StepScale * ((Want == RunClip.Get()) ? NominalRunSpeed : NominalWalkSpeed);
 		Rate = FMath::Clamp(SmoothedSpeed / FMath::Max(1.f, Nominal), 0.5f, 2.2f);
 	}
 	else if (bMoving && (WalkClip || RunClip))
 	{
 		Want = WalkClip ? WalkClip.Get() : RunClip.Get();
-		const float Nominal = (Want == WalkClip.Get()) ? NominalWalkSpeed : NominalRunSpeed;
+		const float Nominal = StepScale * ((Want == WalkClip.Get()) ? NominalWalkSpeed : NominalRunSpeed);
 		Rate = FMath::Clamp(SmoothedSpeed / FMath::Max(1.f, Nominal), 0.5f, 2.2f);
 	}
 	if (!Want)

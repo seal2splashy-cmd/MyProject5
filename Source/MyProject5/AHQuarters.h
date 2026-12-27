@@ -96,7 +96,7 @@ private:
     void UpdatePeople();
 
     float Left = 0.f, SinceChange = 1000.f, NextLook = 0.f, NextGroan = 0.f;
-    bool bNight = false, bForGood = false, bWarned = false, bSettled = true;
+    bool bNight = false, bForGood = false, bWarned = false, bKnocked = false, bSettled = true;
     bool bCard = false, bAte = false;
     bool bPunched[3] = { false, false, false };
 };

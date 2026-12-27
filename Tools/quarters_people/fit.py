@@ -28,7 +28,7 @@ bones=A.data.bones; at0={b.name:W@b.head_local for b in bones}
 a0,n0=at0['pelvis'],at0['neck_01']; m=P.pop('chest',None)
 for k in('spine_01','spine_02','spine_03','spine_04','spine_05'):
     t=(at0[k].z-a0.z)/(n0.z-a0.z); a,b=P['pelvis'],P['neck_01']; q=a.lerp(b,t)
-    if m: c=2*V(m)*S-(a+b)/2; q=(1-t)**2*a+2*t*(1-t)*c+t*t*b
+    if m: c=2*V(m)-(a+b)/2; q=(1-t)**2*a+2*t*(1-t)*c+t*t*b
     P[k]=q
 end={'head':P.pop('top'),'hand_l':P.pop('tip_l'),'hand_r':P.pop('tip_r'),'ball_l':P['ball_l']+V((0,-.06,0)),'ball_r':P['ball_r']+V((0,-.06,0))}
 nxt={'pelvis':'spine_01','spine_01':'spine_02','spine_02':'spine_03','spine_03':'spine_04','spine_04':'spine_05','spine_05':'neck_01','neck_01':'neck_02','neck_02':'head'}

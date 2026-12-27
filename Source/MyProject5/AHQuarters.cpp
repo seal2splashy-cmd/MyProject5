@@ -2,6 +2,7 @@
 
 #include "AHQuarters.h"
 #include "AEnemy.h"
+#include "AHTenants.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -167,7 +168,7 @@ void AAHRoutine::Announce(const FString& Line, float Seconds)
 void AAHRoutine::Change(bool bToNight)
 {
     bNight = bToNight;
-    bWarned = false;
+    bWarned = bKnocked = false;
     bSettled = false;
     SinceChange = 0.f;
     Left = bNight ? NightSeconds : DaySeconds;
@@ -198,6 +199,11 @@ void AAHRoutine::Tick(float DeltaTime)
     if (!(bNight && bForGood))
     {
         Left -= DeltaTime;
+        if (!bNight && !bKnocked && Left < WarnSeconds + 7.f)
+        {
+            bKnocked = true;
+            AAHKnocker::Warn(this, 3);          // they know before the speakers do
+        }
         if (!bNight && !bWarned && Left < WarnSeconds)
         {
             bWarned = true;

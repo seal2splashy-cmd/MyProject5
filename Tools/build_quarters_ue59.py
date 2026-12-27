@@ -192,6 +192,15 @@ def level():
         if not m:
             continue
         tags = ("Speaker",) if p == "h:speaker" else (tag,) if tag and tag != "Dead" else ()
+        if p in ("Wardrobe", "Wardrobe_Ajar", "MirrorOnWheels") and X.load_class(None, "/Script/MyProject5.AHWardrobe"):          # these do something
+            a = spawn(cls("AHWheeledMirror" if p == "MirrorOnWheels" else "AHWardrobe"), world(x, y, z), "%s_%03d" % (p, n), yaw=-yaw, group="Furniture")
+            if p == "Wardrobe_Ajar":
+                a.set_editor_property("ajar", True)
+                again(a, world(x, y, z))
+            n += 1
+            continue
+        if p == "MirrorWall":
+            tags += ("Glass",)
         a = spawn(X.StaticMeshActor, world(x, y, z), "%s_%03d" % (p.replace("h:", "H_"), n), yaw=-yaw, tags=tags, group="Shell" if p.startswith(("Room", "Street_", "Sky", "Mural", "Numbers")) else "Furniture")
         c = a.static_mesh_component
         c.set_static_mesh(m)
@@ -293,6 +302,16 @@ def level():
         for k, (x, y, yaw) in enumerate(Y.RESIDENTS):
             a = spawn(c, world(x, y, 1.), "Resident_%02d" % k, yaw=-yaw, tags=("Resident",), group="Game")
             a.set_editor_property("who", W[(0, 1, 2, 0, 2, 0, 1, 2, 0, 1, 0, 2)[k % 12]])
+    if cls("AHLodger"):
+        spawn(cls("AHLodger"), world(*Y.LODGER, 1.), "The_Lodger", group="Game")
+        spawn(cls("AHDrowned"), world(*Y.DROWNED[:3]), "The_Drowned", yaw=-Y.DROWNED[3], group="Game")
+        spawn(cls("AHHatMan"), world(*Y.HAT_MAN), "Hat_Man", group="Game")
+        a = spawn(cls("AHRedBlue"), world(*Y.RED_BLUE[:2], .9), "Red_or_Blue", yaw=-Y.RED_BLUE[2], group="Game")
+        a.set_editor_property("ask_in", [world(x, 78.72) for x in Y.CUBICLES])
+        for k, (which, x, y, z) in enumerate(Y.PAPERS):
+            spawn(cls("AHPaper"), world(x, y, z), "Paper_%s_%d" % (which, k // 3), group="Game").set_editor_property("which", getattr(X.AHPaper, which))
+        for k, (x, y, x1, y1, yaw) in enumerate(Y.KNOCKERS):
+            spawn(cls("AHKnocker"), world(x, y, .35), "Knocker_%d" % k, yaw=-yaw, group="Game").set_editor_property("far_end", world(x1, y1, .35))
     c = cls("AHPickup")
     if c:
         for k, (t, x, y, z, yaw) in enumerate(Y.PICKUPS):

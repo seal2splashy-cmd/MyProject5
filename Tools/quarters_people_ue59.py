@@ -14,7 +14,10 @@ import torn_face_ue59 as tf
 
 DST = "/Game/AnomalyHunter/Characters/Quarters"
 SRC = os.path.join(tf.DEV, "people")
-WHO = {"Resident_Third_Hand": "Res_Third_Hand", "Resident_Two_Sleepers": "Res_Two_Sleepers", "Resident_Crooked_Arm": "Res_Crooked_Arm"}
+WHO = {"Resident_Third_Hand": "Res_Third_Hand", "Resident_Two_Sleepers": "Res_Two_Sleepers", "Resident_Crooked_Arm": "Res_Crooked_Arm",
+       "The_Lodger": "The_Lodger", "The_Drowned": "The_Drowned", "Red_or_Blue": "Red_or_Blue", "A_Knocker": "A_Knocker"}
+# how dirty, how drained of colour, how wet
+STATE = {"The_Lodger": (.55, .05, 0.), "The_Drowned": (.30, .0, .75), "Red_or_Blue": (.15, 0., .35), "A_Knocker": (1.15, 0., 0.)}
 eal, mel = u.EditorAssetLibrary, u.MaterialEditingLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 ST, TC = u.MaterialSamplerType, u.TextureCompressionSettings
@@ -47,11 +50,11 @@ def master():
         T = {}
         for m, s in (("bc", ST.SAMPLERTYPE_COLOR), ("n", ST.SAMPLERTYPE_NORMAL), ("orm", ST.SAMPLERTYPE_MASKS)):
             T[m] = (e("TextureSampleParameter2D", parameter_name=m, texture=u.load_asset(DST + "/T_Res_Third_Hand_" + m), sampler_type=s), "RGB")
-        v = dict(BC=T["bc"], ORM=T["orm"], P=e.modelled(), A=noise((.045, .045)), B=noise((.17, .17)), Dirt=e("ScalarParameter", parameter_name="Dirt", default_value=.75), Wan=e("ScalarParameter", parameter_name="Wan", default_value=.25))
+        v = dict(BC=T["bc"], ORM=T["orm"], P=e.modelled(), A=noise((.045, .045)), B=noise((.17, .17)), Dirt=e("ScalarParameter", parameter_name="Dirt", default_value=.75), Wan=e("ScalarParameter", parameter_name="Wan", default_value=.10), Wet=e("ScalarParameter", parameter_name="Wet", default_value=0.))
         # years of the same carpet: black feet, and it climbs. The skin's lost its colour
         climb = "float d = saturate(smoothstep(34., 2., P.z + (A.r - .5) * 26.) * .85 + smoothstep(.52, .9, A.a * .6 + B.g * .5) * .35) * Dirt; "
         out(code(climb + "float g = dot(BC, float3(.3, .59, .11)); float3 c = lerp(BC, g.xxx * float3(.97, 1., 1.02), Wan); return lerp(c, c * float3(.20, .17, .14) + float3(.006, .005, .004), d);", v), "BASE_COLOR")
-        out(code(climb + "return saturate(lerp(ORM.g * lerp(.9, 1.1, B.a), .92, d));", v, 1), "ROUGHNESS")
+        out(code(climb + "return lerp(saturate(lerp(ORM.g * lerp(.9, 1.1, B.a), .92, d)), lerp(.10, .34, B.r), Wet);", v, 1), "ROUGHNESS")
         out(code("return .38;", dict(P=v["P"]), 1), "SPECULAR")
         out(T["n"][0], "NORMAL")
     return tf.material("M_AH_Resident", build, two_sided=True)
@@ -64,9 +67,38 @@ def look(who, m):
     mel.set_material_instance_parent(mi, m)
     for k in ("bc", "n", "orm"):
         mel.set_material_instance_texture_parameter_value(mi, k, u.load_asset("%s/T_%s_%s" % (DST, WHO[who], k)))
+    for k, v in zip(("Dirt", "Wan", "Wet"), STATE.get(who, (.75, .10, 0.))):
+        mel.set_material_instance_scalar_parameter_value(mi, k, v)
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
     return mi
+
+
+def hat():
+    """a shape, and no light in it at all"""
+    name = "SM_AH_Q_Hat_Man"
+    f = os.path.join(SRC, name + ".fbx")
+    if not os.path.exists(f):
+        return
+    m = u.load_asset(DST + "/M_AH_Nothing") if eal.does_asset_exist(DST + "/M_AH_Nothing") else tools.create_asset("M_AH_Nothing", DST, u.Material, u.MaterialFactoryNew())
+    m.set_editor_property("shading_model", u.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    o = u.FbxImportUI()
+    for k, v in (("import_mesh", True), ("import_as_skeletal", False), ("mesh_type_to_import", u.FBXImportType.FBXIT_STATIC_MESH), ("import_materials", False), ("import_textures", False)):
+        tf.put(o, k, v)
+    d = o.get_editor_property("static_mesh_import_data")
+    for k, v in (("combine_meshes", True), ("generate_lightmap_u_vs", False), ("auto_generate_collision", False)):
+        tf.put(d, k, v)
+    t = u.AssetImportTask()
+    for k, v in (("filename", f), ("destination_path", DST), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", True), ("options", o)):
+        t.set_editor_property(k, v)
+    tools.import_asset_tasks([t])
+    s = u.load_asset(DST + "/" + name)
+    s.set_material(0, m)
+    eal.save_loaded_asset(s)
+    log("%s: %s" % (name, s.get_bounds().box_extent))
 
 
 def body(name, mi):
@@ -110,9 +142,15 @@ def main():
         eal.make_directory(DST)
     for t in WHO.values():
         for k in ("bc", "n", "orm"):
+            if not any(os.path.exists(os.path.join(SRC, "T_%s_%s%s" % (t, k, e))) for e in (".png", ".jpg")):
+                continue
             picture("T_%s_%s" % (t, k), k)
     m = master()
+    if "looks" not in sys.argv:
+        hat()
     for who in WHO:
+        if not eal.does_asset_exist("%s/T_%s_bc" % (DST, WHO[who])):
+            continue
         mi = look(who, m)
         if "looks" not in sys.argv:
             body("SKM_AH_Q_" + who, mi)

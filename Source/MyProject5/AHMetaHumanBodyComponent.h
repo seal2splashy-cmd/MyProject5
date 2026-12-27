@@ -81,6 +81,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 50))
 	float NominalRunSpeed = 400.f;
 
+	/** How long its legs are, against a person's: small feet have to go faster. */
+	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 0.1))
+	float StepScale = 1.f;
+
 	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 0.05, ClampMax = 0.5))
 	float BlendSeconds = 0.18f;
 
