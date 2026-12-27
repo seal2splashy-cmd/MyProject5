@@ -6,3 +6,5 @@ The models come out of Meshy and stay out of the repo. `fit.py <name>` (Blender'
 2. `fit.py <name>` moves the skeleton's bones there, works out which bit of skin belongs to which bone, cuts arms loose from the hips they were hanging against and patches what was hidden behind them, and writes `out/SKM_AH_Q_<name>.fbx`.
 3. `pose.py <name>` bends it about, to look at.
 4. Copy the FBX and the three maps (`T_Res_<name>_bc`, `_n`, `_orm`) to `Saved/dev/people` and run `Tools/quarters_people_ue59.py` in Unreal.
+
+`tex.py in.glb outdir name` takes the pictures out of the .glb. `hat.py` does the Hat Man, who's only a shape. The Table has bones of its own: `tab0.py` (thins it out), `tablerig.py`, and `tabpose.py` to look at it.

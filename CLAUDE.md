@@ -50,6 +50,8 @@
   AAHDoor can wear a modelled leaf (LeafMesh) and be bolted from one side (bBolted, the side local +X points to)
 - AAHResident (AHResident) - AEnemy in one of three other bodies on the husk skeleton (UAHMetaHumanBodyComponent::OtherBody): Third Hand, Two Sleepers, Crooked Arm. Rigged by Tools/quarters_people/fit.py,
   imported by Tools/quarters_people_ue59.py (bodies not in the repo: without them it is a husk)
+- AHTenants (AAHTenant : AEnemy) - AAHLodger + AAHWardrobe, AAHDrowned, AAHRedBlue + AAHPaper, AAHKnocker, AAHHatMan (static, not an enemy) + AAHWheeledMirror. `ah.Tenant lodger|hat|knock`
+- AAHTable (AHTable) - canteen boss: procedural arms on FAHChoirBody, splits into two AAHTable halves (Half = 1 / -1). `ah.Table up|part|<damage>`. Rig: Tools/quarters_people/tablerig.py
 - AHQuarters (AAHRoutine = lights out + your card, AAHCard, AAHPunchClock, AAHDinner, AAHBaths, AAHValve) - the second floor, /Game/Maps/AH_Quarters. Actor tags Day / Night / Resident / Speaker.
   Built by Tools/quarters_*.py + build_quarters_ue59.py; Docs/QUARTERS.md. `ah.Night`, `ah.Punch`, `ah.Drain`, `ah.GoTo x y`
 - AAHLift + AAHFuseBox (AHLift) - the way off the first floor: two fuses (AHPickup Fuse) -> switch -> it comes in 38 s, loudly -> get in, press the button -> fade, level restarts

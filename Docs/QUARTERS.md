@@ -20,4 +20,16 @@ The plan is in `Docs/FLOORS.md`; the drawing is `Docs/Preview/quarters_plan.jpg`
 
 Then the lift in departures. Putting the card in turns the lights out for good.
 
-**Console:** `ah.Night 1|0`, `ah.Punch` (a full card), `ah.Drain`, `ah.GoTo x y yaw z`.
+## Who else is there
+| Who | Where | What it does | What to do |
+|---|---|---|---|
+| The Lodger | any wardrobe. His is the one that isn't shut, but so are a few that are empty | moves to the one nearest you when nobody's looking. Comes out when you've looked and then turned away, or stared too long | shut it on him (F) and hit it while it holds, about nine seconds: it hurts him more in there |
+| The Drowned | the baths | waits by whichever edge you're near; closer than a metre and a half and she has you in. Quick in the water | drain it. She climbs out at the shallow end but keeps falling down |
+| Red or Blue | washrooms: step into either cubicle that's open | asks. Red cuts, blue chokes, and then he's done with you (and tells you something). No answer and he comes out | pull the chain while he's asking: half of him goes down it. Blades go through him |
+| The Knockers | the two crawl ways | run from you with their candles. Three knocks: lights out in half a minute or so. Two: the Lodger's just moved in next to you | leave them alone. Hurt one and it goes out |
+| The Hat Man | a doorway you can see, only in the dark | nearer each time you look at him. Ignore him for eight seconds and he's gone | the dance hall: turn a wheeled mirror (F) to face the wall of mirrors and have him step in between |
+| The Table | the canteen, where a table's missing | gets up once you've eaten, or in the dark, or if you hang about. Slaps, and runs at you from across the room | step aside and let it hit the wall, then the heads. It comes in half, and then there are two |
+
+Code: `AHTenants.*`, `AHTable.*`. Bodies: `Tools/quarters_people/`, `Tools/quarters_people_ue59.py` (`table` for just that one). Noises: `Tools/quarters_people/sounds.py`.
+
+**Console:** `ah.Tenant lodger|hat|knock`, `ah.Table up|part|<damage>`, `ah.Night 1|0`, `ah.Punch` (a full card), `ah.Drain`, `ah.GoTo x y yaw z`.
