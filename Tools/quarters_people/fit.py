@@ -34,7 +34,7 @@ end={'head':P.pop('top'),'hand_l':P.pop('tip_l'),'hand_r':P.pop('tip_r'),'ball_l
 nxt={'pelvis':'spine_01','spine_01':'spine_02','spine_02':'spine_03','spine_03':'spine_04','spine_04':'spine_05','spine_05':'neck_01','neck_01':'neck_02','neck_02':'head'}
 for s in('_l','_r'): nxt.update({'clavicle'+s:'upperarm'+s,'upperarm'+s:'lowerarm'+s,'lowerarm'+s:'hand'+s,'thigh'+s:'calf'+s,'calf'+s:'foot'+s,'foot'+s:'ball'+s})
 e0={'head':at0['head']+V((0,0,.2)),'hand_l':at0['middle_02_l'],'hand_r':at0['middle_02_r'],'ball_l':at0['ball_l']+V((0,-.06,0)),'ball_r':at0['ball_r']+V((0,-.06,0))}
-new={}
+new={}; mh={k:(W@bones[k].matrix_local).to_3x3().normalized() for k in KEEP}
 for k in KEEP:
     d0=((at0[nxt[k]] if k in nxt else e0[k])-at0[k]).normalized(); d1=((P[nxt[k]] if k in nxt else end[k])-P[k]).normalized(); R=d0.rotation_difference(d1).to_matrix() if k!='pelvis' else Matrix.Identity(3)
     if k.startswith('ball'): R=Matrix.Identity(3)
@@ -101,51 +101,59 @@ if CUT:
     im_=next(n_.image for n_ in ob.data.materials[0].node_tree.nodes if n_.type=='TEX_IMAGE' and any(l.to_socket.name=='Base Color' for o_ in n_.outputs for l in o_.links)) if any(n_.type=='TEX_IMAGE' for n_ in ob.data.materials[0].node_tree.nodes) else None
     if im_: IW,IH=im_.size; IP=np.empty(IW*IH*4,np.float32); im_.pixels.foreach_get(IP); IP=IP.reshape(IH,IW,4)
     px=lambda u:IP[int(u[1]%1*(IH-1)),int(u[0]%1*(IW-1)),:3] if im_ else np.zeros(3)
-    # chase each edge round and close it. Seen only when the arm lifts, so one bit of its own cloth all over will do
-    left={e for e in bm.edges if e.is_boundary}
-    todo=[e for e in left if any(v in mark for v in e.verts)]; done=set()
-    for e0 in todo:
-        if e0 in done or not e0.is_valid: continue
-        loop=[e0.verts[0],e0.verts[1]]; done.add(e0); pe=e0
-        while loop[-1] is not loop[0] and len(loop)<900:
-            c=[e for e in loop[-1].link_edges if e.is_boundary and e not in done]
-            if not c: break
-            c.sort(key=lambda e:-((e.other_vert(loop[-1]).co-loop[-1].co).normalized().dot((loop[-1].co-loop[-2].co).normalized()))); e=c[0]; done.add(e); loop.append(e.other_vert(loop[-1]))
-        if loop[-1] is loop[0]: loop=loop[:-1]
-        elif (loop[-1].co-loop[0].co).length>.09*S: continue
-        # (a figure of eight: take out the small rings as they close)
-        ring=[]; rings=[]
-        for v in loop:
-            if v in ring: k=ring.index(v); rings.append(ring[k:]); ring=ring[:k]
-            ring.append(v)
-        rings.append(ring)
-        parts=[]
-        for ring in rings:                          # down the arm and back up the side: one patch for each
-            c=[v[AL] for v in ring]; arm=any(q in(1,2) for q in c); g=[(q in(1,2)) if arm else (q==3) for q in c]
-            parts+=[[v for v,q in zip(ring,g) if q==w_] for w_ in(True,False)]
-        for ring in parts:
-            if len(ring)<3: continue
-            from mathutils.geometry import tessellate_polygon
-            ring_src=None
-            for t in tessellate_polygon([[v.co for v in ring]]):
-                vs=[ring[q] if isinstance(q,int) else None for q in t]
-                if None in vs or len(set(vs))<3: continue
-                try: f=bm.faces.new(vs)
-                except ValueError: continue
-                nf+=1; f.smooth=True; f.material_index=0
-                if ring_src is None:
-                    c_=[l for v in ring for l in v.link_loops if l.face is not f and l.face not in made]; k_=[px(l[uvl].uv) for l in c_]
-                    if c_: a_=np.median(np.array(k_),0); ring_src=c_[int(np.argmin([np.abs(q-a_).sum() for q in k_]))][uvl].uv.copy()
-                src=ring_src; made.add(f)
-                if src is not None:
-                    u=src
-                    for l in f.loops: l[uvl].uv=u+Vector((.0006*(l.vert.co.x*7%1),.0006*(l.vert.co.z*7%1)))
-    nw=[f for f in bm.faces if f.index==-1 or len(f.verts)==3 and f.select]; bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:]) if J.get('recalc') else None
-    # which way they face: the same way round as the face next door
-    for f in list(bm.faces):
-        if f.index>=0: continue
+    # What was hidden isn't there: hang a panel just inside the edges, front to back, all the way down. Seen only when the arm lifts, so one bit of its own cloth all over will do
+    DV=bm.verts.layers.deform.active; edge=[v for v in bm.verts if v in mark and any(e.is_boundary for e in v.link_edges)]
+    def panel(vs,toward):
+        global nf
+        if len(vs)<8: return
+        z0,z1=min(v.co.z for v in vs),max(v.co.z for v in vs); st=.012*S; R_=[]
+        for z in np.arange(z0+st/2,z1,st):
+            r=[v for v in vs if abs(v.co.z-z)<st*1.3]
+            if len(r)<2: R_.append(None); continue
+            a,b=min(r,key=lambda v:v.co.y),max(r,key=lambda v:v.co.y); R_.append((z,a,b) if b.co.y-a.co.y>.008*S else None)
+        R_=[q for q in R_ if q]
+        if len(R_)<3: return
+        def sm(x): x=np.array(x,float); return np.array([np.median(x[max(0,i-2):i+3]) for i in range(len(x))])
+        ay,by,ax,bx=[sm(q) for q in ([a.co.y for _,a,b in R_],[b.co.y for _,a,b in R_],[a.co.x for _,a,b in R_],[b.co.x for _,a,b in R_])]
+        near=[l for v in vs for l in v.link_loops]; k_=[px(l[uvl].uv) for l in near]; a_=np.median(np.array(k_),0); u=near[int(np.argmin([np.abs(q-a_).sum() for q in k_]))][uvl].uv.copy(); N=8; rows=[]
+        for k,(z,a,b) in enumerate(R_):
+            w_=by[k]-ay[k]; row=[]
+            for i in range(N+1):
+                t=-.06+1.12*i/N; v=bm.verts.new((ax[k]+(bx[k]-ax[k])*t+toward*(.14*w_*math.sin(math.pi*min(max(t,0),1))-.004*S),ay[k]+w_*t,z)); t=min(max(t,0),1); m={}
+                for src,q in((a,1-t),(b,t)):
+                    for g,x in src[DV].items(): m[g]=m.get(g,0)+x*q
+                for g,x in m.items(): v[DV][g]=x
+                row.append(v)
+            rows.append((z,row))
+        for (za,p_),(zb,q_) in zip(rows,rows[1:]):
+            if zb-za>.05*S: continue
+            for i in range(N):
+                f=bm.faces.new((p_[i],p_[i+1],q_[i+1],q_[i]) if toward>0 else (q_[i],q_[i+1],p_[i+1],p_[i])); f.smooth=True; f.material_index=0; nf+=1
+                for l in f.loops: l[uvl].uv=u+Vector((.0008*math.sin(l.vert.co.y*90),.0008*math.sin(l.vert.co.z*70)))
+    AG=set(KI[k+s] for s in('_l','_r') for k in('upperarm','lowerarm','hand')); LG=set(KI[k+s] for s in('_l','_r') for k in('lowerarm','hand')); aw=lambda v,G_=AG:sum(x for g,x in v[DV].items() if g in G_)
+    edge=[v for v in edge if (aw(v)>.45 if v[AL] in(1,2) else aw(v,LG)<.10)]
+    for s_,sg in((1,1),(2,-1)):
+        mine=[v for v in edge if v[AL]==s_]
+        if not mine: continue
+        zt=max(v.co.z for v in mine)+.02*S; panel(mine,-sg); panel([v for v in edge if v[AL] not in(1,2) and (v.co.x-P['pelvis'].x)*sg>.04*S and v.co.z<zt],sg)
+    if any(v[AL]==3 for v in edge) and any(v[AL]==4 for v in edge): panel([v for v in edge if v[AL]==3 and abs(v.co.x-P['pelvis'].x)<.07*S],-1); panel([v for v in edge if v[AL]==4 and abs(v.co.x-P['pelvis'].x)<.07*S],1)
     bm.normal_update(); bm.verts.layers.int.remove(AL); bm.to_mesh(ob.data); bm.free(); print(name,'patched',nf)
 ob.data.transform(Wi); ob.parent=A; ob.matrix_parent_inverse=Matrix(); ob.matrix_basis=Matrix(); md=ob.modifiers.new('A','ARMATURE'); md.object=A; ob.name='SKM_AH_Q_'+name.replace('-','_'); ob.data.name=ob.name
+if J.get('stand',True):
+    # Unreal plays a clip as the change from the husk's resting pose to ours, so arms and legs have to rest the way a husk's do. The back and the neck stay as they were made: that's who they are
+    LIMB=[b+s for s in('_l','_r') for b in('clavicle','upperarm','lowerarm','hand','thigh','calf','foot','ball')]; G_={}
+    for k in KEEP:
+        o=(Wi@new[k]); o=Matrix.Translation(o.to_translation())@o.to_3x3().normalized().to_4x4(); q=par[k] if par[k] in KEEP else None
+        if q is None: G_[k]=o; continue
+        oq=Wi@new[q]; oq=Matrix.Translation(oq.to_translation())@oq.to_3x3().normalized().to_4x4(); L0=oq.inverted()@o
+        R0=mh[q].inverted()@mh[k] if k in LIMB else L0.to_3x3()
+        G_[k]=G_[q]@(Matrix.Translation(L0.to_translation())@R0.to_4x4())
+    bpy.context.view_layer.objects.active=A
+    for k in KEEP: A.pose.bones[k].matrix=G_[k]; bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active=ob; bpy.ops.object.modifier_apply(modifier='A')
+    bpy.context.view_layer.objects.active=A; bpy.ops.object.mode_set(mode='POSE'); bpy.ops.pose.armature_apply(selected=False); bpy.ops.object.mode_set(mode='OBJECT'); md=ob.modifiers.new('A','ARMATURE'); md.object=A
+    # and on the floor
+    z=min(v.co.z for v in ob.data.vertices); print(name,'lowest',round(z,1),'cm')
 for i,m in enumerate(ob.data.materials): m.name='body'
 os.makedirs('out',exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('out/'+name+'.blend'))
 bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); A.select_set(True); bpy.context.view_layer.objects.active=A

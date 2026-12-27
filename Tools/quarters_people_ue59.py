@@ -54,7 +54,7 @@ def master():
         out(code(climb + "return saturate(lerp(ORM.g * lerp(.9, 1.1, B.a), .92, d));", v, 1), "ROUGHNESS")
         out(code("return .38;", dict(P=v["P"]), 1), "SPECULAR")
         out(T["n"][0], "NORMAL")
-    return tf.material("M_AH_Resident", build)
+    return tf.material("M_AH_Resident", build, two_sided=True)
 
 
 def look(who, m):
