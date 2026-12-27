@@ -17,6 +17,7 @@
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInterface.h"
 #include "PhysicsEngine/PhysicsAsset.h"
+#include "ReferenceSkeleton.h"
 
 UAHMetaHumanBodyComponent::UAHMetaHumanBodyComponent()
 {
@@ -81,6 +82,15 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	const bool bOther = Other && AHMetaHuman::SkeletonsCompatible(Other->GetSkeleton(), Body->GetSkeleton());
 	if (bOther)
 	{
+		const auto HipsOf = [](const USkeletalMesh* Mesh)
+		{
+			const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
+			FTransform At = FTransform::Identity;
+			for (int32 i = Ref.FindBoneIndex(TEXT("pelvis")); i != INDEX_NONE; i = Ref.GetParentIndex(i)) At = At * Ref.GetRefBonePose()[i];
+			return static_cast<float>(At.GetTranslation().Z);
+		};
+		HipsClip = HipsOf(Body);
+		HipsOwn = HipsOf(Other);
 		Body = Other;
 	}
 
@@ -214,6 +224,20 @@ float UAHMetaHumanBodyComponent::GetGetUpSeconds() const
 	return WakeLyingClip ? FMath::Clamp(WakeLyingClip->GetPlayLength() / GetUpRate() - 0.1f, 0.6f, 4.5f) : 1.f;
 }
 
+void UAHMetaHumanBodyComponent::StandOnFloor(USkeletalMeshComponent* Skel, const AEnemy* Enemy)
+{
+	// the clips move the hips by so many centimetres, whoever's they are: somebody taller would get up a foot off the floor
+	if (HipsClip < 1.f || !Enemy || !Enemy->GetCapsuleComponent() || (Enemy->GetBodyState() != EAHBodyState::Animated && Enemy->GetBodyState() != EAHBodyState::GettingUp))
+	{
+		return;
+	}
+	const float Now = static_cast<float>(Skel->GetSocketTransform(TEXT("pelvis"), RTS_Component).GetTranslation().Z);
+	const float Share = FMath::Clamp((Now - HipsOwn + HipsClip) / HipsClip, 0.f, 1.3f);
+	FVector At = Skel->GetRelativeLocation();
+	At.Z = -Enemy->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Drop + (HipsOwn - HipsClip) * (Share - 1.f);
+	Skel->SetRelativeLocation(At);
+}
+
 void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 {
 	USkeletalMeshComponent* Skel = BodyMesh.Get();
@@ -228,6 +252,7 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 		SetComponentTickEnabled(false);
 		return;
 	}
+	StandOnFloor(Skel, Enemy);
 	UGauntAnimInstance* Anim = Cast<UGauntAnimInstance>(Skel->GetAnimInstance());
 	if (!Anim)
 	{

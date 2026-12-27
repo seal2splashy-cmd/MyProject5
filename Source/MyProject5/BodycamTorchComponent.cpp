@@ -1,4 +1,7 @@
 #include "BodycamTorchComponent.h"
+#include "AEnemy.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "RealismUtils.h"
@@ -255,7 +258,17 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
     UpdateAim(DeltaTime, /*bSnap*/ false);
 
-    const float Brightness = ComputeBrightness(DeltaTime);
+    // twelve thousand candelas two metres from somebody's face is a white hole in the picture. You'd squint; this does it for you
+    if (bTorchOn && GetWorld())
+    {
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(TorchNear), false, GetOwner());
+        AEnemy::SeePastCapsules(GetWorld(), Params);
+        const FVector From = GetComponentLocation();
+        const float Far = GetWorld()->LineTraceSingleByChannel(Hit, From, From + GetForwardVector() * 450.f, ECC_Visibility, Params) ? Hit.Distance : 450.f;
+        NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 430.f, 1.35f), 0.11f, 1.f), DeltaTime, 7.f);
+    }
+    const float Brightness = ComputeBrightness(DeltaTime) * NearDim;
     SetIntensity(Brightness);
     if (FirstPersonSpill)
     {

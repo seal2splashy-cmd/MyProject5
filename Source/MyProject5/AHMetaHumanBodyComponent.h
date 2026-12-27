@@ -85,6 +85,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 0.1))
 	float StepScale = 1.f;
 
+	/** Sunk this far into whatever it's standing in (cm). */
+	float Drop = 0.f;
+
 	UPROPERTY(EditAnywhere, Category = "MetaHuman|Animation", meta = (ClampMin = 0.05, ClampMax = 0.5))
 	float BlendSeconds = 0.18f;
 
@@ -108,6 +111,9 @@ private:
 	void UpdateLocomotion(float DeltaTime);
 
 	bool bApplied = false;
+	/** Somebody else's body: how high its hips are, and how high they are on whoever the clips were made for (cm). */
+	float HipsOwn = 0.f, HipsClip = 0.f;
+	void StandOnFloor(USkeletalMeshComponent* Skel, const class AEnemy* Enemy);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> Followers;

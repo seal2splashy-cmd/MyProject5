@@ -130,5 +130,6 @@ private:
     float StutterTimer = 0.f;     // >0 while a low-battery dropout is happening
     float StutterLevel = 1.f;
     FQuat AimRotation = FQuat::Identity;
+    float NearDim = 1.f;          // turned down against something close, as an eye (or a camera) would
     float IntensityScale = 1.f;   // NoProfileIntensityScale when the IES profile is missing
 };

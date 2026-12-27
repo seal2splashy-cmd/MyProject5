@@ -310,6 +310,10 @@ def level():
         a.set_editor_property("ask_in", [world(x, 78.72) for x in Y.CUBICLES])
         for k, (which, x, y, z) in enumerate(Y.PAPERS):
             spawn(cls("AHPaper"), world(x, y, z), "Paper_%s_%d" % (which, k // 3), group="Game").set_editor_property("which", getattr(X.AHPaperKind, which))
+        if cls("AHTable"):
+            a = spawn(cls("AHTable"), world(*Y.TABLE[:2], .5), "The_Table", yaw=-90. - Y.TABLE[2], group="Game")
+            a.set_editor_property("room_middle", world(48., 55., 0.))
+            a.set_editor_property("room_half", X.Vector2D(1040., 740.))
         for k, (x, y, x1, y1, yaw) in enumerate(Y.KNOCKERS):
             spawn(cls("AHKnocker"), world(x, y, .35), "Knocker_%d" % k, yaw=-yaw, group="Game").set_editor_property("far_end", world(x1, y1, .35))
     c = cls("AHPickup")

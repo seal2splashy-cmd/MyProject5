@@ -482,12 +482,7 @@ void AAHDrowned::Rise(float Over, float Deep, float DeltaTime)
     // she's as tall as it's deep, so the rest of her has to go somewhere: into the bottom, where it's black
     constexpr float Tall = 236.f;
     Sunk = FMath::FInterpTo(Sunk, FMath::Clamp(Tall - Deep - Over, 0.f, 190.f), DeltaTime, 3.f);
-    if (USkeletalMeshComponent* Skel = GetMesh())
-    {
-        FVector At = Skel->GetRelativeLocation();
-        At.Z = -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Sunk;
-        Skel->SetRelativeLocation(At);
-    }
+    if (HumanBody) HumanBody->Drop = Sunk;
 }
 
 void AAHDrowned::Tick(float DeltaTime)
