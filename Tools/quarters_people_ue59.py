@@ -113,8 +113,8 @@ def table():
         T = {}
         for m, s in (("bc", ST.SAMPLERTYPE_COLOR), ("n", ST.SAMPLERTYPE_NORMAL), ("orm", ST.SAMPLERTYPE_MASKS)):
             T[m] = (e("TextureSample", texture=u.load_asset(DST + "/T_The_Table_" + m), sampler_type=s), "RGB")
-        v = dict(BC=T["bc"], ORM=T["orm"], P=e.modelled(), A=noise((.045, .045)), B=noise((.17, .17)), Edge=(e("VertexColor"), "R"), Torn=e("ScalarParameter", parameter_name="Torn", default_value=0.))
-        raw = "float r = saturate(smoothstep(1.02 - Torn, 1.12 - Torn * .92, Edge + (A.r - .5) * .55 * Torn + (B.g - .5) * .3 * Torn)) * step(.01, Torn); "
+        v = dict(BC=T["bc"], ORM=T["orm"], P=e.modelled(), A=noise((.045, .045)), B=noise((.17, .17)), VC=e("VertexColor"), Torn=e("ScalarParameter", parameter_name="Torn", default_value=0.))
+        raw = "float r = saturate(smoothstep(1.02 - Torn, 1.12 - Torn * .92, VC.r + (A.r - .5) * .55 * Torn + (B.g - .5) * .3 * Torn)) * step(.01, Torn); "
         out(code(raw + "float3 meat = lerp(float3(.16, .008, .006), float3(.42, .05, .035), B.r * B.r) + float3(.35, .22, .12) * smoothstep(.72, .86, A.g) * .5; float d = saturate(smoothstep(30., 2., P.z + (A.r - .5) * 24.) * .7); return lerp(lerp(BC, BC * float3(.22, .19, .16), d), meat, r);", v), "BASE_COLOR")
         out(code(raw + "return saturate(lerp(ORM.g * lerp(.82, 1.05, B.a), lerp(.12, .3, B.b), r));", v, 1), "ROUGHNESS")
         out(code("return .4;", dict(P=v["P"]), 1), "SPECULAR")
