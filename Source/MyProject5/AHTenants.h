@@ -155,7 +155,7 @@ private:
 };
 
 UENUM(BlueprintType)
-enum class EAHPaper : uint8
+enum class EAHPaperKind : uint8
 {
     Red,
     Blue,
@@ -174,7 +174,7 @@ public:
     virtual void Interact(AMyFPSPawn* User) override;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Paper")
-    EAHPaper Which = EAHPaper::Red;
+    EAHPaperKind Which = EAHPaperKind::Red;
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "Paper")
@@ -194,7 +194,7 @@ public:
 
     static AAHRedBlue* Get(const UObject* World);
     bool IsAsking() const { return Stage == EStage::Asking; }
-    void Answer(EAHPaper What);
+    void Answer(EAHPaperKind What);
 
     /** The cubicles where he asks (world, on the floor). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Paper")
@@ -210,7 +210,7 @@ private:
     void Go(EStage New);
 
     EStage Stage = EStage::Quiet;
-    EAHPaper Took = EAHPaper::Red;
+    EAHPaperKind Took = EAHPaperKind::Red;
     float Since = 0.f, In = 0.f, NextCut = 0.f, Unfold = 1.f;
     bool bAgain = false, bSoaked = false, bLeft = false;
     FVector Ask = FVector::ZeroVector;

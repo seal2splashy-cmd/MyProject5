@@ -632,15 +632,15 @@ AAHPaper::AAHPaper()
 FString AAHPaper::GetPrompt(const AMyFPSPawn* User) const
 {
     const AAHRedBlue* Him = AAHRedBlue::Get(this);
-    if (Which == EAHPaper::Chain) return TEXT("Pull the chain");
+    if (Which == EAHPaperKind::Chain) return TEXT("Pull the chain");
     if (!Him || !Him->IsAsking()) return FString();
-    return Which == EAHPaper::Red ? TEXT("Take the red paper") : TEXT("Take the blue paper");
+    return Which == EAHPaperKind::Red ? TEXT("Take the red paper") : TEXT("Take the blue paper");
 }
 
 void AAHPaper::Interact(AMyFPSPawn* User)
 {
     AAHRedBlue* Him = AAHRedBlue::Get(this);
-    if (Which == EAHPaper::Chain)
+    if (Which == EAHPaperKind::Chain)
     {
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Q_Flush"), 1), GetActorLocation(), 0.9f, FMath::FRandRange(0.95f, 1.05f), 2600.f);
         AEnemy::ReportNoise(this, GetActorLocation(), 1100.f, User);
@@ -688,13 +688,13 @@ float AAHRedBlue::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
     return Super::TakeDamage(DamageAmount * Scale, DamageEvent, EventInstigator, DamageCauser);
 }
 
-void AAHRedBlue::Answer(EAHPaper What)
+void AAHRedBlue::Answer(EAHPaperKind What)
 {
     if (Stage != EStage::Asking)
     {
         return;
     }
-    if (What == EAHPaper::Chain)
+    if (What == EAHPaperKind::Chain)
     {
         bSoaked = true;                     // half of him's gone down it
         CurrentHealth *= 0.4f;
@@ -758,10 +758,10 @@ void AAHRedBlue::Tick(float DeltaTime)
     case EStage::Paying:
         // red cuts, blue chokes
         NextCut -= DeltaTime;
-        if (Took == EAHPaper::Blue && Since > 1.6f) Player->Hobble(0.25f);
+        if (Took == EAHPaperKind::Blue && Since > 1.6f) Player->Hobble(0.25f);
         if (NextCut < 0.f)
         {
-            if (Took == EAHPaper::Red)
+            if (Took == EAHPaperKind::Red)
             {
                 NextCut = FMath::FRandRange(0.35f, 0.6f);
                 UGameplayStatics::ApplyDamage(Player, 6.f, nullptr, this, UDamageType::StaticClass());
