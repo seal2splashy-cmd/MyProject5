@@ -955,8 +955,8 @@ void AAHOrchard::BeginPlay()
     {
         const FString Package = FString(TEXT("/Game/AnomalyHunter/Farm/Meshes/")) + Name;
         if (!FPackageName::DoesPackageExist(Package)) continue;
-        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Name));
-        for (UStaticMeshComponent* R : Roots) R->SetStaticMesh(Mesh);
+        UStaticMesh* RootMesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + Name));
+        for (UStaticMeshComponent* R : Roots) R->SetStaticMesh(RootMesh);
         break;
     }
     for (int32 i = 0; i < 20; ++i) HeartLeft[i] = HeartHealth;
