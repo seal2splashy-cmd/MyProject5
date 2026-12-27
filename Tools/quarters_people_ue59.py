@@ -136,9 +136,10 @@ def table():
         if not isinstance(b, u.SkeletalMesh):
             u.log_error("[people] %s didn't import" % name)
             continue
-        S = b.get_editor_property("materials")
-        for s in S:
+        S = []
+        for s in b.get_editor_property("materials"):
             s.set_editor_property("material_interface", m)
+            S.append(s)
         b.set_editor_property("materials", S)
         eal.save_loaded_asset(b)
         log("%s %s %s" % (name, b.get_bounds().origin, b.get_bounds().box_extent))

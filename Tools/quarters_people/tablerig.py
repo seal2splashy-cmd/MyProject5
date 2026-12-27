@@ -65,6 +65,8 @@ for k in N:
     for i in np.nonzero(w)[0]: g.add([int(i)],float(w[i]),'REPLACE')
 nv=np.zeros(n*3); me.vertices.foreach_get('normal',nv); nv=nv.reshape(-1,3)
 o.parent=ar; o.modifiers.new('a','ARMATURE').object=ar; o.name='SKM_AH_Q_Table'; bpy.ops.wm.save_as_mainfile(filepath='out/table.blend')
+# Unreal wants centimetres: in metres the root bone comes in a hundred times too big, and everything on it goes to nothing
+S.unit_settings.scale_length=.01; me.transform(Matrix.Scale(100,4)); bpy.context.view_layer.objects.active=ar; bpy.ops.object.mode_set(mode='EDIT'); [(setattr(e,'head',e.head*100),setattr(e,'tail',e.head+V((0,0,4)))) for e in ad.edit_bones]; bpy.ops.object.mode_set(mode='OBJECT')
 for name,s in (('L',1),('R',-1)):
     q=o.copy(); q.data=me.copy(); S.collection.objects.link(q); q.name='SKM_AH_Q_Table_'+name; b=bmesh.new(); b.from_mesh(q.data); hs=half
     bmesh.ops.delete(b,geom=[f for f in b.faces if sum(hs[v.index] for v in f.verts)*s<0],context='FACES'); bmesh.ops.delete(b,geom=[v for v in b.verts if not v.link_faces],context='VERTS'); b.to_mesh(q.data); b.free(); q.data.normals_split_custom_set_from_vertices([nv[i].tolist() for i in [min(range(1),default=0)]*0] or [tuple(v.normal) for v in q.data.vertices])
