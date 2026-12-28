@@ -174,6 +174,8 @@ void AAHStarved::HandleState_Patrol(float DeltaTime)
     FVector At = FVector::ZeroVector;
     if (Hung && !Hung->Nearest(GetActorLocation(), 2600.f, At, Hook)) Hung = nullptr;
     if (Meal) At = Meal->GetActorLocation();
+    const FVector Bite = At;
+    At.Z = GetActorLocation().Z;                       // where to stand, not where it hangs
     if (!Meal && !Hung)
     {
         Eating = 0.f;
@@ -213,8 +215,8 @@ void AAHStarved::HandleState_Patrol(float DeltaTime)
     {
         NextBite = Clock() + FMath::FRandRange(0.6f, 1.1f);
         LastAttackTime = Clock();
-        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.7f, 2600.f);
-        if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(At + FVector(0.f, 0.f, Hung ? 40.f : -30.f), FMath::VRand() * 70.f + FVector(0.f, 0.f, 60.f), 7, 0.9f);
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Bite, 0.7f, 2600.f);
+        if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(Bite + FVector(0.f, 0.f, Hung ? 40.f : -30.f), FMath::VRand() * 70.f + FVector(0.f, 0.f, 60.f), 7, 0.9f);
     }
     if (Eating > EatSeconds)
     {
@@ -481,7 +483,9 @@ void AAHRedcap::Tick(float DeltaTime)
     }
     const float T = Clock();
     const FVector Cap = GetActorLocation() + FVector(0.f, 0.f, 58.f);
-    Wet = FMath::Max(0.f, Wet - DeltaTime / DrySeconds);
+    // it only counts while there's somebody to see it
+    const double Off = Prey ? FVector::Dist(Prey->GetActorLocation(), GetActorLocation()) : 1.e6;
+    if (Off < 2400.) Wet = FMath::Max(0.f, Wet - DeltaTime / DrySeconds);
     Pace(Wet > 0.f ? 440.f : 190.f);
     if (Wet > 0.3f && T > NextDrip)
     {
@@ -498,7 +502,7 @@ void AAHRedcap::Tick(float DeltaTime)
         return;
     }
     // it can feel it going stiff
-    if (Prey && !bTold)
+    if (Prey && !bTold && Off < 1500.)
     {
         bTold = true;
         Prey->Suggest(TEXT("Its cap's nearly dry. Don't let it get to the meat"), 5.f);
@@ -507,6 +511,7 @@ void AAHRedcap::Tick(float DeltaTime)
     int32 Which = 0;
     if (const AAHMeatLine* It = Line.Get(); It && It->Nearest(GetActorLocation(), 9000.f, At, Which))
     {
+        At.Z = GetActorLocation().Z;
         MoveTowards(At, DeltaTime, 60.f, 1.f);
         if (FVector::Dist2D(At, GetActorLocation()) < 110.)
         {
@@ -556,6 +561,7 @@ AAHSheep::AAHSheep()
 void AAHSheep::BeginPlay()
 {
     Super::BeginPlay();
+    GetCapsuleComponent()->SetHiddenInGame(true);
     SetTestMode(true, true);
     Seed = FMath::FRandRange(0.f, 60.f);
     NextGo = FMath::FRandRange(1.f, 9.f);
@@ -928,6 +934,7 @@ AAHOrchard::AAHOrchard()
 void AAHOrchard::BeginPlay()
 {
     Super::BeginPlay();
+    GetCapsuleComponent()->SetHiddenInGame(true);
     SetTestMode(false, true);
     if (UCharacterMovementComponent* Move = GetCharacterMovement()) Move->DisableMovement();
     Seed = FMath::FRandRange(0.f, 40.f);

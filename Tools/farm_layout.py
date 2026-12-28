@@ -9,7 +9,7 @@ VIOLET = (.50, .16, 1.0)
 LOOKS = dict(
     f_panel=("Panel", 1.2, (.62, .62, .60), 0, .42, .9, 1.0, .7, 0, F1, .15), f_resin=("Resin", 2.0, (.50, .52, .50), 0, .22, 1., 0, 0, 0, F2, .25), f_white=("White", 1.2, (.66, .67, .62), 0, .15, .9, .9, .8, 0, (.095, .055, .038), .1), f_grate=("Grate", .4, (.8, .8, .8), .8, .45, .9, 0, 0, 1, F2, .3),
     f_soil=("Soil", 1.0, (.75, .72, .70), 0, .72, .3, 0, 0, 0, F2, .9), f_skin=("Skin", .5, (.80, .70, .66), 0, .33, .35, .1, 0, 0, (.12, .040, .030), .25), f_flesh=("Flesh", .4, (.70, .60, .60), 0, .14, .1, 0, 0, 0, (.06, .012, .010), .3), f_muslin=("Muslin", .4, (.70, .66, .60), 0, .92, .7, .2, 0, 0, F1, .5), f_hazard=("Hazard", .4, (.62, .60, .56), 0, .45, 1., .6, .4, 0, F1, .3), f_burlap=("Burlap", .3, (.60, .58, .54), 0, .95, .8, .2, 0, 0, F2, .7),
-    f_plastic=(None, 1, (.58, .58, .55), 0, .34, .9, .7, .3, 0, F1, .12), f_dead=(None, 1, (.10, .09, .12), 0, .25, .9, 0, 0, 0, F1, .1), f_bone=(None, 1, (.56, .47, .32), 0, .45, .5, .1, 0, 0, (.12, .05, .03), .5), f_gut=(None, 1, (.42, .22, .15), 0, .35, .4, 0, 0, 0, F1, .2), f_frost=(None, 1, (.72, .78, .82), 0, .62, .2, 0, 0, 0, F1, .8),
+    f_plastic=(None, 1, (.58, .58, .55), 0, .34, .9, .7, .3, 0, F1, .12), f_strip=(None, 1, (.42, .41, .36), 0, .26, 1., .9, .8, 0, F1, .1), f_dead=(None, 1, (.10, .09, .12), 0, .25, .9, 0, 0, 0, F1, .1), f_bone=(None, 1, (.56, .47, .32), 0, .45, .5, .1, 0, 0, (.12, .05, .03), .5), f_gut=(None, 1, (.42, .22, .15), 0, .35, .4, 0, 0, 0, F1, .2), f_frost=(None, 1, (.72, .78, .82), 0, .62, .2, 0, 0, 0, F1, .8),
     f_smoked=("Skin", .3, (.20, .085, .045), 0, .38, .8, .2, 0, 0, (.02, .012, .008), .5), f_hair=(None, 1, (.050, .034, .022), 0, .55, .5, 0, 0, 0, F2, .3), f_rot=("Skin", .5, (.26, .24, .17), 0, .55, 1., .3, .5, 0, F2, .8))
 # texture, glow (nits), how much of it's paint, rough, tint
 PICTURES = dict(f_sheet=("Sheet", 5., .7, .35, (1, .92, .90)), f_signs=("Signs", 0, .8, .45, (1, 1, 1)), f_chart=("Chart", 50., 0, .12, (1, 1, 1)), f_lamp=(None, 1500., .2, .3, VIOLET), f_ember=(None, 240., .1, .8, (1, .25, .04)))
@@ -42,6 +42,49 @@ def _skins():
             if r.random() < .22 or (abs(x - 60) < 1.5 and y < 52): continue
             SKINS.append((x, y, r.uniform(-9, 9), r.choice(("SkinFrame", "SkinFrame_B", "SkinFrame", "SkinFrame_B", "SkinFrame_Torn"))))
 _skins()
+
+def _in_the_way(n, x, y, z):
+    """nothing stands in a doorway"""
+    if z > 1.4 or n.startswith(("Room", "Sign", "h:ceil", "h:speak", "h:lift", "Lamp", "x:", "Rail", "Fan", "Strips", "Tree", "Skin", "Fence", "Rack", "Wash")): return False
+    for d in P.DOORS:
+        x0, y0, x1, y1 = P.hole(d); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; hx, hy = ((x1 - x0) / 2 + .6, 1.4) if y0 == y1 else (1.4, (y1 - y0) / 2 + .6)
+        if abs(x - cx) < hx and abs(y - cy) < hy: return True
+    return False
+def dress(a, w, r):
+    """second time round: what a place collects once people have worked in it for years"""
+    def stack(x, y, yaw=0, n=2, top="Crate"): [a(top if k == n - 1 else "Crate", x + r.uniform(-.04, .04), y + r.uniform(-.04, .04), .64 * k, yaw + r.uniform(-9, 9)) for k in range(n)]
+    def bales(x, y, yaw, n=3): a("Pallet", x, y, 0, yaw); a("Pallet", x + r.uniform(-.06, .06), y + r.uniform(-.06, .06), .30, yaw + r.uniform(-7, 7)); (n > 2) and a("Pallet", x, y, .60, yaw + 90)
+    # goods in: it was full once
+    stack(1., 36.0 - .8, 6, 3); stack(8.9, 34.4, 90, 2); bales(5., 33.3, 4); a("h:trolley_empty", 6.4, 40.7, 0, 20); w("q:Boxes", "arrival", "n", 4.6, 0, .4); a("h:chair", 9.2, 39.6, 0, 100); w("q:PunchClock", "arrival", "e", 39.2, 1.35)
+    # sorting
+    stack(18.8, 37.4 + 1.6, 90, 2, "Crate_Hands"); stack(29.2, 38.6, 80, 3); stack(29.1, 33.0, 0, 2); a("q:WorkTable", 24.6, 38.2, 0, 90); a("Crate_Hands", 24.6, 37.7, .90, 14, None, .8); a("h:trolley", 26.3, 38.6, 0, 65); bales(26.8, 40.9, 0, 2); a("q:Bin", 21.4, 41.3, 0, 30); a("Jars", 18.35, 35.0, 0, -90)
+    # control: one row that watched the tree, one that watched the clock
+    for x in (33., 35.4, 38.4, 40.8): a("q:Desk", x, 37.9 if x < 37 else 37.7, 0, 180 + r.uniform(-4, 4)); a("h:chair" if x != 38.4 else "h:chair_down", x + .1, 36.7, 0, r.uniform(-24, 24))
+    w("Console", "control", "n", 40.8); a("h:chair", 40.6, 40.2, 0, 190); w("h:television", "control", "e", 34.4, 0, .5); w("q:Boxes", "control", "e", 33., 0, .5); a("q:Bin", 36.9, 38.6, 0, 0); a("q:PlasticPalm", 30.7, 41.4); a("q:PlasticPalm", 45.3, 41.3, 0, 120); a("h:low_table", 43.4, 34.2, 0, 90); a("q:Armchair", 44.6, 35.0 - .6, 0, 262); w("q:Numbers", "control", "w", 34.4, 1.7); a("x:Root", 45.7, 40.0, -.03, 172, None, .9)
+    # rest, and the manager's: he slept here, at the end
+    w("h:sink", "rest", "w", 8.8); a("q:CanteenTable", 26.6, 12.0, 0, 90) if False else a("q:WorkTable", 26.8, 12.0, 0, 88); a("h:chair", 27.9, 12.2, 0, 268); a("h:chair", 25.6, 11.6, 0, 96); w("h:television", "rest", "e", 8.6, 0, .5); a("q:Bin", 19., 12.9, 0, 0); a("q:PlasticPalm", 29.4, 13.4); w("q:HookBench", "rest", "s", 25.6); a("q:Boxes", 29.1, 10.2, 0, -90); a("h:low_table", 27.6, 6.4, 0, 88)
+    a("h:bed_bare", 32.0, 12.4, 0, 90); a("q:Bedside", 30.6, 11.0, 0, 90); a("h:low_table", 37.9, 11.9, 0, 0); a("q:PlasticPalm", 45.3, 4.8); a("q:PlasticPalm", 35.2, 13.3); a("q:Wardrobe", 34.6, 4.5, 0, 0); w("q:Boxes", "office", "s", 32.6, 0, .5); w("q:Boxes", "office", "s", 33.2, .0, 1.1); [w("Jars", "office", "w", y) for y in (5.2, 10.6)]; a("q:Bin", 39.4, 9.1, 0, 0); w("q:PictureScreen", "office", "n", 33.6, 1.4) if False else None; a("x:Root", 45.6, 8.8, -.03, 176, None, .8)
+    # nitrogen, feed
+    [w("h:dewar", "nitro", "s", x, 0, .4) for x in (9.4, 10.1, 14.6, 15.3)]; stack(16.9, 44.0, 90, 2); a("CryoTank", 9.4, 48.6, 0, 40); a("h:trolley_empty", 13.6, 52.6, 0, 80); w("Console", "nitro", "e", 53.2); w("h:services", "nitro", "n", 11.2, 1.3) if False else None; bales(7.2, 43.2, 0, 2); a("h:dewar_open", 14.9, 47.9, 0, 77)
+    [a("Tank", x, y, 0, yaw) for x, y, yaw in ((13.2, 28., 0), (9.9, 19.6, 180))]; stack(1.0, 24.6, 88, 2); [a("h:dewar", 16.9, y, 0, r.uniform(0, 360)) for y in (18.6, 19.4)]; a("Trough", 8.4, 23.6, 0, 90); a("q:Bin", 11.8, 25.6, 0, 0)
+    # compost
+    a("Heap", 14.4, 13.1, 0, 200, None, .6); [a("x:Root", *q) for q in ((7.6, 9.6, -.03, 40, None, .8), (12.6, 10.2, -.03, 210, None, .9))]; stack(17.0, 8.2, 90, 2, "Crate_Hands"); a("h:wheelchair", 9.2, 14.2, 0, 210)
+    # cutting, cold, smoke, fire
+    [w("h:sink", "butchery", "n", x) for x in (86.2, 87.4)]; a("Block", 87.0, 53.0, 0, 90); a("h:trolley", 82.4, 53.8, 0, 20); a("h:trolley", 85.0, 56.8, 0, -50); stack(75.0, 58.4, 90, 2, "Crate_Hands"); stack(89.0, 56.8, 88, 3, "Crate_Hands"); a("q:Bin", 80.2, 52.8, 0, 0); a("q:Bin", 84.8, 54.4, 0, 60); w("Jars", "butchery", "s", 88.6); a("h:table", 82.0, 58.6, 0, 90)
+    [w("q:PantryShelves", "cold", "n", x) for x in (77.4, 85.6)]; stack(76.4, 61.0, 0, 3, "Crate_Hands"); stack(89.2, 64.0, 90, 3); bales(84., 62.2, 3, 3); w("Jars", "cold", "e", 65.6); a("x:Meat", 83.4, 64.9, MEAT_Z - .15, 40); a("x:Meat", 80.7, 64.8, MEAT_Z - .15, 210); a("x:Meat", 82.1, 64.95, MEAT_Z - .15, 130)
+    a("SmokeRack", 92.2, 55.0, 0, 0); a("SmokeRack", 96.2, 53.0, 0, 90); stack(97.2, 58.8, 90, 2); stack(91.0, 64.2, 90, 2, "Crate_Hands"); stack(96.9, 61.0, 90, 1); a("Heap", 96.4, 65.0, 0, 40, None, .35); a("h:chair", 92.4, 63.0, 0, 200)
+    # the way out: everything they were going to send up
+    for k, x in enumerate((84.6, 86.4, 88.2)): bales(x, 41.1, r.uniform(-5, 5), 2 + k % 2)
+    for k, x in enumerate((84.4, 85.7, 87.0, 90.6, 91.9)): stack(x, 32.8, r.uniform(-6, 6), 1 + (k * 2) % 3 + (k == 0), "Crate_Hands" if k % 2 else "Crate")
+    stack(95.2, 33.2, 0, 3); a("q:Desk", 93.6, 38.9, 0, 90); a("h:chair", 92.5, 39.0, 0, 94); w("q:PunchClock", "depart", "e", 39.2, 1.35); a("Trough", 82.0, 37.0, 0, 90) if False else a("h:bed_bloody", 87.0, 38.4, 0, 82); a("h:bed_bare", 89.6, 35.2, 0, 97); a("h:wheelchair", 83.0, 35.2, 0, 60); a("x:Root", 80.4, 39.2, -.03, 8, None, 1.0); a("x:Root", 74.6, 34.2, -.03, 12, None, 1.2)
+    # loading
+    [stack(77.4 + 1.25 * k, 26.7, r.uniform(-8, 8), 1 + (k * 2 + 1) % 3) for k in range(4)]; a("h:trolley_empty", 84.4, 30.4, 0, 12); a("q:LaundryTrolley", 92.6, 30.8, 0, 80); a("q:LaundryTrolley", 94.4, 30.6, 0, 100); stack(95.3, 28.6, 90, 3, "Crate_Hands"); a("q:Bin", 86.0, 31.2, 0, 0)
+    # hanging
+    stack(74.9, 47.2, 90, 2); a("h:trolley", 85.6, 47.3, 0, 85); stack(95.2, 42.9, 90, 2, "Crate_Hands"); a("q:Bin", 80.4, 47.4, 0, 0)
+    # the pens
+    [a("Bedding", *q) for q in ((75.6, 11.6, 0, 40), (88.6, 24.6, 0, 80), (78.2, 25.0, 0, 200), (85.6, 11.2, 0, 300))]; stack(82.0, 11.0 - .3, 0, 2); a("q:LaundryTrolley", 81.0, 25.1, 0, 0); a("Pallet", 83.4, 25.2, 0, 4)
+    # cuttings
+    a("h:bench", 94.4, 17.7, 0, 90); [a("h:chair", x, y, 0, q) for x, y, q in ((93.2, 14.4, 90), (95.7, 17.4, 270), (93.3, 20.6, 84))]; [w("Jars", "seeds", "w", y) for y in (12.4, 14.4)]; w("h:sink", "seeds", "n", 92.0); w("h:sink", "seeds", "n", 93.2); w("h:specimens", "seeds", "w", 19.8); a("q:Bin", 99.2, 25.2, 0, 0); a("h:trolley", 96.9, 23.6, 0, 40)
 
 def props():
     """mesh, x, y, z, yaw, tag, scale"""
@@ -98,8 +141,9 @@ def props():
     [a("h:ceilinglight", 82., y, 4.495, 90, t) for y, t in ((14., "Bad_Pens"), (22., "Always"))]; w("Sign_6", "pens", "w", 21.4, 2.3)
     # ---- cuttings
     [w("Jars", "seeds", "e", y) for y in (11.4, 13.4, 15.4, 20.4, 22.4)]; [w("Jars", "seeds", "s", x) for x in (91.6, 93.6, 95.6)]; a("h:bench", 94.4, 14.6, 0, 90); a("h:bench", 94.4, 20.8, 0, 90); w("h:specimens", "seeds", "w", 21.6); w("h:dewar_open", "seeds", "w", 23.4, 0, .4); w("Sign_15", "seeds", "n", 97.4, 2.1); [a("h:ceilinglight", 95., y, 3.195, 90, t) for y, t in ((14., "Always"), (22., "Bad_Seeds"))]
+    dress(a, w, r)
     for q in ("tunnel_n", "tunnel_s"): x, y = R_[q][:2]; [a("h:ceilinglight", x + k, y + 1, 2.395, 0, "Bad_T%d" % k if k != 5 else "Always") for k in (5, 14, 23)]
-    return o
+    return [q for q in o if not _in_the_way(*q[:4])]
 
 # the line: a loop through the cutting room and the cold store. Corners, and the pieces of rail
 LINE = (78.02, 50.5, 85.98, 65.5); RAIL_Z = 3.55; LINE_Z = RAIL_Z - .56; MEAT_Z = LINE_Z - .16
@@ -124,10 +168,10 @@ def lights():
     for h, rows in ROWS.items():
         for y, a, b, gap in rows: o += [("rect", (p + q) / 2, y, 2.44, 5200., VIOLET, 10., "Grow_" + h, dict(w=q - p, h=.22)) for p, q in ((a, gap - 1), (gap + 1, b))]
     for j in range(5): o += [("rect", x, 51.9 + 2 * j, 2.44, 5200., VIOLET, 10., "Grow_C", dict(w=10., h=.22)) for x in (54.6, 65.8)]
-    for k in range(6): t = 2 * math.pi * k / 6; o.append(("spot", CENTRE[0] + 4.4 * math.cos(t), CENTRE[1] + 4.4 * math.sin(t), 7.3, 9000., (.72, .36, 1.), 16., "Grow_T", dict(cone=58., aim=(CENTRE[0] + 1.2 * math.cos(t), CENTRE[1] + 1.2 * math.sin(t), 1.5))))
-    o.append(("point", *CENTRE, 6.6, 5000., (.60, .25, 1.), 18., "Grow_T", dict(r=30.)))
+    for k in range(6): t = 2 * math.pi * k / 6; o.append(("spot", CENTRE[0] + 4.4 * math.cos(t), CENTRE[1] + 4.4 * math.sin(t), 7.3, 6200., (.80, .50, 1.), 16., "Grow_T", dict(cone=60., aim=(CENTRE[0] + 1.2 * math.cos(t), CENTRE[1] + 1.2 * math.sin(t), 1.5))))
+    o.append(("point", *CENTRE, 6.6, 3200., (.60, .25, 1.), 18., "Grow_T", dict(r=30.)))
     for n, x, y, z, yaw, tag, s in props():
-        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 2400. if z > 5 else 1700. if big else 850., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
+        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 2400. if z > 5 else 2100. if big else 1000., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
         elif n == "Console": c, q = math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)); o.append(("rect", x + .30 * c, y + .30 * q, 1.42, 60., (.45, .5, 1.), 5., "Always", dict(w=2., h=.3, aim=(x + 3 * c, y + 3 * q, 1.2))))
     o += [("point", 94., 65.6, 1.25, 420., 1700, 9., "Always", dict(r=16., flicker=1))]
     red = (1., .05, .03); o += [("point", x, y, z, 34., red, 7., "Exit", dict(r=5.)) for x, y, z in ((24., 42.4, 4.0), (24., 31.6, 4.0), (60., 48.4, 4.0), (60., 25.6, 4.0), (45.6, 45., 3.9), (45.6, 29., 3.9), (73.6, 37., 3.9), (73.6, 45., 2.8), (18.4, 50.3, 2.8), (18.4, 22.6, 2.8), (73.6, 53., 2.8), (73.6, 18., 2.8), (80.4, 37., 2.8))]
