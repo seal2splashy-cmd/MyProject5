@@ -274,7 +274,7 @@ def level():
         a = spawn(c, world(*Y.LIFT_IN), "Lift_Arrivals", yaw=90., group="Game")
         put(a, "arrive", True, True)
         a = spawn(c, world(*Y.LIFT_OUT), "Lift_Departures", yaw=-90., group="Game")
-        for k, v in (("needs_register", True), ("journey", 42.), ("next_level", X.Name("None")), ("last_line", "The first floor under the ground. It isn't built yet")):
+        for k, v in (("needs_register", True), ("journey", 42.), ("next_level", X.Name("/Game/Maps/AH_Lockdown")), ("last_line", "The first floor under the ground. Run build_lockdown_ue59.py")):
             put(a, k, v, True)
     for who, up in (("Shuck", .86), ("Rawhead", 1.), ("Caller", 1.1), ("Borrowed", 1.), ("Hush", .75)):
         c = cls("AH" + who)
