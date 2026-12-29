@@ -7,7 +7,7 @@
 - Legacy input (axis/action mappings in Config/DefaultInput.ini + direct BindKey calls)
 
 ## Classes
-- AMyFPSPawn - APawn with manual movement (walk 3 / sprint 6.5 m/s + momentum, slopes <= 45 deg, 40 cm step-up,
+- AMyFPSPawn - APawn with manual movement (walk 3 / sprint 6.5 m/s + momentum, slopes <= 45 deg, 55 cm step-up with the camera easing up it, walks up onto things <= 72 cm, Space climbs onto or over <= 136 cm: TryClamber,
   ground snap going down), stamina, breathing, fear
   (heartbeat, hand tremor, vignette - from hunting enemies, the Gaunt, darkness, wounds), fall damage,
   per-surface footsteps (noise for enemies), lean collision, GetVisibility01 (light + torch) for enemy eyes,
@@ -77,7 +77,9 @@
 - AMyHUD - your body (muscle = health, nerve = stamina, charred where it's lost; Tools/import_ui_ue59.py), what's in your hands, hints,
   menus on a wall of flesh, death screen, optional crosshair, bodycam REC overlay (bodycam look only), A-07 mission text
 - AAHInteractable (AHInteractable.h) - base for F-to-use things; the pawn traces from the camera, HUD shows "[F] ..."
-- AAHDoor - single/double hinged door from engine shapes; opens away from you, sprint = slam, enemies open it,
+- AAHWalkTest - dev only: `ah.WalkTest` walks the real pawn through every door both ways, along every route and into two of every kind of
+  thing, and logs what stops it as [walk] (run it after changing a map). Meshes tagged Loose with physics on get shoved (ShoveLoose)
+- AAHDoor - single/double hinged door from engine shapes; opens away from you, sprint = slam, walking into it pushes it, folds flat to the wall if there's room (MeasureSwing), enemies open it,
   noises, locked doors block the NavMesh (Docs/DOORS_PICKUPS.md)
   Let go of a carried limb (V) at a shut one and it goes through the handles (JamWith): enemies have to shove until the bone goes. Test: ah.JamDoor
 - AAHPickup - magazine (pouch, max 6) / bandage (heal over time) / torch battery / a torch / food (blood bag, tin, organ: AMyFPSPawn::Eat). Models: Tools/build_pickups_blender.py -> Assets/Hospital, imported by build_hospital_ue59.py; Tools/place_doors_pickups_ue58.py
@@ -189,7 +191,7 @@
   (inside the editor) imports it all to /Game/AnomalyHunter/Hospital and builds /Game/Maps/AH_Hospital_F1.
 
 ## Controls
-WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump, Q/E head tilt, Z/C lean,
+WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump (or climb what's in front of you), Q/E head tilt, Z/C lean,
 1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
 V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw. Bare hands on an arm or a leg: hold LMB to pull it off;
 then F eats it, letting go throws it. V on a crawling arm: hold LMB to crush it. F stamps on whatever's at your feet. X (hold) tears off your own left arm and throws it. Test: ah.Tear uarm_l|farm_l|thigh_l|shin_l|..._r
