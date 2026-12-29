@@ -76,6 +76,8 @@ public:
     /** Hands back control, standing at Feet. */
     void EndScene(const FVector& Feet, float Yaw);
     bool IsInScene() const { return bInScene; }
+    bool IsClambering() const { return bClambering; }
+    bool IsPlanted() const { return bIsOnGround; }
     /** A line at the bottom of the screen while a scene has you. */
     void SetScenePrompt(const FString& Line) { ScenePrompt = Line; }
     const FString& GetScenePrompt() const { return ScenePrompt; }
@@ -649,7 +651,15 @@ private:
 
     /** Tallest ledge you walk straight up without jumping: stair risers, kerbs, door sills (cm). */
     UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0, ClampMax = 80))
-    float MaxStepHeight = 40.f;
+    float MaxStepHeight = 55.f;
+
+    /** Walk into something up to this tall (a crate) and you get up on it by yourself (cm). */
+    UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0, ClampMax = 140))
+    float AutoClimbHeight = 74.f;
+
+    /** ...and with Space, up to this: tables, fences, two crates (cm). */
+    UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0, ClampMax = 160))
+    float ClimbHeight = 136.f;
 
     /** Steepest ground you can walk on, as the floor normal's Z (0.71 = 45 degrees). Ramps up to
      *  this are walked up; steeper is a wall. Walking down slopes/stairs keeps you on them
@@ -659,6 +669,18 @@ private:
 
     /** Step up onto a ledge up to MaxStepHeight while moving by Remaining. False (and nothing moved) if it can't. */
     bool TryStepUp(const FVector& Remaining);
+    /** The top of whatever is Ahead cm in front, if it's no more than High above your feet. */
+    bool ProbeTop(const FVector& Dir, float Ahead, float High, FHitResult& Out) const;
+    /** Something light (tagged Loose) you've walked into: push it along. */
+    void ShoveLoose(class UPrimitiveComponent* Thing, const FHitResult& Hit);
+    void MoveBody(float DeltaTime);
+    /** Up onto, or over, what's in front of you. False if there's nothing, or no room. */
+    bool TryClamber(const FVector& Way, float MaxHigh);
+    bool TickClamber(float DeltaTime);
+    bool bClambering = false, bClamberOnTop = true;
+    FVector ClamberFrom = FVector::ZeroVector, ClamberTo = FVector::ZeroVector;
+    float ClamberAge = 0.f, ClamberTime = 0.5f, ClamberSide = 1.f, ClamberPush = 0.f, LastShoveTime = -10.f;
+    float StepEase = 0.f;       // how far the eyes are behind the feet, up a step (cm)
 
     /** How hard a hit from an enemy shoves you (cm/s at full damage). */
     UPROPERTY(EditAnywhere, Category = "Health", meta = (ClampMin = 0))

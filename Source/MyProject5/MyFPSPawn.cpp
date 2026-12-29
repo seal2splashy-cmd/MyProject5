@@ -55,7 +55,7 @@ AMyFPSPawn::AMyFPSPawn()
 
     CapsuleComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
     RootComponent = CapsuleComponent;
-    CapsuleComponent->InitCapsuleSize(44.f, StandingHalfHeight);
+    CapsuleComponent->InitCapsuleSize(30.f, StandingHalfHeight);
 
     CapsuleComponent->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     CapsuleComponent->SetCollisionObjectType(ECC_Pawn);
@@ -926,6 +926,18 @@ void AMyFPSPawn::SetBaseFOV(float FOV)
     BaseFOV = FMath::Clamp(FOV, 60.f, 130.f);
 }
 
+bool AMyFPSPawn::ProbeTop(const FVector& Dir, float Ahead, float High, FHitResult& Out) const
+{
+    // What's the top of whatever is that far in front of you? (a fist-sized ball let down from High above your feet)
+    const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, CapsuleComponent->GetScaledCapsuleHalfHeight());
+    const FVector At = Feet + Dir * Ahead;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(ProbeTop), false, this);
+    if (CurrentGun) Params.AddIgnoredActor(CurrentGun);
+    if (Melee && Melee->GetWeapon()) Params.AddIgnoredActor(Melee->GetWeapon());
+    return GetWorld()->SweepSingleByChannel(Out, At + FVector(0.f, 0.f, High + 14.f), At + FVector(0.f, 0.f, 8.f), FQuat::Identity,
+        ECC_Pawn, FCollisionShape::MakeSphere(6.f), Params) && !Out.bStartPenetrating;
+}
+
 bool AMyFPSPawn::TryStepUp(const FVector& Remaining)
 {
     if (MaxStepHeight <= 0.f || Remaining.SizeSquared2D() < 0.01f)
@@ -953,9 +965,152 @@ bool AMyFPSPawn::TryStepUp(const FVector& Remaining)
     }
     FHitResult Down;
     AddActorWorldOffset(FVector(0.f, 0.f, -(Raised + 2.f)), true, &Down);
-    if (!Down.bBlockingHit || Down.ImpactNormal.Z < WalkableFloorZ)
+    if (!Down.bBlockingHit || Down.bStartPenetrating)
     {
         return Undo();      // nothing to stand on up there
+    }
+    if (Cast<APawn>(Down.GetActor()) && GetActorLocation().Z - Start.Z > 40.f)
+    {
+        return Undo();      // you don't walk up people
+    }
+    if (Down.ImpactNormal.Z < WalkableFloorZ)
+    {
+        // The round shoulder of a sack, the edge of a tray: fine, as long as there's a top to it just ahead that a foot could reach
+        FHitResult Top;
+        if (!ProbeTop(Remaining.GetSafeNormal2D(), CapsuleComponent->GetScaledCapsuleRadius() * 0.8f, MaxStepHeight, Top) || Top.ImpactNormal.Z < 0.5f)
+        {
+            return Undo();
+        }
+    }
+    return true;
+}
+
+void AMyFPSPawn::ShoveLoose(UPrimitiveComponent* Thing, const FHitResult& Hit)
+{
+    const float Mass = FMath::Max(Thing->GetMass(), 1.f);
+    const FVector Way = (PlanarVelocity.GetSafeNormal2D() - Hit.Normal.GetSafeNormal2D()).GetSafeNormal2D();
+    const float Into = static_cast<float>(FVector::DotProduct(PlanarVelocity, Way));
+    if (Into < 5.f)
+    {
+        return;
+    }
+    // Your weight against its weight: a chair goes where you go, a laden trolley takes some leaning on
+    const float Give = FMath::Clamp(30.f / Mass, 0.35f, 1.f);
+    const FVector Middle = Thing->GetCenterOfMass();
+    const FVector At(Hit.ImpactPoint.X, Hit.ImpactPoint.Y, FMath::Lerp(Middle.Z, Hit.ImpactPoint.Z, 0.25));
+    const float Has = static_cast<float>(FVector::DotProduct(Thing->GetPhysicsLinearVelocityAtPoint(At), Way));
+    const float Wants = Into * 1.15f * Give;
+    if (Wants > Has)
+    {
+        Thing->AddImpulseAtLocation(Way * ((Wants - Has) * Mass * 0.8f), At);
+    }
+    PlanarVelocity *= FMath::Lerp(0.86f, 0.97f, Give);
+
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    if (Now - LastShoveTime > 0.42f && Into > 60.f)
+    {
+        LastShoveTime = Now;
+        const float Loud = FMath::Clamp(Into / 450.f, 0.25f, 1.f);
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Metal"), 3), Hit.ImpactPoint, 0.35f * Loud, FMath::FRandRange(0.6f, 0.8f), 1800.f);
+        AEnemy::ReportNoise(this, Hit.ImpactPoint, 700.f * Loud, this);
+    }
+}
+
+// ------------------------------------------------------------------ climbing on and over things
+
+bool AMyFPSPawn::TryClamber(const FVector& Way, float MaxHigh)
+{
+    const FVector Dir = Way.GetSafeNormal2D();
+    if (bClambering || bIsDead || bGrabbed || bInScene || bIsSliding || !bIsOnGround || Dir.IsNearlyZero() || (Grapple && Grapple->IsBusy()))
+    {
+        return false;
+    }
+    const float Radius = CapsuleComponent->GetScaledCapsuleRadius(), Half = CapsuleComponent->GetScaledCapsuleHalfHeight();
+    const FVector From = GetActorLocation();
+    const float Feet = static_cast<float>(From.Z) - Half;
+
+    // The near edge of it
+    FHitResult Top;
+    float Ahead = Radius + 2.f;
+    bool bFound = false;
+    for (int32 i = 0; i < 6 && !bFound; ++i, Ahead += 8.f)
+    {
+        if (!ProbeTop(Dir, Ahead, MaxHigh, Top))
+        {
+            if (Top.bStartPenetrating) return false;                // taller than you can get up
+            continue;
+        }
+        bFound = Top.ImpactPoint.Z - Feet > 46.f;
+    }
+    if (!bFound || Top.ImpactNormal.Z < 0.5f || Cast<APawn>(Top.GetActor()) || Cast<AAHInteractable>(Top.GetActor())
+        || (Top.GetComponent() && Top.GetComponent()->IsSimulatingPhysics()))
+    {
+        return false;
+    }
+    const float High = static_cast<float>(Top.ImpactPoint.Z) - Feet;
+
+    // Room to stand on it, or is it a fence?
+    FHitResult Far;
+    const bool bOnTop = ProbeTop(Dir, Ahead + 34.f, MaxHigh, Far) && FMath::Abs(Far.ImpactPoint.Z - Top.ImpactPoint.Z) < 22.f;
+    const FVector Over(From.X, From.Y, Top.ImpactPoint.Z + Half + 5.f);
+    const FVector To = Over + Dir * (bOnTop ? Ahead + 16.f : Ahead + Radius + 14.f);
+
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(Clamber), false, this);
+    const FCollisionShape Body = FCollisionShape::MakeCapsule(Radius - 2.f, Half - 2.f);
+    FHitResult Block;
+    if (GetWorld()->SweepSingleByChannel(Block, From + FVector(0.f, 0.f, 2.f), Over, FQuat::Identity, ECC_Pawn, Body, Params)
+        || GetWorld()->SweepSingleByChannel(Block, Over, To, FQuat::Identity, ECC_Pawn, Body, Params))
+    {
+        return false;                                               // no headroom, or something's on it
+    }
+    if (!GetWorld()->LineTraceSingleByChannel(Block, To, To - FVector(0.f, 0.f, Half + 420.f), ECC_Pawn, Params))
+    {
+        return false;                                               // and a floor on the other side
+    }
+
+    bClambering = true;
+    bClamberOnTop = bOnTop;
+    ClamberFrom = From;
+    ClamberTo = To;
+    ClamberAge = 0.f;
+    ClamberTime = (0.34f + 0.0055f * High) * (bIsRunning ? 0.75f : 1.f);
+    ClamberSide = FMath::RandBool() ? 1.f : -1.f;
+    ClamberPush = 0.f;
+    PlanarVelocity = Velocity = FVector::ZeroVector;
+    BodyDipVel -= 30.f;
+    SwayLocVel += FVector(-20.f, 0.f, -90.f);                       // the hands are busy
+    SpendStamina(0.06f * High);
+    AEnemy::ReportNoise(this, Top.ImpactPoint, bIsCrouching ? 250.f : 550.f, this);
+    return true;
+}
+
+bool AMyFPSPawn::TickClamber(float DeltaTime)
+{
+    if (!bClambering)
+    {
+        return false;
+    }
+    if (bIsDead || bGrabbed)
+    {
+        bClambering = false;
+        return false;
+    }
+    ClamberAge += DeltaTime;
+    const float T = FMath::Clamp(ClamberAge / FMath::Max(ClamberTime, 0.1f), 0.f, 1.f);
+    const float Up = FMath::SmoothStep(0.f, 0.62f, T), Across = FMath::SmoothStep(0.5f, 1.f, T);
+    FVector At = FMath::Lerp(ClamberFrom, ClamberTo, static_cast<double>(Across));
+    At.Z = FMath::Lerp(ClamberFrom.Z, ClamberTo.Z, static_cast<double>(Up));
+    SetActorLocation(At, false);
+    bIsOnGround = true;
+    if (T >= 1.f)
+    {
+        bClambering = false;
+        bIsOnGround = bWasOnGround = bClamberOnTop;
+        FallTopZ = GetActorLocation().Z;
+        PlanarVelocity = (ClamberTo - ClamberFrom).GetSafeNormal2D() * (bClamberOnTop ? 90.f : 150.f);
+        Velocity = FVector::ZeroVector;
+        if (bClamberOnTop) PlayFootstep(0.8f, true);
+        BodyDipVel -= 22.f;
     }
     return true;
 }
@@ -1618,42 +1773,8 @@ void AMyFPSPawn::StepVelocity(const FVector& WishVel, float DeltaTime)
     PlanarVelocity += Dir * DoAlong + DoAcross;
 }
 
-// Testing: walks you forward by itself (1 = walk, 2 = sprint, -1 = backwards, 0 = your keys)
-static TAutoConsoleVariable<float> CVarTestMove(TEXT("ah.TestMove"), 0.f, TEXT("1 walk / 2 sprint / -1 back, by itself (testing)"), ECVF_Cheat);
-
-void AMyFPSPawn::Tick(float DeltaTime)
+void AMyFPSPawn::MoveBody(float DeltaTime)
 {
-    Super::Tick(DeltaTime);
-
-    if (bInScene)
-    {
-        // Something else has your head: only the body's own noises carry on
-        UpdateFear(DeltaTime);
-        UpdateBreathing(DeltaTime);
-        return;
-    }
-
-    if (const float Auto = CVarTestMove.GetValueOnGameThread(); Auto != 0.f && !bIsDead)
-    {
-        MovementInput = FVector(FMath::Clamp(Auto, -1.f, 1.f), 0.f, 0.f);
-        const bool bWantRun = Auto >= 2.f;
-        if (bWantRun != bIsRunning)
-        {
-            if (bWantRun) StartRun(); else StopRun();
-        }
-    }
-
-    if (bIsDead || bGrabbed)
-    {
-        MovementInput = FVector::ZeroVector;
-        CurrentTurnInput = 0.f;
-        CurrentLookInput = 0.f;
-    }
-    UpdateGrab(DeltaTime);
-    UpdateChoir(DeltaTime);
-
-    CurrentSpeed = FMath::FInterpTo(CurrentSpeed, DesiredSpeed, DeltaTime, SpeedInterp);
-
     // ---- Walking with momentum: you speed up and slow down over a few tenths of a second,
     //      and keep your momentum in the air.
     {
@@ -1714,6 +1835,9 @@ void AMyFPSPawn::Tick(float DeltaTime)
         if (!PlanarVelocity.IsNearlyZero(1.f))
         {
             const FVector Delta = PlanarVelocity * DeltaTime;
+            const FVector Was = GetActorLocation();
+            const bool bPlanted = bIsOnGround;
+            bool bPushing = false;
             FHitResult Hit;
             AddActorWorldOffset(Delta, true, &Hit);
 
@@ -1721,8 +1845,14 @@ void AMyFPSPawn::Tick(float DeltaTime)
             {
                 const FVector Remaining = Delta * (1.f - Hit.Time);
                 bool bClimbed = false;
-
-                if (bIsOnGround && Hit.ImpactNormal.Z >= WalkableFloorZ && Hit.ImpactNormal.Z < 0.999f)
+                UPrimitiveComponent* Loose = Hit.GetComponent();
+                if (Loose && Loose->IsSimulatingPhysics() && Loose->ComponentHasTag(TEXT("Loose")))
+                {
+                    ShoveLoose(Loose, Hit);     // a chair, a bin: it goes, and so do you
+                    AddActorWorldOffset(FVector::VectorPlaneProject(Remaining, Hit.Normal.GetSafeNormal2D()), true);
+                    bClimbed = true;
+                }
+                else if (bIsOnGround && Hit.ImpactNormal.Z >= WalkableFloorZ && Hit.ImpactNormal.Z < 0.999f)
                 {
                     // A walkable slope (ramp, stair ramp): keep the same horizontal speed and go up it
                     const FVector N = Hit.ImpactNormal;
@@ -1744,6 +1874,18 @@ void AMyFPSPawn::Tick(float DeltaTime)
                     WallNormal = WallNormal.GetSafeNormal();
                     const FVector Slide = FVector::VectorPlaneProject(Remaining, WallNormal);
                     AddActorWorldOffset(Slide, true);
+
+                    // Keep walking at a crate and you get up on it (anything taller wants Space)
+                    const FVector Ahead = GetActorForwardVector().GetSafeNormal2D();
+                    if (bIsOnGround && !bIsCrouching && !bIsAiming && MovementInput.X > 0.5f && FVector::DotProduct(WallNormal, Ahead) < -0.6)
+                    {
+                        bPushing = true;
+                        ClamberPush += DeltaTime;
+                        if (ClamberPush > 0.16f && TryClamber(Ahead, AutoClimbHeight))
+                        {
+                            return;
+                        }
+                    }
                     if (!WallNormal.IsNearlyZero())
                     {
                         // Ran into it: shoulder first, knees give, wind out of you a bit
@@ -1776,6 +1918,22 @@ void AMyFPSPawn::Tick(float DeltaTime)
                 if (!Snap.bBlockingHit || Snap.ImpactNormal.Z < WalkableFloorZ)
                 {
                     SetActorLocation(Here, false, nullptr, ETeleportType::TeleportPhysics);   // a real drop: fall
+                }
+            }
+            if (!bPushing)
+            {
+                ClamberPush = 0.f;
+            }
+
+            // Whatever was steeper than a slope was a step: your legs take it, not your neck
+            if (bPlanted && bIsOnGround)
+            {
+                const float Rose = static_cast<float>(GetActorLocation().Z - Was.Z), Went = static_cast<float>(FVector::Dist2D(GetActorLocation(), Was));
+                const float Step = Rose - FMath::Clamp(Rose, -Went, Went);
+                StepEase = FMath::Clamp(StepEase - Step, -MaxStepHeight - 5.f, MaxStepHeight + 5.f);
+                if (Step > 0.f)
+                {
+                    PlanarVelocity *= FMath::Exp(-Step / 95.f);
                 }
             }
         }
@@ -1852,6 +2010,48 @@ void AMyFPSPawn::Tick(float DeltaTime)
     else
     {
         bIsOnGround = false;
+    }
+}
+
+// Testing: walks you forward by itself (1 = walk, 2 = sprint, -1 = backwards, 0 = your keys)
+static TAutoConsoleVariable<float> CVarTestMove(TEXT("ah.TestMove"), 0.f, TEXT("1 walk / 2 sprint / -1 back, by itself (testing)"), ECVF_Cheat);
+
+void AMyFPSPawn::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    if (bInScene)
+    {
+        // Something else has your head: only the body's own noises carry on
+        UpdateFear(DeltaTime);
+        UpdateBreathing(DeltaTime);
+        return;
+    }
+
+    if (const float Auto = CVarTestMove.GetValueOnGameThread(); Auto != 0.f && !bIsDead)
+    {
+        MovementInput = FVector(FMath::Clamp(Auto, -1.f, 1.f), 0.f, 0.f);
+        const bool bWantRun = Auto >= 2.f;
+        if (bWantRun != bIsRunning)
+        {
+            if (bWantRun) StartRun(); else StopRun();
+        }
+    }
+
+    if (bIsDead || bGrabbed)
+    {
+        MovementInput = FVector::ZeroVector;
+        CurrentTurnInput = 0.f;
+        CurrentLookInput = 0.f;
+    }
+    UpdateGrab(DeltaTime);
+    UpdateChoir(DeltaTime);
+
+    CurrentSpeed = FMath::FInterpTo(CurrentSpeed, DesiredSpeed, DeltaTime, SpeedInterp);
+
+    if (!TickClamber(DeltaTime))
+    {
+        MoveBody(DeltaTime);
     }
 
     if (bIsSliding)
@@ -2049,6 +2249,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
             BodyDipVel += (-BodyDipZ * W0 * W0 - BodyDipVel * 2.f * LandDipDamping * W0) * Dt;
             BodyDipZ = FMath::Clamp(BodyDipZ + BodyDipVel * Dt, -14.f, 6.f);
             CamLoc.Z += BodyDipZ;
+            StepEase = FMath::FInterpTo(StepEase, 0.f, Dt, 9.f);
+            CamLoc.Z += StepEase;
         }
 
         // Bending down into something (driving a body into the floor): fast down, slower up
@@ -2081,6 +2283,13 @@ void AMyFPSPawn::Tick(float DeltaTime)
         FinalRot.Yaw += GaitView.X;
         FinalRot.Pitch += GaitView.Y - Knock.X;
         FinalRot.Roll += GaitView.Z + Knock.Y;
+        if (bClambering)
+        {
+            // one knee up, a hand on it, look where the hand's going
+            const float Bend = FMath::Sin(UE_PI * FMath::Clamp(ClamberAge / FMath::Max(ClamberTime, 0.1f), 0.f, 1.f)) * HeadMotion;
+            FinalRot.Pitch -= 7.f * Bend;
+            FinalRot.Roll += 4.5f * Bend * ClamberSide;
+        }
 
         // standing still is a balancing act: slow drift with a little quicker correction on top
         const float Still = (1.f - 0.7f * GaitAlpha) * FMath::Lerp(1.f, 0.3f, AimAlpha) * HeadMotion;
@@ -2341,7 +2550,12 @@ void AMyFPSPawn::TiltRightReleased() { bTiltRightHeld = false; }
 
 void AMyFPSPawn::StartJump()
 {
-    if (bInScene) return;
+    if (bInScene || bClambering) return;
+    {
+        // Something in front of you that you could get up on, or over: do that instead
+        const FVector Way = GetActorForwardVector() * MovementInput.X + GetActorRightVector() * MovementInput.Y;
+        if (TryClamber(Way.IsNearlyZero(0.1f) ? GetActorForwardVector() : Way, ClimbHeight)) return;
+    }
     if (bIsOnGround && Stamina >= JumpCost)
     {
         Velocity.Z = JumpVelocity;
