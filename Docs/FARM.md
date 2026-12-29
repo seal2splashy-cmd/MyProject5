@@ -35,7 +35,7 @@ But the Starved can't stand the light. Every hall you turn off is one more place
 
 ## Getting about
 You step over anything up to 55 cm (sacks, straw, troughs), walk up onto anything up to 72 cm (crates, beds, armchairs), and Space gets you onto or over anything up to 136 cm (racks, fences, tables, two crates). Chairs, bins, trolleys and wheelchairs aren't fixed down: walk into them. Pushing them about makes a noise.
-`ah.WalkTest` checks all of it by walking it (`slomo 4` first), and writes what it couldn't get past in the log as `[walk]`. The nav mesh has 7 cm squares (`Tools/navmesh_ue59.py`), or nobody gets through a single door.
+`ah.WalkTest` checks all of it by walking it (`slomo 4` first), and writes what it couldn't get past in the log as `[walk]`. The nav mesh has 5 cm squares (`Tools/navmesh_ue59.py`), or nobody gets through a single door.
 
 ## For testing
 `ah.Farm A` (B, C, D, all, jets) throws a breaker. `ah.Farmer tree`, `ah.Farmer tree 200`, `ah.Farmer panic`, `ah.Farmer grow`. `ah.GoTo x y yaw z` (cm; the plan's metres are x100, y x-100).

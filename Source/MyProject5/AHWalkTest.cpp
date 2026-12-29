@@ -170,7 +170,7 @@ void AAHWalkTest::Start()
         Route = Path->PathPoints;
     }
     const float Half = You->FindComponentByClass<UCapsuleComponent>()->GetScaledCapsuleHalfHeight();
-    if (T.Kind != 1 || FVector::Dist2D(You->GetActorLocation(), T.From) > 90.)
+    if (T.Kind != 1 || FVector::Dist2D(You->GetActorLocation(), Route[0]) > 12.)
     {
         You->SetActorLocation(Route[0] + FVector(0.f, 0.f, Half + 6.f), false, nullptr, ETeleportType::TeleportPhysics);
     }

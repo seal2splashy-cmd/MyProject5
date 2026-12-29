@@ -14,7 +14,7 @@ def rebuild(then=None, say=X.log):
             p = a.get_editor_property("nav_mesh_resolution_params")
             for k in range(len(p)):
                 q = p[k]
-                q.import_text("(CellSize=7.000000,CellHeight=7.000000,AgentMaxStepHeight=45.000000)")
+                q.import_text("(CellSize=5.000000,CellHeight=6.000000,AgentMaxStepHeight=45.000000)")
                 p[k] = q
             a.set_editor_property("nav_mesh_resolution_params", p)
             say("nav mesh squares: %s" % [q.export_text() for q in a.get_editor_property("nav_mesh_resolution_params")])
