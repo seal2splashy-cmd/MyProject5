@@ -17,7 +17,7 @@ Q = F["Q"]
 Q["WHO"] = {n: n for n in ("Warden", "Omen", "Announcer", "Zero", "Behind", "VisitorM", "VisitorW", "LookerM", "LookerW", "LookerE")}
 # how dirty, how drained of colour, how wet
 Q["STATE"] = {"Warden": (.45, .10, .10), "Omen": (.15, .05, 0.), "Announcer": (.25, .10, .08), "Zero": (.25, .04, .22), "Behind": (.30, .05, .20), "VisitorM": (.05, .12, .04), "VisitorW": (.05, .12, .04), "LookerM": (.45, .15, 0.), "LookerW": (.45, .15, 0.), "LookerE": (.45, .15, 0.)}
-F["TONE"].update({"Omen": .85, "Announcer": .66, "VisitorM": .68, "VisitorW": .66})
+F["TONE"].update({"Omen": .62, "Warden": .80, "Announcer": .66, "VisitorM": .68, "VisitorW": .66})
 F["DST"] = Q["DST"]
 F["SRC"] = Q["SRC"]
 F["main"]()
