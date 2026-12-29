@@ -49,7 +49,7 @@ A concrete hall with a hundred open vaults, and little worlds in them. **Rule:**
 Built: `Docs/ARCHIVE.md`. Four vaults stand open and empty, and the lift won't answer until three of their owners are shut back in.
 
 ## 1. Lockdown: where they sealed you in
-Barricades, floodlights on the lift, a giant door with one crack of daylight. **Rule:** they've been waiting for you. **Fight with:** guns, against something that learns (`ASmartEnemy`).
+Planned in full: `Docs/LOCKDOWN.md`. A painted meadow, barricades, a giant door with one crack of daylight. **Rule:** they've been waiting for you. **Fight with:** guns, against something that learns (`ASmartEnemy`).
 Wardens · Patient Zero (feed it your poisoned arm) · the Lookers (their eyes all point at one thing in the sky, and it's moving) · the Visitors (have to be let in) · the Announcer
 (in the lift shaft) · **What you left behind** (every limb you tore off, grown).
 *Open:* a last choice, to open the door or stay and hold it shut.
