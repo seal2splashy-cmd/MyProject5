@@ -6,6 +6,7 @@ Imports Assets/Archive and Assets/Textures/Archive into /Game/AnomalyHunter/Arch
 join: the farm's lift comes here. Only replaces its own actors.
 """
 import importlib
+import math
 import os
 import sys
 
@@ -77,6 +78,7 @@ def meshes(only=()):
     log("%d meshes" % len(names))
 
 
+RAMPS = dict(GantryStair=(4., 5.2, .91, .5), FarmStair=(2.795, 3.25, .84, 0.))          # rise, going, width, and where its middle is
 NO_COLLISION = ("Sign", "Bulkhead", "BigLamp", "h:speaker", "h:ceilinglight", "h:lamp", "h:strap_floor", "CardsFloor", "YourFile", "Numbers", "DoorCard", "Cloth", "LaneGrass", "Bracken", "Hooks", "Moon", "f:Rail", "f:Carcass", "f:Bedding", "Crane", "f:Jars")
 
 
@@ -161,6 +163,18 @@ def level():
             put(c, "affect_distance_field_lighting", False)
         loose_ue59.loosen(c)
         n += 1
+        if p in RAMPS:                                                              # a slope just over the treads: you walk up it, instead of climbing every one
+            rise, go, wide, mid = RAMPS[p]
+            t, q = math.atan2(rise, go), math.radians(yaw)
+            steps = round(go / .255)
+            x0, x1 = -go / steps, go * (1. - 1. / steps)
+            u, w, long = (x0 + x1) / 2 + .05 * math.sin(t), rise / 2 + .015 - .05 * math.cos(t), math.hypot(x1 - x0, rise)
+            r = spawn(X.StaticMeshActor, world(x + u * math.cos(q) - mid * math.sin(q), y + u * math.sin(q) + mid * math.cos(q), z + w), "Ramp_%03d" % n, group="Gantries")
+            r.set_actor_rotation(X.Rotator(roll=0., pitch=math.degrees(t), yaw=-yaw), False)
+            r.set_actor_scale3d(X.Vector(long, wide, .1))
+            r.static_mesh_component.set_static_mesh(eal.load_asset("/Engine/BasicShapes/Cube"))
+            r.static_mesh_component.set_collision_profile_name("InvisibleWall")
+            r.static_mesh_component.set_visibility(False)
 
     # ---- light
     KIND = dict(rect=(X.RectLight, X.RectLightComponent), point=(X.PointLight, X.PointLightComponent), spot=(X.SpotLight, X.SpotLightComponent))
