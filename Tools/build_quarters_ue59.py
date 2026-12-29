@@ -318,6 +318,15 @@ def level():
             a.set_editor_property("room_half", X.Vector2D(1040., 740.))
         for k, (x, y, x1, y1, yaw) in enumerate(Y.KNOCKERS):
             spawn(cls("AHKnocker"), world(x, y, .35), "Knocker_%d" % k, yaw=-yaw, group="Game").set_editor_property("far_end", world(x1, y1, .35))
+    c = cls("AHHooded")
+    if c:
+        for k, (seat, x, y) in enumerate(Y.HOODED):
+            a = spawn(c, world(x, y), "Hooded_%d" % k, group="Game")
+            a.set_editor_property("seat", getattr(X.AHSeat, seat))
+            again(a, world(x, y))
+        a = spawn(cls("AHChapel"), world(*Y.CHAPEL), "The_Chapel", group="Game")
+        a.set_editor_property("spare", [X.Transform(location=world(*q)) for q in Y.HOODED_SPARE])
+        a.set_editor_property("aisle", world(*Y.CHAPEL_GIFTS))
     c = cls("AHPickup")
     if c:
         for k, (t, x, y, z, yaw) in enumerate(Y.PICKUPS):

@@ -89,7 +89,7 @@ def props():
     [a("Arcade_On" if y == 27.4 else "Arcade_Off", 71.93, y, 0, 90) for y in (22.0, 23.0, 24.0, 27.4, 29.5, 30.5, 31.5)]; w("Notice_4", "cinema", "s", 60., 1.8); a("h:chair_down", 69.7, 27.2, 0, 200)
     # staff room, chapel, offices
     w("h:television", "common", "w", 14., 1.9); [a("Armchair", x, y, 0, yaw) for x, y, yaw in ((57.6, 12.4, 70), (57.9, 14.2, 95), (57.4, 16., 120))]; a("h:low_table", 56.2, 14.2, 0, 84); [a("h:chair", *q) for q in ((63.4, 12.0, 0, 10), (65., 12.1, 0, -8), (64.2, 14.1, 0, 186))]; a("CanteenTable", 64.2, 13.1, 0, 0) if False else a("WorkTable", 64.2, 13.0, 0, 0); w("Lockers", "common", "s", 60.); w("Lockers", "common", "s", 61.25); w("Notice_7", "common", "n", 60., 1.6); [a("h:ceilinglight", x, 14, 3.195, 0, t) for x, t in ((58.6, "Day"), (67., "Bad_Common"))]
-    [a("Pew", x, y, 0, -90) for x in (75.2, 76.6, 78.0, 79.4, 80.8) for y in (11.9, 18.2) if not (x == 75.2 and y == 11.9)]; a("CarvedGuest", 84.9, 15., 0, 90); [a("Candles", *q) for q in ((83.9, 14.2, 0, 0), (83.9, 15.9, 0, 90), (84.9, 13.4, 0, 30), (84.8, 16.7, 0, 200), (83.3, 15.1, 0, 70), (75.4, 15., 0, 10))]
+    [a("Pew", x, y, 0, -90) for x in (75.2, 76.6, 78.0, 79.4, 80.8) for y in (11.9, 18.2) if not (x == 75.2 and y == 11.9)]; a("CarvedGuest", 84.9, 15., 0, 90); [a("Candles", *q) for q in ((83.9, 14.2, 0, 0), (83.9, 15.9, 0, 90), (84.9, 13.4, 0, 30), (84.8, 16.7, 0, 200), (83.3, 15.1, 0, 70), (75.4, 15., 0, 10))]; a("Register", 73.9, 14.3, 0, -90)
     [a("Desk", *q) for q in ((77.4, 28.6, 0, 90), (80.6, 28.8, 0, -90))]; [w("FilingCabinet", "office", "e", 29.2 + .49 * k) for k in range(8)]; [w("FilingCabinet", "office", "w", 24. + .49 * k) for k in range(9)]; [a("h:chair", *q) for q in ((76.5, 28.5, 0, -80), (81.6, 28.9, 0, 100))]; a("h:ceilinglight", 79., 27., 2.995, 0, "Day"); w("Boxes", "office", "n", 81.5, 0, .4)
     a("TannoyConsole", 95.93, 28., 0, 90); a("h:chair", 94.3, 28.1, 0, -86); a("Desk", 87., 32.7, 0, 180); [w("FilingCabinet", "tannoy", "s", 85. + .5 * k) for k in range(5)]; a("h:ceilinglight", 90., 28., 2.995, 0, "Bad_Tannoy"); w("h:speaker", "tannoy", "n", 86., 2.4)
     # washrooms
@@ -139,6 +139,9 @@ LIFT_IN, LIFT_OUT, START = (6.06, 40.), (95.94, 40.), (5.0, 40.)
 CLOCKS = dict(bath=(9.012, 16., -1.35, -90), dinner=(43.6, 63.92, 1.35, 180), bed=(20.75, 60.062, 1.35, 0))        # bath: on the end wall, under two and a half metres of water
 VALVE = (32.062 + .62, 17.2, 1.10, -90); WATER_TOP = -.16
 CARD = (10.72, 42.46, .775)
+# the chapel: which way they're sitting and where. All of them look at the altar (east)
+HOODED = [("SIT", 78.0, 12.45), ("HUNCH", 79.4, 17.65), ("SIT", 80.8, 11.45), ("HUNCH", 76.6, 18.65), ("KNEEL", 82.0, 15.5)]
+HOODED_SPARE = [(76.6, 12.4), (75.2, 17.7), (78.0, 18.6), (79.4, 11.6), (80.8, 17.7)]; CHAPEL = (78.4, 15.0); CHAPEL_GIFTS = (81.7, 13.9)
 RESIDENTS = [(4.2, 53., 90), (13., 65., -90), (26., 53., 180), (19., 60., 0), (45., 55.6, 30), (55., 51., 200), (30., 40., 90), (60., 39.4, -90), (74.4, 59., 10), (64., 16., 0), (79., 25., 180), (46., 23., 90)]
 # the ones who don't keep the hours (AHTenants.h)
 LODGER, HAT_MAN = (26., 50.), (50., 41.)                                    # the lodger takes the nearest wardrobe that isn't shut

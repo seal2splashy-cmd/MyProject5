@@ -30,6 +30,16 @@ Then the lift in departures. Putting the card in turns the lights out for good.
 | The Hat Man | a doorway you can see, only in the dark | nearer each time you look at him. Ignore him for eight seconds and he's gone | the dance hall: turn a wheeled mirror (F) to face the wall of mirrors and have him step in between |
 | The Table | the canteen, where a table's missing | gets up once you've eaten, or in the dark, or if you hang about. Slaps, and runs at you from across the room | step aside and let it hit the wall, then the heads. It comes in half, and then there are two |
 
+## The chapel
+Four people signed the book by the door. Five are sitting there with blankets over their heads, so it can't learn their faces. Which one is him is different every time. **F** talks (twice), and after that it takes the blanket off.
+- **They** breathe, cough, cry in the dark and turn away from a torch.
+- **He** does none of that. He turns towards the light, what he tells you is something one of the others says, and in the dark he changes seats when you aren't looking.
+- **Right:** he's caught with his blanket off and stands there for a moment. **Wrong, or you hurt one of them:** that was a person, and he gets up with a third more health.
+- Every night you aren't there, if you know about them, he eats one. When there's nobody left he comes out.
+- He's soft where the other face is, in his chest, and hard everywhere else. Afterwards everyone who's left gives you something.
+
+`ah.Extra who|move|eat|right|wrong`. Code: `AHExtra.*`. Bodies: `Tools/quarters_people/drape.py`, `rig.py`, then `Tools/chapel_ue59.py`.
+
 Code: `AHTenants.*`, `AHTable.*`. Bodies: `Tools/quarters_people/`, `Tools/quarters_people_ue59.py` (`table` for just that one). Noises: `Tools/quarters_people/sounds.py`.
 
 **Console:** `ah.Tenant lodger|hat|knock`, `ah.Table up|part|<damage>`, `ah.Night 1|0`, `ah.Punch` (a full card), `ah.Drain`, `ah.GoTo x y yaw z`.

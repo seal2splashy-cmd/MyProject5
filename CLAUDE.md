@@ -51,6 +51,7 @@
 - AAHResident (AHResident) - AEnemy in one of three other bodies on the husk skeleton (UAHMetaHumanBodyComponent::OtherBody): Third Hand, Two Sleepers, Crooked Arm. Rigged by Tools/quarters_people/fit.py,
   imported by Tools/quarters_people_ue59.py (bodies not in the repo: without them it is a husk)
 - AHTenants (AAHTenant : AEnemy) - AAHLodger + AAHWardrobe, AAHDrowned, AAHRedBlue + AAHPaper, AAHKnocker, AAHHatMan (static, not an enemy) + AAHWheeledMirror. `ah.Tenant lodger|hat|knock`
+- AHExtra - the chapel: AAHHooded (five, posed on FAHChoirBody), AAHChapel (deals out who's who, moves him in the dark), AAHExtra (AAHTenant, soft in the chest). `ah.Extra who|move|eat|right|wrong`. Tools/chapel_ue59.py
 - AAHTable (AHTable) - canteen boss: procedural arms on FAHChoirBody, splits into two AAHTable halves (Half = 1 / -1). `ah.Table up|part|<damage>`. Rig: Tools/quarters_people/tablerig.py
 - AHQuarters (AAHRoutine = lights out + your card, AAHCard, AAHPunchClock, AAHDinner, AAHBaths, AAHValve) - the second floor, /Game/Maps/AH_Quarters. Actor tags Day / Night / Resident / Speaker.
   Built by Tools/quarters_*.py + build_quarters_ue59.py; Docs/QUARTERS.md. `ah.Night`, `ah.Punch`, `ah.Drain`, `ah.GoTo x y`

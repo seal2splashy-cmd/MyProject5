@@ -448,6 +448,13 @@ def make(B):
         def note(k=k): p = Prop("Notice_%d" % k); p.box((0, .008, 0), (.56, .016, .56), "q_trim", .004); p.picture((0, .0175, 0), (-1, 0, 0), (0, 0, 1), .50, .50, "q_signs", NOTE(k)); return p.done(.6, 0)
         L["note_%d" % k] = note
     @prop
+    def register():
+        """the visitors' book in the chapel, open on its stand. Read it from -y"""
+        p = Prop("Register", 45); p.box((0, 0, .02), (.46, .40, .04), "q_wood", .008); p.box((0, 0, .47), (.10, .10, .88), "q_wood", .012); p.box((0, 0, .925), (.60, .44, .03), "q_wood", .010); p.box((0, 0, .945), (.47, .325, .010), "q_velvet", .004)
+        for s in (-1, 1): p.sheet(lambda u, v, s=s: V(s * .225 * u, (v - .5) * .30, .952 + .020 * math.sin(pi * min(1, u * 1.15 + .02)) ** .6 * (1 - .55 * u)), 16, 4, "q_cream", .003)
+        for k, t in enumerate(("Ada Pell", "Wilf Marsh", "Joan Tully", "Ted Rusk")): letters(p, t, (.118, .062 - .040 * k, .9715), .021, "dark", up=(0, 1, 0), face=(0, 0, 1), depth=.0006); p.box((.118, .050 - .040 * k, .9695), (.17, .0008, .0004), "q_brown", 0)
+        letters(p, "Here tonight", (.118, .112, .9712), .014, "q_brown", up=(0, 1, 0), face=(0, 0, 1), depth=.0006); p.box((.02, -.02, .9735), (.012, .30, .0008), "red", 0); p.tube([(.28, .10, .945), (.20, -.09, .952)], .004, "q_black", 8, 0); return p.done(.8, 0)
+    @prop
     def boxes():
         p = Prop("Boxes", 44); r = p.rng
         for x, y, z, w, d, h in ((0, 0, 0, .55, .42, .38), (.5, .05, 0, .40, .44, .30), (.06, .03, .38, .42, .36, .28), (-.48, .10, 0, .34, .40, .24)): p.box((x, y, z + h / 2), (w, d, h), "q_brown", .006, RZ(r.uniform(-.2, .2))); p.box((x, y, z + h + .001), (w * .9, .05, .001), "paper", 0, RZ(r.uniform(-.1, .1)))
