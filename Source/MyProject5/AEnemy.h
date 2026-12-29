@@ -805,6 +805,8 @@ protected:
     /** Stiff as it is, or not any more. */
     virtual void SetStiff(bool bStiff);
     void TickCold(float DeltaTime);
+    /** Its head can come right up to your eyes, but not through them. */
+    void KeepOutOfYourHead(float DeltaTime);
     UPROPERTY(Transient)
     TObjectPtr<class UMaterialInterface> WornBefore;
 

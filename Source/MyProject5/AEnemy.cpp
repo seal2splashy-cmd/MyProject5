@@ -129,6 +129,7 @@ void AEnemy::Tick(float DeltaTime)
         CancelBlow();
         return;
     }
+    KeepOutOfYourHead(DeltaTime);
 
     if (!PlayerPawn)
     {
@@ -254,6 +255,25 @@ void AEnemy::SetStiff(bool bStiff)
     {
         Skel->SetOverlayMaterial(WornBefore);
     }
+}
+
+void AEnemy::KeepOutOfYourHead(float DeltaTime)
+{
+    const AMyFPSPawn* You = Cast<AMyFPSPawn>(PlayerPawn);
+    if (!You || You->IsDead() || !GetMesh() || FVector::DistSquared(You->GetActorLocation(), GetActorLocation()) > FMath::Square(260.))
+    {
+        return;
+    }
+    const FName Head = FindBone({ TEXT("head"), TEXT("Head") });
+    if (Head.IsNone()) return;
+    // about the middle of it: the joint's at the top of the neck
+    const FVector Eyes = You->GetPawnViewLocation(), At = GetMesh()->GetSocketLocation(Head) + FVector(0.f, 0.f, 6.f);
+    const double Room = 34. * Big(), Far = FVector::Dist(Eyes, At);
+    if (Far >= Room) return;
+    FVector Away = (GetActorLocation() - You->GetActorLocation()).GetSafeNormal2D();
+    if (Away.IsNearlyZero()) Away = -GetActorForwardVector();
+    FHitResult Hit;
+    AddActorWorldOffset(Away * FMath::Min(Room - Far, 420. * DeltaTime), true, &Hit);
 }
 
 void AEnemy::TickCold(float DeltaTime)
