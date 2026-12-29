@@ -4,6 +4,7 @@
 #include "AHFaceComponent.h"
 #include "AHLimbs.h"
 #include "AHMetaHumanSetup.h"
+#include "GauntAnimInstance.h"
 #include "MyFPSPawn.h"
 #include "Animation/AnimSequence.h"
 #include "OperatorArmsComponent.h"
@@ -185,9 +186,11 @@ void AAHMirror::MakeBody()
     };
     Idle = Clip(Profile.IdleAnim, TEXT("/Game/AnomalyHunter/Characters/Zombie/MetaHuman/A_Husk_IdleStill.A_Husk_IdleStill"));
     Walk = Clip(Profile.WalkAnim, TEXT("/Game/AnomalyHunter/Characters/Zombie/MetaHuman/A_Husk_WalkShort.A_Husk_WalkShort"));
-    if (Idle)
+    // it knows how long your arms are; the clips don't
+    Body->SetAnimInstanceClass(UGauntAnimInstance::StaticClass());
+    if (UGauntAnimInstance* Mixer = Idle ? Cast<UGauntAnimInstance>(Body->GetAnimInstance()) : nullptr)
     {
-        Body->PlayAnimation(Idle, true);
+        Mixer->RequestClip(Idle, true, 1.f, 0.05f, true);
     }
 }
 
@@ -205,7 +208,7 @@ void AAHMirror::PoseBody(const AMyFPSPawn* Player)
     if (bNow != bWalking && Walk && Idle)
     {
         bWalking = bNow;
-        Body->PlayAnimation(bNow ? Walk : Idle, true);
+        if (UGauntAnimInstance* Mixer = Cast<UGauntAnimInstance>(Body->GetAnimInstance())) Mixer->RequestClip(bNow ? Walk : Idle, true, 1.f, 0.2f, true);
     }
     Shown->CopyPoseFromSkeletalComponent(Body);
 

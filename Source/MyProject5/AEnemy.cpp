@@ -11,6 +11,7 @@
 #include "AHMetaHumanBodyComponent.h"
 #include "AHMetaHumanSetup.h"
 #include "AHMoves.h"
+#include "GauntAnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
@@ -1229,7 +1230,17 @@ void AEnemy::OnDeath()
             && AHMetaHuman::SkeletonsCompatible(MeshSkeleton, AnimSkeleton);
         if (bFits)
         {
-            Skel->PlayAnimation(Anim, false);
+            UAnimSequence* Falls = Cast<UAnimSequence>(Anim);
+            if (UGauntAnimInstance* Mixer = Falls ? Cast<UGauntAnimInstance>(Skel->GetAnimInstance()) : nullptr)
+            {
+                // the same thing that moved it all along: it knows how long its arms are
+                Mixer->SetFeel(FAHFeel());
+                Mixer->RequestClip(Falls, false, 1.f, 0.12f, true);
+            }
+            else
+            {
+                Skel->PlayAnimation(Anim, false);
+            }
             RagdollDelay = FMath::Clamp(Anim->GetPlayLength() * 0.8f, 0.1f, 3.f);
         }
     }

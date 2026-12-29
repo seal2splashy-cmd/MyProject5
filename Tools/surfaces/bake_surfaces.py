@@ -1,7 +1,7 @@
 """bake_surfaces.py - what things are made of, up close. Plain Python (numpy, scipy, Pillow), nothing downloaded: everything here is drawn by this file.
     python bake_surfaces.py <Assets/Textures/Surfaces> [name ...]
-Every set tiles, and is three pictures: _C its colour (sRGB), _N its relief (green down, the way Unreal likes it), _M: red = how much light gets into it, green = how rough (half = what the look says),
-blue = metal, alpha = how high. T_S_Chip is for all of them: where paint comes off first (red, evenly spread, so 0.1 = a tenth of it's gone), which way that edge faces (green, blue), scratches (alpha)."""
+Every set tiles, and is two pictures: _C its colour (sRGB), and _R: red, green = relief (green down, the way Unreal likes it), blue = how rough (half = what the look says), alpha = how open it is
+(0 = the bottom of a crack: dirt goes there, light doesn't). T_S_Chip is for all of them: where paint comes off first (red, evenly spread, so 0.1 = a tenth of it's gone), which way that edge faces (green, blue), scratches (alpha)."""
 import os, sys
 import numpy as np
 from PIL import Image
@@ -42,11 +42,11 @@ def shade(h, metres, r=.03):
 
 def srgb(c): c = np.clip(c, 0, 1); return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 def put(out, name, a, mode): a = np.clip(np.round(a * 255), 0, 255).astype(np.uint8); Image.fromarray(a, mode).save(os.path.join(out, "T_S_%s.png" % name), optimize=True)
-def save(out, name, colour, h, rough, metres, k=1., metal=0., ao=None, extra=None):
+def save(out, name, colour, h, rough, metres, k=1., ao=None):
     """rough: .5 = as the look says"""
-    N = relief(h, metres, k) if extra is None else extra; hh = (h - h.min()) / max(1e-9, h.max() - h.min()); o = shade(h, metres) if ao is None else ao
-    put(out, name + "_C", srgb(colour), "RGB"); put(out, name + "_N", N * .5 + .5, "RGB"); put(out, name + "_M", np.stack([o, np.clip(rough, 0, 1), np.broadcast_to(np.float32(metal), h.shape), hh], -1), "RGBA")
-    m = colour.reshape(-1, 3).mean(0); print("%-10s %4d px %.2f m  mean colour %.3f %.3f %.3f  relief %.1f mm" % (name, h.shape[0], metres, *m, 1000 * (h.max() - h.min())), flush=True)
+    N = relief(h, metres, k); lo, hi = np.percentile(h, (1, 99)); o = (shade(h, metres) if ao is None else ao) * (.6 + .4 * np.clip((h - lo) / max(1e-9, hi - lo), 0, 1)); o = np.clip(o / np.percentile(o, 90), 0, 1)
+    put(out, name + "_C", srgb(colour), "RGB"); put(out, name + "_R", np.stack([N[..., 0] * .5 + .5, N[..., 1] * .5 + .5, np.clip(rough, 0, 1), o], -1), "RGBA")
+    m = colour.reshape(-1, 3).mean(0); print("%-10s %4d px %.2f m  mean colour %.3f %.3f %.3f  relief %.1f mm" % (name, h.shape[0], metres, *m, 1000 * (hi - lo)), flush=True)
 rgb = lambda *c: np.array(c, np.float32)
 
 SETS = {}
@@ -77,7 +77,7 @@ def Block(out):
     # paint fills it in, and runs a bit, and somebody used a roller
     lap = noise(n, 90, 420, .9, 18); h = G(raw, 1.05) * .85 + G(raw, 3.) * .15 + lap * .000026 + noise(n, 5, 30, 1.6, 19) * .00022; run = noise(n, 26, 60, 1.2, 20, 3., .25); h = h + S(1.3, 2.6, run) * .00042 * face
     c = mix(rgb(.155, .147, .130), rgb(.300, .285, .250), S(-1.4, 1.5, stone * .6 + open_ * .7 + tone * 2)[..., None]); c = mix(c, c * .52, (1 - face)[..., None] * .8); c = mix(c, rgb(.045, .042, .037), (pores * .8)[..., None])
-    rough = .50 + .10 * S(.5, -1.2, lap) + .05 * rag * .5 + .16 * (1 - face); o = shade(raw * .5 + h * .5, M, .02); save(out, "Block", c, h, rough, M, 1.15, 0., o)
+    rough = .50 + .10 * S(.5, -1.2, lap) + .05 * rag * .5 + .16 * (1 - face); o = shade(raw * .5 + h * .5, M, .02); save(out, "Block", c, h, rough, M, 1.15, o)
 
 @one
 def Glaze(out):
@@ -101,9 +101,9 @@ def Rust(out):
 
 @one
 def Concrete(out):
-    """3 m: poured against boards, or trowelled"""
-    n, M = 2048, 3.; big = noise(n, 1, 6, 1.4, 51); mid = noise(n, 5, 80, 1.5, 52); fine = noise(n, 60, 900, 1., 53); p1, _, _, pv = cells(n, 26000, 54); hole = np.where(pv > .80, .0008 + .0022 * (pv - .8) / .2, 0); pores = S(1.05, .55, p1 / np.maximum(hole, 1e-6)) * (hole > 0)
-    w = [noise(n, 3, 50, 1.6, s) * .012 for s in (55, 56)]; e1, e2, _, _ = cells(n, 20, 57, w); crack = S(.0011, .0002, e2 - e1) * S(.3, 1.1, noise(n, 1, 6, 1.4, 58)); sand = noise(n, 200, 1000, .4, 59)
+    """1.5 m: poured, or trowelled"""
+    n, M = 1024, 1.5; big = noise(n, 1, 6, 1.4, 51); mid = noise(n, 5, 80, 1.5, 52); fine = noise(n, 60, 900, 1., 53); p1, _, _, pv = cells(n, 6500, 54); hole = np.where(pv > .80, .0008 + .0022 * (pv - .8) / .2, 0); pores = S(1.05, .55, p1 / np.maximum(hole * 2, 1e-6)) * (hole > 0)
+    w = [noise(n, 3, 50, 1.6, s) * .012 for s in (55, 56)]; e1, e2, _, _ = cells(n, 9, 57, w); crack = S(.0011, .0002, e2 - e1) * S(.3, 1.1, noise(n, 1, 6, 1.4, 58)); sand = noise(n, 200, 1000, .4, 59)
     t = S(-1.8, 1.9, big * .8 + mid * .55 + fine * .22); c = mix(rgb(.135, .128, .114), rgb(.305, .292, .262), t[..., None]); c = mix(c, rgb(.050, .046, .040), np.clip(pores * .8 + crack * .9, 0, 1)[..., None])
     save(out, "Concrete", c, mid * .00035 + big * .0007 + fine * .00010 + sand * .000035 - pores * .0016 - crack * .0016, .50 + .05 * mid + .05 * fine + .2 * crack, M, 1.1)
 

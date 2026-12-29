@@ -196,10 +196,25 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         if (!Layer.Move.Motion)
         {
             SampleClip(Layer.Move.Clip, Layer.Time, Layer.bLoop, Pose);
+            KeepLengths(Pose.Pose);
             return;
         }
         SampleClip(Under, Under ? FMath::Fmod(UnderTime, FMath::Max(0.1f, Under->GetPlayLength())) : 0.f, true, Pose);
+        KeepLengths(Pose.Pose);
         Wear(Pose.Pose, *Layer.Move.Motion, Layer.Time, Layer.Move.bMirror);
+    }
+
+    /** The clips were made on somebody else, and on this skeleton some of them come out with no upper arms at all: the elbow on the shoulder.
+     *  Every bone's as long as it is on this body. Only the hips go anywhere. */
+    void KeepLengths(FCompactPose& P)
+    {
+        FindJoints(P);
+        if (!J.bArms) return;
+        for (const FCompactPoseBoneIndex B : P.ForEachBoneIndex())
+        {
+            if (B.GetInt() == 0 || B.GetInt() == J.Pelvis) continue;
+            P[B].SetTranslation(P.GetRefPose(B).GetTranslation());
+        }
     }
 
     /** Put somebody's move on, whatever size it is: turned the way they were, and standing on what they stood on. */
