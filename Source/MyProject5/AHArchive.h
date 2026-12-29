@@ -20,6 +20,7 @@ class AAHVault;
 class AAHKept;
 class AEnemy;
 class UBoxComponent;
+class UMaterialInterface;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -80,7 +81,7 @@ public:
     void Read(EAHNoteKind Which, TArray<FString>& Lines) const;
     EAHOwner GetLiar() const { return Liar; }
 
-    struct FStep { float When = 0.f; FVector Feet = FVector::ZeroVector; float Yaw = 0.f; };
+    struct FStep { float When = 0.f; FVector Feet = FVector::ZeroVector; float Yaw = 0.f, Pitch = 0.f, Tall = 161.f; };
     /** Where you were, this many seconds ago. False if you hadn't got here yet. */
     bool Ago(float Seconds, FStep& Out) const;
     /** For testing: everything it can do. */
@@ -120,6 +121,8 @@ public:
 
     /** The lever. */
     void Throw();
+    /** For testing: shut, this moment. */
+    void SlamNow();
     bool IsShut() const { return Alpha <= 0.f; }
     bool IsMoving() const { return !FMath::IsNearlyEqual(Alpha, Goal); }
     bool IsWantedShut() const { return Goal <= 0.f; }
@@ -215,6 +218,9 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lure")
     EAHLureKind Kind = EAHLureKind::Lantern;
+    /** A lantern nobody's lit yet. Picking it up does. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lure")
+    bool bStartOut = false;
 
 protected:
     virtual void BeginPlay() override;
@@ -223,6 +229,10 @@ private:
     UFUNCTION()
     void OnHit(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, FVector Impulse, const FHitResult& Hit);
     void SetLoose(bool bLoose);
+    void ShowFlame();
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> Burning;
+    int32 FlameSlot = 0;
     /** All that shows of it: what collides is a box. */
     UPROPERTY(VisibleAnywhere, Category = "Lure")
     TObjectPtr<UBoxComponent> Shape;

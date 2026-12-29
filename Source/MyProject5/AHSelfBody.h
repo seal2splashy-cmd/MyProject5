@@ -20,6 +20,8 @@ struct FAHSelfPose
     FVector Ankle[2], Hand[2];
     FVector Knees = FVector::ForwardVector;     // which way they point
     float Flat = 0.f;                           // 1 = soles on the floor
+    float FlatOf[2] = { -1.f, -1.f };           // each foot by itself, if they're not the same
+    float Nod = 0.f, Look = 0.f;                // degrees up and to the right, from where the chest points
 };
 
 UCLASS()

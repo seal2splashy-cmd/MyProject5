@@ -6,6 +6,8 @@
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "AHMetaHumanBodyComponent.h"
+#include "AHMetaHumanSetup.h"
+#include "AHSelfBody.h"
 #include "BodycamLensComponent.h"
 #include "BodycamTorchComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -14,6 +16,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/DamageEvents.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -93,6 +96,7 @@ void AAHBeast::BeginPlay()
     Side = FMath::RandBool() ? 1.f : -1.f;
     FacingYaw = static_cast<float>(GetActorRotation().Yaw);
     HalfTall = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    GetCapsuleComponent()->SetHiddenInGame(true);
     FloorZ = static_cast<float>(GetActorLocation().Z) - HalfTall;
     FloorZ = FloorAt(GetActorLocation());
     bReady = Body.Load(Hide, *Bones);
@@ -1069,7 +1073,18 @@ AAHFetch::AAHFetch()
 {
     Who = EAHOwner::Fetch;
     Wearing.Empty();
-    if (HumanBody) HumanBody->ProfileName = TEXT("Operator");         // it's you
+    if (HumanBody) HumanBody->ProfileName = TEXT("None");
+    Self = CreateDefaultSubobject<UAHSelfBodyComponent>(TEXT("Self"));         // it's you
+    Self->SetupAttachment(GetCapsuleComponent());
+    Flesh = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Flesh"));
+    Flesh->SetupAttachment(GetCapsuleComponent());
+    Flesh->InitCapsuleSize(23.f, 84.f);
+    Flesh->SetCollisionObjectType(ECC_Pawn);
+    Flesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Flesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+    Flesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+    Flesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Flesh->SetCanEverAffectNavigation(false);
     MaxHealth = 100000.f;
     bGrabbable = false;
     bHasVoice = false;
@@ -1083,15 +1098,99 @@ void AAHFetch::BeginPlay()
     SetTestMode(true, true);
     PutAway(true, false);
     GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-    if (USkeletalMeshComponent* Skel = GetMesh()) Skel->SetHiddenInGame(true, true);
+    GetCapsuleComponent()->SetHiddenInGame(true);
+    Self->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+    if (!Self->Wear(TEXT("Operator")))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("%s: there's no body for it to have"), *GetName());
+        return;
+    }
+    FAHMetaHumanProfile Mine;
+    AHMetaHuman::FindProfile(TEXT("Operator"), Mine);
+    if (const USkeletalMesh* Whole = AHMetaHuman::LoadSkeletalMesh(Mine.Body); Whole && Whole->GetMaterials().Num() > 0) OwnSkin = Whole->GetMaterials()[0].MaterialInterface;
+    AHMetaHuman::FFollowerOptions Options;
+    TArray<USceneComponent*> Made;
+    AHMetaHuman::AddFollowers(this, Self, Mine, Options, Made);
+    USkeletalMesh* Torn = AHMetaHuman::LoadSkeletalMesh(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/SKM_AH_Player_TornFace.SKM_AH_Player_TornFace")));
+    UMaterialInterface* Blood = AHMetaHuman::LoadMaterial(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Characters/Player/MI_AH_PlayerBlood_Face.MI_AH_PlayerBlood_Face")));
+    for (USceneComponent* Part : Made)
+    {
+        Worn.Add(Part);
+        USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(Part);
+        if (!Skin || !Skin->GetSkeletalMeshAsset() || !Skin->GetSkeletalMeshAsset()->GetName().Contains(TEXT("Face"))) continue;
+        if (Torn)
+        {
+            Skin->SetSkeletalMeshAsset(Torn);
+            Skin->SetLeaderPoseComponent(Self, true);
+        }
+        Skin->SetOverlayMaterial(Blood);
+    }
+    Self->SetVisibility(false, true);
+}
+
+void AAHFetch::Stride(float Dt, const FVector& Vel)
+{
+    if (!Self || !Self->IsVisible() || Dt <= 0.f) return;
+    Carry = FMath::VInterpTo(Carry, FVector(Vel.X, Vel.Y, 0.), Dt, 9.f);
+    Tall = FMath::FInterpTo(Tall, FMath::Clamp(WantTall, 74.f, 161.f), Dt, 10.f);
+    Nod = FMath::FInterpTo(Nod, WantNod, Dt, 9.f);
+    const FVector Local = GetActorRotation().UnrotateVector(Carry);
+    const float Speed = static_cast<float>(Local.Size2D()), Going = KeptEase(6.f, 80.f, Speed), Run = KeptEase(190.f, 430.f, Speed);
+    const FVector Way = Speed > 6.f ? FVector(Local.X, Local.Y, 0.).GetSafeNormal() : FVector::ForwardVector;
+    const float Long = 92.f + 0.36f * Speed, Held = FMath::Min(0.62f, 82.f / Long);
+    Phase = FMath::Frac(Phase + Speed / Long * Dt);
+    const float T = Clock(), Crouch = KeptEase(150.f, 82.f, Tall);
+    const float Bend = 36.f * Crouch + 8.f * Run + 2.f * Going + 0.7f * KeptDrift(T * 0.9f, 1.f);
+    const float Sway = (1.f - Going) * 1.6f * KeptDrift(T * 0.6f, 4.f);
+    FAHSelfPose P;
+    P.Front = FVector::ForwardVector;
+    P.Up = FRotator(-Bend, 0.f, 0.f).RotateVector(FVector::UpVector);
+    P.Length = 69.f;
+    const float Lifts = Going * (1.6f + 2.4f * Run) * FMath::Cos(4.f * UE_PI * (Phase - 0.31f));
+    P.Eyes = FVector(9.f + 69.f * P.Up.X * (1.f - 0.45f * Crouch), Sway + Going * 1.5f * FMath::Sin(2.f * UE_PI * Phase), Tall - 1.5f - 2.5f * Going - 5.f * Run + Lifts);
+    P.Nod = Bend + Nod;
+    P.Knees = FVector::ForwardVector;
+    const FVector Hips = P.Eyes - P.Up * P.Length - P.Front * 9.f;
+    for (int32 k = 0; k < 2; ++k)
+    {
+        const float Side = k ? 1.f : -1.f, At = FMath::Frac(Phase + 0.5f * k);
+        float Along, Lift, Flat;
+        if (At < Held)
+        {
+            // on the floor: it stays where it was put, and the body goes over it
+            const float Q = At / Held;
+            Along = 0.5f - Q;
+            Lift = 9.f * KeptEase(0.6f, 1.f, Q);
+            Flat = 1.f - 0.65f * KeptEase(0.6f, 1.f, Q);
+        }
+        else
+        {
+            const float Q = (At - Held) / (1.f - Held);
+            Along = Q * Q * (3.f - 2.f * Q) - 0.5f;
+            Lift = 9.f * (1.f - Q) + (6.f + 24.f * Run) * FMath::Sin(UE_PI * Q);
+            Flat = 0.35f + 0.65f * Q;
+        }
+        P.Ankle[k] = Way * (Along * Held * Long * Going) + FVector(k == 0 ? 2.f : -2.f, Side * (11.f - 3.f * Going), 8.5f + Lift * Going);
+        P.FlatOf[k] = FMath::Lerp(1.f, Flat, Going);
+        // the arms go with the other leg
+        const float Swing = -FMath::Cos(2.f * UE_PI * At) * Going * (Way.X >= -0.2f ? 1.f : -1.f);
+        P.Hand[k] = Hips + FVector(5.f + Swing * (15.f + 9.f * Run) + 9.f * Run, Side * (28.f - 3.f * Run), -5.f + 26.f * Run + 10.f * Crouch + 3.f * FMath::Abs(Swing)) + P.Up * 2.f;
+    }
+    Self->Pose(P);
 }
 
 void AAHFetch::GetUp()
 {
     if (bUp || bHome) return;
     bUp = true;
-    if (USkeletalMeshComponent* Skel = GetMesh()) Skel->SetHiddenInGame(false, true);
+    Self->SetVisibility(true, true);
     SetActorEnableCollision(true);
+    if (UAHLimbsComponent* Gone = GetLimbs(); Gone && You() && You()->GetLimbs() && Self->GetSkinnedAsset())
+    {
+        // whatever you've lost, it's lost
+        Gone->Use(Self, OwnSkin);
+        Gone->Follow(You()->GetLimbs());
+    }
     GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
     if (AMyFPSPawn* Player = You()) Player->Hear(TEXT("There's somebody walking behind you, exactly in step"), 5.f);
 }
@@ -1125,7 +1224,15 @@ void AAHFetch::Tick(float DeltaTime)
     Super::Tick(DeltaTime);
     AMyFPSPawn* Player = You();
     const AAHArchive* All = AAHArchive::Get(this);
-    if (!Player || !All || bHome || DeltaTime <= 0.f) return;
+    if (!Player || !All || DeltaTime <= 0.f) return;
+    if (bHome)
+    {
+        // it stands there. It's got your patience, too
+        WantTall = 161.f;
+        WantNod = -14.f;
+        Stride(DeltaTime, FVector::ZeroVector);
+        return;
+    }
     const float T = Clock();
     if (!bUp)
     {
@@ -1138,12 +1245,19 @@ void AAHFetch::Tick(float DeltaTime)
         return;
     }
     AAHArchive::FStep S;
-    if (T - Touched < 0.f || !All->Ago(Behind, S)) return;
+    if (T - Touched < 0.f || !All->Ago(Behind, S))
+    {
+        Stride(DeltaTime, FVector::ZeroVector);
+        return;
+    }
     UCharacterMovementComponent* Move = GetCharacterMovement();
     const FVector Was = GetActorLocation(), To = S.Feet + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
     const FVector Vel = (To - Was) / DeltaTime;
     SetActorLocation(To, false, nullptr, ETeleportType::TeleportPhysics);
     SetActorRotation(FRotator(0.f, S.Yaw, 0.f));
+    WantTall = S.Tall;
+    WantNod = 0.8f * S.Pitch;
+    Stride(DeltaTime, Vel.Size2D() < 1200. ? Vel : FVector::ZeroVector);
     if (Move) Move->Velocity = Vel.Size() < 1200. ? FMath::VInterpTo(Move->Velocity, FVector(Vel.X, Vel.Y, 0.f), DeltaTime, 14.f) : FVector::ZeroVector;
     const float Dist = static_cast<float>(FVector::Dist2D(To, Player->GetActorLocation()));
     // it opens the doors you opened

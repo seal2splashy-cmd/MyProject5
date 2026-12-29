@@ -73,7 +73,7 @@ namespace AHArchiveLocal
     const TCHAR* const Signed = TEXT("\"M. Harker, Registrar.\" It's signed, in blue");
     const TCHAR* const NotSigned = TEXT("\"The Registrar.\" That's typed. Nobody's signed it");
 
-    FAutoConsoleCommandWithWorldAndArgs CmdArchive(TEXT("ah.Archive"), TEXT("The archive: home <shuck|rawhead|caller|fetch|all>, bring <who> (to you), up (the Fetch), found (the Borrowed), out (the Hush), lie <who>, who"),
+    FAutoConsoleCommandWithWorldAndArgs CmdArchive(TEXT("ah.Archive"), TEXT("The archive: home <shuck|rawhead|caller|fetch|all> (shut in, now), in <who> (put in, and the lever thrown), bring <who> (to you), up (the Fetch), found (the Borrowed), out (the Hush), lie <who>, who"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
             if (AAHArchive* It = AAHArchive::Get(World)) It->Try(Args);
@@ -219,6 +219,8 @@ bool AAHArchive::Ago(float Seconds, FStep& Out) const
             Out.When = T;
             Out.Feet = FMath::Lerp(A.Feet, B.Feet, K);
             Out.Yaw = A.Yaw + K * FMath::FindDeltaAngleDegrees(A.Yaw, B.Yaw);
+            Out.Pitch = FMath::Lerp(A.Pitch, B.Pitch, K);
+            Out.Tall = FMath::Lerp(A.Tall, B.Tall, K);
             return true;
         }
     }
@@ -274,6 +276,8 @@ void AAHArchive::Tick(float DeltaTime)
         S.When = T;
         S.Feet = You->GetFeetLocation();
         S.Yaw = static_cast<float>(You->GetEyeRotation().Yaw);
+        S.Pitch = FMath::ClampAngle(static_cast<float>(You->GetEyeRotation().Pitch), -70.f, 70.f);
+        S.Tall = static_cast<float>(You->GetPawnViewLocation().Z - S.Feet.Z);
         Path.Add(S);
         if (Path.Num() > 900) Path.RemoveAt(0, 300);
     }
@@ -312,10 +316,12 @@ void AAHArchive::Try(const TArray<FString>& Args)
         const EAHOwner K = static_cast<EAHOwner>(i);
         AEnemy* It = OwnerOf(GetWorld(), K);
         AAHVault* V = VaultOf(K);
-        if (What == TEXT("home") && It && V)
+        if ((What == TEXT("home") || What == TEXT("in")) && It && V)
         {
+            if (AAHFetch* Double = Cast<AAHFetch>(It)) Double->GetUp();
             It->SetActorLocation(FVector(V->Middle().X, V->Middle().Y, It->GetActorLocation().Z + 30.f), false, nullptr, ETeleportType::TeleportPhysics);
-            if (!V->IsWantedShut()) V->Throw();
+            if (What == TEXT("home")) V->SlamNow();
+            else if (!V->IsWantedShut()) V->Throw();
         }
         else if (What == TEXT("bring") && It && You)
         {
@@ -391,6 +397,14 @@ void AAHVault::Throw()
     if (bDone) return;
     Goal = Goal > 0.5f ? 0.f : 1.f;
     NextGroan = Forced = 0.f;
+    Settle();
+}
+
+void AAHVault::SlamNow()
+{
+    if (bDone) return;
+    Alpha = Goal = Forced = 0.f;
+    Place();
     Settle();
 }
 
@@ -591,8 +605,23 @@ void AAHLure::BeginPlay()
 {
     Super::BeginPlay();
     Seed = FMath::FRandRange(0.f, 50.f);
+    bLit = !bStartOut;
+    ShowFlame();
     Shape->OnComponentHit.AddDynamic(this, &AAHLure::OnHit);
     Shape->SetMassOverrideInKg(NAME_None, Kind == EAHLureKind::Blood ? 9.f : 1.8f);
+}
+
+void AAHLure::ShowFlame()
+{
+    if (Kind != EAHLureKind::Lantern || !Mesh->GetStaticMesh()) return;
+    for (int32 i = 1; !Burning && i < Mesh->GetNumMaterials(); ++i)
+    {
+        UMaterialInterface* M = Mesh->GetMaterial(i);
+        if (!M || !M->GetName().Contains(TEXT("flame"))) continue;
+        Burning = M;
+        FlameSlot = i;
+    }
+    if (Burning) Mesh->SetMaterial(FlameSlot, bLit ? Burning.Get() : Mesh->GetMaterial(0));        // there's only the burner to see
 }
 
 void AAHLure::SetLoose(bool bLoose)
@@ -622,7 +651,11 @@ void AAHLure::Interact(AMyFPSPawn* User)
     bHeld = true;
     Holder = User;
     Tags.Remove(FName(TEXT("OnShelf")));
-    if (Kind == EAHLureKind::Lantern && !bLit) bLit = true;        // there's a striker on the side
+    if (Kind == EAHLureKind::Lantern && !bLit)
+    {
+        bLit = true;        // there's a striker on the side
+        ShowFlame();
+    }
     SetLoose(false);
     Was = GetActorLocation();
     Swing = SwingVel = FVector::ZeroVector;
@@ -674,6 +707,7 @@ void AAHLure::PutOut()
 {
     if (!bLit) return;
     bLit = false;
+    ShowFlame();
     AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Glass"), 2), GetActorLocation(), 0.8f, 1.2f, 1800.f);
 }
 

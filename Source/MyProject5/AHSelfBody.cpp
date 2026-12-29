@@ -95,11 +95,22 @@ void UAHSelfBodyComponent::Pose(const FAHSelfPose& P)
         Limb(bLeft ? TEXT("thigh_l") : TEXT("thigh_r"), bLeft ? TEXT("calf_l") : TEXT("calf_r"), bLeft ? TEXT("foot_l") : TEXT("foot_r"), P.Ankle[k], P.Knees + Out * 0.12f, FVector::RightVector);
         Limb(bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"), bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r"), bLeft ? TEXT("hand_l") : TEXT("hand_r"), P.Hand[k], Out * 0.7f - Front * 0.6f - Up * 0.3f, -FVector::RightVector);
         const int32 Foot = Ref.FindBoneIndex(bLeft ? TEXT("foot_l") : TEXT("foot_r"));
-        if (Foot != INDEX_NONE && P.Flat > 0.01f)
+        const float Flat = P.FlatOf[k] >= 0.f ? P.FlatOf[k] : P.Flat;
+        if (Foot != INDEX_NONE && Flat > 0.01f)
         {
             const FQuat Level = Turn(FVector::UpVector, FVector::RightVector, FVector::UpVector, FVector(P.Knees.X, P.Knees.Y, 0.f).GetSafeNormal(UE_SMALL_NUMBER, Front));
             const FQuat Hanging = Turned.Contains(Ref.GetParentIndex(Foot)) ? Turned[Ref.GetParentIndex(Foot)] : Level;
-            Turned.Add(Foot, FQuat::Slerp(Hanging, Level, FMath::Clamp(P.Flat, 0.f, 1.f)));
+            Turned.Add(Foot, FQuat::Slerp(Hanging, Level, FMath::Clamp(Flat, 0.f, 1.f)));
+        }
+    }
+
+    if (P.Nod != 0.f || P.Look != 0.f)
+    {
+        const TPair<const TCHAR*, float> Bones[] = { { TEXT("neck_01"), 0.3f }, { TEXT("neck_02"), 0.6f }, { TEXT("head"), 1.f } };
+        for (const TPair<const TCHAR*, float>& B : Bones)
+        {
+            const int32 i = Ref.FindBoneIndex(B.Key);
+            if (i != INDEX_NONE) Turned.Add(i, FQuat(Up, FMath::DegreesToRadians(P.Look * B.Value)) * FQuat(FVector::CrossProduct(Up, Front), FMath::DegreesToRadians(-P.Nod * B.Value)) * Back);
         }
     }
 

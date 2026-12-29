@@ -242,6 +242,8 @@ def level():
         for k, (t, x, y, z) in enumerate(Y.LURES):
             a = spawn(c, world(x, y, z + HALF[t] + .004), "%s_%d" % (t.title(), k), yaw=40. * k, tags=("OnShelf",) if z > .5 else (), group="Game")
             a.set_editor_property("kind", getattr(X.AHLureKind, t))
+            if t == "LANTERN" and z < .5:
+                put(a, "start_out", True, True)                       # or Shuck goes straight to it
             again(a, world(x, y, z + HALF[t] + .004))
     c = cls("AHNote")
     if c:

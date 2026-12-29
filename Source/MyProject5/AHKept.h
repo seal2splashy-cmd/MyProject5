@@ -18,6 +18,9 @@
 #include "AHTenants.h"
 #include "AHKept.generated.h"
 
+class UAHSelfBodyComponent;
+class UCapsuleComponent;
+class UMaterialInterface;
 class UPoseableMeshComponent;
 class USphereComponent;
 
@@ -234,6 +237,18 @@ protected:
     float Behind = 8.f;
 
 private:
+    /** It walks the way you do. There's no clip for that, so it's worked out. */
+    void Stride(float Dt, const FVector& Vel);
+    UPROPERTY(VisibleAnywhere, Category = "Fetch")
+    TObjectPtr<UAHSelfBodyComponent> Self;
+    UPROPERTY(VisibleAnywhere, Category = "Fetch")
+    TObjectPtr<UCapsuleComponent> Flesh;
+    UPROPERTY()
+    TArray<TObjectPtr<USceneComponent>> Worn;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> OwnSkin;
+    FVector Carry = FVector::ZeroVector;
+    float Phase = 0.f, Tall = 161.f, Nod = 0.f, WantTall = 161.f, WantNod = 0.f;
     bool bUp = false, bTold = false;
     float Away = 0.f, NextBreath = 0.f, Touched = -100.f, NextDoor = 0.f;
 };
