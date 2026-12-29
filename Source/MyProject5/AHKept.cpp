@@ -1137,9 +1137,9 @@ void AAHFetch::Stride(float Dt, const FVector& Vel)
     const FVector Local = GetActorRotation().UnrotateVector(Carry);
     const float Speed = static_cast<float>(Local.Size2D()), Going = KeptEase(6.f, 80.f, Speed), Run = KeptEase(190.f, 430.f, Speed);
     const FVector Way = Speed > 6.f ? FVector(Local.X, Local.Y, 0.).GetSafeNormal() : FVector::ForwardVector;
-    const float Long = 92.f + 0.36f * Speed, Held = FMath::Min(0.62f, 82.f / Long);
-    Phase = FMath::Frac(Phase + Speed / Long * Dt);
     const float T = Clock(), Crouch = KeptEase(150.f, 82.f, Tall);
+    const float Long = (92.f + 0.36f * Speed) * (1.f - 0.42f * Crouch), Held = FMath::Min(0.62f, 82.f / Long);
+    Phase = FMath::Frac(Phase + Speed / Long * Dt);
     const float Bend = 36.f * Crouch + 8.f * Run + 2.f * Going + 0.7f * KeptDrift(T * 0.9f, 1.f);
     const float Sway = (1.f - Going) * 1.6f * KeptDrift(T * 0.6f, 4.f);
     FAHSelfPose P;
