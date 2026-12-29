@@ -78,6 +78,8 @@ public:
     bool IsInScene() const { return bInScene; }
     bool IsClambering() const { return bClambering; }
     bool IsPlanted() const { return bIsOnGround; }
+    /** As if Space had been pressed (AAHWalkTest). */
+    void PressJump() { StartJump(); }
     /** A line at the bottom of the screen while a scene has you. */
     void SetScenePrompt(const FString& Line) { ScenePrompt = Line; }
     const FString& GetScenePrompt() const { return ScenePrompt; }
@@ -655,7 +657,7 @@ private:
 
     /** Walk into something up to this tall (a crate) and you get up on it by yourself (cm). */
     UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0, ClampMax = 140))
-    float AutoClimbHeight = 74.f;
+    float AutoClimbHeight = 72.f;
 
     /** ...and with Space, up to this: tables, fences, two crates (cm). */
     UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0, ClampMax = 160))

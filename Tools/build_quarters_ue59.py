@@ -349,19 +349,10 @@ def level():
 
     nav = spawn(X.NavMeshBoundsVolume, world(49., 43., 1.5), "NavMeshBounds", group="Game")
     nav.set_actor_scale3d(X.Vector(49., 40., 5.))                                       # the brush is 2 m
-    X.SystemLibrary.execute_console_command(X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(), "RebuildNavigation")
     les.save_current_level()
-    wait = dict(t=0.)
-    def later(dt):
-        wait["t"] += dt
-        if wait["t"] > 14.:
-            X.unregister_slate_post_tick_callback(wait["h"])
-            for a in sub.get_all_level_actors():
-                if isinstance(a, X.RecastNavMesh):
-                    put(a, "runtime_generation", X.RuntimeGenerationType.DYNAMIC, True)
-            les.save_current_level()
-            log("nav mesh saved")
-    wait["h"] = X.register_slate_post_tick_callback(later)
+    import importlib
+    import navmesh_ue59
+    importlib.reload(navmesh_ue59).rebuild(say=log)
     log("built %s: %d pieces, %d lights" % (MAP, n, len(Y.lights())))
 
 

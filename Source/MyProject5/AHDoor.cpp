@@ -160,9 +160,48 @@ void AAHDoor::BeginPlay()
     Super::BeginPlay();
     DoorPhysicsMap().Remove(this);
     Layout();
+    MeasureSwing();
     OpenAlpha = TargetAlpha = bStartOpen ? 1.f : 0.f;
     ApplySwing();
     EnemyTrigger->OnComponentBeginOverlap.AddDynamic(this, &AAHDoor::OnTriggerBegin);
+}
+
+void AAHDoor::MeasureSwing()
+{
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorMeasure), true, this);
+    FCollisionObjectQueryParams Walls;
+    Walls.AddObjectTypesToQuery(ECC_WorldStatic);
+    const float Was = SwingSign;
+    for (int32 Side = 0; Side < 2; ++Side)
+    {
+        SwingSign = Side == 0 ? 1.f : -1.f;
+        for (int32 k = 0; k < 2; ++k)
+        {
+            const bool bRight = k == 1;
+            const UStaticMeshComponent* Leaf = bRight ? LeafRight : LeafLeft;
+            float& Best = Opens[k][Side];
+            Best = 170.f;
+            // from flat back towards square: the first one with nothing in the way, all the way there
+            float Free = OpenAngle;
+            for (float A = 104.f; A <= 170.f; A += 6.f)
+            {
+                const FTransform Hinge(FRotator(0.f, A * SwingSign * (bRight ? -1.f : 1.f), 0.f), HingeAt(bRight, 1.f));
+                const FTransform T = Leaf->GetRelativeTransform() * Hinge * GetActorTransform();
+                const FVector Half = (Leaf->GetRelativeScale3D().GetAbs() * 50.f - FVector(0.5f, 5.f, 9.f)).ComponentMax(FVector(1.f));
+                if (GetWorld()->OverlapAnyTestByObjectType(T.GetLocation() + FVector(0.f, 0.f, 4.f), T.GetRotation(), Walls, FCollisionShape::MakeBox(Half), Params)) break;
+                Free = A;
+            }
+            Best = Free > 145.f ? Free - 3.f : OpenAngle;       // halfway is no use to anybody
+        }
+    }
+    SwingSign = Was;
+}
+
+FVector AAHDoor::HingeAt(bool bRight, float Alpha) const
+{
+    const float Side = bRight ? Width * 0.5f : -Width * 0.5f;
+    const bool bFolds = Opens[bRight ? 1 : 0][SwingSign >= 0.f ? 0 : 1] > 145.f;
+    return FVector(bFolds ? -SwingSign * 9.f * FMath::SmoothStep(0.25f, 0.85f, Alpha) : 0.f, Side, 0.f);
 }
 
 void AAHDoor::Layout()
@@ -273,9 +312,17 @@ void AAHDoor::ApplySwing()
     }
     // held by an arm, there's a hand's breadth of give in it
     const float Give = Jam.IsValid() ? 3.4f * JamKick * PushSide : 0.f;
-    const float Angle = OpenAngle * OpenAlpha * SwingSign + RattleDeg + Give;
-    HingeLeft->SetRelativeRotation(FRotator(0.f, Angle, 0.f));
-    HingeRight->SetRelativeRotation(FRotator(0.f, -Angle, 0.f));
+    HingeLeft->SetRelativeLocationAndRotation(HingeAt(false, OpenAlpha), FRotator(0.f, LeafAngle(false, OpenAlpha) * SwingSign + RattleDeg + Give, 0.f));
+    HingeRight->SetRelativeLocationAndRotation(HingeAt(true, OpenAlpha), FRotator(0.f, -(LeafAngle(true, OpenAlpha) * SwingSign + RattleDeg + Give), 0.f));
+
+    // Standing open square to the wall it'd catch everyone who comes through at a slant: they brush past it
+    const bool bWant = OpenAlpha > 0.4f;
+    if (bWant != bLetsBy)
+    {
+        bLetsBy = bWant;
+        LeafLeft->SetCollisionResponseToChannel(ECC_Pawn, bWant && LeafAngle(false, 1.f) < 145.f ? ECR_Ignore : ECR_Block);
+        LeafRight->SetCollisionResponseToChannel(ECC_Pawn, bWant && LeafAngle(true, 1.f) < 145.f ? ECR_Ignore : ECR_Block);
+    }
 }
 
 void AAHDoor::Tick(float DeltaTime)
@@ -297,7 +344,6 @@ void AAHDoor::Tick(float DeltaTime)
         {
             return false;
         }
-        const float NextAngle = OpenAngle * CandidateAlpha * SwingSign;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorSwingCheck), false, this);
         FCollisionObjectQueryParams PawnObjects;
         PawnObjects.AddObjectTypesToQuery(ECC_Pawn);
@@ -308,15 +354,15 @@ void AAHDoor::Tick(float DeltaTime)
                 return false;
             }
             const FTransform ActorT = GetActorTransform();
-            const FTransform HingeLocal(FRotator(0.f, YawDeg, 0.f), Hinge->GetRelativeLocation());
+            const FTransform HingeLocal(FRotator(0.f, YawDeg, 0.f), HingeAt(Hinge == HingeRight, CandidateAlpha));
             const FTransform LeafWorld = Leaf->GetRelativeTransform() * HingeLocal * ActorT;
             const FVector HalfExtent = (LeafWorld.GetScale3D().GetAbs() * 50.f - FVector(1.5f, 4.f, 6.f)).ComponentMax(FVector(1.f));
             return World->OverlapAnyTestByObjectType(
                 LeafWorld.GetLocation(), LeafWorld.GetRotation(), PawnObjects,
                 FCollisionShape::MakeBox(HalfExtent), Params);
         };
-        return TestLeaf(HingeLeft, LeafLeft, NextAngle)
-            || (bDoubleDoor && TestLeaf(HingeRight, LeafRight, -NextAngle));
+        return TestLeaf(HingeLeft, LeafLeft, LeafAngle(false, CandidateAlpha) * SwingSign)
+            || (bDoubleDoor && TestLeaf(HingeRight, LeafRight, -LeafAngle(true, CandidateAlpha) * SwingSign));
     };
 
     // Spring-damper hinge dynamics: heavy steel inertia + stop rebound on slams.

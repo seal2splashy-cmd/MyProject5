@@ -12,6 +12,7 @@
 #include "AGun.h"
 #include "AHArmForm.h"
 #include "AHChoir.h"
+#include "AHDoor.h"
 #include "AHLeftover.h"
 #include "AHPickup.h"
 #include "AHStampComponent.h"
@@ -951,17 +952,25 @@ bool AMyFPSPawn::TryStepUp(const FVector& Remaining)
         return false;
     };
 
-    // Up (as far as the ceiling allows), across, then back down onto the step
-    AddActorWorldOffset(FVector(0.f, 0.f, MaxStepHeight), true);
-    const float Raised = static_cast<float>(GetActorLocation().Z - Start.Z);
-    if (Raised < 2.f)
+    // Up (as far as the ceiling allows), across, then back down onto the step. If that puts your head in the
+    // lintel of a doorway, a smaller lift will do for the bar across its floor.
+    float Raised = 0.f;
+    bool bAcross = false;
+    for (const float Lift : { MaxStepHeight, MaxStepHeight * 0.5f, 12.f })
     {
-        return Undo();
+        AddActorWorldOffset(FVector(0.f, 0.f, Lift), true);
+        Raised = static_cast<float>(GetActorLocation().Z - Start.Z);
+        if (Raised >= 2.f)
+        {
+            AddActorWorldOffset(FVector(Remaining.X, Remaining.Y, 0.f), true);
+            bAcross = FVector::Dist2D(GetActorLocation(), Start) >= Remaining.Size2D() * 0.2f;
+        }
+        if (bAcross) break;
+        Undo();
     }
-    AddActorWorldOffset(FVector(Remaining.X, Remaining.Y, 0.f), true);
-    if (FVector::Dist2D(GetActorLocation(), Start) < Remaining.Size2D() * 0.2f)
+    if (!bAcross)
     {
-        return Undo();      // still blocked: it's a wall, not a step
+        return false;       // still blocked: it's a wall, not a step
     }
     FHitResult Down;
     AddActorWorldOffset(FVector(0.f, 0.f, -(Raised + 2.f)), true, &Down);
@@ -1048,6 +1057,10 @@ bool AMyFPSPawn::TryClamber(const FVector& Way, float MaxHigh)
         return false;
     }
     const float High = static_cast<float>(Top.ImpactPoint.Z) - Feet;
+    if (High > MaxHigh)
+    {
+        return false;
+    }
 
     // Room to stand on it, or is it a fence?
     FHitResult Far;
@@ -1881,6 +1894,11 @@ void AMyFPSPawn::MoveBody(float DeltaTime)
                     {
                         bPushing = true;
                         ClamberPush += DeltaTime;
+                        AAHDoor* Door = Cast<AAHDoor>(Hit.GetActor());
+                        if (Door && ClamberPush > 0.1f && !Door->IsLocked() && !Door->IsJammed() && !Door->IsOpen())
+                        {
+                            Door->OpenAwayFrom(GetActorLocation(), bIsRunning, this);      // shoulder it
+                        }
                         if (ClamberPush > 0.16f && TryClamber(Ahead, AutoClimbHeight))
                         {
                             return;

@@ -144,6 +144,14 @@ private:
     UStaticMeshComponent* BoltBar;
 
     void Layout();
+    /** How far each leaf can go before it hits something: flat against the wall, if there's room. */
+    void MeasureSwing();
+    /** Left or right leaf's angle (without its sign) when it's that far open, the way it's swinging. */
+    float LeafAngle(bool bRight, float Alpha) const { return Opens[bRight ? 1 : 0][SwingSign >= 0.f ? 0 : 1] * Alpha; }
+    /** Folded right back, the hinge has to stand off the wall a little. */
+    FVector HingeAt(bool bRight, float Alpha) const;
+    float Opens[2][2] = { { 100.f, 100.f }, { 100.f, 100.f } };
+    bool bLetsBy = false;
     void ApplySwing();
     void DoorSound(const TCHAR* Prefix, int32 Variants, float Volume, float NoiseRange, AActor* NoiseMaker);
 

@@ -31,6 +31,7 @@ private:
         TWeakObjectPtr<AActor> Thing;
         int32 Kind = 0;                                                     // 0 a door, 1 a route, 2 a thing in the way
     };
+    void Begin();
     void Collect();
     bool OnFloor(const FVector& Near, FVector& Out, float Reach = 60.f) const;
     void Start();
@@ -43,7 +44,8 @@ private:
     int32 Now = -1, Leg = 0, Bad = 0, Done = 0;
     float Age = 0.f, Stuck = 0.f, Highest = 0.f, StartZ = 0.f;
     FVector Last = FVector::ZeroVector;
-    bool bClimbed = false;
+    bool bClimbed = false, bBegun = false;
+    float Waited = 0.f;
     UPROPERTY()
     AMyFPSPawn* You = nullptr;
 };

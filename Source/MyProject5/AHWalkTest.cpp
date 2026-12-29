@@ -48,8 +48,12 @@ void AAHWalkTest::BeginPlay()
         return;
     }
     for (TActorIterator<AEnemy> It(GetWorld()); It; ++It) It->Destroy();
+}
+
+void AAHWalkTest::Begin()
+{
     Collect();
-    UE_LOG(LogTemp, Display, TEXT("[walk] %d things to try"), Tries.Num());
+    UE_LOG(LogTemp, Display, TEXT("[walk] %d things to try (the nav mesh took %.0f s)"), Tries.Num(), Waited);
     Now = -1;
     Finish(nullptr, false);
 }
@@ -224,6 +228,17 @@ void AAHWalkTest::Finish(const TCHAR* How, bool bBad)
 void AAHWalkTest::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (!bBegun)
+    {
+        UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+        Waited += DeltaTime;
+        if (You && Waited > 1.f && (!Nav || !Nav->IsNavigationBuildInProgress() || Waited > 400.f))
+        {
+            bBegun = true;
+            Begin();
+        }
+        return;
+    }
     if (!You || !Tries.IsValidIndex(Now) || !Route.IsValidIndex(Leg))
     {
         return;
@@ -238,7 +253,7 @@ void AAHWalkTest::Tick(float DeltaTime)
         return;
     }
     const FVector Aim = Route[Leg];
-    if (FVector::Dist2D(At, Aim) < (Leg == Route.Num() - 1 ? 45.f : 22.f))
+    if (FVector::Dist2D(At, Aim) < (Leg == Route.Num() - 1 ? 45.f : 12.f))
     {
         if (++Leg >= Route.Num())
         {
@@ -265,6 +280,10 @@ void AAHWalkTest::Tick(float DeltaTime)
     }
     Stuck = FVector::Dist2D(At, Last) > 14. || You->IsClambering() ? 0.f : Stuck + DeltaTime;
     if (Stuck == 0.f) Last = At;
+    if (Tries[Now].Kind == 2 && Stuck > 0.5f && Stuck - DeltaTime <= 0.5f)
+    {
+        You->PressJump();
+    }
     if (Stuck > 1.6f || Age > 90.f)
     {
         Move(0.f);
