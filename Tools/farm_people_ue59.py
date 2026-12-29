@@ -12,12 +12,14 @@ HERE = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())
 _text = open(os.path.join(HERE, "quarters_people_ue59.py"), encoding="utf-8").read().rstrip()
 assert _text.endswith("main()")
 Q = {"__name__": "quarters_people", "__file__": os.path.join(HERE, "quarters_people_ue59.py")}
-exec(compile(_text[:-len("main()")].replace("T_Res_Third_Hand_", "T_Bloom_"), "quarters_people_ue59.py", "exec"), Q)
+exec(compile(_text[:-len("main()")].replace("T_Res_Third_Hand_", "T_Bloom_").replace('parameter_name="Wet", default_value=0.))', 'parameter_name="Wet", default_value=0.), Tone=e("ScalarParameter", parameter_name="Tone", default_value=1.))').replace("float g = dot(BC,", "BC *= Tone; float g = dot(BC,"), "quarters_people_ue59.py", "exec"), Q)
 DST = Q["DST"] = "/Game/AnomalyHunter/Characters/Farm"
 SRC = Q["SRC"] = os.path.join(Q["tf"].DEV, "farm")
 Q["WHO"] = {n: n for n in ("Starved", "Bloom", "Redcap", "Flock", "Orchard")}
 # how dirty, how drained of colour, how wet
 Q["STATE"] = {"Starved": (.45, .06, .10), "Bloom": (.35, 0., .12), "Redcap": (.30, 0., .15), "Flock": (.10, 0., .45), "Orchard": (.12, 0., .12)}
+# the pale ones burn out in a torch beam
+TONE = {"Orchard": .60, "Flock": .85, "Starved": .85}
 eal, tf, tools = Q["eal"], Q["tf"], Q["tools"]
 
 
@@ -61,6 +63,9 @@ def main():
     m = Q["master"]()
     for n in who:
         mi = Q["look"](n, m)
+        u.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mi, "Tone", TONE.get(n, 1.))
+        u.MaterialEditingLibrary.update_material_instance(mi)
+        eal.save_loaded_asset(mi)
         if not looks:
             (rigged if n in ("Flock", "Orchard") else Q["body"])("SKM_AH_F_" + n, mi)
     log("finished: " + ", ".join(who))

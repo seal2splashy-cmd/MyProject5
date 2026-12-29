@@ -49,7 +49,7 @@ void FAHLightSet::Set(float Level) const
     {
         if (UMaterialInstanceDynamic* Look = One.Look.Get())
         {
-            Look->SetScalarParameterValue(ParamGlow, One.Glow * FMath::Max(Level, 0.004f));
+            Look->SetScalarParameterValue(ParamGlow, One.Glow * (Level > 0.f ? FMath::Max(Level, 0.004f) : 0.0003f));
         }
     }
 }

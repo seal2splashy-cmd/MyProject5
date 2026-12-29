@@ -260,7 +260,7 @@ void AAHBreaker::OnConstruction(const FTransform& Transform)
     Super::OnConstruction(Transform);
     if (UStaticMesh* Mesh = FarmAsset<UStaticMesh>(TEXT("Meshes/"), TEXT("SM_AH_F_Breaker"))) Box->SetStaticMesh(Mesh);
     if (UStaticMesh* Mesh = FarmAsset<UStaticMesh>(TEXT("Meshes/"), TEXT("SM_AH_F_BreakerLever"))) Lever->SetStaticMesh(Mesh);
-    Lever->SetRelativeRotation(FRotator(0.f, 0.f, 35.f));
+    Lever->SetRelativeRotation(FRotator(0.f, 0.f, -35.f));
     Lamp->SetLightColor(FLinearColor(0.62f, 0.22f, 1.f));
     Angle = 0.f;
 }
@@ -276,7 +276,7 @@ void AAHBreaker::Tick(float DeltaTime)
     }
     Angle = FMath::FInterpConstantTo(Angle, Want, DeltaTime, 4.5f);
     const float T = Angle * Angle * (3.f - 2.f * Angle);
-    Lever->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Lerp(35.f, 145.f, T)));
+    Lever->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Lerp(-35.f, -145.f, T)));
     Lamp->SetLightColor(Want > 0.5f ? FLinearColor(1.f, 0.05f, 0.03f) : FLinearColor(0.62f, 0.22f, 1.f));
 }
 

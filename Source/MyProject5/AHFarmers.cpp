@@ -967,6 +967,7 @@ void AAHOrchard::BeginPlay()
         break;
     }
     for (int32 i = 0; i < 20; ++i) HeartLeft[i] = HeartHealth;
+    Animate(0.01f);
 }
 
 void AAHOrchard::SetMood(EAHTreeMood New, float For)
