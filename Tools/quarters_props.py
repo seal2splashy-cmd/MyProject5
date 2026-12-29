@@ -34,7 +34,7 @@ def make(B):
             return ob
     def letters(p, s, c, h, mat="dark", up=(0, 0, 1), face=(0, 1, 0), depth=.0016):
         cu = bpy.data.curves.new("t", "FONT"); cu.body = s; cu.size = h * 1.38; cu.align_x = "CENTER"; cu.align_y = "CENTER"; cu.extrude = depth / 2; cu.resolution_u = 3; ob = bpy.data.objects.new("t", cu); bpy.context.collection.objects.link(ob)
-        bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); b = bmesh.new(); b.from_mesh(me); bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=1e-6); bpy.data.objects.remove(ob); bpy.data.curves.remove(cu); bpy.data.meshes.remove(me)
+        bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); [me.uv_layers.remove(q) for q in list(me.uv_layers)]; b = bmesh.new(); b.from_mesh(me); bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=1e-6); bpy.data.objects.remove(ob); bpy.data.curves.remove(cu); bpy.data.meshes.remove(me)
         f, u = Vector(face).normalized(), Vector(up); r = u.cross(f); p._take(b, mat, Matrix(((r.x, u.x, f.x, c[0]), (r.y, u.y, f.y, c[1]), (r.z, u.z, f.z, c[2]), (0, 0, 0, 1))), smooth=False)
     L = {}
     def prop(f): L[f.__name__] = f; return f
