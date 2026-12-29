@@ -89,7 +89,7 @@ def props():
     [a("Arcade_On" if y == 27.4 else "Arcade_Off", 71.93, y, 0, 90) for y in (22.0, 23.0, 24.0, 27.4, 29.5, 30.5, 31.5)]; w("Notice_4", "cinema", "s", 60., 1.8); a("h:chair_down", 69.7, 27.2, 0, 200)
     # staff room, chapel, offices
     w("h:television", "common", "w", 14., 1.9); [a("Armchair", x, y, 0, yaw) for x, y, yaw in ((57.6, 12.4, 70), (57.9, 14.2, 95), (57.4, 16., 120))]; a("h:low_table", 56.2, 14.2, 0, 84); [a("h:chair", *q) for q in ((63.4, 12.0, 0, 10), (65., 12.1, 0, -8), (64.2, 14.1, 0, 186))]; a("CanteenTable", 64.2, 13.1, 0, 0) if False else a("WorkTable", 64.2, 13.0, 0, 0); w("Lockers", "common", "s", 60.); w("Lockers", "common", "s", 61.25); w("Notice_7", "common", "n", 60., 1.6); [a("h:ceilinglight", x, 14, 3.195, 0, t) for x, t in ((58.6, "Day"), (67., "Bad_Common"))]
-    [a("Pew", x, y, 0, -90) for x in (75.2, 76.6, 78.0, 79.4, 80.8) for y in (11.9, 18.2) if not (x == 75.2 and y == 11.9)]; a("CarvedGuest", 84.9, 15., 0, 90); [a("Candles", *q) for q in ((83.9, 14.2, 0, 0), (83.9, 15.9, 0, 90), (84.9, 13.4, 0, 30), (84.8, 16.7, 0, 200), (83.3, 15.1, 0, 70), (75.4, 15., 0, 10))]; a("Register", 73.9, 14.3, 0, -90)
+    [a("Pew", x, y, 0, -90) for x in (75.2, 76.6, 78.0, 79.4, 80.8) for y in (11.9, 18.2) if not (x == 75.2 and y == 11.9)]; a("CarvedGuest", 84.9, 15., 0, 90); [a("Candles", *q) for q in ((83.9, 14.2, 0, 0), (83.9, 15.9, 0, 90), (84.9, 13.4, 0, 30), (84.8, 16.7, 0, 200), (83.3, 15.1, 0, 70), (75.4, 15., 0, 10))]; a("Register", 73.9, 14.3, 0, -90); [a("Candles", *q) for q in ((77.3, 8.6, 0, 50), (80.2, 8.7, 0, 160), (77.0, 21.3, 0, 20), (80.4, 21.4, 0, 250), (73.3, 14.5, 0, 110))]
     [a("Desk", *q) for q in ((77.4, 28.6, 0, 90), (80.6, 28.8, 0, -90))]; [w("FilingCabinet", "office", "e", 29.2 + .49 * k) for k in range(8)]; [w("FilingCabinet", "office", "w", 24. + .49 * k) for k in range(9)]; [a("h:chair", *q) for q in ((76.5, 28.5, 0, -80), (81.6, 28.9, 0, 100))]; a("h:ceilinglight", 79., 27., 2.995, 0, "Day"); w("Boxes", "office", "n", 81.5, 0, .4)
     a("TannoyConsole", 95.93, 28., 0, 90); a("h:chair", 94.3, 28.1, 0, -86); a("Desk", 87., 32.7, 0, 180); [w("FilingCabinet", "tannoy", "s", 85. + .5 * k) for k in range(5)]; a("h:ceilinglight", 90., 28., 2.995, 0, "Bad_Tannoy"); w("h:speaker", "tannoy", "n", 86., 2.4)
     # washrooms
@@ -120,7 +120,7 @@ def lights():
     o += [("spot", 71.4, 27., 3.5, 5200., (.80, .92, 1.), 22., "Day", dict(cone=13., aim=(54.1, 27., 2.15)))]          # the projector's running. There's no film in it
     o += [("rect", 55.4, 27., 2.4, 420., 6800, 14., "Day", dict(w=6., h=2.6, aim=(66., 27., 1.)))]
     o += [("rect", 71.35, 27.4, 1.32, 42., (.25, 1., .62), 5., "Always", dict(w=.5, h=.36, aim=(69., 27.4, 1.2)))]
-    o += [("point", x, y, .55, l, 1850, 7., "Always", dict(r=9., flicker=1)) for x, y, l in ((83.7, 14.3, 260.), (83.7, 15.9, 260.), (75.4, 15., 90.))]
+    o += [("point", x, y, .55, l, 1850, 7., "Always", dict(r=9., flicker=1)) for x, y, l in ((83.7, 14.3, 260.), (83.7, 15.9, 260.), (75.4, 15., 90.), (77.3, 8.75, 170.), (80.2, 8.85, 170.), (77.0, 21.15, 170.), (80.4, 21.25, 170.))]
     o += [("rect", 57.0 - .9, 14., 1.9, 26., (.45, .62, 1.), 6., "Always", dict(w=.5, h=.4, aim=(60., 14., 1.)))]
     o += [("spot", 10.60, 42.74, 1.17, 210., 2700, 4., "Always", dict(cone=62., aim=(10.66, 42.52, .76)))]                      # the lamp on the desk in arrivals: that's where your card is
     # when it's out: exits, and not many
