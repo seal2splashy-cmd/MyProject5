@@ -61,6 +61,15 @@ protected:
     float Fall = 0.f;
     void LookAt(const FVector& World);
 
+    UPROPERTY(VisibleAnywhere, Category = "Beast")
+    TObjectPtr<UPoseableMeshComponent> Hide;
+    /** What a shot or a blow lands on: chest, haunches, head. */
+    UPROPERTY(VisibleAnywhere, Category = "Beast")
+    TArray<TObjectPtr<USphereComponent>> Hits;
+    FAHChoirBody Body;
+    bool bReady = false, bDown = false;
+    float Clock = 0.f, Seed = 0.f;
+
     // ---- for things with some other number of legs (AHLast.h)
     int32 LegCount = 4;
     FString FrontBone = TEXT("front"), BackBone = TEXT("back");
