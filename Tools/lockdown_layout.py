@@ -31,6 +31,11 @@ def _in_the_way(n, x, y, z):
 SUN = lambda t: (23.5 - 21. * t, 29.5 + 9. * math.sin(math.pi * t), 7.92)              # where it is along its rail
 MAN = (25.63, 33.4, 90)                                                               # on the sky, across from the lift. x, y, yaw; where his feet are is his size's business
 MAN_Z = (1.62, 1.42, 1.05, .32)
+# along the main road: who's lit, who's dying (Bad_), who's dead. The dark between them's what makes them lamps
+ROAD_LAMPS = ((31.6, "Bad_Road1"), (37.6, "Always"), (45.4, None), (50.6, "Always"), (57.8, None), (64.6, "Bad_Road2"), (69.2, "Always"))
+TUBE = (.80, 1., .86)
+# what colour the bulbs are, room by room (kelvin, or a colour), and how strong next to the usual
+BULBS = dict(exchange=(3000, 1.15), control=(3900, .85), quarantine=(5600, 1.1), barracks=(2950, 1.25), numbers=(2800, 1.), armoury=(3600, 1.2), stores=(3100, 1.2), porch=(2700, .8), back_s=((.80, 1., .86), 1.1))
 PHONES = [(32.4, 1), (36.3, 1), (39.9, 0)]                                             # the three that ring: x along the island, on its south side? 
 
 def props():
@@ -52,7 +57,7 @@ def props():
     a("TapeDeck", 26.55, 31.4, 0, -90); a("PaintPots", 27.5, 24.4, 0, 30); a("a:Ladder", 27.88, 32.6, 0, 90); a("PaintPots", 26.6, 50.6, 0, 200); w("Sign_15", "backstage", "e", 26.0, 2.2); w("Sign_15", "backstage", "e", 47.6, 2.2); a("a:Case_Small", 26.6, 14.0, 0, 90); a("a:Case_Small", 26.7, 59.4, 0, 84); a("h:chair", 26.7, 33.2, 0, -80)
     [w("a:Bulkhead", "backstage", "e", y, 3.1, 0, 0, "Bad_Back" if k == 2 else "Always") for k, y in enumerate((16.0, 24.2, 32.4, 41.0, 50.4, 59.0))]; [w("Flat_B", "backstage", "w", y, 0, .02) for y in (17.2, 53.6)]
     # ---- the main road
-    a("RoadPaint", 28, 30); [a("ShutterFrame", x, 34., 0, 90) for n, x in P.SHUTTERS[1:4]]; a("ShutterBox", 28.062, 34., 0, -90); a("ShutterBox", 71.938, 34., 0, 90); [a("StripLamp", x, 34., 5.99, 0, t) for x, t in ((31.6, "Always"), (37.6, "Bad_Road1"), (45.4, "Always"), (50.6, "Bad_Road2"), (57.8, "Always"), (64.6, "Bad_Road3"), (69.2, "Always"))]
+    a("RoadPaint", 28, 30); [a("ShutterFrame", x, 34., 0, 90) for n, x in P.SHUTTERS[1:4]]; a("ShutterBox", 28.062, 34., 0, -90); a("ShutterBox", 71.938, 34., 0, 90); [a("StripLamp", x, 34., 5.99, 0, t) for x, t in ROAD_LAMPS]
     a("GuardBox", 30.4, 36.7, 0, 180); [a("Jersey", *q) for q in ((32.6, 31.6, 0, 84), (34.4, 35.4, 0, 96), (44.6, 32.2, 0, 90), (46.8, 35.6, 0, 80), (63.4, 32.0, 0, 92))]; a("SandNest", 69.4, 34.6, 0, 90); a("SandWall", 39.6, 32.2, 0, 90); a("Flood", 70.6, 31.2, 0, 74); a("Flood_Off", 40.6, 37.0, 0, 110); a("WireCoil", 34.0, 36.9, 0, 20); a("WireCoil", 34.9, 37.1, 0, -10); a("Ammo_Open", 70.6, 35.4, 0, 100); a("Ammo", 70.7, 34.4, 0, 86); a("h:chair", 30.4, 36.4, .06, 10)
     [w("Sign_%d" % k, "road", s, x, 2.62) for k, s, x in ((3, "n", 35.), (4, "n", 50.), (5, "n", 65.), (7, "s", 36.), (8, "s", 49.), (9, "s", 58.), (10, "s", 67.))]; w("Sign_0", "road", "w", 37.2, 2.4); w("Sign_2", "road", "w", 30.9, 2.4); w("Sign_12", "road", "e", 37.2, 2.4); [w("h:speaker", "road", s, x, 3.6) for s, x in (("n", 39.4), ("s", 53.0), ("n", 68.6))]; a("BodyBag", 47.6, 30.9, 0, 4); a("BodyBag", 45.2, 30.8, 0, -3); a("BodyBag_Open", 56.6, 37.1, 0, 176); a("h:trolley_empty", 43.4, 36.9, 0, 80); a("a:Case_Big", 60.2, 36.8, 0, 6); a("a:Case_Small", 58.8, 36.9, 0, -20); w("q:Boxes", "road", "s", 40.6, 0, .5); [w("Beacon", "road", s, x, 3.2, 0, 0, "Alarm") for s, x in (("n", 31.8), ("s", 47.0), ("n", 59.4), ("s", 70.0))]
     # ---- the exchange
@@ -103,9 +108,10 @@ def lights():
     o = []
     for n, x, y, z, yaw, tag, s in props():
         c, q = math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90))
-        if n == "h:ceilinglight" and tag: big = z > 3.7; o.append(("rect", x, y, z - .08, 5200. if big else 3400., 4300, 14. if big else 9., tag, dict(w=1.1, h=.5)))
+        if n == "h:ceilinglight" and tag:
+            big = z > 3.7; col, more = next((BULBS[r] for r, v in R_.items() if r in BULBS and v[0] < x < v[0] + v[2] and v[1] < y < v[1] + v[3]), (4300, 1.)); o.append(("rect", x, y, z - .08, (5200. if big else 3400.) * more, col, 14. if big else 9., tag, dict(w=1.1, h=.5)))
         elif n in ("Batten", "Batten_One"): o.append(("rect", x, y, z - .52, 9000. if n == "Batten" else 4200., 5200, 17., tag, dict(w=1.5, h=.2)))
-        elif n == "StripLamp": o.append(("rect", x, y, z - 1.56, 5200., 4600, 13., tag, dict(w=1.9, h=.24)))
+        elif n == "StripLamp" and tag: o.append(("rect", x, y, z - 1.56, 9000. if tag == "Always" else 5600., TUBE, 14., tag, dict(w=1.9, h=.24)))
         elif n == "a:BigLamp" and tag: o.append(("spot", x, y, z - 2.9, 26000., 3500, 22., tag, dict(cone=62., aim=(x + .01, y, 0.))))
         elif n == "a:Bulkhead": o.append(("point", x + .42 * c, y + .42 * q, z - .12, 260., 2900, 8., tag or "Always", dict(r=5.)))
         elif n == "Beacon": o.append(("point", x + .34 * c, y + .34 * q, z, 900., (1., .06, .03), 11., "Alarm", dict(r=5.)))

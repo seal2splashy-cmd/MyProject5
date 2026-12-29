@@ -312,10 +312,19 @@ def level():
             err("post process: " + k)
     put(s, "override_mega_lights", True) or put(s, "override_b_mega_lights", True)
     put(s, "mega_lights", True) or put(s, "b_mega_lights", True)
+    import camera_ue59
+    importlib.reload(camera_ue59)
+    camera_ue59.film(s, "archive")
+    camera_ue59.air(fog, "archive")
     ppv.set_editor_property("settings", s)
 
     nav = spawn(X.NavMeshBoundsVolume, world(49., 39., 2.5), "NavMeshBounds", group="Game")
     nav.set_actor_scale3d(X.Vector(51., 30., 3.2))                                      # the brush is 2 m: up to the first gantry
+    try:                                                                            # what time's done to it. The scans it's made of may not be here
+        import dressing_ue59
+        importlib.reload(dressing_ue59).dress("archive")
+    except Exception as e:
+        err("not dressed: %s" % e)
     les.save_current_level()
     import navmesh_ue59
     importlib.reload(navmesh_ue59).rebuild(say=log)

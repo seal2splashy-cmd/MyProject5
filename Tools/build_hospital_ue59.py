@@ -571,6 +571,10 @@ def level():
             err("post process: " + k)
     put(s, "override_mega_lights", True) or put(s, "override_b_mega_lights", True)
     put(s, "mega_lights", True) or put(s, "b_mega_lights", True)
+    import camera_ue59
+    importlib.reload(camera_ue59)
+    camera_ue59.film(s, "hospital")
+    camera_ue59.air(fog, "hospital")
     ppv.set_editor_property("settings", s)
 
     nav = spawn(X.NavMeshBoundsVolume, world(19.4, 7., 1.5), "NavMeshBounds", group="Game")

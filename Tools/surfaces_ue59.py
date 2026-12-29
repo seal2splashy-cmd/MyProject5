@@ -67,7 +67,7 @@ SURF = {
     "a_stone": of(CONCRETE, relief=1.6, size=1.1), "a_foam": of(CONCRETE, size=.4, tint=.4), "a_dead": of(CLOTH, relief=.4), "a_grass": LOOSE, "a_rag": of(CLOTH, size=.30, relief=1.4),
     # lockdown
     "l_slab": of(CONCRETE, set="X_Floor16", size=3.1, tint=1.1, relief=1.6, wet=.56, scratch=.5), "l_block": BLOCK, "l_olive": of(BLOCK, chips=.075, under=(.24, .235, .20)), "l_slatsteel": of(METAL, chips=.025, relief=.5), "l_lawn": LOOSE, "l_foam": of(LOOSE, relief=.2), "l_ply": of(TIMBER, relief=1.2), "l_pine": TIMBER, "l_night": CLOTH, "l_girder": of(METAL, chips=.10, set="X_Corroded27", size=1.3, tint=.7),
-    "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.4, chips=.30, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
+    "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.5, chips=.52, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
     "l_horn": METAL, "l_cone": of(CLOTH, tint=.6), "l_zip": of(HIDE, relief=.6), "l_check": CLOTH, "l_cake": of(CONCRETE, size=.3, tint=.7), "l_paint_sky": PLASTIC, "l_paint_grass": PLASTIC, "l_doorgreen": of(WOOD, chips=.05),
 }
 # no pattern of its own any more: what it's made of has the joints in it. The colour's the old one's, on the wall
@@ -133,7 +133,7 @@ float cloud = S0.r, runs = S1.b, med = S1.a, fine = S2.g, up = step(-3., L.z);
 float f = smoothstep(.15, .85, fine);
 runs = lerp(runs, med * .9 + .05, Flat);                          // nothing runs down a floor
 float run = smoothstep(.48, 1.02, runs) * smoothstep(.22, .90, cloud); run *= lerp(.75, 1.15, f);
-float dirt = run * 1.25 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
+float dirt = run * .55 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
 dirt += LowDirt * up * saturate((55. - L.z) / 55.) * (.35 + .65 * f) * smoothstep(.1, .6, med + .25);
 dirt += (1. - Op) * Grime * .95 * smoothstep(.08, .62, med * .65 + cloud * .35);                                              // it stays in the cracks
 float hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);

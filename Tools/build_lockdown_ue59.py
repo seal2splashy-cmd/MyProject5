@@ -145,7 +145,7 @@ def level():
         m = cache[p]
         if not m:
             continue
-        dark = p == "StripLamp" and tag and not tag.startswith("Bad_")
+        dark = p == "StripLamp" and not (tag or "").startswith("Bad_")
         a = spawn(X.StaticMeshActor, world(x, y, z), "%s_%03d" % (p.replace("h:", "H_").replace("q:", "Q_").replace("f:", "F_").replace("a:", "A_"), n), yaw=-yaw, tags=("Speaker",) if p == "h:speaker" else ("Road_Lamp",) if dark else (tag,) if tag else (), group=next((g for k, g in WHERE if p.startswith(k)), "Things"))
         c = a.static_mesh_component
         if p == "StripLamp" and abs(x - Y.LAMP_TRAP) < .2:
@@ -154,6 +154,10 @@ def level():
         c.set_static_mesh(m)
         if scale != 1.:
             a.set_actor_scale3d(X.Vector(scale, scale, scale))
+        if p == "StripLamp" and not tag:                                              # that one's gone
+            for i, s in enumerate(m.get_editor_property("static_materials")):
+                if str(s.get_editor_property("material_slot_name")).split(".")[0] == "l_tube":
+                    c.set_material(i, H["look"]("bulb"))
         if tag and p == "h:ceilinglight":
             for i, s in enumerate(m.get_editor_property("static_materials")):
                 if str(s.get_editor_property("material_slot_name")).split(".")[0] == "bulb":
@@ -203,7 +207,7 @@ def level():
         far = reach > 17
         put(c, "max_draw_distance", 8000. if far else 4200., True)
         put(c, "max_distance_fade_range", 800., True)
-        put(c, "volumetric_scattering_intensity", 1.6 if kind == "spot" and far else .8)
+        put(c, "volumetric_scattering_intensity", 3.2 if on_road or tag.startswith("Bad_Road") else 2.4 if kind == "spot" and far else 1.4)
 
     # ---- doors
     c, front = cls("AHDoor"), None
@@ -375,10 +379,19 @@ def level():
             err("post process: " + k)
     put(s, "override_mega_lights", True) or put(s, "override_b_mega_lights", True)
     put(s, "mega_lights", True) or put(s, "b_mega_lights", True)
+    import camera_ue59
+    importlib.reload(camera_ue59)
+    camera_ue59.film(s, "lockdown")
+    camera_ue59.air(fog, "lockdown")
     ppv.set_editor_property("settings", s)
 
     nav = spawn(X.NavMeshBoundsVolume, world(50., 34., 2.), "NavMeshBounds", group="Game")
     nav.set_actor_scale3d(X.Vector(52., 29., 2.6))                                      # the brush is 2 m: floor only
+    try:                                                                            # what time's done to it. The scans it's made of may not be here
+        import dressing_ue59
+        importlib.reload(dressing_ue59).dress("lockdown")
+    except Exception as e:
+        err("not dressed: %s" % e)
     les.save_current_level()
     import navmesh_ue59
     importlib.reload(navmesh_ue59).rebuild(say=log)
