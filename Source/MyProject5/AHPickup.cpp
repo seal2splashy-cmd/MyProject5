@@ -284,9 +284,9 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
         if (User && User->HasGun()) return User->CanTakeMagazine() ? TEXT("Another one. Take the magazine") : ToolOf(Type).Again;
         return ToolOf(Type).Take;
     default:
-        return User && User->HasWeapon(KindOf(Type)) ? ToolOf(Type).Again : ToolOf(Type).Take;
+        break;
     }
-    return FString();
+    return User && User->HasWeapon(KindOf(Type)) ? ToolOf(Type).Again : ToolOf(Type).Take;
 }
 
 void AAHPickup::Interact(AMyFPSPawn* User)

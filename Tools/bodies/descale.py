@@ -9,7 +9,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 D=os.path.join(sys.argv[1],''); NN=2048
 # whose, how much of what isn't skin gets it too, how much of the skin stays as it was, how big the scales are (3 unless it says)
-WHO=dict(Announcer=('lockdown',1.,.02,5),Zero=('lockdown',1.,.02,5),Warden=('lockdown',.75,.06),VisitorM=('lockdown',.75,.10),VisitorW=('lockdown',.75,.14),LookerM=('lockdown',1.,.08),LookerW=('lockdown',1.,.10),LookerE=('lockdown',1.,.08),Hush=('archive',1.,.18),Rawhead=('archive',1.,.10),Caller=('archive',1.,.10),Borrowed=('archive',.75,.10))
+WHO=dict(Announcer=('lockdown',1.,.02,5),Zero=('lockdown',1.,.02,5),Warden=('lockdown',.75,.06),VisitorM=('lockdown',.75,.10),VisitorW=('lockdown',.75,.14),LookerM=('lockdown',1.,.08),LookerW=('lockdown',1.,.10),LookerE=('lockdown',1.,.08),Hush=('archive',1.,.18),Rawhead=('archive',1.,.10),Caller=('archive',1.,.10),Borrowed=('archive',.75,.10),Shuck=('archive',1.,.0,5))
 EYES=dict(VisitorM=(.36,.10),VisitorW=(.36,.10),Borrowed=(.44,.12),LookerM=(.42,.09),LookerW=(.46,.08),Rawhead=(.15,.07))                    # how white, and how little colour. Nobody else has got any
 KEEP=dict(Announcer=(0.,-.02,.180,.070))                                      # his mouth: from the head bone (m), and how big
 def raster(f):
