@@ -224,7 +224,7 @@ bool AAHArchive::Ago(float Seconds, FStep& Out) const
     return false;
 }
 
-void AAHArchive::Read(EAHPaperKind Which, TArray<FString>& Lines) const
+void AAHArchive::Read(EAHNoteKind Which, TArray<FString>& Lines) const
 {
     Lines.Reset();
     const int32 i = static_cast<int32>(Which);
@@ -237,17 +237,17 @@ void AAHArchive::Read(EAHPaperKind Which, TArray<FString>& Lines) const
     }
     switch (Which)
     {
-    case EAHPaperKind::Hush:
+    case EAHNoteKind::Hush:
         Lines.Add(TEXT("\"VAULT 40. THE HUSH. Nothing near it can be heard, not by anybody.\""));
         Lines.Add(TEXT("\"It has never hurt a soul. That isn't why it's locked up. It's locked up because of what we could do with it.\""));
         Lines.Add(Signed);
         break;
-    case EAHPaperKind::Ledger:
+    case EAHNoteKind::Ledger:
         Lines.Add(TEXT("\"9, 31, 17 and 5 are open. I don't know who opened them. Three have to be home before the lift will answer.\""));
         Lines.Add(TEXT("\"Somebody's been changing my cards. If I didn't sign it, I didn't write it.\""));
         Lines.Add(TEXT("\"There were three guards on tonight. I've counted four. Weigh them. M. Harker\""));
         break;
-    case EAHPaperKind::Index:
+    case EAHNoteKind::Index:
         Lines.Add(TEXT("A drawer's been pulled right out, and one card turned round. This one's signed"));
         for (int32 k = 0; k < 2; ++k) Lines.Add(CardTrue[static_cast<int32>(Liar) & 3][k]);
         break;
@@ -712,7 +712,7 @@ void AAHLure::Tick(float DeltaTime)
 
 // ------------------------------------------------------------------ paper
 
-AAHPaper::AAHPaper()
+AAHNote::AAHNote()
 {
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
@@ -726,19 +726,19 @@ AAHPaper::AAHPaper()
     Reach->SetCanEverAffectNavigation(false);
 }
 
-FString AAHPaper::GetPrompt(const AMyFPSPawn* User) const
+FString AAHNote::GetPrompt(const AMyFPSPawn* User) const
 {
     if (IsActorTickEnabled()) return TEXT("Go on");
     switch (Which)
     {
-    case EAHPaperKind::Ledger: return TEXT("Read what she wrote");
-    case EAHPaperKind::Index: return TEXT("Look in the drawer");
-    case EAHPaperKind::Yours: return TEXT("Read your file");
+    case EAHNoteKind::Ledger: return TEXT("Read what she wrote");
+    case EAHNoteKind::Index: return TEXT("Look in the drawer");
+    case EAHNoteKind::Yours: return TEXT("Read your file");
     default: return TEXT("Read the card");
     }
 }
 
-void AAHPaper::Interact(AMyFPSPawn* User)
+void AAHNote::Interact(AMyFPSPawn* User)
 {
     if (!User) return;
     if (!IsActorTickEnabled())
@@ -754,7 +754,7 @@ void AAHPaper::Interact(AMyFPSPawn* User)
     NextLine = 0.f;
 }
 
-void AAHPaper::Tick(float DeltaTime)
+void AAHNote::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
     AMyFPSPawn* User = Reader.Get();

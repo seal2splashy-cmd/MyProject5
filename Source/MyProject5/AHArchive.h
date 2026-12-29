@@ -6,7 +6,7 @@
 //   AAHVault       one of the four doors. It takes five seconds to shut, it can be heard all over the floor, and anybody in the way gets a shoulder in it
 //   AAHVaultLever  shuts it. There's one by the door and one in the passage behind: go in the front, out of the back, and pull it
 //   AAHLure        what they like: a lantern, a bucket, a bell. One at a time, in your left hand. F puts it down, V throws it
-//   AAHPaper       cards on the doors, and what the old registrar wrote. Hers are signed
+//   AAHNote       cards on the doors, and what the old registrar wrote. Hers are signed
 //   AAHScale       how many people you weigh
 // Who lives here: AHKept.h. Built by Tools/build_archive_ue59.py from Tools/archive_layout.py.
 
@@ -42,7 +42,7 @@ enum class EAHLureKind : uint8
 };
 
 UENUM(BlueprintType)
-enum class EAHPaperKind : uint8
+enum class EAHNoteKind : uint8
 {
     Shuck,          // the cards on the doors, in the order of EAHOwner
     Rawhead,
@@ -77,7 +77,7 @@ public:
 
     AAHVault* VaultOf(EAHOwner Who) const;
     /** What a paper says, a line at a time. */
-    void Read(EAHPaperKind Which, TArray<FString>& Lines) const;
+    void Read(EAHNoteKind Which, TArray<FString>& Lines) const;
     EAHOwner GetLiar() const { return Liar; }
 
     struct FStep { float When = 0.f; FVector Feet = FVector::ZeroVector; float Yaw = 0.f; };
@@ -237,18 +237,18 @@ private:
 };
 
 UCLASS()
-class MYPROJECT5_API AAHPaper : public AAHInteractable
+class MYPROJECT5_API AAHNote : public AAHInteractable
 {
     GENERATED_BODY()
 
 public:
-    AAHPaper();
+    AAHNote();
     virtual void Tick(float DeltaTime) override;
     virtual FString GetPrompt(const AMyFPSPawn* User) const override;
     virtual void Interact(AMyFPSPawn* User) override;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Paper")
-    EAHPaperKind Which = EAHPaperKind::Shuck;
+    EAHNoteKind Which = EAHNoteKind::Shuck;
     UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Paper")
     TObjectPtr<UBoxComponent> Reach;
 

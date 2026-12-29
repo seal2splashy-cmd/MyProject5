@@ -243,11 +243,11 @@ def level():
             a = spawn(c, world(x, y, z + HALF[t] + .004), "%s_%d" % (t.title(), k), yaw=40. * k, tags=("OnShelf",) if z > .5 else (), group="Game")
             a.set_editor_property("kind", getattr(X.AHLureKind, t))
             again(a, world(x, y, z + HALF[t] + .004))
-    c = cls("AHPaper")
+    c = cls("AHNote")
     if c:
         for t, x, y, z, yaw in Y.papers():
-            a = spawn(c, world(x, y, z), "Paper_" + t.title(), yaw=-yaw, group="Game")
-            a.set_editor_property("which", getattr(X.AHPaperKind, t))
+            a = spawn(c, world(x, y, z), "Note_" + t.title(), yaw=-yaw, group="Game")
+            a.set_editor_property("which", getattr(X.AHNoteKind, t))
             if z < 1.3:
                 a.set_actor_scale3d(X.Vector(1.4, 4., .5))
     c = cls("AHScale")
