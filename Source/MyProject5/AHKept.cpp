@@ -314,7 +314,21 @@ void AAHBeast::Animate(float Dt)
     ELook = FMath::FInterpTo(ELook, Look, Dt, 3.2f);
     EJaw = FMath::FInterpTo(EJaw, Jaw, Dt, 9.f);
     EBow = FMath::FInterpTo(EBow, Bow, Dt, 3.f);
-    ELow = FMath::FInterpTo(ELow, Low, Dt, 2.4f);
+    if (Tall > 0.f)
+    {
+        // what's over it, and over where it's about to be
+        float Room = Tall * Grown + 40.f;
+        const FVector Ahead = Vel.IsNearlyZero(20.) ? GetActorForwardVector() : Vel.GetSafeNormal();
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(BeastRoom), false, this);
+        for (int32 i = -1; i < 4; ++i)
+        {
+            FHitResult Hit;
+            const FVector At = FVector(Me.X, Me.Y, FloorZ + 120.f) + Ahead * (45. * i);
+            if (GetWorld()->LineTraceSingleByObjectType(Hit, At, FVector(At.X, At.Y, FloorZ + Tall * Grown + 30.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params) && !Hit.bStartPenetrating) Room = FMath::Min(Room, static_cast<float>(Hit.ImpactPoint.Z) - FloorZ);
+        }
+        Stoop = FMath::FInterpTo(Stoop, FMath::Clamp((Tall + 18.f - Room / Grown) / (Tall + 18.f - Tightest), 0.f, 1.f), Dt, 5.f);
+    }
+    ELow = FMath::FInterpTo(ELow, Low + Knees * Stoop, Dt, 4.f);
     ETail = FMath::FInterpTo(ETail, TailUp, Dt, 2.5f);
 
     // the mesh looks along +Y

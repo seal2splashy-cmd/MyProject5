@@ -60,6 +60,10 @@ protected:
     /** 0..1 over on its side. */
     float Fall = 0.f;
     void LookAt(const FVector& World);
+    /** Cm, for anything that has to bend to get through a door: its height (0: it doesn't), the lowest it can go, and how much of that's its knees. */
+    float Tall = 0.f, Tightest = 200.f, Knees = 0.f;
+    /** 0..1, how far down it is. */
+    float Stoop = 0.f;
 
     UPROPERTY(VisibleAnywhere, Category = "Beast")
     TObjectPtr<UPoseableMeshComponent> Hide;

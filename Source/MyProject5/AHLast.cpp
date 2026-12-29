@@ -295,7 +295,7 @@ void AAHOmen::Doom()
     const float Floor = FloorAt(Feet - FVector(0.f, 0.f, 60.f));
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(OmenDoom), false, this);
-    const float Z = GetWorld()->LineTraceSingleByObjectType(Hit, Above - FVector(0.f, 0.f, 40.f), Above - FVector(0.f, 0.f, 1600.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params) ? static_cast<float>(Hit.ImpactPoint.Z) : Floor;
+    const float Z = GetWorld()->LineTraceSingleByObjectType(Hit, Above - FVector(0.f, 0.f, 40.f), Above - FVector(0.f, 0.f, 1600.f), FCollisionObjectQueryParams(ECC_WorldStatic), Params) && !Hit.bStartPenetrating ? static_cast<float>(Hit.ImpactPoint.Z) : Floor;
     const FVector At(Above.X, Above.Y, Z);
     DoomAt = 1.e9f;
     // the roof, or some of it
@@ -356,7 +356,7 @@ void AAHOmen::Think(float Dt)
             if (Player && !bTold && FVector::Dist2D(Player->GetActorLocation(), Feet) < 900.)
             {
                 bTold = true;
-                Player->Suggest(TEXT("It's picked somewhere. Don't be under it. Or see that somebody else is"), 6.f);
+                Player->Suggest(TEXT("It's picked somewhere. Don't be there. Or see that somebody else is"), 6.f);
             }
         }
         return;
@@ -372,7 +372,7 @@ void AAHOmen::Think(float Dt)
     {
         // it's coming down a bit at a time, to begin with
         NextFall = Clock + FMath::Lerp(0.12f, 0.9f, FMath::Clamp(Left / 11.f, 0.f, 1.f));
-        const FVector At = Feet + FVector(FMath::FRandRange(-190.f, 190.f), FMath::FRandRange(-190.f, 190.f), -30.f);
+        const FVector At = Feet + FVector(FMath::FRandRange(-190.f, 190.f), FMath::FRandRange(-190.f, 190.f), Feet.Z - FloorAt(Feet + FVector(0.f, 0.f, 30.f)) > 200.f ? -30.f : 480.f);
         if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Puff(At, FVector(0.f, 0.f, -260.f), 3.f, 46.f, 1.5f, 0.4f, FLinearColor(0.42f, 0.38f, 0.32f));
         if (FMath::FRand() < 0.5f) LastPlay(this, TEXT("SW_L_Creak"), 1, At, 1.f, FMath::FRandRange(0.6f, 1.1f), 4200.f);
         if (!bWarned && Player && FVector::Dist2D(Player->GetActorLocation(), Feet) < 460.)
@@ -444,7 +444,10 @@ AAHAnnouncer::AAHAnnouncer()
     LegCount = 2;
     FrontBone = TEXT("chest");
     BackBone = TEXT("body");
-    GetCapsuleComponent()->InitCapsuleSize(42.f, 100.f);
+    GetCapsuleComponent()->InitCapsuleSize(32.f, 98.f);
+    Tall = 340.f;
+    Tightest = 205.f;
+    Knees = 62.f;
     FeetUp = 1;
     StepScale = 1.5f;
     StepHigh = 0.8f;
@@ -628,12 +631,12 @@ void AAHAnnouncer::Pose(float Dt, const FTransform& W, float V)
     const float Breath = FMath::Sin(Clock * 1.8f + Seed), Walks = FMath::Min(1.f, V / 200.f), Stride = FMath::Sin(Clock * 4.f) * Walks;
     const float In = Winding >= 0.f ? LastEase(FMath::Min(1.f, Winding / 1.2f)) * (Winding < 1.25f ? 1.f : FMath::Max(0.f, 1.f - (Winding - 1.25f) * 5.f)) : 0.f, Out = Winding > 1.25f ? FMath::Max(0.f, 1.f - (Winding - 1.25f) / 0.9f) : 0.f;
     const float Hit = Swing >= 0.f ? (Swing < 0.45f ? -LastEase(Swing / 0.45f) : FMath::Lerp(-1.f, 1.f, LastEase((Swing - 0.45f) / 0.16f)) * (1.f - LastEase((Swing - 0.7f) / 0.3f))) : 0.f;
-    Body.Turn(Body.I(TEXT("body")), Made(8.f * Walks + 26.f * FMath::Max(0.f, Hit), 0.f, 22.f * Hit));
+    Body.Turn(Body.I(TEXT("body")), Made(8.f * Walks * (1.f - Stoop) + 26.f * FMath::Max(0.f, Hit) * (1.f - Stoop) + 82.f * Stoop, 0.f, 22.f * Hit));
     Body.Turn(Front, Made(6.f * Walks - 16.f * In + 24.f * Out, 0.f, 16.f * Hit));
     Body.Scale(Front, 1.f + 0.02f * Breath + 0.10f * In);
     // his head goes round further than it ought to
-    Body.Turn(Neck, Made(-12.f - 26.f * In + 30.f * Out, 0.f, -0.7f * ELook) * Made(4.f * LastDrift(Clock * 0.8f, Seed), 6.f * LastDrift(Clock * 0.6f, Seed + 4.f), 0.f));
-    Body.Turn(Head, Made(18.f - 20.f * In + 14.f * Out, 14.f * Neckward, -0.7f * ELook));
+    Body.Turn(Neck, Made(-12.f - 26.f * In + 30.f * Out - 30.f * Stoop, 0.f, -0.7f * ELook) * Made(4.f * LastDrift(Clock * 0.8f, Seed), 6.f * LastDrift(Clock * 0.6f, Seed + 4.f), 0.f));
+    Body.Turn(Head, Made(18.f - 20.f * In + 14.f * Out - 44.f * Stoop, 14.f * Neckward, -0.7f * ELook));
     Body.Turn(Body.I(TEXT("throat")), Made(3.f * FMath::Sin(Clock * 31.f) * (Out + 0.3f * Neckward), 0.f, 0.f));
     Body.Turn(Body.I(TEXT("tie")), Made(-5.f * Walks + 4.f * LastDrift(Clock * 1.4f, 2.f), 0.f, 0.f));
     for (int32 s = 0; s < 2; ++s)
@@ -641,7 +644,7 @@ void AAHAnnouncer::Pose(float Dt, const FTransform& W, float V)
         const float G = s ? -1.f : 1.f;
         const TCHAR* const L = s ? TEXT("r") : TEXT("l");
         const float Mine = s ? Hit : 0.35f * Hit;
-        Body.Turn(Body.I(FString::Printf(TEXT("arm_%s_1"), L)), Made(-12.f - 58.f * FMath::Max(0.f, Mine) + 40.f * FMath::Min(0.f, Mine) + G * 16.f * Stride - 14.f * Out, G * (68.f - 40.f * FMath::Abs(Mine) - 34.f * In), 0.f));
+        Body.Turn(Body.I(FString::Printf(TEXT("arm_%s_1"), L)), Made(-12.f - 62.f * Stoop - 58.f * FMath::Max(0.f, Mine) + 40.f * FMath::Min(0.f, Mine) + G * 16.f * Stride - 14.f * Out, G * (68.f - 40.f * FMath::Abs(Mine) - 34.f * In), 0.f));
         Body.Turn(Body.I(FString::Printf(TEXT("arm_%s_2"), L)), Made(-24.f - 20.f * FMath::Abs(Mine), 0.f, 0.f));
         Body.Turn(Body.I(FString::Printf(TEXT("wire_%s"), L)), Made(5.f * LastDrift(Clock * 1.9f, Seed + s * 2.f), G * 12.f * (In + 0.4f * LastDrift(Clock, Seed + s)), 0.f));
     }
@@ -685,7 +688,10 @@ AAHZero::AAHZero()
     LegCount = 2;
     FrontBone = TEXT("chest");
     BackBone = TEXT("body");
-    GetCapsuleComponent()->InitCapsuleSize(52.f, 120.f);
+    GetCapsuleComponent()->InitCapsuleSize(40.f, 110.f);
+    Tall = 300.f;
+    Tightest = 230.f;
+    Knees = 26.f;
     FeetUp = 1;
     StepScale = 2.1f;
     StepHigh = 0.6f;
@@ -768,7 +774,8 @@ void AAHZero::Think(float Dt)
     }
     Chewing = FMath::Max(0.f, Chewing - Dt);
     const float Dist = Player ? static_cast<float>(FVector::Dist2D(Player->GetActorLocation(), Me)) : 1.e6f;
-    if (Player && Dist < 1500.f && LastClear(this, HeadAt(), Player, Player->GetPawnViewLocation()))
+    // four faces, and some of them are lower down. Glass isn't in the way of anything
+    if (Player && !Player->IsDead() && Dist < 1500.f && (Dist < 620.f || LastClear(this, HeadAt(), Player, Player->GetPawnViewLocation()) || LastClear(this, Me, Player, Player->GetPawnViewLocation())))
     {
         SeenAt = Clock;
         Last = Player->GetActorLocation();
@@ -796,12 +803,12 @@ void AAHZero::Pose(float Dt, const FTransform& W, float V)
 {
     Super::Pose(Dt, W, V);
     const float Breath = FMath::Sin(Clock * 1.1f + Seed), Walks = FMath::Min(1.f, V / 110.f), Rock = FMath::Sin(Clock * 2.6f) * Walks, Ill = Sick >= 0.f ? FMath::Min(1.f, Sick / 2.f) : 0.f, Fit = Ill * FMath::Sin(Clock * 34.f);
-    Body.Turn(Body.I(TEXT("body")), Made(5.f * Walks + 16.f * Ill, 5.f * Rock + 4.f * Fit, 0.f));
+    Body.Turn(Body.I(TEXT("body")), Made(5.f * Walks + 16.f * Ill + 56.f * Stoop, 5.f * Rock + 4.f * Fit, 0.f));
     Body.Turn(Front, Made(-3.f + 10.f * Reach, 4.f * Rock, 5.f * Fit));
     Body.Scale(Front, 1.f + 0.018f * Breath);
     Body.Scale(Body.I(TEXT("body")), 1.f + 0.012f * FMath::Sin(Clock * 1.1f + Seed + 1.f));
     // one of them's asleep
-    Body.Turn(Head, Made(-8.f * Reach + 4.f * Breath + 18.f * Fit, 0.f, -0.7f * ELook));
+    Body.Turn(Head, Made(-8.f * Reach + 4.f * Breath + 18.f * Fit - 40.f * Stoop, 0.f, -0.7f * ELook));
     Body.Turn(Body.I(TEXT("twin")), Made(6.f * LastDrift(Clock * 0.4f, Seed) + 24.f * Ill, 5.f * LastDrift(Clock * 0.33f, 9.f), 0.f));
     Body.Turn(JawBone, Made(10.f + 6.f * FMath::Sin(Clock * 3.1f) * (1.f - Ill) + 14.f * Ill, 0.f, 0.f));
     Body.Turn(Body.I(TEXT("robe")), Made(7.f * Walks + 2.f * Breath, 0.f, 0.f));

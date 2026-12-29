@@ -63,6 +63,11 @@
   /Game/Maps/AH_Archive. Built by Tools/archive_*.py + build_archive_ue59.py; Docs/ARCHIVE.md. `ah.Archive who|home|bring|up|found|lie`. AAHLift bNeedsRegister waits for it
 - AHKept - AAHBeast (four legs on FAHChoirBody) -> AAHShuck, AAHHush (Overheard: noises near it don't carry); AAHKept (AAHTenant that can't be killed) -> AAHRawhead, AAHCaller, AAHFetch (replays your path); AAHBorrowed.
   Rigs: Tools/archive_people, imported by Tools/archive_people_ue59.py (models not in the repo)
+- AHLockdown (UAHStory = game-instance count of arms torn off and people eaten, kept between levels; AAHLockdown = what the big door has and hasn't got, who can hear you, the four minutes; AAHBigDoor, AAHDial, AAHShutter,
+  AAHDeskSwitch, AAHOrderKey, AAHPowerSwitch, AAHPhone, AAHWireBox, AAHBarricade + AAHTimber, AAHSentry, AAHLockThing, AAHGarden) - the last floor before the surface, /Game/Maps/AH_Lockdown.
+  Built by Tools/lockdown_*.py + build_lockdown_ue59.py; Docs/LOCKDOWN.md (all the `ah.Lockdown` words are there)
+- AHLast - AAHWarden (ASmartEnemy, plates that build up, own wardens.json), AAHOmen, AAHAnnouncer, AAHZero, AAHBehind (AAHBeast), AAHGaze + AAHLooker, AAHVisitor.
+  Rigs: Tools/lockdown_people, imported by Tools/lockdown_people_ue59.py (models not in the repo)
 - AAHLift + AAHFuseBox (AHLift) - the way off the first floor: two fuses (AHPickup Fuse) -> switch -> it comes in 38 s, loudly -> get in, press the button -> fade, level restarts
 - UAHArmFormComponent (AHArmForm) - what your left arm grows back as (EAHArmForm: Normal, Long, Spike, Club): unlocked + last thing eaten (EAHMeat, AEnemy::GetMeat).
   Long: UOperatorArmsComponent::Lengthen. Spike/Club: UAHLimbsComponent::PlaceTool puts SM_AH_Arm_* on the stump (mirrors too), V = Strike(), damage goes through a hidden

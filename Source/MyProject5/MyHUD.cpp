@@ -151,7 +151,7 @@ void AMyHUD::DrawHUD()
             const FString& Could = ViewPawn->GetSuggestion(Faint);
             if (Faint > 0.01f && !Could.IsEmpty())
             {
-                AHType::Draw(Canvas, Could, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.795f, 25.f, AHType::EFace::Regular, AHType::Dim.CopyWithNewOpacity(0.95f * Faint), AHType::EAlign::Middle);
+                AHType::Draw(Canvas, Could, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.795f, 28.f, AHType::EFace::Regular, AHType::Bone.CopyWithNewOpacity(0.72f * Faint), AHType::EAlign::Middle);
             }
         }
         if (const UAHArmFormComponent* Arm = ViewPawn->GetArmForm())

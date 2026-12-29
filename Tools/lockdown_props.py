@@ -85,7 +85,7 @@ def make(B):
                         u, v = (us[ui] + us[ui + 1]) / 2, (vs[vi] + vs[vi + 1]) / 2
                         if any(a < u < c and v < h for a, c, h in cut): continue
                         b.faces.new((G[ui, vi], G[ui + 1, vi], G[ui + 1, vi + 1], G[ui, vi + 1]))
-                x, y = A + e * (fw * k); p.box((x - out.x * .05, y - out.y * .05, SKY_TOP / 2), (.05, .05, SKY_TOP), "l_ply", 0)
+                x, y = A + e * (fw * k); z0 = max([0] + [h + .03 for a, c, h in cut if a - .03 < fw * k < c + .03]); p.box((x - out.x * .05, y - out.y * .05, (SKY_TOP + z0) / 2), (.05, .05, SKY_TOP - z0), "l_ply", 0)
             for s, a, c, h in H:                                                         # the edges of the holes: you see how thin it is
                 if s != side: continue
                 a, c = sorted((a - i if side in "es" else GD - i - a, c - i if side in "es" else GD - i - c)); M = RZ(math.atan2(e.y, e.x)); [p.box((*(A + e * q - out * (i / 2 - .02)), h / 2), (.03, i - .06, h), "l_ply", 0, M) for q in (a - .015, c + .015)]; p.box((*(A + e * ((a + c) / 2) - out * (i / 2 - .02)), h + .015), (c - a + .06, i - .06, .03), "l_ply", 0, M)
@@ -339,9 +339,9 @@ def make(B):
     # ------------------------------------------------------------------ quarantine
     @prop
     def isolation():
-        """a glass cell, 5 x 4 and 2.8 high. It's been left through the front, without the door. Front is +y"""
-        p = Prop("Isolation", 60); r = random.Random(6); w, d, h = 5., 4., 2.8; [p.box((x * w / 2, y * d / 2, h / 2), (.09, .09, h), "enamel", .006) for x in (-1, 0, 1) for y in (-1, 1)]; [p.box((x * w / 2, 0, h / 2), (.09, .09, h), "enamel", .006) for x in (-1, 1)]; [p.box((0, y * d / 2, z), (w, .08, .08), "enamel", .006) for y in (-1, 1) for z in (.05, 1.0, h - .04)]; [p.box((x * w / 2, 0, z), (.08, d, .08), "enamel", .006) for x in (-1, 1) for z in (.05, 1.0, h - .04)]
-        [p.box((x, -d / 2, .52), (w / 2 - .1, .03, .88), "enamel", .003) for x in (-w / 4, w / 4)]; [p.box((x * w / 2, y, .52), (.03, d / 2 - .1, .88), "enamel", .003) for x in (-1, 1) for y in (-d / 4, d / 4)]; [p.box((x, -d / 2, 1.88), (w / 2 - .1, .012, 1.66), "glass", 0) for x in (-w / 4, w / 4)]; [p.box((x * w / 2, y, 1.88), (.012, d / 2 - .1, 1.66), "glass", 0) for x in (-1, 1) for y in (-d / 4, d / 4)]; p.box((w / 4, d / 2, 1.88), (w / 2 - .1, .012, 1.66), "glass", 0); p.box((w / 4, d / 2, .52), (w / 2 - .1, .03, .88), "enamel", .003)
+        """a glass cell, 5 x 4 and 3.6 high. It's been left through the front, without the door. Front is +y"""
+        p = Prop("Isolation", 60); r = random.Random(6); w, d, h = 5., 4., 3.6; [p.box((x * w / 2, y * d / 2, h / 2), (.09, .09, h), "enamel", .006) for x in (-1, 0, 1) for y in (-1, 1)]; [p.box((x * w / 2, 0, h / 2), (.09, .09, h), "enamel", .006) for x in (-1, 1)]; [p.box((0, y * d / 2, z), (w, .08, .08), "enamel", .006) for y in (-1, 1) for z in (.05, 1.0, h - .04)]; [p.box((x * w / 2, 0, z), (.08, d, .08), "enamel", .006) for x in (-1, 1) for z in (.05, 1.0, h - .04)]
+        [p.box((x, -d / 2, .52), (w / 2 - .1, .03, .88), "enamel", .003) for x in (-w / 4, w / 4)]; [p.box((x * w / 2, y, .52), (.03, d / 2 - .1, .88), "enamel", .003) for x in (-1, 1) for y in (-d / 4, d / 4)]; [p.box((x, -d / 2, h / 2 + .48), (w / 2 - .1, .012, h - 1.14), "glass", 0) for x in (-w / 4, w / 4)]; [p.box((x * w / 2, y, h / 2 + .48), (.012, d / 2 - .1, h - 1.14), "glass", 0) for x in (-1, 1) for y in (-d / 4, d / 4)]; p.box((w / 4, d / 2, h / 2 + .48), (w / 2 - .1, .012, h - 1.14), "glass", 0); p.box((w / 4, d / 2, .52), (w / 2 - .1, .03, .88), "enamel", .003)
         p.box((-w / 4, d / 2 + .9, .14), (w / 2 - .1, .03, .88), "enamel", .003, RX(1.35)); p.box((-w / 4 + .3, d / 2 + .16, .98), (1.6, .08, .08), "enamel", .006, RX(.0) @ RY(.22) @ RZ(.25)); b = bmesh.new()
         for _ in range(420): t = r.uniform(0, 1); x, y = -w / 4 + r.gauss(0, .8), d / 2 + abs(r.gauss(.2, .9)); s = r.uniform(.01, .07); a = r.uniform(0, 6.3); vs = [b.verts.new((x + s * math.cos(a + q) * r.uniform(.5, 1), y + s * math.sin(a + q) * r.uniform(.5, 1), .008 + r.uniform(0, .01))) for q in (0, 2.1, 4.2)]; b.faces.new(vs)
         p._take(b, "glass", smooth=False)
@@ -598,9 +598,8 @@ def make(B):
     @prop
     def tunnel():
         """the other side of the door: 8 wide, 9 high, twelve metres of ramp going up into the light. x is across, it goes along -y"""
-        p = Prop("Tunnel", 145); b = bmesh.new(); r_ = lambda y: -y * .16; Q = [(-4.05, 0), (4.05, 0), (4.05, 9.1), (-4.05, 9.1)]; A = [[b.verts.new((x, y, z + r_(y))) for x, z in Q] for y in lin(.0, -12., 9)]
-        for a, c in zip(A, A[1:]): [b.faces.new((a[i], a[(i + 1) % 4], c[(i + 1) % 4], c[i])) for i in range(4)]
-        p._take(b, "a_shutter", smooth=False); p.picture((0, -12., 6.5), (-1, 0, 0), (0, 0, 1), 8.1, 9.1, "l_day"); r = random.Random(2); [p.box((s * 3.9, y, .1 + r_(y)), (.2, .8, .24), "f_hazard", .01) for s in (-1, 1) for y in (-1.5, -4.5, -7.5)]
+        p = Prop("Tunnel", 145); r_ = lambda y: -y * .16; q = math.atan(.16); [p.box((0, -6. + s * .02, z + .96), (8.3, 12.3, .2), "a_shutter", .0, RX(-q), cuts=5) for z, s in ((-.10, 1), (9.2, -1))]; [p.box((s * 4.15, -6., 5.5), (.2, 12., 11.4), "a_shutter", .0, cuts=5) for s in (-1, 1)]
+        p.picture((0, -12., 6.5), (-1, 0, 0), (0, 0, 1), 8.1, 9.1, "l_day"); r = random.Random(2); [p.box((s * 3.9, y, .1 + r_(y)), (.2, .8, .24), "f_hazard", .01) for s in (-1, 1) for y in (-1.5, -4.5, -7.5)]
         for _ in range(60): y = -r.uniform(3, 11.6); x = r.uniform(-3.8, 3.8); s = r.uniform(.03, .16); p.box((x, y, r_(y) + s * .3), (s, s * 1.4, s * .8), "a_stone", .01, RZ(r.uniform(0, 3)))
         return p.done(1., .2)
     @prop

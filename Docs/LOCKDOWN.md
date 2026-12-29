@@ -1,5 +1,5 @@
 # Lockdown (first floor under the ground)
-**Not built yet.** Where they sealed it, from the inside. Plan: `Docs/Preview/lockdown_plan.jpg` (`Tools/lockdown_plan.py`): 17 rooms, 30 doorways, about 4,200 m2.
+Map `/Game/Maps/AH_Lockdown`, up in the lift from the archive. Where they sealed it, from the inside. Plan: `Docs/Preview/lockdown_plan.jpg` (`Tools/lockdown_plan.py`): 17 rooms, 30 doorways, about 4,200 m2.
 
 **To get out:** the big door in the lock wants three things. **Power** (turbine hall), **a code** (numbers room and the exchange), **an order** (two keys in Control, too far apart for one pair of hands). Any order.
 Then it takes four minutes to open, and everything hears it.
@@ -25,9 +25,17 @@ Then it takes four minutes to open, and everything hears it.
 | The Visitors | the porch, then every door | can't come in unless they're let in. They ask very nicely, in voices from lower down | don't answer. The Wardens will open it if you ask *them* |
 | What you left behind | the lock | as many arms as you've torn off yourself, all game | none torn: it's small. It wants putting back together |
 
-Needed first: state kept between levels (limbs lost, people eaten, who was spared).
+Kept between levels (`UAHStory`): the arms you've torn off, and who you've eaten.
 
 ## The end of it
 Open the door and go, or stay and hold it shut. *Open:* what each costs.
+
+## How it's made
+1. `Tools/lockdown_plan.py` rooms and doorways, `lockdown_rooms.py` shells, `lockdown_props.py` furniture, `lockdown_layout.py` where it all goes. `build_lockdown_blender.py <folder> [names]` writes the meshes, `generate_lockdown_textures.py` the paint.
+2. In Unreal: `py Tools/build_lockdown_ue59.py looks`, `meshes [names]`, `map`, `join` (sends the archive's lift here).
+3. People: `Tools/lockdown_people`, brought in by `lockdown_people_ue59.py`. Not in the repo.
+
+## Testing it
+`ah.SkipTitle 1`, `ah.GoTo x y` (metres, as on the plan), and `ah.Lockdown` with: `power`, `code`, `order`, `open`, `left <s>`, `call <0-2>`, `cut <room|all>`, `dark`, `rain`, `guns`, `shut <Bay_B>`, `planks`, `wedge`, `needle`, `down`, `doom`, `look`, `visit`, `boss`, `wave`, `arms <n>`, `who`.
 
 *Ideas left out for now:* guards stuck in the walls, the Relief Shift, the Late Man, the long tunnel.
