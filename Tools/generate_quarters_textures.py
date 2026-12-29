@@ -110,10 +110,67 @@ def signs():                        # an atlas: 8 rows of shop names (4:.5), and
     N = [("LIGHTS OUT\nMEANS BED", (196, 62, 40), (244, 232, 196)), ("HAVE YOU HAD\nYOUR CARD\nPUNCHED?", (232, 216, 170), (120, 34, 26)), ("BATHS\nare for\nEVERYBODY", (62, 128, 140), (244, 236, 206)), ("NOBODY\nIS STILL\nHUNGRY", (214, 162, 60), (74, 34, 20)), ("SMILE!\nYou are being\nlooked after", (244, 226, 170), (180, 80, 36)), ("DO NOT\nFEED THE\nWALLS", (228, 218, 186), (40, 34, 28)), ("WELCOME\nto the\nQUARTERS", (190, 84, 34), (250, 236, 200)), ("If you count\none too many\nTELL STAFF", (236, 228, 202), (30, 30, 34))]
     for k, (s, bg, fg) in enumerate(N): x, y = (k % 4) * 512, 1024 + (k // 4) * 512; D.rectangle([x, y, x + 512, y + 512], fill=bg); D.rectangle([x + 18, y + 18, x + 494, y + 494], outline=fg, width=5); D.multiline_text((x + 256, y + 250), s, font=F(74), fill=fg, anchor="mm", align="center", spacing=8)
     save("Signs", np.asarray(im, float) + fuzz(W, 1.2, 4) + fuzz(W, 30, 4))
+def windows():                      # upstairs on the street, lit from behind: 4 x 2, each .84 x 1.12 m. Nobody lives there. In linear light, 1 = the lamp itself
+    w, h = 768, 1024; v, u = np.mgrid[0:h, 0:w]; u, v = (u + .5) / w, (v + .5) / h; W = np.array((1., .60, .27)); r = random.Random(4)
+    blob = lambda x, y, s: np.exp(-(((u - x) * .75) ** 2 + (v - y) ** 2) / (s * s)); soft = lambda s, a: 1 + fuzz(w, s, a, h)[..., 0]; dark = lambda im, s: gaussian_filter(np.asarray(im, float) / 255, s)
+    def ink(draw, s): im = Image.new("L", (w, h), 0); draw(ImageDraw.Draw(im)); return dark(im, s)
+    folds = lambda n, k=.6, d=.35: (1 - d) + d * np.abs(np.sin(math.pi * (n * u + k * np.sin(5 * u + 1) + .10 * np.sin(6 * v + 9 * u)))) ** .7
+    cloth = lambda L: L * (1 + .06 * gaussian_filter(rng.standard_normal((h, w)), (1, 40)) / .02 * .25) * soft(60, .05) * soft(1, .015)
+    def roller(L, end):             # a blind, down as far as end, with a bar in the hem and a ring on a string
+        a = cloth(L * .52); a *= 1 - .45 * np.exp(-((v - end + .03) / .012) ** 2); a *= 1 - .8 * ink(lambda D: (D.line([w * .5, h * end, w * .5, h * (end + .03)], fill=255, width=3), D.ellipse([w * .5 - 11, h * (end + .03), w * .5 + 11, h * (end + .03) + 22], outline=255, width=4)), .8)
+        return a * (1 - .28 * np.clip(fuzz(w, 38, 1, h)[..., 0] - 1.1, 0, 1)), v < end
+    c = lambda L, t=W: L[..., None] * t
+    def one():                      # down
+        a, m = roller(.16 + .95 * blob(.34, .72, .42), .955); return c(np.where(m, a, .10 + .5 * blob(.34, .9, .5)))
+    def nets():                     # nets, and a table lamp behind them
+        L = (.10 + .62 * blob(.64, .60, .42)) + 1.1 * ink(lambda D: D.polygon([(w * .54, h * .50), (w * .72, h * .50), (w * .78, h * .66), (w * .48, h * .66)], fill=255), 9); f = folds(11) * (1 - .16 * (np.abs(np.sin(w * u * .42)) * np.abs(np.sin(h * v * .42))))
+        hem = v > .86; lace = .62 + .38 * (np.sin(u * 2 * math.pi * 16) * np.sin(v * 2 * math.pi * 26) > .1); return c(L * f * np.where(hem, gaussian_filter(lace.astype(float), 1.5), 1.))
+    def slats():                    # a venetian blind that's been leant on
+        dv = .020 * np.exp(-((u - .7) / .10) ** 2) * np.exp(-((v - .46) / .05) ** 2); s = ((v + dv) * 27) % 1; L = .14 + .85 * blob(.42, .40, .5); a = L * np.where(s < .24, 1.0, .16 + .16 * s); a = gaussian_filter(a, .8); [np.multiply(a, 1 - .7 * np.exp(-((u - x) / .0035) ** 2), out=a) for x in (.17, .5, .83)]; return c(a)
+    def ajar():                     # curtains, not quite drawn, and a bit of somebody's wall
+        a = c(.34 + .40 * blob(.55, .1, .6)) * np.where((np.abs((u * 26) % 1 - .5) < .22)[..., None], np.array((.95, .82, .62)), np.array((.72, .78, .52)))
+        fr = ink(lambda D: (D.rectangle([w * .47, h * .30, w * .63, h * .47], outline=255, width=9), D.rectangle([w * .49, h * .32, w * .61, h * .45], fill=120)), 1.6); a *= (1 - .85 * fr)[..., None]; e1, e2 = .37 + .02 * np.sin(v * 7), .72 + .015 * np.sin(v * 5 + 2); k = (u < e1) | (u > e2); f = folds(15, .5, .75)
+        return np.where(k[..., None], c((.05 + .16 * blob(.55, .3, .5)) * f, np.array((1., .34, .10))), a * (1 - .5 * np.exp(-np.minimum(np.abs(u - e1), np.abs(u - e2)) / .012))[..., None])
+    def half():                     # half down. A wardrobe, and plants that don't need water
+        a, m = roller(.16 + .9 * blob(.3, .3, .5), .43); room = (.30 + .5 * blob(.3, .45, .5)) * (1 - .88 * ink(lambda D: (D.rectangle([w * .57, h * .60, w * .97, h], fill=255), D.rectangle([w * .55, h * .585, w * .99, h * .61], fill=255)), 3))
+        def green(D):
+            for k in range(60): x, y, t = w * r.gauss(.24, .07), h * r.uniform(.72, .96), r.uniform(-1.2, 1.2); D.ellipse([x - 15 - 9 * math.sin(t), y - 9, x + 15 + 9 * math.sin(t), y + 9], fill=255)
+            D.rectangle([w * .16, h * .95, w * .32, h], fill=255)
+        return c(np.where(m, a, room)) * (1 - .95 * ink(green, 1.2))[..., None]
+    def somebody():                 # and one of them has somebody in it. Its head's down, or it wouldn't fit
+        L = (.20 + .48 * blob(.5, .42, .55)) * folds(10, .5, .30)
+        def limb(D, q, t):          # through these points, this thick at each of them
+            P, T, n = [], [], len(q)
+            for i in range(n - 1):
+                p0, p1, p2, p3 = q[max(i - 1, 0)], q[i], q[i + 1], q[min(i + 2, n - 1)]
+                for k in range(40): z = k / 40; P.append([.5 * (2 * p1[d] + (p2[d] - p0[d]) * z + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * z * z + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * z ** 3) for d in (0, 1)]); T.append(t[i] + (t[i + 1] - t[i]) * z)
+            for (x, y), k in zip(P, T): D.ellipse([w * x - k, h * y - k, w * x + k, h * y + k], fill=255)
+        def body(D):                # shoulders and a long way down, its neck up and over, and its head
+            limb(D, ((.55, 1.05), (.555, .70), (.56, .42), (.56, .29)), (112, 118, 132, 104)); limb(D, ((.41, .335), (.475, .285), (.56, .265), (.645, .285), (.71, .335)), (36, 52, 60, 52, 36)); limb(D, ((.56, .27), (.572, .15), (.545, .05), (.47, .015), (.405, .05), (.372, .12)), (56, 37, 33, 33, 34, 36))
+            limb(D, ((.374, .10), (.352, .155), (.332, .205), (.318, .252)), (56, 60, 44, 27)); limb(D, ((.71, .335), (.80, .56), (.772, .80), (.785, 1.04)), (36, 24, 25, 17)); limb(D, ((.41, .335), (.285, .54), (.302, .72)), (36, 23, 17))
+        def fingers(D):             # flat on the glass
+            limb(D, ((.302, .665), (.302, .715), (.300, .745)), (17, 33, 34))
+            for q, t in ((((.276, .745), (.244, .805), (.236, .868)), (12, 9, 5)), (((.292, .755), (.279, .835), (.276, .912)), (12, 9, 5)), (((.310, .755), (.314, .840), (.322, .918)), (12, 9, 5)), (((.326, .748), (.345, .815), (.362, .878)), (12, 9, 5)), (((.330, .715), (.378, .748), (.404, .797)), (13, 10, 6))): limb(D, q, t)
+        smooth = lambda f, s, b: gaussian_filter((ink(f, s) > .5).astype(float), b)
+        return c(L * (1 - .93 * np.maximum(smooth(body, 9, 5), smooth(fingers, 3, 1.5))))
+    def papered():                  # somebody's stuck newspaper over it from the inside
+        a = np.zeros((h, w)) + 1.0; order = [(i, j) for i in range(3) for j in range(3)]; r.shuffle(order); t = Image.new("L", (w, h), 255); D = ImageDraw.Draw(t)
+        for n, (i, j) in enumerate(order):
+            S = Image.new("L", (300, 380), 72 + r.randint(-14, 16)); E = ImageDraw.Draw(S); E.rectangle([18, 16, 282, 16 + r.choice((26, 46))], fill=34); [E.line([18 + 90 * q, y, 18 + 90 * q + r.randint(54, 80), y], fill=48, width=3) for q in range(3) for y in range(84, 366, 9) if r.random() < .93]
+            if r.random() < .5: E.rectangle([108, 150, 282, 250], fill=40)
+            S = S.rotate(r.uniform(-7, 7), expand=True, fillcolor=0, resample=Image.BICUBIC); K = S.point(lambda q: 255 if q > 14 else 0); t.paste(S, (int(-20 + j * 252 + r.uniform(-14, 14)), int(-24 + i * 338 + r.uniform(-14, 14))), K)
+        D.polygon([(w, h), (w * .80, h), (w * .84, h * .93), (w * .90, h * .90), (w * .93, h * .84), (w, h * .82)], fill=250); a = gaussian_filter(np.asarray(t, float) / 255, .9) ** 1.25; return c(a * (.30 + 1.1 * blob(.5, .5, .5)), np.array((1., .66, .34)))
+    def candle():                   # heavy ones, drawn. There's something small alight
+        g = np.exp(-np.abs(u - .47 - .012 * np.sin(v * 9)) / .010); return c((.018 + .26 * blob(.47, .86, .20)) * folds(13, .7, .7), np.array((1., .30, .09))) + c(g * (.05 + 1.0 * blob(.47, .88, .22)))
+    A = np.zeros((2048, 2048, 3))
+    for k, f in enumerate((one, nets, slats, ajar, half, somebody, papered, candle)):
+        a = np.clip(f(), 0, 1); a *= (.55 + .45 * np.clip(np.minimum(np.minimum(u, 1 - u) * .84, np.minimum(v, 1 - v) * 1.12) / .05, 0, 1))[..., None]      # in the shade of its own frame
+        a = np.where(a < .0031308, a * 12.92, 1.055 * np.maximum(a, 1e-9) ** (1 / 2.4) - .055) * 255; im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((512, 1024), Image.LANCZOS); A[(k // 4) * 1024:(k // 4 + 1) * 1024, (k % 4) * 512:(k % 4 + 1) * 512] = np.asarray(im, float)
+    save("Windows", A)
 def screen():                       # the arcade machine: a maze that isn't any game
     n = 512; im = Image.new("RGB", (n, n), (4, 6, 14)); D = ImageDraw.Draw(im); r = random.Random(2)
     for i in range(16):
         for j in range(16): x, y = i * 32, j * 32; D.line([x, y, x + 32, y + 32] if r.random() < .5 else [x + 32, y, x, y + 32], fill=(60, 220, 150), width=4)
     D.rectangle([236, 236, 276, 276], fill=(250, 60, 50)); D.text((256, 60), "SUBJECT 19", font=F(58), fill=(255, 220, 90), anchor="mm"); a = np.asarray(im, float); a[::4] *= .5; save("Screen", a)
 if __name__ == "__main__":
-    carpet(); paper_a(); paper_b(); wood(); lino(); tiles("PoolTile", (142, 172, 164), (46, 92, 108), 16); tiles("PoolFloor", (166, 158, 132), (92, 120, 118), 10, odd=.18); tiles("KitchenTile", (178, 172, 146), (150, 92, 50), 12, odd=.10); paving(); brick(); ceiling(); turf(); velvet(); sky(); murals(); signs(); screen()
+    carpet(); paper_a(); paper_b(); wood(); lino(); tiles("PoolTile", (142, 172, 164), (46, 92, 108), 16); tiles("PoolFloor", (166, 158, 132), (92, 120, 118), 10, odd=.18); tiles("KitchenTile", (178, 172, 146), (150, 92, 50), 12, odd=.10); paving(); brick(); ceiling(); turf(); velvet(); sky(); murals(); signs(); windows(); screen()

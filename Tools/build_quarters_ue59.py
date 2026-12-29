@@ -322,6 +322,9 @@ def level():
             a.set_editor_property("room_half", X.Vector2D(1040., 740.))
         for k, (x, y, x1, y1, yaw) in enumerate(Y.KNOCKERS):
             spawn(cls("AHKnocker"), world(x, y, .35), "Knocker_%d" % k, yaw=-yaw, group="Game").set_editor_property("far_end", world(x1, y1, .35))
+    c = X.load_class(None, "/Script/MyProject5.AHOnlooker")
+    if c:
+        spawn(c, world(50, 40, 4.1), "Somebody_Upstairs", group="Game").set_editor_property("windows", [X.Transform(location=world(x, y, z), rotation=X.Rotator(yaw=-yaw)) for x, y, z, yaw in Y.WINDOWS])
     c = cls("AHHooded")
     if c:
         for k, (seat, x, y) in enumerate(Y.HOODED):

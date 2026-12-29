@@ -494,7 +494,9 @@ void AAHRedcap::PerformAttack()
 
 void AAHRedcap::Tick(float DeltaTime)
 {
-    if (!IsDead()) SetTestMode(IsHarmless(), Wet < 0.22f && State != EAIState::Attack);
+    // nearly dry, it goes for the meat. While it has you in reach it tries a bit longer, but not till it drops
+    const bool bThirsty = Wet < (State == EAIState::Attack ? 0.12f : 0.22f) && GetBlow() == EAHBlow::None;
+    if (!IsDead()) SetTestMode(IsHarmless(), bThirsty);
     Super::Tick(DeltaTime);
     LeadEdge(DeltaTime);
     AMyFPSPawn* Prey = You();
@@ -518,7 +520,7 @@ void AAHRedcap::Tick(float DeltaTime)
         NextLaugh = T + FMath::FRandRange(4.f, 11.f);
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_F_Redcap"), 2), Cap, 1.f, Wet > 0.f ? 1.f : 0.8f, 3000.f);
     }
-    if (Wet >= 0.22f || State == EAIState::Attack)
+    if (!bThirsty)
     {
         return;
     }

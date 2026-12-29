@@ -10,7 +10,7 @@ pi = math.pi
 def make(B):
     Base, lin = B.Prop, B.lin
     V = lambda *a: Vector(a); RZ = lambda a: Matrix.Rotation(a, 4, "Z"); RX = lambda a: Matrix.Rotation(a, 4, "X"); RY = lambda a: Matrix.Rotation(a, 4, "Y"); TR = lambda *a: Matrix.Translation(a)
-    SIGN = lambda k: (0, 1 - (k + 1) / 16, 1, 1 - k / 16); NOTE = lambda k: ((k % 4) / 4, .25 - .25 * (k // 4), (k % 4 + 1) / 4, .5 - .25 * (k // 4))
+    WIN = lambda k: ((k % 4) / 4 + .002, .501 - .5 * (k // 4), (k % 4 + 1) / 4 - .002, .999 - .5 * (k // 4)); WINDOWS = make.WINDOWS = []; SIGN = lambda k: (0, 1 - (k + 1) / 16, 1, 1 - k / 16); NOTE = lambda k: ((k % 4) / 4, .25 - .25 * (k // 4), (k % 4 + 1) / 4, .5 - .25 * (k // 4))
 
     class Prop(Base):
         def __init__(s, name, seed=0): super().__init__("SM_AH_Q_" + name, seed); s.pics = []
@@ -63,7 +63,7 @@ def make(B):
             if glass:
                 p.box(((wa + wb) / 2, Y(DEPTH - .06), 1.58), (wb - wa - .06, .008, 1.84), "glass", 0); continue
             for x in (a, b - .16): bx(x, x + .16, 0, DEPTH + .03, 0, 3.1, m, .012); bx(x - .015, x + .175, 0, DEPTH + .06, 0, .28, m, .01); bx(x - .015, x + .175, 0, DEPTH + .08, 2.86, 3.1, m, .012)
-            bx(a + .16, b - .16, 0, DEPTH, 2.52, 3.06, m); bx(a + .12, b - .12, DEPTH - .02, DEPTH + .10, 3.02, 3.10, m, .015)
+            bx(a + .02, b - .02, 0, .012, 0, 3.1, "q_black", 0); bx(a + .16, b - .16, 0, DEPTH, 2.52, 3.06, m); bx(a + .12, b - .12, DEPTH - .02, DEPTH + .10, 3.02, 3.10, m, .015)
             s_ = (k + (0 if side == "s" else 4)) % 8; sw = min(w - .5, 3.6); p.picture(((a + b) / 2, Y(DEPTH + .003), 2.78), (-sg, 0, 0), (0, 0, 1), sw, .225 * sw / 3.6 * 1.6, "q_signs", SIGN(s_))
             bx(wa, wb, .02, DEPTH - .02, 0, .60, m); [bx(q - .3, q + .3, DEPTH - .02, DEPTH + .004, .10, .50, m, .012) for q in lin(wa + .45, wb - .45, max(2, int((wb - wa) / .8)))]
             for x in lin(wa, wb - .05, 1 + max(1, int((wb - wa) / 1.4))): bx(x, x + .05, DEPTH - .10, DEPTH - .02, .60, 2.52, m, .004)
@@ -79,7 +79,8 @@ def make(B):
                     x += r.uniform(.16, .42)
             if r.random() < .35: p.sheet(lambda u, v, a=wa, b=wb, r0=r.uniform(.4, .8): V(a + (b - a) * u, Y(DEPTH - .13 - .012 * math.sin(u * 60)), 2.06 - v * r0), 60, 4, "q_velvet", .002)
             if door:                                                                         # a door that's only a picture of a door
-                bx(dx, dx + .90, .10, .15, 0, 2.52, m, 0); bx(dx, dx + .90, .15, .162, .10, .95, m, .01); bx(dx + .12, dx + .78, .15, .165, 1.05, 1.98, "q_blind" if k % 3 == 0 else "dark", .004); bx(dx, dx + .9, .02, DEPTH, -.001, .05, "q_coping", .006); p.cyl((dx + .80, Y(.16), 1.02), (dx + .80, Y(.21), 1.02), .022, "brass", 16, bev=.004)
+                bx(dx, dx + .90, .10, .15, 0, 2.52, m, 0); bx(dx, dx + .90, .15, .162, .10, .95, m, .01); bx(dx + .12, dx + .78, .15, .165, 1.05, 1.98, "dark", .004); bx(dx, dx + .9, .02, DEPTH, -.001, .05, "q_coping", .006); p.cyl((dx + .80, Y(.16), 1.02), (dx + .80, Y(.21), 1.02), .022, "brass", 16, bev=.004)
+                if k % 3 == 0: p.picture((dx + .45, Y(.1658), 1.515), (-sg, 0, 0), (0, 0, 1), .66, .93, "q_window", WIN(0))
                 if k % 2 == 0: p.picture((dx + .45, Y(.1665), 1.5), (-sg, 0, 0), (0, 0, 1), .30, .30, "q_signs", NOTE((k + 3) % 8))
             if k % 2 == (side == "n") and w > 3:                                             # an awning
                 n = max(6, int(w / .32)); A = a + .1; ww = b - a - .2; sag = r.uniform(.02, .06)
@@ -94,7 +95,7 @@ def make(B):
             m = upper[(k + (side == "n")) % 4]; bx(a, b, 0, DEPTH - .05, 3.10, 5.25, m, .004)
             n = max(1, int((b - a) / 1.9))
             for i in range(n):
-                x = a + (b - a) * (i + .5) / n; bx(x - .50, x + .50, DEPTH - .08, DEPTH - .02, 3.50, 4.78, "q_cream", .006); lit = r.random(); bx(x - .42, x + .42, DEPTH - .03, DEPTH - .012, 3.58, 4.70, "q_blind" if lit < .6 else "dark", 0); bx(x - .015, x + .015, DEPTH - .02, DEPTH + .004, 3.58, 4.70, "q_cream", .002); bx(x - .42, x + .42, DEPTH - .02, DEPTH + .004, 4.13, 4.16, "q_cream", .002); bx(x - .56, x + .56, DEPTH - .06, DEPTH + .06, 3.43, 3.50, "q_coping", .006)
+                x = a + (b - a) * (i + .5) / n; bx(x - .50, x + .50, DEPTH - .08, DEPTH - .02, 3.50, 4.78, "q_cream", .006); lit = r.random(); bx(x - .42, x + .42, DEPTH - .03, DEPTH - .012, 3.58, 4.70, "dark", 0); lit < .6 and (p.picture((x, Y(DEPTH - .010), 4.14), (-sg, 0, 0), (0, 0, 1), .84, 1.12, "q_window", WIN((0, 1, 2, 3, 4, 6, 7)[int(lit / .6 * 1000) % 7])), WINDOWS.append((round(X0 + x, 3), round(Y0 + Y(DEPTH - .004), 3), 4.14, 0 if side == "s" else 180))); bx(x - .015, x + .015, DEPTH - .02, DEPTH + .004, 3.58, 4.70, "q_cream", .002); bx(x - .42, x + .42, DEPTH - .02, DEPTH + .004, 4.13, 4.16, "q_cream", .002); bx(x - .56, x + .56, DEPTH - .06, DEPTH + .06, 3.43, 3.50, "q_coping", .006)
                 if i % 2 == k % 2:
                     bx(x - .46, x + .46, DEPTH - .02, DEPTH + .16, 3.50, 3.66, "q_brown", .006)          # window boxes, plastic
                     for _ in range(26): c = V(x + r.uniform(-.42, .42), Y(DEPTH + r.uniform(.0, .15)), 3.66 + r.uniform(0, .13)); a0 = r.uniform(0, 6.3); d = V(math.cos(a0), math.sin(a0), .3) * .05; p.sheet(lambda u, v, c=c, d=d: c + d * (u - .5) * 2 + V(-d.y, d.x, 0) * (v - .5) * math.sin(pi * (u * .9 + .05)) * .9, 3, 2, "q_leaf" if r.random() < .7 else "red", .001)
@@ -104,6 +105,12 @@ def make(B):
             for q in (a - .28, b + .12): bx(q, q + .16, 0, DEPTH, 0, 3.12, "q_wood", .01)
             bx(a - .15, b + .15, 0, DEPTH - .02, 3.02, 3.12, "q_wood", .006)
         return p.done(.8, .3)
+    @prop
+    def somebody():
+        """one of the windows over the shops, with somebody in it (AAHOnlooker). The origin's its middle, and it looks at +y"""
+        p = Prop("Somebody"); p.picture((0, 0, 0), (-1, 0, 0), (0, 0, 1), .84, 1.12, "q_window", WIN(5)); return p.done(0, 0)
+    @prop
+    def lightout(): p = Prop("LightOut"); p.box((0, 0, 0), (.84, .001, 1.12), "dark", 0); return p.done(.2, 0)
     L["street_s"], L["street_n"] = lambda: street("s"), lambda: street("n"); L["street_glass_s"], L["street_glass_n"] = lambda: street("s", True), lambda: street("n", True)
     def sky(k):
         """8 m of it. Starts on the cornice, 1.7 m of rise"""

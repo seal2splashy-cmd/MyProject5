@@ -7,6 +7,7 @@
 //   AAHPunchClock  puts a hole in it: bath (once the baths are dry), dinner (once you've eaten), bed (only in the dark)
 //   AAHDinner      what you're given
 //   AAHBaths       water you can wade in and drown in, and AAHValve, which lets it out. It takes a while and it isn't quiet
+//   AAHOnlooker    somebody in one of the windows over the shops
 // Meshes and the level: Tools/quarters_props.py, quarters_layout.py, build_quarters_ue59.py.
 
 #pragma once
@@ -221,4 +222,40 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Baths")
     TObjectPtr<UStaticMeshComponent> Wheel;
     float Turned = 0.f, Wanted = 0.f;
+};
+
+/** Nobody lives over the shops: the windows are a picture with a light behind it. But some of the time there's somebody in one of them. It's never in the one you
+    saw it in last, it's there at lights out as well (when it's the only one lit), and if you look for too long the light goes out.
+    Which windows: Tools/quarters_layout.py. `ah.Onlooker` puts it in the nearest one you aren't looking at. */
+UCLASS()
+class MYPROJECT5_API AAHOnlooker : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AAHOnlooker();
+    virtual void Tick(float DeltaTime) override;
+
+    /** Every lit window: its middle, turned so that local -Y is out into the street. */
+    UPROPERTY(EditAnywhere, Category = "Onlooker")
+    TArray<FTransform> Windows;
+
+    /** Which one it's in, or -1. */
+    UFUNCTION(BlueprintPure, Category = "Onlooker")
+    int32 GetWhich() const { return bOut ? INDEX_NONE : Which; }
+    UFUNCTION(BlueprintCallable, Category = "Onlooker")
+    void Hurry() { Next = 0.f; }
+
+private:
+    /** How straight you're looking at it (1 = dead on), or -1 if something's in the way. Far: in cm. */
+    double Seen(int32 One, double& Far) const;
+    void Gone(float Until);
+
+    UPROPERTY(VisibleAnywhere, Category = "Onlooker")
+    TObjectPtr<UStaticMeshComponent> Somebody;
+    UPROPERTY(VisibleAnywhere, Category = "Onlooker")
+    TObjectPtr<UStaticMeshComponent> LightOut;
+    int32 Which = INDEX_NONE, Last = INDEX_NONE;
+    float Since = 0.f, Next = 25.f, Looked = 0.f, Patience = 2.f;
+    bool bOut = false;
 };

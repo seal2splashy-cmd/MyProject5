@@ -1,6 +1,6 @@
 """quarters_layout.py - what stands where in the quarters, in the plan's metres (x east, y north; yaw anticlockwise). quarters_plan.py has the rooms and doors.
 Read by build_quarters_ue59.py and by the offline preview. "h:" in front of a name is one of the hospital's meshes (build_hospital_ue59.py, MESH)."""
-import math, random
+import json, math, os, random
 import quarters_plan as P
 R_ = P.ROOMS
 # the floor's own looks. slot: texture, metres it covers, tint, metal, rough, grime, runs, low dirt, rust, film colour, pits
@@ -14,7 +14,7 @@ LOOKS = dict(
     q_quilt=("Carpet", 1.1, (.70, .62, .45), 0, .95, .8, .3, 0, 0, F1, .7), q_iron=(None, 1, (.035, .040, .036), .3, .5, .7, .4, .5, 1, F2, .5), q_leaf=(None, 1, (.045, .105, .030), 0, .42, 1., .2, 0, 0, F1, .1), q_wax=(None, 1, (.50, .43, .28), 0, .35, .4, .3, 0, 0, F2, .1), q_white=(None, 1, (.62, .60, .54), 0, .7, 1., .8, .3, 0, F1, .2))
 # pictures and things that glow: texture, glow (nits), paint, rough, tint
 PICTURES = dict(q_signs=("Signs", 0, .75, .5, (1, 1, 1)), q_sky=("Sky", 17., .5, .85, (1, .97, .90)), q_mural_a=("Mural_A", 0, .8, .8, (1, 1, 1)), q_mural_b=("Mural_B", 0, .8, .8, (1, 1, 1)), q_mural_c=("Mural_C", 0, .8, .8, (1, 1, 1)), q_screen=("Screen", 60., 0, .12, (1, 1, 1)),
-                q_globe=(None, 170., .6, .3, (1, .76, .46)), q_blind=(None, 26., .6, .8, (1, .66, .30)), q_shade=(None, 60., .6, .8, (1, .60, .28)), q_flame=(None, 900., 0, .5, (1, .48, .12)))
+                q_globe=(None, 170., .6, .3, (1, .76, .46)), q_window=("Windows", 22., .10, .14, (1, 1, 1)), q_blind=(None, 26., .6, .8, (1, .66, .30)), q_shade=(None, 60., .6, .8, (1, .60, .28)), q_flame=(None, 900., 0, .5, (1, .48, .12)))
 NOT_NANITE = ("Street_S_Glass", "Street_N_Glass", "Bedside")
 
 def wall(room, side, at, off=0.):
@@ -47,8 +47,8 @@ def props():
         for k in range(int(ww / 4) + 1):
             for side in "sn":
                 if (k + (side == "n")) % 2 == 0 and x + .8 < x + 4 * k < x + ww - .3: w("Sconce", hall, side, x + 4 * k, 1.72, tag="Day")
-        if hall != "dorm_b": a("LaundryTrolley", x + ww * (.30 if hall == "dorm_a" else .72), y + 1.45, 0, 4)
-        a("Boxes", x + (.9 if x < 10 else ww - .9), y + .5, 0, 20)
+        if hall != "dorm_b": a("LaundryTrolley", x + ww * (.30 if hall == "dorm_a" else .68), y + 1.45, 0, 4)
+        if hall != "dorm_d": a("Boxes", x + (.46 if x < 10 else ww - .46), y + 1., 0, 91)            # (across the end: there's a door each side)
     for k, y in enumerate((48.5, 56.0, 59.9, 68.5)): w("Sconce", "link", "we"[k % 2], y, 1.72, tag="Day")
     w("Notice_0", "link", "w", 50.2, 1.6); w("Notice_3", "link", "e", 62.6, 1.6); a("VentGrille", 18.75, 58.2, 0, 24)
     # bedrooms
@@ -60,9 +60,10 @@ def props():
             if n == 19: w("Bed_Made", q, far, x + .62)
             else: w(slept(), q, far, x + .62); w(slept(), q, far, x + 3.38)
             lit = n in LAMPS; w("Bedside", q, far, x + 1.36 if n != 19 else x + 1.36, tag="Day" if lit else "Dead"); door_low = k % 2 == 1; wx = "e" if door_low else "w"; w("Wardrobe_Ajar" if n in (9, 14, 24) else "Wardrobe", q, wx, yn - sg * .72)
-            if s.random() < .5: a("Armchair", x + (3.25 if not door_low else .75), yn - sg * .75, 0, (180 if up else 0) + s.uniform(-30, 30))
-            if s.random() < .35: a("h:chair_down", x + 2.1, y + 2., 0, s.uniform(0, 360))
-            if s.random() < .4: a("Boxes", x + 2.0 + s.uniform(-.2, .2), yf + sg * 2.4, 0, s.uniform(-20, 20))
+            if s.random() < .5: a("Armchair", x + (3.42 if not door_low else .58), yn - sg * 1.32, 0, (180 if up else 0) + s.uniform(-22, 22))
+            over = s.uniform(0, 360) if s.random() < .35 else None; box = s.random() < .4
+            if box: a("Boxes", x + 2.0 + s.uniform(-.2, .2), yf + sg * 2.66, 0, s.uniform(-20, 20))
+            if over is not None: a("h:chair_down", x + 2.05, yf + sg * (1.1 if box else 2.8), 0, over)
     # canteen: one table's gone
     for i in range(5):
         for j in range(3):
@@ -72,7 +73,7 @@ def props():
     # kitchen, cold, the back way
     [w("Range", "kitchen", "n", x) for x in (39.2, 41.25, 43.3)]; [a("WorkTable", x, y, 0, yaw) for x, y, yaw in ((40.5, 70., 0), (43.4, 70., 2), (47.4, 67.6, 90))]; w("h:sink", "kitchen", "w", 71.); w("PantryShelves", "kitchen", "s", 47.5); a("HookRail", 48.9, 71.2, 3.2, 0); [a("h:ceilinglight", x, y, 3.195, 0, t) for x, y, t in ((41., 69., "Day"), (47.4, 69., "Dead"))]
     [w("PantryShelves", "pantry", "s", x) for x in (54.2, 56.2, 58.2)]; [w("PantryShelves", "pantry", "n", x) for x in (53.4, 55.4)]; [a("HookRail", 56., y, 3.0, 0) for y in (67.6, 69.4, 71.2)]; a("h:ceilinglight", 54.5, 68.5, 2.995, 0, "Bad_Pantry")
-    a("Boxes", 33., 65.3, 0, 10); a("Boxes", 63.2, 69.2, 0, -80); a("Boxes", 62.9, 66.7, 0, 100)
+    a("Boxes", 34.1, 65.68, 0, 2); a("Boxes", 63.2, 69.2, 0, -80); a("Boxes", 62.9, 66.7, 0, 100)
     # dance hall
     [w("MirrorWall", "dance", "n", x) for x in (69.6, 71.6, 73.6, 75.6, 77.6, 79.6, 81.6)]; a("MirrorOnWheels", 73.5, 52., 0, 24); a("MirrorOnWheels", 78.6, 56.5, 0, 205); a("MirrorBall", 74., 55., 5.0, 0); [a("h:chair", 65. + 1.2 * k, 47.1 if 65. + 1.2 * k < 70 else 47.1, 0, r.uniform(-14, 14)) for k in range(4)]; [w("h:chair", "dance", "e", 48. + 1.3 * k, 0, .5, r.uniform(-20, 20)) for k in range(9) if k != 5]; a("h:chair_down", 80.8, 53.6, 0, 40)
     w("Notice_4", "dance", "w", 50., 1.8); w("h:speaker", "dance", "w", 60., 3.2); a("Boxes", 65., 62.6, 0, 60)
@@ -153,5 +154,6 @@ TABLE = (48.0, 53.2, 0)                                                     # wh
 KNOCKERS = [(4., 59., 16.5, 59., 0), (30.8, 59., 21.2, 59., 180), (14.5, 59.35, 3.2, 59.35, 180)]
 DINNER = (43.75, 53.02, .775, 30)
 # things to hit with: a floor's got what it would have. What you find goes up with you (AHMemory.h)
-PICKUPS = [("CROWBAR", 42.95, 14.72, .902, 86), ("FIRE_AXE", 47.4, 67.6, .902, 84), ("GUN", 80.55, 28.42, .762, 35), ("MAGAZINE", 11.6, 42.3, .762, 20), ("BANDAGE", 9.3, 30.1, 0, 0), ("TIN", 55.1, 64.35, .64, 0), ("TIN", 57.3, 64.35, 1.11, 0), ("TIN", 47.2, 64.3, .64, 0), ("ORGAN", 43.2, 70.1, .902, 30), ("BLOOD_BAG", 57., 72.6, 0, 0), ("MAGAZINE", 77.4, 28.9, .762, 0), ("MAGAZINE", 64.4, 13.1, .902, 50), ("BANDAGE", 15.2, 72.4, .85, 0), ("BATTERY", 86.8, 32.6, .762, 0), ("BATTERY", 42.9, 15.4, .902, 0),
+WINDOWS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "quarters_windows.json")))          # the lit ones over the shops: x, y, z, which way they look. Written by build_quarters_blender.py
+PICKUPS = [("CROWBAR", 42.95, 14.72, .902, 86), ("FIRE_AXE", 47.4, 67.6, .902, 84), ("GUN", 80.55, 28.42, .762, 35), ("MAGAZINE", 11.6, 42.3, .762, 20), ("BANDAGE", 19.3, 30.1, 0, 0), ("TIN", 55.1, 64.35, .64, 0), ("TIN", 57.3, 64.35, 1.11, 0), ("TIN", 47.2, 64.3, .64, 0), ("ORGAN", 43.2, 70.1, .902, 30), ("BLOOD_BAG", 57., 72.6, 0, 0), ("MAGAZINE", 77.4, 28.9, .762, 0), ("MAGAZINE", 64.4, 13.1, .902, 50), ("BANDAGE", 15.2, 72.4, .85, 0), ("BATTERY", 86.8, 32.6, .762, 0), ("BATTERY", 42.9, 15.4, .902, 0),
            ("MAGAZINE", 25.4, 50.6, 0, 0), ("TIN", 7.2, 57., 0, 0), ("BANDAGE", 12.1, 67.6, 0, 0), ("BLOOD_BAG", 29.5, 61., 0, 0), ("TIN", 70.1, 71.6, .757, 0), ("MAGAZINE", 82.3, 47.4, 0, 0), ("BANDAGE", 79.6, 11., .47, 0), ("BATTERY", 18.8, 59.3, 0, 0), ("TIN", 38.6, 23.1, 0, 0), ("BANDAGE", 95.0, 36.4, 0, 0)]

@@ -4,6 +4,7 @@
 #include "AEnemy.h"
 #include "AHMemory.h"
 #include "AHTenants.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -71,6 +72,12 @@ namespace AHQuartersLocal
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
             if (AAHBaths* It = AAHBaths::Get(World)) It->Drain();
+        }));
+
+    FAutoConsoleCommandWithWorldAndArgs CmdOnlooker(TEXT("ah.Onlooker"), TEXT("The quarters: somebody in the nearest window you aren't looking at"),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            for (TActorIterator<AAHOnlooker> It(World); It; ++It) It->Hurry();
         }));
 
     FAutoConsoleCommandWithWorldAndArgs CmdGoTo(TEXT("ah.GoTo"), TEXT("ah.GoTo x y [yaw] [z]: stand there, in the plan's metres (Docs/Preview/quarters_plan.jpg; y to the north)"),
@@ -658,4 +665,116 @@ void AAHValve::Tick(float DeltaTime)
             if (AAHBaths* Baths = AAHBaths::Get(this)) Baths->Drain();
         }
     }
+}
+
+// ------------------------------------------------------------------ somebody upstairs
+
+AAHOnlooker::AAHOnlooker()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = 0.1f;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+    const auto Pane = [this](const TCHAR* Name)
+    {
+        UStaticMeshComponent* It = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        It->SetupAttachment(RootComponent);
+        It->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        It->SetCanEverAffectNavigation(false);
+        It->SetCastShadow(false);
+        It->SetVisibility(false);
+        return It;
+    };
+    Somebody = Pane(TEXT("Somebody"));
+    LightOut = Pane(TEXT("LightOut"));
+}
+
+double AAHOnlooker::Seen(int32 One, double& Far) const
+{
+    const APlayerCameraManager* Eyes = UGameplayStatics::GetPlayerCameraManager(this, 0);
+    const FTransform& T = Windows[One];
+    const FVector From = Eyes->GetCameraLocation(), At = T.GetLocation() - T.GetUnitAxis(EAxis::Y) * 14., Way = At - From;
+    Far = Way.Size();
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(Onlooker), false, UGameplayStatics::GetPlayerPawn(this, 0));
+    if (Far > 4500. || GetWorld()->LineTraceSingleByChannel(Hit, From, At, ECC_Visibility, Params)) return -1.;
+    return FVector::DotProduct(Way / FMath::Max(1., Far), Eyes->GetCameraRotation().Vector());
+}
+
+void AAHOnlooker::Gone(float Until)
+{
+    Last = Which;
+    Which = INDEX_NONE;
+    bOut = false;
+    Since = 0.f;
+    Next = Until;
+    Somebody->SetVisibility(false);
+    LightOut->SetVisibility(false);
+}
+
+void AAHOnlooker::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    const AMyFPSPawn* You = AHQuartersLocal::YouIn(this);
+    if (!You || !UGameplayStatics::GetPlayerCameraManager(this, 0) || Windows.IsEmpty())
+    {
+        return;
+    }
+    if (!Somebody->GetStaticMesh())
+    {
+        AHQuartersLocal::DressQuarters(Somebody, TEXT("SM_AH_Q_Somebody"));
+        AHQuartersLocal::DressQuarters(LightOut, TEXT("SM_AH_Q_LightOut"));
+        if (!Somebody->GetStaticMesh())
+        {
+            SetActorTickEnabled(false);
+            return;
+        }
+    }
+    Since += DeltaTime;
+    double Far = 0.;
+    if (Which != INDEX_NONE)
+    {
+        const double On = Seen(Which, Far);
+        const bool bNotLooking = On < 0.35;
+        if (bOut)
+        {
+            if (Since > 15.f && bNotLooking) Gone(FMath::FRandRange(35.f, 85.f));
+            return;
+        }
+        // it lets you be sure
+        if (On > 0.95 && Far < 2800.) Looked += DeltaTime;
+        if (Looked > Patience)
+        {
+            bOut = true;
+            Since = 0.f;
+            Somebody->SetVisibility(false);
+            LightOut->SetVisibility(true);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Torch_Click"), 4), Windows[Which].GetLocation(), 0.8f, 0.7f, 3200.f);
+        }
+        else if (Since > 28.f && bNotLooking)
+        {
+            Gone(FMath::FRandRange(3.f, 12.f));      // you never noticed
+        }
+        return;
+    }
+    if (Since < Next || You->IsDead())
+    {
+        return;
+    }
+    TArray<int32> Could;
+    for (int32 i = 0; i < Windows.Num(); ++i)
+    {
+        const double On = i == Last ? 1. : Seen(i, Far);
+        if (On < 0.3 && Far > 600. && Far < 2400.) Could.Add(i);
+    }
+    if (Could.IsEmpty())
+    {
+        Since = 0.f;
+        Next = 1.5f;
+        return;
+    }
+    Which = Could[FMath::RandRange(0, Could.Num() - 1)];
+    Since = Looked = 0.f;
+    Patience = FMath::FRandRange(1.5f, 3.2f);
+    SetActorTransform(Windows[Which]);
+    Somebody->SetVisibility(true);
 }
