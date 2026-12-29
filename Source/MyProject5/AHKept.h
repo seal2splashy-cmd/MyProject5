@@ -81,19 +81,6 @@ protected:
     float LegLong = 100.f, FacingYaw = 0.f, FloorZ = 0.f, Turn = 0.f, Side = 1.f;
     float ENeck = 0.f, EHead = 0.f, ELook = 0.f, EJaw = 0.f, EBow = 0.f, ELow = 0.f, ETail = 0.f;
     FVector Lag = FVector::ZeroVector;
-
-    UPROPERTY(VisibleAnywhere, Category = "Beast")
-    TObjectPtr<UPoseableMeshComponent> Hide;
-    /** What a shot or a blow lands on: chest, haunches, head. */
-    UPROPERTY(VisibleAnywhere, Category = "Beast")
-    TArray<TObjectPtr<USphereComponent>> Hits;
-    FAHChoirBody Body;
-    bool bReady = false, bDown = false;
-    float Clock = 0.f, Seed = 0.f;
-};
-    float LegLong = 100.f, FacingYaw = 0.f, FloorZ = 0.f, Turn = 0.f, Side = 1.f;
-    float ENeck = 0.f, EHead = 0.f, ELook = 0.f, EJaw = 0.f, EBow = 0.f, ELow = 0.f, ETail = 0.f;
-    FVector Lag = FVector::ZeroVector;
 };
 
 UCLASS()
