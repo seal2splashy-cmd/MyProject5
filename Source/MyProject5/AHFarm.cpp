@@ -732,17 +732,39 @@ void AAHJet::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
     if (UStaticMesh* Mesh = FarmAsset<UStaticMesh>(TEXT("Meshes/"), IsFire() ? TEXT("SM_AH_F_Burner") : TEXT("SM_AH_F_NitroHead"))) Pipe->SetStaticMesh(Mesh);
-    UMaterialInterface* Look = FarmAsset<UMaterialInterface>(TEXT("Materials/"), TEXT("M_AH_F_Flame"));
+    UMaterialInterface* Look = FarmAsset<UMaterialInterface>(TEXT("Materials/"), IsFire() ? TEXT("M_AH_F_Flame") : TEXT("M_AH_F_Cold"));
     UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
-    for (UStaticMeshComponent* F : Flames)
+    for (int32 i = 0; i < Flames.Num(); ++i)
     {
-        if (!Look || !IsFire())
+        UStaticMeshComponent* F = Flames[i];
+        if (!Look || (!IsFire() && i > 2))
         {
             F->SetStaticMesh(nullptr);
             continue;
         }
         F->SetStaticMesh(Cone);
         F->SetMaterial(0, Look);
+        if (IsFire()) continue;
+        // three plumes, one in another, each with its point in the nozzle
+        const float Long = 430.f - 70.f * static_cast<float>(i), Wide = 1.f - 0.3f * static_cast<float>(i);
+        F->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0.f, 1.f, 0.f)).Rotator());
+        F->SetRelativeLocation(FVector(0.f, -42.f - 0.5f * Long, 110.f));
+        F->SetRelativeScale3D(FVector(2.5f * Wide, 2.5f * Wide, Long / 100.f));
+    }
+}
+
+void AAHJet::BeginPlay()
+{
+    Super::BeginPlay();
+    for (int32 i = 0; i < 3 && !IsFire(); ++i)
+    {
+        if (!Flames[i]->GetStaticMesh()) continue;
+        UMaterialInstanceDynamic* Look = Flames[i]->CreateDynamicMaterialInstance(0);
+        if (!Look) continue;
+        const FVector From = Nozzle();
+        Look->SetVectorParameterValue(TEXT("Nozzle"), FLinearColor(static_cast<float>(From.X), static_cast<float>(From.Y), static_cast<float>(From.Z), 0.f));
+        Look->SetScalarParameterValue(TEXT("Long"), 430.f - 70.f * static_cast<float>(i));
+        Mist.Add(Look);
     }
 }
 
@@ -803,7 +825,9 @@ void AAHJet::Tick(float DeltaTime)
         Glow->SetVisibility(Level > 0.02f);
         Glow->SetIntensity(2600.f * Level * (0.9f + 0.25f * FMath::PerlinNoise1D(T * 7.f)));
     }
-    else if (T > NextPuff && Level > 0.2f)
+    for (UMaterialInstanceDynamic* Look : Mist) Look->SetScalarParameterValue(TEXT("Level"), Level);
+    for (int32 i = 0; i < 3 && !IsFire(); ++i) Flames[i]->SetVisibility(Level > 0.02f);
+    if (!IsFire() && T > NextPuff && Level > 0.2f)
     {
         NextPuff = T + 0.085f;
         if (UAHFxComponent* Fx = AHLimbs::Fx(this))

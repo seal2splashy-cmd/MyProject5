@@ -158,6 +158,26 @@ return c * a * 260.;""", dict(P=wp, O=op, R=g.e("ObjectRadius"), A=licks(.021, 1
     return g.done()
 
 
+def cold():
+    noise = tex("T_AH_GrimeNoise")
+    g = here(G, "M_AH_F_Cold")
+    for k, v in (("blend_mode", X.BlendMode.BLEND_TRANSLUCENT), ("translucency_lighting_mode", X.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL), ("two_sided", True)):
+        put(g.m, k, v)
+    wp, t, noz = g.e("WorldPosition"), g.e("Time"), g.vec("Nozzle", (0., 0., 0.))
+    def blow(k, s):
+        uv = g.code("float3 d = P - O.xyz; float l = length(d); float3 n = d / max(l, 1.); return float3((n.x - n.y) * %f + n.z * 1.7, l * %f - T * %f, 0.);" % (k, .0021 * k, s), dict(P=wp, O=noz, T=t), 3)
+        return (g.sample(g.mask(uv, "rg"), noise, ST.SAMPLERTYPE_LINEAR_COLOR), "RGBA")
+    f = g.e("Fresnel", exponent=1.2, base_reflect_fraction=0.)
+    a = g.code("""float d = length(P - O.xyz) / Long; float n = A.a * .6 + B.r * .6;
+return saturate(pow(saturate(1. - F), 1.3) * smoothstep(0., .05, d) * pow(saturate(1. - d), .8) * smoothstep(.12, .75, n + .35 * (1. - d)) * .85) * Level;""", dict(P=wp, O=noz, Long=g.num("Long", 430.), Level=g.num("Level", 0.), A=blow(1.3, 1.9), B=blow(2.9, 3.1), F=f), 1)
+    g.out(g.code("return float3(.86, .92, 1.);", {}, 3), "BASE_COLOR")
+    g.out(g.code("return float3(.55, .75, 1.) * .9;", {}, 3), "EMISSIVE_COLOR")
+    fade = g.e("DepthFade", fade_distance_default=40.)
+    ok = mel.connect_material_expressions(a, "", fade, "Opacity") or mel.connect_material_expressions(a, "", fade, "InOpacity")
+    g.out(fade if ok else a, "OPACITY")
+    return g.done()
+
+
 def frost():
     g = here(G, "M_AH_F_Frost")
     for k, v in (("blend_mode", X.BlendMode.BLEND_TRANSLUCENT), ("translucency_lighting_mode", X.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING), ("used_with_skeletal_mesh", True)):
@@ -188,6 +208,7 @@ def looks():
         here(H["instance"], "MI_AH_" + k, pic, dict(Glow=gl, Paint=pa, Rough=ro), dict(Tint=ti), dict(Picture=ftex(t)))
     here(H["instance"], "MI_AH_f_hands", crop("M_AH_F_CropSkin", True), dict(Tall=78., Loose=1., Reaches=1.))
     flame()
+    cold()
     frost()
     log("materials done")
 

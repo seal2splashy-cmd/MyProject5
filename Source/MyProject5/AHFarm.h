@@ -224,6 +224,10 @@ public:
     /** In the way of it. */
     bool Reaches(const FVector& Where) const;
 
+protected:
+    virtual void BeginPlay() override;
+
+public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jet")
     EAHJetKind Kind = EAHJetKind::Cold;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Jet")
@@ -233,6 +237,8 @@ public:
 
 private:
     FVector Nozzle() const;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Mist;
     FVector Facing() const { return -GetActorRightVector(); }
     UPROPERTY(VisibleAnywhere, Category = "Jet")
     TObjectPtr<UStaticMeshComponent> Pipe;
