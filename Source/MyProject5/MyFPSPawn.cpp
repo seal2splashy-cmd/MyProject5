@@ -446,11 +446,14 @@ void AMyFPSPawn::UpdateFocus()
     {
         const FVector View = CameraComponent->GetForwardVector();
         double Nearest = 0.975;         // within about 13 degrees of where you're looking
-        for (TActorIterator<AAHPickup> It(GetWorld()); It; ++It)
+        for (TActorIterator<AAHInteractable> It(GetWorld()); It; ++It)
         {
-            const FVector At = It->GetActorLocation() + FVector(0.f, 0.f, 3.f), Way = At - From;
+            // anything that isn't for picking up (a telephone, a key in a wall) has to be looked at a bit harder. Doors are big enough
+            const bool bSmall = It->IsA<AAHPickup>();
+            if (!bSmall && It->IsA<AAHDoor>()) continue;
+            const FVector At = It->GetActorLocation() + FVector(0.f, 0.f, bSmall ? 3.f : 6.f), Way = At - From;
             const double Far = Way.Size(), On = FVector::DotProduct(Way / FMath::Max(Far, 1.), View);
-            if (Far > It->GetInteractRange() || On < Nearest) continue;
+            if (Far > It->GetInteractRange() || On < Nearest || (!bSmall && (On < 0.990 || It->GetPrompt(this).IsEmpty()))) continue;
             FHitResult Rim;
             if (GetWorld()->LineTraceSingleByChannel(Rim, From, At, ECC_Visibility, Params) && Rim.GetActor() != *It && Rim.Distance < Far - 5.) continue;
             Nearest = On;

@@ -167,7 +167,7 @@ void AAHWarden::Tick(float DeltaTime)
         LastPlay(this, TEXT("SW_L_WardenSees"), 2, GetActorLocation() + FVector(0.f, 0.f, 70.f), 1.f, FMath::FRandRange(0.95f, 1.04f), 4200.f);
         for (TActorIterator<AAHWarden> It(GetWorld()); It; ++It)
         {
-            if (*It != this && FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) < FMath::Square(3000.)) It->Told(LastSeenPlayerLocation);
+            if (*It != this && FVector::DistSquared(It->GetActorLocation(), GetActorLocation()) < FMath::Square(1500.)) It->Told(LastSeenPlayerLocation);
         }
     }
     if (T > NextWord)
