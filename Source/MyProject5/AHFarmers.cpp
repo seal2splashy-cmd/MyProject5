@@ -453,6 +453,7 @@ void AAHRedcap::BeginPlay()
     Super::BeginPlay();
     if (HumanBody) HumanBody->StepScale = 0.58f;
     for (TActorIterator<AAHMeatLine> It(GetWorld()); It; ++It) Line = *It;
+    GiveCleaver();
 }
 
 float AAHRedcap::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)

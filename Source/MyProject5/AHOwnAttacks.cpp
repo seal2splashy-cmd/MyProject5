@@ -94,6 +94,16 @@ void AAHRedcap::OnTell(const FAHSwing& Swing)
     OwnPlay(this, TEXT("SW_L_Clang"), 3, 0.7f, OwnIs(Swing, TEXT("Boots")) ? 1.5f : 1.9f, 2200.f, -50.f);
 }
 
+void AAHRedcap::GiveCleaver()
+{
+    if (!HumanBody || !HumanBody->IsApplied()) return;
+    static const TCHAR* const Path = TEXT("/Game/AnomalyHunter/Farm/Meshes/SM_AH_F_Cleaver");
+    UStaticMesh* Blade = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *(FString(Path) + TEXT(".SM_AH_F_Cleaver"))) : nullptr;
+    // as the Warden's baton: where his fist is, standing the way he was made
+    static const FTransform InFist(FRotationMatrix::MakeFromXZ(FVector(-0.8951, 0.4421, -0.0575), FVector(0.3332, 0.8769, 0.3463)).ToQuat(), FVector(-41.51, 10.94, 71.1));
+    if (Blade) Cleaver = HumanBody->PutInHand(Blade, false, 24.f, &InFist);
+}
+
 // ------------------------------------------------------------------ Rawhead: the hook goes round, and so does whatever's on it. Or he does
 
 void AAHRawhead::OnTell(const FAHSwing& Swing)

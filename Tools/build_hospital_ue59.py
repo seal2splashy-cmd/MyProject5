@@ -590,10 +590,12 @@ def level():
     les.save_current_level()
     # the nav mesh is worked out in the background: save it when it's had time
     wait = dict(t=0.)
+    X.AH_NAV_BUSY = True                                              # whoever opens the next level: not yet
     def later(dt):
         wait["t"] += dt
         if wait["t"] > 6.:
             X.unregister_slate_post_tick_callback(wait["h"])
+            X.AH_NAV_BUSY = False
             for a in sub.get_all_level_actors():                      # and let it follow doors and furniture while the game runs
                 if isinstance(a, X.RecastNavMesh):
                     put(a, "runtime_generation", X.RuntimeGenerationType.DYNAMIC, True)

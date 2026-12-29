@@ -274,4 +274,31 @@ def make(B):
                 if r.random() < .12: continue
                 x = -.76 + .253 * i + r.uniform(-.02, .02); h_ = r.uniform(.22, .30); p.cyl((x, .18, z), (x, .18, z + h_), .085, "glass", 24); p.cyl((x, .18, z + h_), (x, .18, z + h_ + .025), .088, "tinplate", 24, bev=.004); k = r.choice(["hand_bud_0", "hand_bud_1", "ears_0", "hearts_1"]); p.grown(k, TR(x, .18, z + .02) @ RZ(r.uniform(0, 6)) @ Matrix.Scale({"h": .55, "e": .62}[k[0]] if not k.startswith("hearts") else .36, 4), keep=.10)
         return p.done(.8, .4)
+    @prop
+    def cleaver():
+        """the Redcap's: what you hold is at the origin, the blade's along +x, the edge is +y. Forty years of bone's been at it"""
+        p = Prop("Cleaver", 71); r = random.Random(3); b = bmesh.new(); T = .0042; G = .062; x0, x1 = .052, .262
+        edge = lambda x: .092 + .006 * math.sin((x - x0) / (x1 - x0) * pi) - sum(d * math.exp(-((x - c) / w) ** 2) for c, w, d in ((.098, .0022, .0036), (.131, .0030, .0024), (.176, .0018, .0042), (.183, .0026, .0020), (.226, .0022, .0030)))
+        xs = sorted(lin(x0, x1, 64) + [c + e for c in (.098, .131, .176, .226) for e in (-.0025, .0025)]); H = (.236, -.004, .0075)
+        def slab(z, up):
+            o = [b.verts.new((x0, -.020 + .006 * math.sin(k / 5 * pi / 2), z)) for k in (0,)] + [b.verts.new((x, -.022, z)) for x in lin(x0 + .02, x1 - .012, 12)] + [b.verts.new((x1 - .012 + .012 * math.sin(a), -.010 - .012 * math.cos(a), z)) for a in lin(.2, pi / 2, 6)] + [b.verts.new((x, G, z)) for x in reversed(xs)]
+            h = [b.verts.new((H[0] + H[2] * math.cos(a), H[1] + H[2] * math.sin(a), z)) for a in lin(0, 2 * pi * 23 / 24, 24)]; es = [b.edges.new((q[i], q[(i + 1) % len(q)])) for q in (o, h) for i in range(len(q))]
+            bmesh.ops.triangle_fill(b, use_beauty=True, use_dissolve=False, edges=es); return o, h
+        (o, h), (o2, h2) = slab(T / 2, 1), slab(-T / 2, -1); n = len(xs)
+        for q, q2 in ((o, o2), (h, h2)):
+            for i in range(len(q)):
+                j = (i + 1) % len(q)
+                if q is o and i >= len(o) - n and j != 0: continue                          # that side's the grind
+                b.faces.new((q[i], q[j], q2[j], q2[i]))
+        g = list(reversed(o[-n:])); g2 = list(reversed(o2[-n:])); e = [b.verts.new((x, edge(x) + r.uniform(-.0004, .0004), 0)) for x in xs]
+        for i in range(n - 1): b.faces.new((g[i], g[i + 1], e[i + 1], e[i])); b.faces.new((g2[i + 1], g2[i], e[i], e[i + 1]))
+        b.faces.new((g[0], e[0], g2[0])); b.faces.new((g[-1], g2[-1], e[-1]))
+        for _ in range(4): bmesh.ops.subdivide_edges(b, edges=[q for q in b.edges if q.calc_length() > .014], cuts=1, use_grid_fill=True); bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 3])
+        p._take(b, "steel", None, smooth=False)
+        p.box((-.0045, 0, 0), (.1155, .0286, T - .0004), "steel", .0008)                          # it goes all the way through
+        for s in (-1, 1):
+            def scale(u, v, s=s): a = pi * v; w = .0142 + .0022 * math.sin(u * pi) + .0030 * max(0, .22 - u) / .22; q = .0090 + .0010 * math.sin(u * pi * 2 + .6); return (-.063 + .114 * u, w * math.cos(a) * (.90 if u < .03 or u > .97 else 1), s * (T / 2 - .0002 + q * abs(math.sin(a)) ** .8 * (.0 if u < .001 or u > .999 else .80 if u < .05 or u > .95 else 1)))
+            p.sheet(scale, 26, 16, "q_wood", .0012)
+        for x in (-.044, -.004, .036): p.cyl((x, .0005, -.0122), (x, .0005, .0122), .0036, "brass", 14, bev=.0006)
+        return p.done(1.3, .75, [((.20, .085, 0), .07, 1.), ((.11, .080, .0), .055, .9), ((.055, .02, 0), .035, .8), ((.03, 0, 0), .03, .55)])
     return L

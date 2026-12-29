@@ -1,7 +1,7 @@
 """masks.py - which of somebody is skin, and where the creases are. Blender's Python (bpy), numpy, scipy, Pillow.
     python masks.py <folder with people/ farm/ archive/ lockdown/ in it> [name ...]
 Reads T_<name>_bc, _n, _orm and the bodies' own uvs, none of which are in the repo, and writes bodies/T_<name>_orm.jpg: red creases (half = flat), green as rough as it was, blue skin.
-Skin's told by its colour (R: one rule each). The creases come out of the bumps, and stop short of the seams or you'd see every one of them."""
+For the ones with scales: this, then descale.py, then this again. Skin's told by its colour (R: one rule each). The creases come out of the bumps, and stop short of the seams or you'd see every one of them."""
 import bpy, glob, os, sys, numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter as gf, median_filter, distance_transform_edt as edt
@@ -37,10 +37,10 @@ def creases(f,bumps):
     dist=edt(~edge); N=np.asarray(Image.open(bumps).convert('RGB').resize((NN,NN),Image.LANCZOS),np.float32)/127.5-1; x,y=N[...,0],N[...,1]; c=0
     for s,k in ((1.2,1.),(3.5,2.2),(8.,4.)):
         gx,gy=gf(x,s),gf(y,s); q=((np.roll(gx,-1,1)-np.roll(gx,1,1))-(np.roll(gy,-1,0)-np.roll(gy,1,0)))*.5*k; w=np.clip((dist-s*1.2)/(s*1.6),0,1); c=c+q*w*w*(3-2*w)
-    return ((.5+np.clip(c/max(np.percentile(np.abs(c[dist>3]),93),1e-6)*.30,-.5,.5))*255).astype(np.uint8)
+    return ((.5+np.clip(c/max(np.percentile(np.abs(c[dist>3]),93),.026)*.30,-.5,.5))*255).astype(np.uint8)
 for d in ('people','farm','archive','lockdown'):
     for f in sorted(glob.glob(D+d+'/T_*_orm.*')):
         n=os.path.basename(f)[2:].rsplit('_orm',1)[0]
         if n not in R or (len(sys.argv)>2 and n not in sys.argv[2:]): continue
-        one=lambda k: glob.glob(D+d+'/T_%s_%s.*'%(n,k))[0]; q=np.asarray(Image.open(f).convert('RGB').resize((NN,NN),Image.LANCZOS)).copy(); q[...,2]=skin(n,one('bc')); q[...,0]=creases(fbx(d,n),one('n'))
+        one=lambda k: glob.glob(D+d+'/T_%s_%s.*'%(n,k))[0]; q=np.asarray(Image.open(f).convert('RGB').resize((NN,NN),Image.LANCZOS)).copy(); q[...,2]=skin(n,one('bc')); b=O+'T_%s_n.jpg'%n; q[...,0]=creases(fbx(d,n),b if os.path.exists(b) else one('n'))
         Image.fromarray(q).save(O+'T_%s_orm.jpg'%n,quality=94,subsampling=0); print('%-18s skin %.0f%%'%(n,100*(q[...,2]/255).mean()),flush=True)

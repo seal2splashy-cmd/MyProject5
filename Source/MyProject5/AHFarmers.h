@@ -110,6 +110,10 @@ private:
     float Wet = 1.f, NextDrip = 0.f, NextLaugh = 0.f, Dying = 0.f;
     TWeakObjectPtr<class AAHMeatLine> Line;
     bool bTold = false;
+    /** The mesh is Tools/farm_props.py's. It's in his fist, and the fist's in the model. */
+    void GiveCleaver();
+    UPROPERTY(Transient)
+    TObjectPtr<class UStaticMeshComponent> Cleaver;
 };
 
 /** One of the flock. Every bone's placed each frame (FAHChoirBody). */
