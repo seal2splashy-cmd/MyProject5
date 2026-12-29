@@ -79,6 +79,7 @@ UAHArmsSkinComponent::UAHArmsSkinComponent()
 	CastShadow = false;
 	bCastDynamicShadow = false;
 	BoundsScale = 3.f;                                        // the posed arms leave the reference-pose bounds
+	bReceivesDecals = false;                                  // an arm lying in blood has it round it, not across the top of it (and skin turns purple under a decal)
 }
 
 bool UAHArmsSkinComponent::HasCorrectives() const
