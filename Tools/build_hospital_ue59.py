@@ -384,7 +384,7 @@ def level():
                 return ("Bad_DayEnd",)
             return ("Bad_Mirror",) if y < 6. else ("Bad_WashEnd",) if y > 14. else ("Bad_Wash",)
         if p == "ceilinglight":
-            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_DayDoor", 17.262, 10.554), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
+            for tag, lx, ly in (("Bad_Scrub", 7.914, 4.0), ("Bad_WardFar", 18.047, 2.0), ("Bad_WardNear", 12.753, 2.0), ("Bad_BackEnd", 36.1, 7.2), ("Bad_Corridor", 23.3, 3.0), ("Bad_Store", 34.6, 4.5), ("Bad_BackWest", 17.5, 7.2), ("Bad_BackEast", 29.5, 7.2), ("Bad_Day", 20.954, 14.246), ("Bad_DayDoor", 17.262, 10.554), ("Bad_XRay", 24.64, 12.9), ("Bad_Bank", 33.08, 9.9), ("Bad_Lift", 10.2, 10.7)):
                 if math.hypot(x - lx, y - ly) < .1:
                     return (tag,)
         return ()
@@ -448,38 +448,40 @@ def level():
             put(c, k, v, True)
         return c
     SPOT, RECT, POINT = (X.SpotLight, X.SpotLightComponent), (X.RectLight, X.RectLightComponent), (X.PointLight, X.PointLightComponent)
-    light(*SPOT, (2.724, 3.064, 2.10), "OpeningLamp", 330., 3500, tags=("AH_OpeningLamp",), aim=(2.93, 3.0, .8), atten=700., inner_cone_angle=20., outer_cone_angle=44., source_radius=9., soft_source_radius=14., volumetric_scattering_intensity=2.2)
-    light(*RECT, (2.2, .13, 1.62), "XRayGlow", 26., 5600, aim=(2.2, 3., 1.45), atten=600., source_width=88., source_height=44., barn_door_length=0.)
-    light(*RECT, (1.24, 2.70, 1.74), "MonitorGlow", 2., colour=(.12, 1., .45), aim=(2.8, 3.4, 1.4), atten=300., source_width=18., source_height=13., barn_door_length=0.)
-    light(*RECT, (7.914, 4.0, 3.12), "ScrubTube", 230., 6300, tags=("Bad_Scrub",), aim=(7.914, 4.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
+    light(*SPOT, (2.724, 3.064, 2.10), "OpeningLamp", 1000., 3500, tags=("AH_OpeningLamp",), aim=(2.93, 3.0, .8), atten=700., inner_cone_angle=20., outer_cone_angle=44., source_radius=9., soft_source_radius=14., volumetric_scattering_intensity=2.2)
+    light(*RECT, (2.2, .13, 1.62), "XRayGlow", 64., 5600, aim=(2.2, 3., 1.45), atten=600., source_width=88., source_height=44., barn_door_length=0.)
+    light(*RECT, (1.24, 2.70, 1.74), "MonitorGlow", 5., colour=(.12, 1., .45), aim=(2.8, 3.4, 1.4), atten=300., source_width=18., source_height=13., barn_door_length=0.)
+    light(*RECT, (7.914, 4.0, 3.12), "ScrubTube", 300., 6300, tags=("Bad_Scrub",), aim=(7.914, 4.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=2.4)
     light(*RECT, (8.2, 5.86, 2.03), "MirrorTube", 75., 5200, tags=("Bad_Mirror",), aim=(8.2, 4.9, 1.45), atten=420., source_width=56., source_height=5., barn_door_length=0.)
     light(*RECT, (8.2, 5.95, 1.50), "MirrorBounce", 9., 5200, tags=("Bad_Mirror",), aim=(8.2, 4.9, 1.50), atten=160., source_width=100., source_height=55., barn_door_length=0.)          # what the glass throws back in your face
-    light(*RECT, (18.047, 2.0, 3.12), "WardTube", 430., 6000, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)
-    light(*POINT, (20.15, 3.0, 2.55), "WardExit", 26., colour=(1., .07, .03), atten=600., source_radius=5.)
+    light(*RECT, (18.047, 2.0, 3.12), "WardTube", 640., 6000, tags=("Bad_WardFar",), aim=(18.047, 2.001, 0), atten=1300., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=2.4)
+    light(*RECT, (12.753, 2.0, 3.12), "WardTubeNear", 120., 5200, tags=("Bad_WardNear",), aim=(12.753, 2.001, 0), atten=900., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=2.4)          # it isn't dead yet
+    light(*POINT, (20.15, 3.0, 2.55), "WardExit", 34., colour=(1., .07, .03), atten=600., source_radius=5.)
 
-    light(*RECT, (23.3, 3.0, 3.12), "CorridorTube", 150., 6200, tags=("Bad_Corridor",), aim=(23.3, 3.001, 0), atten=800., source_width=50., source_height=110., barn_door_length=0., volumetric_scattering_intensity=1.5)
-    light(*RECT, (38.0, 5.1, 1.55), "StoreMonitor", 24., colour=(.12, 1., .45), aim=(35.5, 3.0, .6), atten=700., source_width=18., source_height=13., barn_door_length=0.)
-    light(*POINT, (33.3, 3.0, 2.75), "StoreDoor", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
+    light(*RECT, (23.3, 3.0, 3.12), "CorridorTube", 240., 6200, tags=("Bad_Corridor",), aim=(23.3, 3.001, 0), atten=800., source_width=50., source_height=110., barn_door_length=0., volumetric_scattering_intensity=2.4)
+    light(*RECT, (38.0, 5.1, 1.55), "StoreMonitor", 56., colour=(.12, 1., .45), aim=(35.5, 3.0, .6), atten=700., source_width=18., source_height=13., barn_door_length=0.)
+    light(*POINT, (33.3, 3.0, 2.75), "StoreDoor", 34., colour=(1., .07, .03), atten=500., source_radius=5.)
 
-    light(*RECT, (34.6, 4.5, 3.12), "StoreTube", 40., 5600, tags=("Bad_Store",), aim=(34.6, 4.501, 0), atten=700., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=1.5)          # nearly gone
+    light(*RECT, (34.6, 4.5, 3.12), "StoreTube", 130., 5600, tags=("Bad_Store",), aim=(34.6, 4.501, 0), atten=700., source_width=110., source_height=50., barn_door_length=0., volumetric_scattering_intensity=2.4)          # nearly gone
 
     # ---- the back of the floor
-    tube = dict(barn_door_length=0., volumetric_scattering_intensity=1.5)
-    light(*RECT, (17.5, 7.2, 3.12), "BackTubeWest", 120., 6200, tags=("Bad_BackWest",), aim=(17.5, 7.201, 0), atten=800., source_width=50., source_height=110., **tube)
-    light(*RECT, (29.5, 7.2, 3.12), "BackTubeEast", 150., 5400, tags=("Bad_BackEast",), aim=(29.5, 7.201, 0), atten=850., source_width=50., source_height=110., **tube)
-    light(*RECT, (20.954, 14.246, 3.12), "DayTube", 260., 6000, tags=("Bad_Day",), aim=(20.954, 14.247, 0), atten=1100., source_width=110., source_height=50., **tube)
-    light(*RECT, (17.262, 10.554, 3.12), "DayTubeDoor", 62., 5000, tags=("Bad_DayDoor",), aim=(17.262, 10.555, 0), atten=900., source_width=110., source_height=50., **tube)          # on its front, when it comes
-    light(*RECT, (17.70, 16.32, 2.06), "DayStrip", 62., 4500, tags=("Bad_DayEnd",), aim=(17.4, 14.2, 1.3), atten=620., source_width=56., source_height=5., **tube)          # ...and round the edge of it, before that
+    tube = dict(barn_door_length=0., volumetric_scattering_intensity=2.4)
+    light(*RECT, (17.5, 7.2, 3.12), "BackTubeWest", 220., 6200, tags=("Bad_BackWest",), aim=(17.5, 7.201, 0), atten=800., source_width=50., source_height=110., **tube)
+    light(*RECT, (29.5, 7.2, 3.12), "BackTubeEast", 240., 5400, tags=("Bad_BackEast",), aim=(29.5, 7.201, 0), atten=850., source_width=50., source_height=110., **tube)
+    light(*RECT, (36.1, 7.2, 3.12), "BackTubeEnd", 80., 6800, tags=("Bad_BackEnd",), aim=(36.1, 7.201, 0), atten=750., source_width=50., source_height=110., **tube)
+    light(*RECT, (20.954, 14.246, 3.12), "DayTube", 430., 6000, tags=("Bad_Day",), aim=(20.954, 14.247, 0), atten=1100., source_width=110., source_height=50., **tube)
+    light(*RECT, (17.262, 10.554, 3.12), "DayTubeDoor", 115., 5000, tags=("Bad_DayDoor",), aim=(17.262, 10.555, 0), atten=900., source_width=110., source_height=50., **tube)          # on its front, when it comes
+    light(*RECT, (17.70, 16.32, 2.06), "DayStrip", 90., 4500, tags=("Bad_DayEnd",), aim=(17.4, 14.2, 1.3), atten=620., source_width=56., source_height=5., **tube)          # ...and round the edge of it, before that
     light(*RECT, (14.95, 10.4, 1.05), "DeskKeys", 5., colour=(1., .30, .06), aim=(15.6, 10.4, .8), atten=260., source_width=20., source_height=6., barn_door_length=0.)          # the tape machine's still on
-    light(*RECT, (24.64, 12.9, 3.12), "XRayTube", 130., 6400, tags=("Bad_XRay",), aim=(24.64, 12.901, 0), atten=800., source_width=110., source_height=50., **tube)
-    light(*RECT, (23.79, 8.53, 1.62), "XRayRoomGlow", 26., 5600, aim=(23.79, 11., 1.4), atten=650., source_width=88., source_height=44., barn_door_length=0.)
-    light(*RECT, (33.08, 9.9, 3.12), "BankTube", 90., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
-    light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 16., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
-    light(*RECT, (34.98, 10.25, 2.06), "WashTube", 85., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
-    light(*RECT, (38.86, 11.25, 2.06), "WashTubeEast", 46., 4600, tags=("Bad_Wash",), aim=(37.2, 11.45, 1.25), atten=480., source_width=56., source_height=5., **tube)          # what you see in the mirror under it is lit by this
-    light(*RECT, (35.97, 14.32, 2.06), "BathTube", 48., 4300, tags=("Bad_WashEnd",), aim=(35.97, 13., 1.0), atten=560., source_width=56., source_height=5., **tube)
-    light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 170., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
-    light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 26., colour=(1., .07, .03), atten=500., source_radius=5.)
+    light(*RECT, (24.64, 12.9, 3.12), "XRayTube", 220., 6400, tags=("Bad_XRay",), aim=(24.64, 12.901, 0), atten=800., source_width=110., source_height=50., **tube)
+    light(*RECT, (23.79, 8.53, 1.62), "XRayRoomGlow", 56., 5600, aim=(23.79, 11., 1.4), atten=650., source_width=88., source_height=44., barn_door_length=0.)
+    light(*RECT, (33.08, 9.9, 3.12), "BankTube", 210., 6800, tags=("Bad_Bank",), aim=(33.08, 9.901, 0), atten=750., source_width=110., source_height=50., **tube)
+    light(*POINT, (31.50, 13.70, 1.02), "NitrogenGlow", 60., colour=(.45, .75, 1.), atten=420., source_radius=9., volumetric_scattering_intensity=4.)
+    light(*RECT, (34.98, 10.25, 2.06), "WashTube", 130., 5200, tags=("Bad_Wash",), aim=(36.9, 10.25, 1.2), atten=620., source_width=56., source_height=5., **tube)
+    light(*RECT, (38.86, 11.25, 2.06), "WashTubeEast", 70., 4600, tags=("Bad_Wash",), aim=(37.2, 11.45, 1.25), atten=480., source_width=56., source_height=5., **tube)          # what you see in the mirror under it is lit by this
+    light(*RECT, (35.97, 14.32, 2.06), "BathTube", 76., 4300, tags=("Bad_WashEnd",), aim=(35.97, 13., 1.0), atten=560., source_width=56., source_height=5., **tube)
+    light(*RECT, (10.2, 10.7, 3.12), "LiftTube", 270., 5000, tags=("Bad_Lift",), aim=(10.2, 10.701, 0), atten=850., source_width=110., source_height=50., **tube)
+    light(*POINT, (8.75, 9.2, 2.30), "StairsExit", 34., colour=(1., .07, .03), atten=500., source_radius=5.)
 
     # the drop door, its two buttons, and what's behind it
     dc, pc, tc = (X.load_class(None, "/Script/MyProject5." + k) for k in ("AHBlastDoor", "AHBlastPanel", "AHTeke"))

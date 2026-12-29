@@ -30,8 +30,8 @@ def log(m): X.log("[surfaces] " + m)
 # set: T_S_<set>, or a scan's folder. size: metres to one of it. tint: how much of its own colour comes through the look's. relief: how deep. gloss: how much of its own roughness.
 # chips: how much paint's gone (.05 = a twentieth, more where it's knocked). under: what's beneath it (linear). urough, umetal: and how that shines. scratch, wet, hands: 0..1. deep: the pattern's own relief.
 def of(base, **k): d = dict(base); d.update(k); return d
-PLAIN = dict(set="Paint", size=1., tint=.7, relief=1., gloss=.8, chips=0, under=(.10, .045, .022), urough=.86, umetal=0, scratch=.35, wet=0, hands=0, deep=1.)
-METAL = of(PLAIN, chips=.045, scratch=.8, size=.8)                                      # painted, and rust under it
+PLAIN = dict(set="Paint", size=1., tint=.7, relief=1., gloss=.8, chips=0, under=(.10, .045, .022), urough=.86, umetal=0, scratch=.35, wet=0, hands=0, deep=1., creep=0)
+METAL = of(PLAIN, chips=.045, scratch=.8, size=.8, creep=.8)                                      # painted, and rust under it
 STEEL = of(PLAIN, tint=.4, relief=.6, scratch=1., gloss=.9, size=.7)
 PLASTIC = of(PLAIN, tint=.4, relief=.45, scratch=.7, size=.6)
 CLOTH = of(PLAIN, set="Cloth", size=.24, tint=1., scratch=0)
@@ -49,7 +49,7 @@ RUST = of(PLAIN, set="Rust", tint=1., relief=1.2, scratch=.2, gloss=1.)
 
 SURF = {
     # the hospital
-    "h_steel": STEEL, "h_chrome": of(STEEL, relief=.35), "h_enamel": of(METAL, set="Glaze", size=.8, chips=.035, under=(.045, .030, .024)), "h_vinyl": HIDE, "h_cloth": CLOTH, "h_rubber": of(HIDE, relief=.5), "h_plastic": PLASTIC, "h_dark": PLASTIC,
+    "h_steel": STEEL, "h_chrome": of(STEEL, relief=.35), "h_enamel": of(METAL, set="Glaze", size=.8, chips=.026, under=(.072, .044, .031), creep=.9), "h_vinyl": HIDE, "h_cloth": CLOTH, "h_rubber": of(HIDE, relief=.5), "h_plastic": PLASTIC, "h_dark": PLASTIC,
     "h_foam": of(CONCRETE, size=.4, relief=1.4, tint=.8), "h_leather": HIDE, "h_red": METAL, "h_yellow": METAL, "h_purple": METAL, "h_meat": of(FLESH, tint=1.), "h_bagblood": of(PLASTIC, scratch=.2), "h_paper": of(PLAIN, tint=.6, relief=.6, scratch=0),
     "h_gauze": of(CLOTH, size=.10), "h_brass": of(STEEL, scratch=.8), "h_tinplate": STEEL, "h_silver": of(STEEL, tint=0, relief=.05, gloss=.2, scratch=.3), "h_bulb": of(PLASTIC, relief=.1, scratch=0), "h_tile": GLAZED, "h_grout": of(CONCRETE, size=.5),
     "h_plaster": PLASTER, "h_floor": of(GLAZED, relief=1., wet=.42, hands=0),
@@ -131,25 +131,27 @@ MASKS = """
 // VC: r dirt, g rust, b blood as painted per vertex. The noise breaks their edges up; S*: grime noise at three sizes. L: where on the thing, from its own floor up (cm)
 float cloud = S0.r, runs = S1.b, med = S1.a, fine = S2.g, up = step(-3., L.z);
 float f = smoothstep(.15, .85, fine);
-runs = lerp(runs, med * .9 + .05, Flat);                          // nothing runs down a floor
-float run = smoothstep(.48, 1.02, runs) * smoothstep(.22, .90, cloud); run *= lerp(.75, 1.15, f);
-float dirt = run * .55 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
+float over = Flat * step(Nz, 0.);                                 // a ceiling
+runs = lerp(lerp(runs, med * .9 + .05, Flat), cloud * .95 + med * .22, over);                          // nothing runs down a floor, and on a ceiling it's wide and soft
+float run = smoothstep(.50, 1.04, runs) * smoothstep(.30, .92, lerp(cloud, S0.g * .6 + cloud * .4, .5)); run *= lerp(.75, 1.15, f);
+float dirt = run * lerp(.46, .60, over) * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
 dirt += LowDirt * up * saturate((55. - L.z) / 55.) * (.35 + .65 * f) * smoothstep(.1, .6, med + .25);
 dirt += (1. - Op) * Grime * .95 * smoothstep(.08, .62, med * .65 + cloud * .35);                                              // it stays in the cracks
 float hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);
 dirt += Hands * hand * smoothstep(.42, .92, med * .55 + S1.r * .45) * (.45 + .55 * f) * .9;                                   // and where hands go
 float rust = smoothstep(.42, .82, VC.g + (med - .5) * .34 + (fine - .5) * .22) * RustOn;                                      // a stain first, and then what made it
-float blood = smoothstep(.34, .50, VC.b + (lerp(med, fine, .4) - .5) * .34);
-return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud));
+float blood = smoothstep(.40, .92, VC.b * .88 + (med - .5) * .52 + (fine - .5) * .62 + (runs - .5) * .30) * step(.02, VC.b);          // wiped, not poured: it's thin nearly everywhere
+return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.80, 1.12, cloud));
 """
 WEAR = """
-// x: the paint's gone. y: the edge of what's left. z: water. w: damp
+// x: the paint's gone. y: the edge of what's left. z: water. w: damp, and less than nothing is what's crept out from under the paint
 float up = step(-3., L.z), low = saturate(1. - L.z / 42.) * up * (1. - Flat), hand = smoothstep(62., 96., L.z) * smoothstep(152., 118., L.z) * up * (1. - Flat);
 float w = Chips * lerp(.25, 2.0, smoothstep(.28, .82, S0.r)) * (1. + 1.7 * low + .5 * hand);
 w = saturate(w + VC.g * .35 * saturate(Chips * 20.)); float on = step(.0008, w);
 float gone = smoothstep(w + .008, w - .008, Ch.r) * on, edge = exp(-pow((Ch.r - w) / .017, 2.)) * on;
 float lies = S0.r * .58 + S1.r * .34 + (1. - Op) * .20, t = lerp(1.02, .48, Wet), wets = Flat * step(.001, Wet);
-return float4(gone, edge, smoothstep(t, t + .045, lies) * wets, smoothstep(t - .17, t + .03, lies) * wets);
+float crept = exp(-max(Ch.r - w, 0.) / lerp(.018, .085, S1.a)) * on * (1. - wets);
+return float4(gone, edge, smoothstep(t, t + .045, lies) * wets, smoothstep(t - .17, t + .03, lies) * wets - crept);
 """
 
 
@@ -212,7 +214,7 @@ def master(H, pattern=False):
         colour, P = g.vec("Colour", (.5, .5, .5)), {}
         op = g.code("return S.a;", dict(S=(sr, "RGBA")), 1)
     vc, wet, chips = g.e("VertexColor"), g.num("Wet", 0), g.num("Chips", 0)
-    M = g.code(MASKS, dict(Flat=flat, VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), S0=S[0], S1=S[1], S2=S[2]), 4)
+    M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), S0=S[0], S1=S[1], S2=S[2]), 4)
     K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=S[0], S1=S[1]), 4)
     scratch = g.num("Scratch", 0)
     lost = "float lost = smoothstep(.80, .92, Pr.b);" if pattern else "float lost = 0.;"                                      # a tile that isn't there any more
@@ -221,19 +223,20 @@ float3 set = Sc / max(Mean.rgb, .001);
 float3 c = lerp(Colour.rgb * lerp(1., set, Tint), Under.rgb * lerp(1., set, .8) * lerp(.72, 1.22, S2.g), gone) * M.a;
 c = lerp(c, c * .42, (1. - Op) * .85);
 c = lerp(c, c * 1.55 + .010, saturate(Ch.a * Scratch * .55 + K.y * .30) * (1. - gone));                                       // scratches, and the lip of what paint's left
+c *= lerp(1., lerp(float3(.58, .36, .22), 1., 1. - Creep), saturate(-K.w) * (1. - gone) * smoothstep(.15, .75, S1.b * .5 + S2.g * .5));             // rust gets out from under paint, and into it
 c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
 c = lerp(c, lerp(lerp(c, float3(.25, .105, .040), .62), lerp(float3(.050, .021, .011), float3(.19, .080, .031), S2.g * S1.a * 1.6), smoothstep(.30, .88, M.g)), smoothstep(0., .40, M.g));
-c = lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);
-return c * lerp(1., .50, max(K.w * .85, K.z));""" % lost, dict(K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.10, .045, .022)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
+c = lerp(c, lerp(c * float3(.46, .115, .070) + float3(.004, .0008, .0004), lerp(float3(.0095, .0030, .0021), float3(.034, .0085, .0045), smoothstep(.45, .95, S1.a)), smoothstep(.35, .98, M.b)), smoothstep(0., .30, M.b));     // thin, and then thick
+return c * lerp(1., .50, max(saturate(K.w) * .85, K.z));""" % lost, dict(Creep=g.num("Creep", 0), K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.10, .045, .022)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
                                                            S1=S[1], S2=S[2], **({"Pr": P["Pr"]} if pattern else {})), 3)
     rough = g.code("""%s float gone = max(K.x, lost), own = lerp(1., Sr.b * 2., Gloss);
 float r = lerp(Rough * lerp(.85, 1.3, S1.a) * own%s, URough * lerp(1., own, .5), gone);
-r = lerp(r, r + .20, Ch.a * Scratch); r = lerp(r, .84, M.r); r = lerp(r, .93, M.g); r = lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b);
-return saturate(lerp(lerp(r, .30, K.w * .80), .035, K.z));""" % (lost, " * lerp(1., Pr.b * 2., .9)" if pattern else ""), dict(K=K, M=M, Rough=g.num("Rough", .5), URough=g.num("UnderRough", .86), Sr=(sr, "RGBA"), Gloss=g.num("Gloss", .8), Ch=ch, Scratch=scratch, S1=S[1],
+r = lerp(r, r + .20, Ch.a * Scratch); r = lerp(r, .84, M.r); r = lerp(r, .93, M.g); r = lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b * .8);
+return saturate(lerp(lerp(r, .30, saturate(K.w) * .80), .035, K.z));""" % (lost, " * lerp(1., Pr.b * 2., .9)" if pattern else ""), dict(K=K, M=M, Rough=g.num("Rough", .5), URough=g.num("UnderRough", .86), Sr=(sr, "RGBA"), Gloss=g.num("Gloss", .8), Ch=ch, Scratch=scratch, S1=S[1],
                                                                                                                            **({"Pr": P["Pr"]} if pattern else {})), 1)
     metal = g.code("return lerp(Metal, UMetal, K.x) * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b) * (1. - K.z);", dict(K=K, M=M, Metal=g.num("Metal", 0), UMetal=g.num("UnderMetal", 0)), 1)
     nrm = g.code("""float2 n = (Sr.rg * 2. - 1.) * Relief%s + (Ch.gb * 2. - 1.) * K.y * .62;
-n *= (1. - .97 * K.z) * (1. - .35 * K.w) * (1. - .45 * M.r); float s = dot(n, n); n *= s > .90 ? sqrt(.90 / s) : 1.; return float3(n, sqrt(1. - min(s, .90)));""" % (" + (Pr.rg * 2. - 1.) * Deep" if pattern else ""), dict(K=K, M=M, Sr=(sr, "RGBA"), Relief=g.num("Relief", 1), Ch=ch, **P), 3)
+n *= (1. - .97 * K.z) * (1. - .35 * saturate(K.w)) * (1. - .45 * M.r); float s = dot(n, n); n *= s > .90 ? sqrt(.90 / s) : 1.; return float3(n, sqrt(1. - min(s, .90)));""" % (" + (Pr.rg * 2. - 1.) * Deep" if pattern else ""), dict(K=K, M=M, Sr=(sr, "RGBA"), Relief=g.num("Relief", 1), Ch=ch, **P), 3)
     ao = g.code("return lerp(1., Op, .8) * lerp(1., 1., K.z);", dict(Op=op, K=K), 1)
     g.num("Pits", .3)
     for a, p in ((base, "BASE_COLOR"), (rough, "ROUGHNESS"), (metal, "METALLIC"), (nrm, "NORMAL"), (ao, "AMBIENT_OCCLUSION")):
@@ -262,7 +265,7 @@ def dress(mi, name, texs):
         return
     num = lambda n, v: mel.set_material_instance_scalar_parameter_value(mi, n, float(v))
     vec = lambda n, v: mel.set_material_instance_vector_parameter_value(mi, n, X.LinearColor(v[0], v[1], v[2], 1))
-    for n, v in (("SetSize", k["size"]), ("Tint", k["tint"]), ("Relief", k["relief"]), ("Gloss", k["gloss"]), ("Chips", k["chips"]), ("UnderRough", k["urough"]), ("UnderMetal", k["umetal"]), ("Scratch", k["scratch"]), ("Wet", k["wet"]), ("Hands", k["hands"]), ("Deep", k["deep"])):
+    for n, v in (("SetSize", k["size"]), ("Tint", k["tint"]), ("Relief", k["relief"]), ("Gloss", k["gloss"]), ("Chips", k["chips"]), ("UnderRough", k["urough"]), ("UnderMetal", k["umetal"]), ("Scratch", k["scratch"]), ("Wet", k["wet"]), ("Hands", k["hands"]), ("Deep", k["deep"]), ("Creep", k["creep"])):
         num(n, v)
     vec("Under", k["under"])
     sc, sr, mean = files(k["set"])

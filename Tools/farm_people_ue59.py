@@ -12,7 +12,7 @@ HERE = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())
 _text = open(os.path.join(HERE, "quarters_people_ue59.py"), encoding="utf-8").read().rstrip()
 assert _text.endswith("main()")
 Q = {"__name__": "quarters_people", "__file__": os.path.join(HERE, "quarters_people_ue59.py")}
-exec(compile(_text[:-len("main()")].replace("T_Res_Third_Hand_", "T_Bloom_").replace('parameter_name="Wet", default_value=0.))', 'parameter_name="Wet", default_value=0.), Tone=e("ScalarParameter", parameter_name="Tone", default_value=1.))').replace("float g = dot(BC,", "BC *= Tone; float g = dot(BC,"), "quarters_people_ue59.py", "exec"), Q)
+exec(compile(_text[:-len("main()")], "quarters_people_ue59.py", "exec"), Q)
 DST = Q["DST"] = "/Game/AnomalyHunter/Characters/Farm"
 SRC = Q["SRC"] = os.path.join(Q["tf"].DEV, "farm")
 Q["WHO"] = {n: n for n in ("Starved", "Bloom", "Redcap", "Flock", "Orchard")}

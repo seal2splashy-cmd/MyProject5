@@ -51,9 +51,16 @@ def rebuild(then=None, say=X.log):
     fine()
     run("RebuildNavigation")
     t = dict(t=0., quiet=0., again=not meshes(), linked=False)
+    X.AH_NAV_BUSY = True                                            # whoever opens the next level: not yet
     def later(dt):
         t["t"] += dt
-        busy = X.NavigationSystemV1.is_navigation_being_built(world)
+        try:
+            busy = X.NavigationSystemV1.is_navigation_being_built(world)
+        except Exception:
+            X.unregister_slate_post_tick_callback(t["h"])
+            X.AH_NAV_BUSY = False
+            X.log_error("[nav] the level was closed before its nav mesh was done. Build it again")
+            return
         t["quiet"] = 0. if busy else t["quiet"] + dt
         if t["quiet"] < 4. and t["t"] < 300.:
             return
@@ -91,6 +98,7 @@ def rebuild(then=None, say=X.log):
             except Exception as e:
                 say("nav mesh: %s" % e)
         les.save_current_level()
+        X.AH_NAV_BUSY = False
         say("nav mesh saved after %.0f s" % t["t"])
         if then:
             then()

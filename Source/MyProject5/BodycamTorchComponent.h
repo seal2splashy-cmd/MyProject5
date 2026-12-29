@@ -120,7 +120,7 @@ public:
 
     /** What you can make out with no light at all, once your eyes have got used to it: just the shapes next to you (candelas). 0: nothing. */
     UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "20"))
-    float DarkEyesCandelas = 1.6f;
+    float DarkEyesCandelas = 4.f;
 
     UPROPERTY(Transient)
     TObjectPtr<class UPointLightComponent> DarkEyes;

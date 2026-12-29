@@ -4,7 +4,7 @@ import math, random
 import farm_plan as P
 R_ = P.ROOMS
 F1, F2 = (.075, .066, .050), (.045, .038, .030)
-VIOLET = (.50, .16, 1.0)
+VIOLET = (.80, .20, 1.0)                       # red and blue diodes, and next to no green: what they grow lettuces under
 # slot: texture, metres it covers, tint, metal, rough, grime, runs, low dirt, rust, film colour, pits
 LOOKS = dict(
     f_panel=("Panel", 1.2, (.62, .62, .60), 0, .42, .9, 1.0, .7, 0, F1, .15), f_resin=("Resin", 2.0, (.50, .52, .50), 0, .22, 1., 0, 0, 0, F2, .25), f_white=("White", 1.2, (.66, .67, .62), 0, .15, .9, .9, .8, 0, (.095, .055, .038), .1), f_grate=("Grate", .4, (.8, .8, .8), .8, .45, .9, 0, 0, 1, F2, .3),
@@ -170,12 +170,12 @@ def lights():
     """kind, x, y, z, lumens, kelvin or colour, reach m, tag, extra (as quarters_layout.py)"""
     o = []
     for h, rows in ROWS.items():
-        for y, a, b, gap in rows: o += [("rect", (p + q) / 2, y, 2.44, 5200., VIOLET, 10., "Grow_" + h, dict(w=q - p, h=.22)) for p, q in ((a, gap - 1), (gap + 1, b))]
-    for j in range(5): o += [("rect", x, 51.9 + 2 * j, 2.44, 5200., VIOLET, 10., "Grow_C", dict(w=10., h=.22)) for x in (54.6, 65.8)]
-    for k in range(6): t = 2 * math.pi * k / 6; o.append(("spot", CENTRE[0] + 4.4 * math.cos(t), CENTRE[1] + 4.4 * math.sin(t), 7.3, 6200., (.80, .50, 1.), 16., "Grow_T", dict(cone=60., aim=(CENTRE[0] + 1.2 * math.cos(t), CENTRE[1] + 1.2 * math.sin(t), 1.5))))
-    o.append(("point", *CENTRE, 6.6, 3200., (.60, .25, 1.), 18., "Grow_T", dict(r=30.)))
+        for y, a, b, gap in rows: o += [("rect", (p + q) / 2, y, 2.44, 4700., VIOLET, 10., "Grow_" + h, dict(w=q - p, h=.22)) for p, q in ((a, gap - 1), (gap + 1, b))]
+    for j in range(5): o += [("rect", x, 51.9 + 2 * j, 2.44, 4700., VIOLET, 10., "Grow_C", dict(w=10., h=.22)) for x in (54.6, 65.8)]
+    for k in range(6): t = 2 * math.pi * k / 6; o.append(("spot", CENTRE[0] + 4.4 * math.cos(t), CENTRE[1] + 4.4 * math.sin(t), 7.3, 7200., (.92, .50, 1.), 16., "Grow_T", dict(cone=60., aim=(CENTRE[0] + 1.2 * math.cos(t), CENTRE[1] + 1.2 * math.sin(t), 1.5))))
+    o.append(("point", *CENTRE, 6.6, 3200., (.80, .28, 1.), 18., "Grow_T", dict(r=30.)))
     for n, x, y, z, yaw, tag, s in props():
-        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 2400. if z > 5 else 2100. if big else 1000., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
+        if n == "h:ceilinglight" and tag: big = z > 3.3; o.append(("rect", x, y, z - .08, 4300. if z > 5 else 3900. if big else 1900., 4600, 13. if big else 9., tag, dict(w=1.1, h=.5)))
         elif n == "Console": c, q = math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)); o.append(("rect", x + .30 * c, y + .30 * q, 1.42, 60., (.45, .5, 1.), 5., "Always", dict(w=2., h=.3, aim=(x + 3 * c, y + 3 * q, 1.2))))
     o += [("point", 94., 65.6, 1.25, 420., 1700, 9., "Always", dict(r=16., flicker=1))]
     red = (1., .05, .03); o += [("point", x, y, z, 34., red, 7., "Exit", dict(r=5.)) for x, y, z in ((24., 42.4, 4.0), (24., 31.6, 4.0), (60., 48.4, 4.0), (60., 25.6, 4.0), (45.6, 45., 3.9), (45.6, 29., 3.9), (73.6, 37., 3.9), (73.6, 45., 2.8), (18.4, 50.3, 2.8), (18.4, 22.6, 2.8), (73.6, 53., 2.8), (73.6, 18., 2.8), (80.4, 37., 2.8))]

@@ -10,6 +10,7 @@ import unreal as u
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()), "Tools"))
+import bodies_ue59 as bodies
 import torn_face_ue59 as tf
 
 DST = "/Game/AnomalyHunter/Characters/Quarters"
@@ -27,6 +28,9 @@ def log(m): u.log("[people] " + str(m))
 
 
 def picture(name, kind):
+    a = bodies.mask(DST, name[2:-4]) if kind == "orm" else None
+    if a:
+        return a
     f = next((os.path.join(SRC, name + e) for e in (".png", ".jpg") if os.path.exists(os.path.join(SRC, name + e))), None)
     if f:
         t = u.AssetImportTask()
@@ -44,20 +48,7 @@ def picture(name, kind):
 
 
 def master():
-    tf.DST = DST
-
-    def build(e, code, noise, out):
-        T = {}
-        for m, s in (("bc", ST.SAMPLERTYPE_COLOR), ("n", ST.SAMPLERTYPE_NORMAL), ("orm", ST.SAMPLERTYPE_MASKS)):
-            T[m] = (e("TextureSampleParameter2D", parameter_name=m, texture=u.load_asset(DST + "/T_Res_Third_Hand_" + m), sampler_type=s), "RGB")
-        v = dict(BC=T["bc"], ORM=T["orm"], P=e.modelled(), A=noise((.045, .045)), B=noise((.17, .17)), Dirt=e("ScalarParameter", parameter_name="Dirt", default_value=.75), Wan=e("ScalarParameter", parameter_name="Wan", default_value=.10), Wet=e("ScalarParameter", parameter_name="Wet", default_value=0.))
-        # years of the same carpet: black feet, and it climbs. The skin's lost its colour
-        climb = "float d = saturate(smoothstep(34., 2., P.z + (A.r - .5) * 26.) * .85 + smoothstep(.52, .9, A.a * .6 + B.g * .5) * .35) * Dirt; "
-        out(code(climb + "float g = dot(BC, float3(.3, .59, .11)); float3 c = lerp(BC, g.xxx * float3(.97, 1., 1.02), Wan); return lerp(c, c * float3(.20, .17, .14) + float3(.006, .005, .004), d);", v), "BASE_COLOR")
-        out(code(climb + "return lerp(saturate(lerp(ORM.g * lerp(.9, 1.1, B.a), .92, d)), lerp(.10, .34, B.r), Wet);", v, 1), "ROUGHNESS")
-        out(code("return .38;", dict(P=v["P"]), 1), "SPECULAR")
-        out(T["n"][0], "NORMAL")
-    return tf.material("M_AH_Resident", build, two_sided=True)
+    return bodies.master()
 
 
 def look(who, m):
@@ -69,6 +60,7 @@ def look(who, m):
         mel.set_material_instance_texture_parameter_value(mi, k, u.load_asset("%s/T_%s_%s" % (DST, WHO[who], k)))
     for k, v in zip(("Dirt", "Wan", "Wet"), STATE.get(who, (.75, .10, 0.))):
         mel.set_material_instance_scalar_parameter_value(mi, k, v)
+    bodies.dress(mi, WHO[who])
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
     return mi
@@ -188,7 +180,7 @@ def main():
         return
     if not eal.does_directory_exist(DST):
         eal.make_directory(DST)
-    for t in WHO.values():
+    for t in WHO.values() if "looks" not in sys.argv else ():
         for k in ("bc", "n", "orm"):
             if not any(os.path.exists(os.path.join(SRC, "T_%s_%s%s" % (t, k, e))) for e in (".png", ".jpg")):
                 continue

@@ -126,6 +126,14 @@ def Hide(out):
     n, M = 1024, .3; w = [noise(n, 8, 90, 1.4, s) * .005 for s in (81, 82)]; d1, d2, _, a = cells(n, 7800, 83, w); e1, e2, _, b = cells(n, 260, 84, w); bump = S(.0, .0065, d2 - d1); fold = S(.0055, .0, e2 - e1) * S(-.2, 1.4, noise(n, 2, 10, 1.4, 85)); fine = noise(n, 60, 500, 1., 86)
     h = bump * .00016 - fold * .0004 + noise(n, 2, 20, 1.6, 87) * .0002; c = np.ones((n, n, 3), np.float32) * (.70 + .16 * bump - .38 * fold + .02 * fine)[..., None]; save(out, "Hide", c, h, .52 - .06 * bump + .20 * fold, M, .9)
 
+@one
+def Pores(out):
+    """45 mm: skin with your nose against it. Lines that cross, what's between them, and the holes hair came out of"""
+    n, M = 1024, .045; w = [noise(n, 5, 40, 1.5, s) * .006 for s in (91, 92)]; d1, d2, _, a = cells(n, 2900, 93, w, 1.); e1, e2, _, _ = cells(n, 11000, 94, [k * .7 for k in w], 1.); p1, _, _, pv = cells(n, 2100, 95, None, 1.)
+    line = S(.0052, .0, d2 - d1) * S(-1.6, .8, noise(n, 3, 14, 1.4, 96)); thin = S(.0028, .0, e2 - e1) * S(-1., 1.2, noise(n, 3, 18, 1.4, 97)); hole = S(.0052, .0010, p1) * S(.35, .75, pv); plate = (a - .5) * (1 - line); soft = noise(n, 4, 30, 1.6, 98); fine = noise(n, 80, 500, 1., 99)
+    h = -line * .000060 - thin * .000022 - hole * .000105 + plate * .000030 + soft * .000022 + fine * .0000022; dip = np.clip(line * .5 + hole * .9 + thin * .2, 0, 1)
+    c = np.ones((n, n, 3), np.float32) * (.80 + .05 * soft / 2 + .10 * plate)[..., None]; c = mix(c, c * rgb(.72, .52, .46), (hole * .8 + line * .25)[..., None]); save(out, "Pores", c, h, .50 + .10 * line + .16 * hole - .10 * plate + .04 * soft, M, 1., 1. - .55 * dip)
+
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for k in sys.argv[2:] or SETS: SETS[k](out)
