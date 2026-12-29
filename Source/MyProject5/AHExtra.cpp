@@ -505,7 +505,11 @@ void AAHChapel::ExtraDied()
 
 void AAHChapel::Try(const FString& What)
 {
-    if (What == TEXT("move")) UE_LOG(LogTemp, Display, TEXT("[chapel] moved: %d"), Move(HoodYou(this)) ? 1 : 0);
+    if (What == TEXT("move"))
+    {
+        const bool bMoved = Move(HoodYou(this));
+        UE_LOG(LogTemp, Display, TEXT("[chapel] moved: %d"), bMoved ? 1 : 0);
+    }
     else if (What == TEXT("eat")) Eat();
     else if (What == TEXT("right")) LetOut(true);
     else if (What == TEXT("wrong"))
