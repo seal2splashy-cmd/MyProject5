@@ -35,6 +35,16 @@ DOORS = [("garden", "backstage", .9, .30), ("garden", "backstage", 1.8, .62), ("
          ("exchange", "shaft", .9, .5), ("shaft", "loft", .9, .4), ("control", "loft", .9, .5), ("loft", "quarantine", .9, .5), ("quarantine", "gallery", 1.8, .5), ("gallery", "lock", 1.8, .5), ("gallery", "porch", 1.8, .5), ("porch", "lock", 1.8, .5),
          ("barracks", "back_s", .9, .5), ("numbers", "back_s", .9, .5), ("armoury", "back_s", .9, .5), ("turbine", "back_s", .9, .5), ("turbine", "stores", 1.8, .5), ("turbine", "lock", 1.8, .5), ("stores", "lock", .9, .5)]
 for _f in (_Q.shared, _Q.hole, _F.check): exec(inspect.getsource(_f).replace("arrival", "garden").replace("depart", "lock"), globals())      # in at the garden, out at the lock
+BUILT, OPEN = list(ROOMS), DOORS
+
+
+def door_height(d):
+    a, b, w, t = d
+    return 2.05 if w < 1 else 2.3 if w < 3 else 4.4
+
+
+SHUTTERS = [("West", 28.), ("Bay_B", 42.), ("Bay_C", 54.), ("Bay_D", 61.6), ("East", 72.)]      # across the main road, x. Bays: exchange and barracks; control and numbers; armoury; quarantine and stores
+LIFT_IN, CARGO = 34., 92.                  # the lift you come in: on the garden's west wall, y. What you left behind's: on the lock's south wall, x; 6 wide, 5.2 high
 OUT = (100, 34, 8)                         # the door: the middle of it, on the east wall, and how wide
 # in the order most people will meet it
 BEATS = [(13, 29.6, "garden"), (27, 40.4, "backstage"), (31, 34, "road"), (35, 40.6, "exchange"), (73.6, 9.6, "turbine"), (49, 16.4, "numbers"), (50, 40.8, "control"), (94, 28.4, "lock")]

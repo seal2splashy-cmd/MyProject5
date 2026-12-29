@@ -101,6 +101,9 @@ if CUT:
     im_=next(n_.image for n_ in ob.data.materials[0].node_tree.nodes if n_.type=='TEX_IMAGE' and any(l.to_socket.name=='Base Color' for o_ in n_.outputs for l in o_.links)) if any(n_.type=='TEX_IMAGE' for n_ in ob.data.materials[0].node_tree.nodes) else None
     if im_: IW,IH=im_.size; IP=np.empty(IW*IH*4,np.float32); im_.pixels.foreach_get(IP); IP=IP.reshape(IH,IW,4)
     px=lambda u:IP[int(u[1]%1*(IH-1)),int(u[0]%1*(IW-1)),:3] if im_ else np.zeros(3)
+    def safe(u):                                 # the darkest it gets close by: a corner on the edge of its patch has black next to it
+        if not im_: return 1.
+        x,y=int(u[0]%1*(IW-1)),int(u[1]%1*(IH-1)); r=max(3,IW//340); return float(IP[max(0,y-r):y+r+1,max(0,x-r):x+r+1,:3].mean(2).min())
     # What was hidden isn't there: hang a panel just inside the edges, front to back, all the way down. Seen only when the arm lifts, so one bit of its own cloth all over will do
     DV=bm.verts.layers.deform.active; edge=[v for v in bm.verts if v in mark and any(e.is_boundary for e in v.link_edges)]
     def panel(vs,toward):
@@ -115,7 +118,10 @@ if CUT:
         if len(R_)<3: return
         def sm(x): x=np.array(x,float); return np.array([np.median(x[max(0,i-2):i+3]) for i in range(len(x))])
         ay,by,ax,bx=[sm(q) for q in ([a.co.y for _,a,b in R_],[b.co.y for _,a,b in R_],[a.co.x for _,a,b in R_],[b.co.x for _,a,b in R_])]
-        near=[l for v in vs for l in v.link_loops]; k_=[px(l[uvl].uv) for l in near]; a_=np.median(np.array(k_),0); u=near[int(np.argmin([np.abs(q-a_).sum() for q in k_]))][uvl].uv.copy(); N=8; rows=[]
+        near=[l for v in vs for l in v.link_loops]; k_=[px(l[uvl].uv) for l in near]; ok_=[i for i,c_ in enumerate(k_) if safe(near[i][uvl].uv)>J.get('cloth',0)]; near=[near[i] for i in ok_]; k_=[k_[i] for i in ok_]
+        if not near and J.get('cloth',0): near=[l for v in bm.verts if z0<v.co.z<z1 and v[AL]==0 for l in v.link_loops if safe(l[uvl].uv)>J['cloth']]; k_=[px(l[uvl].uv) for l in near]
+        if not near: near=[l for v in vs for l in v.link_loops]; k_=[px(l[uvl].uv) for l in near]
+        a_=np.median(np.array(k_),0); u=near[int(np.argmin([np.abs(q-a_).sum() for q in k_]))][uvl].uv.copy(); N=8; rows=[]
         for k,(z,a,b) in enumerate(R_):
             w_=by[k]-ay[k]; row=[]
             for i in range(N+1):
@@ -129,7 +135,7 @@ if CUT:
             if zb-za>.05*S: continue
             for i in range(N):
                 f=bm.faces.new((p_[i],p_[i+1],q_[i+1],q_[i]) if toward>0 else (q_[i],q_[i+1],p_[i+1],p_[i])); f.smooth=True; f.material_index=0; nf+=1
-                for l in f.loops: l[uvl].uv=u+Vector((.0008*math.sin(l.vert.co.y*90),.0008*math.sin(l.vert.co.z*70)))
+                for l in f.loops: l[uvl].uv=u+Vector((.014*(l.vert.co.y-ay.mean())/S,.014*(l.vert.co.z-(z0+z1)/2)/S)) if J.get('cloth',0) else u+Vector((.0008*math.sin(l.vert.co.y*90),.0008*math.sin(l.vert.co.z*70)))
     AG=set(KI[k+s] for s in('_l','_r') for k in('upperarm','lowerarm','hand')); LG=set(KI[k+s] for s in('_l','_r') for k in('lowerarm','hand')); aw=lambda v,G_=AG:sum(x for g,x in v[DV].items() if g in G_)
     edge=[v for v in edge if (aw(v)>.45 if v[AL] in(1,2) else aw(v,LG)<.10)]
     for s_,sg in((1,1),(2,-1)):
@@ -137,6 +143,14 @@ if CUT:
         if not mine: continue
         zt=max(v.co.z for v in mine)+.02*S; panel(mine,-sg); panel([v for v in edge if v[AL] not in(1,2) and (v.co.x-P['pelvis'].x)*sg>.04*S and v.co.z<zt],sg)
     if any(v[AL]==3 for v in edge) and any(v[AL]==4 for v in edge): panel([v for v in edge if v[AL]==3 and abs(v.co.x-P['pelvis'].x)<.07*S],-1); panel([v for v in edge if v[AL]==4 and abs(v.co.x-P['pelvis'].x)<.07*S],1)
+    if J.get('cloth',0):                          # scraps of the clothes that came out black when the skin was baked again
+        ok=[l for v in bm.verts if v.co.z<P['pelvis'].z+.1*S and v.co.z>P['pelvis'].z-.25*S for l in v.link_loops if safe(l[uvl].uv)>J['cloth']]; q0=ok[len(ok)//2][uvl].uv.copy(); nb=0
+        for f in bm.faces:
+            c=f.calc_center_median(); uc=sum((l[uvl].uv for l in f.loops),Vector((0,0)))/len(f.loops)
+            if c.z<P['spine_03'].z+.05*S and px(uc).mean()<.10 and max(px(l[uvl].uv).mean() for l in f.loops)<.45 and not any(v[DV].get(KI['head'],0)>.2 for v in f.verts):
+                nb+=1
+                for l in f.loops: l[uvl].uv=q0+Vector((.014*(l.vert.co.y-c.y+l.vert.co.x-c.x)/S,.014*(l.vert.co.z-c.z)/S))
+        print(name,'black scraps',nb)
     bm.normal_update(); bm.verts.layers.int.remove(AL); bm.to_mesh(ob.data); bm.free(); print(name,'patched',nf)
 ob.data.transform(Wi); ob.parent=A; ob.matrix_parent_inverse=Matrix(); ob.matrix_basis=Matrix(); md=ob.modifiers.new('A','ARMATURE'); md.object=A; ob.name='SKM_AH_Q_'+name.replace('-','_'); ob.data.name=ob.name
 if J.get('stand',True):
