@@ -215,7 +215,9 @@ void AAHWarden::GiveBaton()
     if (!HumanBody || !HumanBody->IsApplied()) return;
     static const TCHAR* const Path = TEXT("/Game/AnomalyHunter/Lockdown/Meshes/SM_AH_L_Baton");
     UStaticMesh* Stick = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *(FString(Path) + TEXT(".SM_AH_L_Baton"))) : nullptr;
-    if (Stick) Baton = HumanBody->PutInHand(Stick, false, 24.f);
+    // his right hand's shut round it in the model: this is where that is, standing the way he was made
+    static const FTransform InFist(FRotationMatrix::MakeFromXZ(FVector(0.4901, 0.8697, -0.0587), FVector(0.5502, -0.2261, -0.8038)).ToQuat(), FVector(-67.86, 26.51, 111.51));
+    if (Stick) Baton = HumanBody->PutInHand(Stick, false, 24.f, &InFist);
 }
 
 // ------------------------------------------------------------------ the Lookers: they never look at you. They don't need to

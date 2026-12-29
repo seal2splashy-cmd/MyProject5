@@ -56,7 +56,9 @@ def main():
     if not eal.does_directory_exist(DST):
         eal.make_directory(DST)
     who = [n for n in Q["WHO"] if os.path.exists(os.path.join(SRC, "SKM_AH_F_%s.fbx" % n))]
-    if not looks:
+    only = [n for n in who if n in sys.argv]                       # just these, and just their bodies
+    who = only or who
+    if not looks and not only:
         for n in who:
             for k in ("bc", "n", "orm"):
                 Q["picture"]("T_%s_%s" % (n, k), k)

@@ -290,7 +290,7 @@ protected:
         float In = 0.f, Tell = 0.6f, Open = 0.8f;
         bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false, bForced = false, bHolding = false;
         FVector Way = FVector::ForwardVector, Aim = FVector::ZeroVector;
-        float Rush = 0.f;
+        float Rush = 0.f, Pace = 0.f;
         /** For the log: how near it came, when, and where that was (its own space). */
         float Nearest = 1.e4f, NearestIn = 0.f;
         FVector NearestAt = FVector::ZeroVector;

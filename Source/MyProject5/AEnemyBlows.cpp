@@ -269,6 +269,8 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
         const bool bGone = Uses == 0 ? bArmBroken[0] || HasLost(EAHLimb::UpperArmL) || HasLost(EAHLimb::ForearmL) : bArmBroken[1] || HasLost(EAHLimb::UpperArmR) || HasLost(EAHLimb::ForearmR);
         if (Arms != 0 && bGone) Hitting.bMirror = !Hitting.bMirror;
     }
+    Hitting.Pace = FMath::Clamp(static_cast<float>(FVector::DotProduct(GetVelocity(), GetActorForwardVector())), 0.f, 260.f);
+    Glide(true);
     LastAttackTime = static_cast<float>(GetWorld()->GetTimeSeconds());
     LastSwing = Swing.Name;
     if (USkeletalMeshComponent* Skel = GetMesh())
@@ -409,7 +411,8 @@ void AEnemy::TickBlow(float DeltaTime)
             const float Want = (S.Reach + S.Lunge * 0.55f) * Big(), Left = 1.f - Hitting.In / FMath::Max(Hitting.Tell, 0.1f);
             const float Speed = FMath::Clamp((Dist - Want) * 3.f, 0.f, 150.f * FMath::Clamp(Left * 1.6f, 0.f, 1.f));
             const FVector Fwd = GetActorForwardVector();
-            Move->Velocity = FMath::VInterpTo(Move->Velocity, Fwd * Speed, DeltaTime, 7.f);
+            Hitting.Pace = FMath::FInterpTo(Hitting.Pace, Speed, DeltaTime, 7.f);
+            Move->Velocity = FVector(Fwd.X * Hitting.Pace, Fwd.Y * Hitting.Pace, Move->Velocity.Z);
             if (Hitting.In >= Hitting.Tell - StepsEarly) LockOn();
         }
         if (Hitting.bLocked && S.Leaps <= 0.f)
@@ -491,6 +494,13 @@ void AEnemy::TickBlow(float DeltaTime)
         {
             UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s missed at %.0f. Nearest %.0f off, %.2f s in, %.0f in front of it, %.0f to its right, %.0f up%s"), *GetName(), S.Name, Dist,
                 Hitting.Nearest, Hitting.NearestIn, Hitting.NearestAt.X, Hitting.NearestAt.Y, Hitting.NearestAt.Z, Hitting.bWall ? TEXT(" (something in the way)") : TEXT(""));
+            if (const USkeletalMeshComponent* Skel = GetMesh())
+            {
+                const auto Mine = [&](const FVector& W) { return (GetActorTransform().InverseTransformPositionNoScale(W) + FVector(0.f, 0.f, 88.f)).ToCompactString(); };
+                const int32 s = ((Hitting.bMirror ? OtherHand(S.With) : S.With) & EAHPart::HandL) ? 0 : 1;
+                UE_LOG(LogTemp, Log, TEXT("[blow]   its hips %s, shoulder %s, hand %s; it wanted %s; you were at %s"), *Mine(Skel->GetSocketLocation(TEXT("pelvis"))), *Mine(Skel->GetSocketLocation(s == 0 ? TEXT("upperarm_l") : TEXT("upperarm_r"))),
+                    *Mine(Skel->GetSocketLocation(PartBones[s])), *Mine(Hitting.Aim), *Mine(Player->GetActorLocation()));
+            }
         }
         OnMiss(S);
         if (!Hitting.What) return;

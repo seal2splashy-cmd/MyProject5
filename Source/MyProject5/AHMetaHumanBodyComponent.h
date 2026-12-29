@@ -112,8 +112,9 @@ public:
 	float WalkingSpeed(bool bBrisk) const;
 	/** A bad leg's slower than a good one: how fast it's going at this moment of its stride, against its average. */
 	float GetPace() const;
-	/** Something with its handle at the origin and the rest of it along +X: shuts that hand round it. Lean: how far it tips the way the fingers point (degrees). */
-	class UStaticMeshComponent* PutInHand(class UStaticMesh* What, bool bLeft, float Lean = 20.f);
+	/** Something with its handle at the origin and the rest of it along +X: shuts that hand round it. Lean: how far it tips the way the fingers point (degrees).
+	 *  Lies: or exactly there (component space, in the pose it was made in), for a hand that's already shut. */
+	class UStaticMeshComponent* PutInHand(class UStaticMesh* What, bool bLeft, float Lean = 20.f, const FTransform* Lies = nullptr);
 	/** Feet put down (left, right) and dragged (cm/s), for whoever has to make the noise. False: nobody's counting. */
 	bool GetSteps(int32& OutLeft, int32& OutRight, float& OutDragging) const;
 
@@ -121,6 +122,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	class UStaticMeshComponent* Hang(class UStaticMesh* What, bool bLeft, const FTransform& OnHand);
 	FString ResolveProfileName() const;
 	void UpdateLocomotion(float DeltaTime);
 
