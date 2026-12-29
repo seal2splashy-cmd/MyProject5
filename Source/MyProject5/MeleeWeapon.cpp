@@ -371,8 +371,23 @@ void AMeleeWeapon::BeginGuard()
 	{
 		CancelSwing();       // raising a guard out of a wind-up is how you feint
 	}
+	if (!bGuarding && GetWorld())
+	{
+		GuardedAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+	}
 	bGuarding = true;
 	GuardOffset = FVector2D::ZeroVector;
+}
+
+float AMeleeWeapon::GetGuardAge() const
+{
+	return bGuarding && GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) - GuardedAt : 100.f;
+}
+
+void AMeleeWeapon::Jar(const FVector& Way, float Hard)
+{
+	HandVel += Way.GetSafeNormal() * 430.f * Hard;
+	HandSpin += (FVector::CrossProduct(FVector::UpVector, Way.GetSafeNormal()) * 5.f + FMath::VRand() * 2.5f) * Hard;
 }
 
 void AMeleeWeapon::EndGuard()

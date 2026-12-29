@@ -17,6 +17,8 @@ void AAHResident::PostInitializeComponents()
     {
         HumanBody->OtherBody = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(FString::Printf(TEXT("/Game/AnomalyHunter/Characters/Quarters/%s.%s"), Name, Name)));
     }
+    static const TCHAR* const Moves[] = { TEXT("ThirdHand"), TEXT("TwoSleepers"), TEXT("CrookedArm") };
+    MovesLike = FName(Moves[static_cast<int32>(Who)]);
     switch (Who)
     {
     case EAHResidentKind::TwoSleepers:

@@ -101,6 +101,14 @@ void AAHTenant::PostInitializeComponents()
         const FString Path = TEXT("/Game/AnomalyHunter/Characters/") + Folder + Wearing;
         HumanBody->OtherBody = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(Path + TEXT(".") + FPackageName::GetShortName(Path)));
     }
+    if (!Wearing.IsEmpty())
+    {
+        // whose body it is says whose walk it has (AHMoves.cpp)
+        FString Name = Wearing;
+        Name.RemoveFromStart(TEXT("The_"));
+        Name.RemoveFromStart(TEXT("A_"));
+        MovesLike = Name.StartsWith(TEXT("Looker")) ? FName(TEXT("Looker")) : Name.StartsWith(TEXT("Visitor")) ? FName(TEXT("Visitor")) : FName(*Name);
+    }
     Super::PostInitializeComponents();
 }
 

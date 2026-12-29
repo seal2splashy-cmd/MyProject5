@@ -261,6 +261,10 @@ void AEnemy::ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool
     {
         Stagger *= 0.5f;
     }
+    if (Blow.What && Blow.Stage != EAHBlow::Open && Stagger < 0.4f)
+    {
+        return;                                  // it's already coming. That won't stop it
+    }
     LastStaggerTime = Now;
     StaggerUntil = FMath::Max(StaggerUntil, Now + FMath::Min(Stagger, 1.3f));
     if (UCharacterMovementComponent* Move = GetCharacterMovement())
@@ -433,6 +437,7 @@ bool AEnemy::BeginHeld(AActor* Holder)
     }
     ScreamUntil = -1.f;
     StaggerUntil = -1.f;
+    CancelBlow();
     if (!StartBodyPhysics())
     {
         return false;
@@ -496,6 +501,7 @@ void AEnemy::KnockDown(float Seconds, const FVector& Velocity)
     {
         FinishGetUp();
     }
+    CancelBlow();
     if (!StartBodyPhysics())
     {
         StaggerUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + FMath::Min(Seconds, 1.2f);

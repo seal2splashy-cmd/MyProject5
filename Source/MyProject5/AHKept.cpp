@@ -856,7 +856,7 @@ AAHRawhead::AAHRawhead()
 void AAHRawhead::PerformAttack()
 {
     Super::PerformAttack();
-    Bleeding = 1.f;
+    if (bBlowHurt) Bleeding = 1.f;
 }
 
 void AAHRawhead::HandleState_Patrol(float DeltaTime)
@@ -1077,7 +1077,7 @@ void AAHCaller::Tick(float DeltaTime)
             MoveTowards(GetActorLocation(), DeltaTime, 1.e6f, 0.f);
             if (Winding <= 0.f) Shout();
         }
-        else if (T > NextShout && Dist < 620.f && Dist > 190.f && HasLineOfSightToPlayer())
+        else if (T > NextShout && !IsInBlow() && Dist < 620.f && Dist > 190.f && HasLineOfSightToPlayer())
         {
             NextShout = T + FMath::FRandRange(6.f, 9.f);
             Winding = 0.75f;

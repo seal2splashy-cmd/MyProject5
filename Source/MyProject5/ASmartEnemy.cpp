@@ -10,6 +10,7 @@ ASmartEnemy::ASmartEnemy()
 {
     // Slightly tougher than the base enemy
     MaxHealth = 120.f;
+    MovesLike = TEXT("Operator");
 }
 
 FString ASmartEnemy::GetQTablePath() const
@@ -127,7 +128,8 @@ void ASmartEnemy::HandleState_Chase(float DeltaTime)
     ExecuteAction(LastAction, DeltaTime);
 
     // close AND in view (not through a wall)
-    if (bSeen && FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()) <= AttackRange)
+    if (!NextSwing) NextSwing = PickSwing(-1.f);
+    if (bSeen && LastAction != ESmartAction::Retreat && FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()) <= EngageRange())
     {
         SwitchState(EAIState::Attack);
     }
@@ -169,7 +171,7 @@ void ASmartEnemy::ExecuteAction(ESmartAction Action, float DeltaTime)
     switch (Action)
     {
     case ESmartAction::Rush:
-        MoveTowards(PlayerLoc, DeltaTime, AttackRange * 0.5f, 1.4f);
+        MoveTowards(PlayerLoc, DeltaTime, AttackRange * 0.5f, 1.35f);
         break;
 
     case ESmartAction::FlankLeft:
@@ -205,7 +207,7 @@ void ASmartEnemy::ExecuteAction(ESmartAction Action, float DeltaTime)
 void ASmartEnemy::PerformAttack()
 {
     Super::PerformAttack();
-    PendingReward += RewardDamagePlayer;
+    PendingReward += bBlowHurt ? RewardDamagePlayer : 0.15f * RewardDamagePlayer;
 }
 
 void ASmartEnemy::OnDamaged(float Amount)

@@ -10,6 +10,7 @@
 #include "AHWounds.h"
 #include "AHMetaHumanBodyComponent.h"
 #include "AHMetaHumanSetup.h"
+#include "AHMoves.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
@@ -52,7 +53,10 @@ AEnemy::AEnemy()
     if (UCharacterMovementComponent* Move = GetCharacterMovement())
     {
         Move->bOrientRotationToMovement = true;
-        Move->RotationRate = FRotator(0.f, 540.f, 0.f);
+        // eighty kilos doesn't turn on the spot, or go from nothing to flat out in a step
+        Move->RotationRate = FRotator(0.f, 400.f, 0.f);
+        Move->MaxAcceleration = 1150.f;
+        Move->BrakingDecelerationWalking = 950.f;
         Move->MaxWalkSpeed = MoveSpeed;
     }
 
@@ -73,11 +77,14 @@ AEnemy::AEnemy()
 
 void AEnemy::BeginPlay()
 {
+    static int32 Everybody = FMath::Rand();
+    OwnSeed = ++Everybody & 0xffff;         // the next one along doesn't walk like this one
     Super::BeginPlay();
 
     CurrentHealth = MaxHealth;
     SpawnLocation = GetActorLocation();
     BaseMoveSpeed = MoveSpeed;
+    SideWay = FMath::RandBool() ? 1.f : -1.f;
     bDormantNow = bDormant;
     CurrentPatrolTarget = PickNewPatrolPoint();
     PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
@@ -116,7 +123,11 @@ void AEnemy::Tick(float DeltaTime)
 
     TickLimbs(DeltaTime);
     TickBody(DeltaTime);   // held, thrown, down or getting up (corpses too: you can drag them)
-    if (bDead || BodyState != EAHBodyState::Animated) return;
+    if (bDead || BodyState != EAHBodyState::Animated)
+    {
+        CancelBlow();
+        return;
+    }
 
     if (!PlayerPawn)
     {
@@ -133,6 +144,7 @@ void AEnemy::Tick(float DeltaTime)
     TickCold(DeltaTime);
     if (IsFrozen())
     {
+        CancelBlow();
         return;
     }
     if (Now < ScreamUntil)
@@ -146,16 +158,31 @@ void AEnemy::Tick(float DeltaTime)
     }
     if (Now < StaggerUntil)
     {
+        CancelBlow(0.25f);
         return;   // reeling: the shove from the blow carries it, it isn't choosing to do anything
     }
     if (bPassive)
     {
+        CancelBlow();
         return;
     }
     if (BaseMoveSpeed > 0.f)
     {
         MoveSpeed = BaseMoveSpeed * (Now < ChargeUntil ? ChargeSpeedScale : 1.f) * (bCrawler ? CrawlSpeedScale : 1.f)
             * (1.f - 0.65f * FMath::Min(1.f, Cold)) * (bLegBroken[0] ? BrokenLegSpeedScale : 1.f) * (bLegBroken[1] ? BrokenLegSpeedScale : 1.f);
+    }
+
+    if (Blow.What)
+    {
+        TickBlow(DeltaTime);        // halfway through hitting you: everything else can wait
+        Awareness = 1.f;
+        UpdateFootsteps(DeltaTime);
+        return;
+    }
+    if (bSidling)
+    {
+        bSidling = false;           // unless it does it again this frame
+        if (UCharacterMovementComponent* Move = GetCharacterMovement()) Move->bOrientRotationToMovement = bOriented;
     }
 
     switch (State)
@@ -302,7 +329,8 @@ void AEnemy::HandleState_Chase(float DeltaTime)
     MoveTowards(Target, DeltaTime, AttackRange * 0.8f, 1.f);
 
     // close AND in view - right behind a wall doesn't count, it has to path round first
-    if (bSeen && FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()) <= AttackRange)
+    if (!NextSwing) NextSwing = PickSwing(-1.f);
+    if (bSeen && FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()) <= EngageRange())
     {
         SwitchState(EAIState::Attack);
     }
@@ -322,20 +350,30 @@ void AEnemy::HandleState_Attack(float DeltaTime)
         return;
     }
 
-    if (FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()) > AttackRange * 1.2f)
+    const float Dist = static_cast<float>(FVector::Dist(GetActorLocation(), PlayerPawn->GetActorLocation()));
+    if (Dist > FMath::Max(EngageRange() * 1.2f, 330.f * Big()))
     {
         SwitchState(EAIState::Chase);
         return;
     }
 
-    FacePlayer(DeltaTime);
-
+    // something it can do from here, a breath since the last one, and not everybody at once
+    if (!NextSwing || Dist < NextSwing->Near * Big()) NextSwing = PickSwing(Dist);
     const float Now = GetWorld()->GetTimeSeconds();
-    if (Now - LastAttackTime >= AttackCooldown)
+    const bool bReady = NextSwing && Now >= RestUntil && Now - LastAttackTime >= AttackCooldown;
+    if (bReady && MayStart())
     {
-        LastAttackTime = Now;
-        PerformAttack();
+        if (Dist <= NextSwing->Far * Big())
+        {
+            StartBlow(*NextSwing);
+        }
+        else
+        {
+            MoveTowards(PlayerPawn->GetActorLocation(), DeltaTime, NextSwing->Far * Big() * 0.8f, 1.f);
+        }
+        return;
     }
+    Hover(DeltaTime, Dist, bReady);
 }
 
 void AEnemy::BeginSearch(const FVector& Center, bool bUrgent)
@@ -762,12 +800,12 @@ void AEnemy::MoveTowards(const FVector& Target, float DeltaTime, float StopDist,
     {
         return;
     }
-    const FVector Dir = ToSteer.GetSafeNormal();
-    const float InputScale = FMath::Clamp((Remaining - StopDist) / 600.f, 0.25f, 1.0f) * SpeedScale;
-    AddMovementInput(Dir, InputScale);
-
+    // It doesn't slow down till it's nearly there. And nobody's speed is steady: a bad leg goes slower than a good one, every step
+    const float Ease = SpeedScale >= 0.75f ? FMath::Clamp((Remaining - StopDist) / 130.f, 0.4f, 1.f) : FMath::Clamp((Remaining - StopDist) / 70.f, 0.55f, 1.f);
+    const float Limps = HumanBody ? HumanBody->GetPace() : 1.f;
+    AddMovementInput(ToSteer.GetSafeNormal());
     if (Move)
-        Move->MaxWalkSpeed = MoveSpeed * SpeedScale;
+        Move->MaxWalkSpeed = FMath::Max(12.f, SpeedFor(SpeedScale) * Ease * Limps);
 }
 
 bool AEnemy::PlanPath(const FVector& Target)
@@ -877,19 +915,41 @@ void AEnemy::UpdateFootsteps(float DeltaTime)
     if (!Move || !Move->IsMovingOnGround()) return;
 
     const float Speed = static_cast<float>(GetVelocity().Size2D());
-    if (Speed < 30.f)
+    int32 Now[2];
+    float Drags = 0.f;
+    if (HumanBody && HumanBody->GetSteps(Now[0], Now[1], Drags))
     {
-        return;
+        // when you see a foot come down, you hear it come down
+        const bool bFirst = StepsHeard[0] < 0, bStep = Now[0] != StepsHeard[0] || Now[1] != StepsHeard[1];
+        StepsHeard[0] = Now[0];
+        StepsHeard[1] = Now[1];
+        ScrapeAt -= DeltaTime;
+        if (Drags > 55.f && ScrapeAt < 0.f && !bFirst)
+        {
+            ScrapeAt = FMath::FRandRange(0.5f, 0.8f);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Foot_Drag"), 4), GetActorLocation() - FVector(0.f, 0.f, 80.f), FootstepVolume * FMath::Clamp(Drags / 260.f, 0.25f, 0.7f), FootstepPitch * FMath::FRandRange(0.9f, 1.1f), FootstepAudibleRange * 0.8f);
+        }
+        if (bFirst || !bStep)
+        {
+            return;
+        }
     }
-
-    // Longer strides the faster it goes
-    StepDistance += Speed * DeltaTime;
-    const float Stride = FMath::Lerp(70.f, 125.f, FMath::Clamp((Speed - 150.f) / 450.f, 0.f, 1.f));
-    if (StepDistance < Stride)
+    else
     {
-        return;
+        StepsHeard[0] = -1;
+        if (Speed < 30.f)
+        {
+            return;
+        }
+        // Longer strides the faster it goes
+        StepDistance += Speed * DeltaTime;
+        const float Stride = FMath::Lerp(70.f, 125.f, FMath::Clamp((Speed - 150.f) / 450.f, 0.f, 1.f));
+        if (StepDistance < Stride)
+        {
+            return;
+        }
+        StepDistance = 0.f;
     }
-    StepDistance = 0.f;
 
     const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.f;
     const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
@@ -969,14 +1029,13 @@ void AEnemy::DrawDebugSenses() const
 
 void AEnemy::PerformAttack()
 {
-    Voice(TEXT("SW_Enemy_Attack"), 1.f, 3000.f, true);
     if (!PlayerPawn) return;
 
     // every broken arm is an arm it can't hit you with
-    const float Blow = AttackDamage * (bArmBroken[0] ? 0.6f : 1.f) * (bArmBroken[1] ? 0.6f : 1.f)
+    const float Hurts = AttackDamage * BlowShare * (bArmBroken[0] ? 0.6f : 1.f) * (bArmBroken[1] ? 0.6f : 1.f)
         * (BodyState == EAHBodyState::Down ? 0.7f : 1.f);
-    UGameplayStatics::ApplyDamage(PlayerPawn, Blow, GetController(), this, UDamageType::StaticClass());
-    UE_LOG(LogTemp, Log, TEXT("%s hit the player for %.1f"), *GetName(), Blow);
+    UGameplayStatics::ApplyDamage(PlayerPawn, Hurts, GetController(), this, UDamageType::StaticClass());
+    UE_LOG(LogTemp, Log, TEXT("%s hit the player for %.1f"), *GetName(), Hurts);
 }
 
 // ------------------------------------------------------------------ damage / death
@@ -1042,6 +1101,17 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
         }
     }
 
+    if (IsOpen())
+    {
+        DamageAmount *= 1.35f;          // it's got nothing up, and it's leaning into it
+    }
+    HurtZone = Zone;
+    HurtDir = !BlowDir.IsNearlyZero() ? BlowDir : DamageCauser ? (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal() : FVector::ZeroVector;
+    HurtAmount = DamageAmount;
+    if (AMyFPSPawn* Holding = Cast<AMyFPSPawn>(PlayerPawn); Holding && DamageAmount > 5.f && Holding->GetGrabber() == this)
+    {
+        Holding->LetLoose(this);        // that made it let go
+    }
     const bool bWasFrozen = IsFrozen();
     if (bWasFrozen)
     {

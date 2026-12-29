@@ -23,6 +23,18 @@ enum class EAHLimb : uint8;
 struct FAHCut;
 struct FCollisionQueryParams;
 class UPhysicalAnimationComponent;
+class AMyFPSPawn;
+struct FAHSwing;
+struct FAHManners;
+
+/** Hitting you: the warning, the hit, and off balance afterwards. */
+enum class EAHBlow : uint8
+{
+    None,
+    Tell,
+    Strike,
+    Open
+};
 
 /** Where on the body something landed (or which part a hand has hold of). */
 UENUM(BlueprintType)
@@ -112,6 +124,36 @@ public:
     float GetLastHitTime() const { return LastHitTime; }
     /** Wake up now: scream (if it has a scream), then charge at the player. */
     void Wake(bool bScream);
+
+    // ---- Hitting you (AEnemyBlows.cpp, AHMoves.h, Docs/ATTACKS.md) ----
+    /** Whose walk and whose blows it has (AHMoves.cpp). None: it's got its own way of doing things. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Attack")
+    FName MovesLike = TEXT("Husk");
+    const FAHManners* GetManners() const;
+    int32 GetOwnSeed() const { return OwnSeed; }
+    EAHBlow GetBlow() const { return Blow.What ? Blow.Stage : EAHBlow::None; }
+    bool IsInBlow() const { return Blow.What != nullptr; }
+    /** Off balance, after one: it can't do anything about you, and it hurts more. */
+    bool IsOpen() const { return GetBlow() == EAHBlow::Open; }
+    /** What it's doing, for whoever has to draw it: which go this is, which way round, and how far into the move it should be (seconds). Null: nothing. */
+    const FAHSwing* GetSwing(int32& OutSerial, bool& bOutMirror, float& OutSeconds) const;
+    /** Where the hands are going, once it's made its mind up (world). 0..1: how sure. */
+    float GetAim(FVector& OutAt, uint8& OutWith) const;
+    /** That arm's on its way, or as good as. */
+    bool IsArmComing(bool bLeft) const;
+    /** Caught, shoved, or met with something harder. Rest: how long before it'll try again. */
+    void CancelBlow(float Rest = 0.4f);
+    /** Knocked off its stride. */
+    void Stagger(float Seconds, const FVector& Push);
+    float GetStaggerLeft() const;
+    /** What it's got its eye on. False: nothing. */
+    virtual bool GetGaze(FVector& OutAt) const;
+    /** The last thing that hit it: where, which way that was going, how hard. */
+    EAHHitZone HurtZone = EAHHitZone::None;
+    FVector HurtDir = FVector::ZeroVector;
+    float HurtAmount = 0.f;
+    /** Hunting you, as opposed to getting on with its day. */
+    bool IsOnToYou() const { return State == EAIState::Chase || State == EAIState::Attack; }
 
     // ---- Body: weak points, broken limbs, being grabbed (AEnemyBody.cpp, Docs/GRAPPLE.md) ----
     static EAHHitZone ZoneFromBone(FName Bone);
@@ -223,8 +265,60 @@ protected:
     /** Random point it can walk to within Radius of Center (NavMesh), or a random point in the circle. */
     FVector RandomReachablePoint(const FVector& Center, float Radius) const;
 
-    /** Called when an attack lands. Override to add rewards etc. */
+    /** Called when an attack lands. Override to add rewards etc.: if bBlowHurt isn't set, you got something in the way of it. */
     virtual void PerformAttack();
+    bool bBlowHurt = true;
+    /** Against AttackDamage, this time. */
+    float BlowShare = 1.f;
+
+    // ---- One blow
+    struct FBlow
+    {
+        const FAHSwing* What = nullptr;
+        EAHBlow Stage = EAHBlow::None;
+        /** Seconds into that stage, and how long this one takes over the first and the last. */
+        float In = 0.f, Tell = 0.6f, Open = 0.8f;
+        bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false;
+        FVector Way = FVector::ForwardVector, Aim = FVector::ZeroVector;
+        float Rush = 0.f;
+        /** Where each part and the end of whatever's in it was. */
+        FVector Was[5][2];
+        int32 Serial = 0;
+    } Blow;
+    void StartBlow(const FAHSwing& Swing);
+    void TickBlow(float DeltaTime);
+    void EndBlow(float Rest);
+    void LockOn();
+    /** Has any of it touched you? */
+    bool SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt);
+    void Land(AMyFPSPawn* Player, const FVector& At);
+    /** It's about to: the noise it makes, and anything else you'd notice. */
+    virtual void OnTell(const FAHSwing& Swing);
+    virtual void OnStrike(const FAHSwing& Swing);
+    /** It got you, and you've felt it: whatever else that does. */
+    virtual void OnLand(const FAHSwing& Swing, AMyFPSPawn* Player, const FVector& At);
+    virtual void OnMiss(const FAHSwing& Swing) {}
+    /** What it'll try next, from here. Null: nothing it has would reach. */
+    virtual const FAHSwing* PickSwing(float Dist);
+    const FAHSwing* NextSwing = nullptr;
+    FName LastSwing;
+    /** How big it is, against somebody ordinary. */
+    float Big() const { return FMath::Clamp(AttackRange / 160.f, 0.75f, 1.6f); }
+    /** From how far off it starts. */
+    float EngageRange() const;
+    /** They don't all pile in at once: two at a time, and not in step. */
+    bool MayStart() const;
+    float RestUntil = -1.f;
+    /** Eyes on you, going round you or out of the way. */
+    void Hover(float DeltaTime, float Dist, bool bWaiting);
+    void Sidle(const FVector& Dir, float Speed, float DeltaTime);
+    void FaceAt(const FVector& Where, float DegreesPerSecond, float DeltaTime);
+    /** How fast that is, on these legs. */
+    float SpeedFor(float SpeedScale) const;
+    bool bSidling = false, bOriented = true, bSideStill = false;
+    float SideWay = 1.f, SideUntil = -1.f;
+    int32 OwnSeed = 0, StepsHeard[2] = { -1, -1 };
+    float ScrapeAt = 0.f;
     /** Called whenever this enemy actually takes damage (after health is reduced). */
     virtual void OnDamaged(float Amount) {}
     virtual void OnDeath();
@@ -555,7 +649,7 @@ protected:
     void TickLimbs(float DeltaTime);
     void DragAlong(float DeltaTime);
     void Smear(const FVector& From, const FVector& Way);
-    float DragPhase = 0.f, DragFront = 0.f, DragUp = 0.f;
+    float DragPhase = 0.f, DragFront = 0.f, DragUp = 0.f, DragBite = -1.f;
     bool bDragTucked = false;
     FVector DragPlant = FVector::ZeroVector, LastSmear = FVector(1.e6f);
     /** Bodies of whatever is missing touch nothing. After every change of what's simulating. */

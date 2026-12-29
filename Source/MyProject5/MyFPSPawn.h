@@ -22,6 +22,17 @@ class UAudioComponent;
 class USoundBase;
 class AGun;
 class AAHInteractable;
+class AEnemy;
+
+/** What became of something that was coming at you. */
+enum class EAHMet : uint8
+{
+    No,         // nothing in the way
+    Blocked,    // you stopped it, and it hurt your arms
+    Parried,    // you turned it away, and whoever's behind it is off balance
+    Caught,     // you've got hold of it
+    Broken      // you had something in the way, and it came through it
+};
 
 /**
  * The player. Manual movement (no CharacterMovement), stamina, bodycam camera, FP arms, weapons.
@@ -167,6 +178,18 @@ public:
     /** For testing: as if both buttons were down, and the mouse going this way. */
     UFUNCTION(BlueprintCallable, Category = "Choir")
     void HoldChoir(bool bDown, const FVector2D& Mouse);
+    // ---- being hit (MyFPSPawnHurt.cpp, Docs/ATTACKS.md)
+    /** Somebody's blow has just got to you: is there anything in the way of it? Weight: the damage it'd do. Stopping it costs you. */
+    EAHMet Meet(AEnemy* From, const FVector& At, float Weight, bool bThrough);
+    /** Which way it was going, and where it got you: 0 your head, 1 your chest, 2 your gut, 3 your legs. */
+    void FeelBlow(const FVector& Way, const FVector& At, float Strength, int32 Zone);
+    /** Your legs have gone from under you. */
+    void Trip(float Seconds);
+    /** There goes your breath. */
+    void Wind(float Seconds);
+    /** It isn't holding you any more (null: nobody is). */
+    void LetLoose(const AActor* From);
+    AActor* GetGrabber() const { return bGrabbed ? GrabbedBy.Get() : nullptr; }
     /** A shove to the whole body (cm/s, horizontal). */
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
@@ -914,6 +937,10 @@ private:
     FVector GunHead = FVector::ZeroVector;         // the head movement the gun is steadied against (life size, not the camera's)
     FVector GunView = FVector::ZeroVector;
     FVector Knock = FVector::ZeroVector, KnockVel = FVector::ZeroVector;   // heel strikes: nod, roll, drop
+    /** Where a blow's sent your head: yaw, pitch, roll (degrees), and forward, right, up (cm). */
+    FVector HurtRot = FVector::ZeroVector, HurtRotVel = FVector::ZeroVector, HurtLoc = FVector::ZeroVector, HurtLocVel = FVector::ZeroVector;
+    float TripUntil = -1.f, WindUntil = -1.f;
+    void TickHurt(float DeltaTime);
     float HeadMotion = 1.f;                        // the player's own setting
     void KnockHead(bool bRightFoot);
     FVector MeleeLeanWanted = FVector::ZeroVector, MeleeLean = FVector::ZeroVector;

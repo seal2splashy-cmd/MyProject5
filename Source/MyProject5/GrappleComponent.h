@@ -89,6 +89,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Grapple")
 	bool IsHolding() const { return Phase == EPhase::Holding; }
 	bool IsReaching() const { return Phase == EPhase::Reaching; }
+	/** You were already reaching for that one, and here comes its arm. True: you've got it. */
+	bool Catch(AEnemy* Coming);
 	bool IsSteering() const { return bSteering && IsHolding(); }
 	AEnemy* GetHeld() const { return Held.Get(); }
 

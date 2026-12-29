@@ -360,6 +360,7 @@ void AAHStarved::Tick(float DeltaTime)
 void AAHStarved::PerformAttack()
 {
     Super::PerformAttack();
+    if (!bBlowHurt) return;
     Bleeding = 1.f;
     CurrentHealth = FMath::Min(MaxHealth, CurrentHealth + 6.f);        // it's all food
 }
@@ -394,7 +395,7 @@ float AAHBloom::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, 
 void AAHBloom::PerformAttack()
 {
     Super::PerformAttack();
-    if (AMyFPSPawn* Prey = You())
+    if (AMyFPSPawn* Prey = You(); Prey && bBlowHurt)
     {
         Prey->AddBodyPush((Prey->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 420.f);
         Prey->AddViewKick(5.f);
@@ -467,6 +468,7 @@ float AAHRedcap::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 void AAHRedcap::PerformAttack()
 {
     Super::PerformAttack();
+    if (!bBlowHurt) return;
     Wet = 1.f;
     Dying = 0.f;
     if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(GetActorLocation() + FVector(0.f, 0.f, 40.f), FVector(0.f, 0.f, 160.f), 9, 0.7f);

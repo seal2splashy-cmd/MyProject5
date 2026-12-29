@@ -101,6 +101,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsGuarding() const { return bGuarding; }
+	/** How long it's been up (s). */
+	float GetGuardAge() const;
+	/** Something's just come down on it. */
+	void Jar(const FVector& Way, float Hard);
 
 	/** Name shown on the HUD. */
 	const FString& GetDisplayName() const { return DisplayName; }
@@ -526,6 +530,7 @@ protected:
 	FVector LocalTip = FVector(90.f, 0.f, 0.f);
 
 	bool bGuarding = false;
+	float GuardedAt = -100.f;
 	float TipSpeed = 0.f;
 	bool bOffhandBusy = false;
 	TWeakObjectPtr<AActor> HeldActor;

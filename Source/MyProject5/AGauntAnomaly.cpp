@@ -63,6 +63,7 @@ AGauntAnomaly::AGauntAnomaly()
     AttackRange = 175.f;
     EyeHeight = 80.f;
     bGrabbable = false;   // nobody holds the Gaunt: no grabs, staggers or knockdowns
+    MovesLike = NAME_None;
 
     // Something that lives in the dark: sees better in it, hears better, heavy slow steps.
     DarkSightRange = 1100.f;
@@ -482,7 +483,12 @@ void AGauntAnomaly::PerformAttack()
     }
 
     Super::PerformAttack();
+}
 
+void AGauntAnomaly::OnTell(const FAHSwing& Swing)
+{
+    // it rattles, and leans back before it leans in
+    Vocalise(TEXT("SW_Gaunt_Growl"), 1, 1.f, 3000.f);
     Lunge = 1.f;
     if (bRigged && LoadedAttack)
     {

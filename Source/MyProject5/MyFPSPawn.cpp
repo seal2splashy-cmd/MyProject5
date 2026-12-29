@@ -2364,6 +2364,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
             const float B = FMath::SmoothStep(0.25f, 1.f, Blown);
             CamLoc.Z += FMath::Sin(IdleSwayTime * 1.4f) * BreathHeadCm * B;
         }
+        TickHurt(DeltaTime);
+        if (!HurtLoc.IsNearlyZero(0.02)) CamLoc += HeadClearance(HurtLoc * FMath::Min(HeadMotion, 1.f));
         CameraComponent->SetRelativeLocation(CamLoc);
     }
 
@@ -2424,6 +2426,10 @@ void AMyFPSPawn::Tick(float DeltaTime)
     FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent;
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
     FinalRot.Yaw   += ShakeYaw + (LeanAmount * LeanYaw) + RecoilCurrent.Yaw;
+
+    FinalRot.Yaw += HurtRot.X * HeadMotion;
+    FinalRot.Pitch += HurtRot.Y * HeadMotion;
+    FinalRot.Roll += HurtRot.Z * HeadMotion;
 
     CameraComponent->SetWorldRotation(FinalRot);
 

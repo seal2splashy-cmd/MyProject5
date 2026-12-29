@@ -753,15 +753,29 @@ void AEnemy::DragAlong(float DeltaTime)
 
     if (Dist < 115.f)
     {
-        if (Now - LastAttackTime > AttackCooldown * 1.5f)
+        // up on its elbows, and then at your legs
+        if (DragBite < 0.f && Now - LastAttackTime > AttackCooldown * 1.5f)
         {
             LastAttackTime = Now;
-            Skel->AddImpulse(Way * 170.f + FVector(0.f, 0.f, 130.f), ChestBone, true);
-            PerformAttack();
+            DragBite = 0.55f;
+            Voice(TEXT("SW_Enemy_Attack"), 1.f, 3000.f, true);
+            Skel->AddImpulse(FVector(0.f, 0.f, 95.f) - Way * 30.f, ChestBone, true);
+        }
+        else if (DragBite >= 0.f)
+        {
+            const float Before = DragBite;
+            DragBite -= DeltaTime;
+            if (Before > 0.2f && DragBite <= 0.2f) Skel->AddImpulse(Way * 230.f + FVector(0.f, 0.f, 70.f), ChestBone, true);
+            if (DragBite < 0.f)
+            {
+                DragBite = -1.f;
+                if (Dist < 105.f && PlayerPawn && FVector::Dist(Skel->GetSocketLocation(HeadBone), PlayerPawn->GetActorLocation()) < 135.) PerformAttack();
+            }
         }
         return;
     }
 
+    DragBite = -1.f;
     const bool bArms[2] = { !bArmBroken[0] && !HandBone[0].IsNone(), !bArmBroken[1] && !HandBone[1].IsNone() };
     const int32 Arms = (bArms[0] ? 1 : 0) + (bArms[1] ? 1 : 0);
     if (Arms == 0)

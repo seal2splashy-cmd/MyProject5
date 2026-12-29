@@ -49,6 +49,7 @@ public:
 protected:
     virtual void BeginPlay() override;
     virtual void PerformAttack() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
     virtual void OnDeath() override;
     virtual void HandleState_Chase(float DeltaTime) override;
 

@@ -5,6 +5,7 @@
 #include "AEnemy.h"
 #include "AHLimbs.h"
 #include "AHMetaHumanSetup.h"
+#include "AHMoves.h"
 #include "ASmartEnemy.h"
 #include "GauntAnimInstance.h"
 
@@ -15,6 +16,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "ReferenceSkeleton.h"
@@ -197,6 +199,14 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 	}
 
 	BodyMesh = Skel;
+	Learn(Body);
+	// first whoever's in there decides, then they've moved, then this, and then the pose
+	PrimaryComponentTick.AddPrerequisite(Character, Character->PrimaryActorTick);
+	if (UCharacterMovementComponent* Move = Character->GetCharacterMovement())
+	{
+		PrimaryComponentTick.AddPrerequisite(Move, Move->PrimaryComponentTick);
+	}
+	Skel->PrimaryComponentTick.AddPrerequisite(this, PrimaryComponentTick);
 	bApplied = true;
 	CurrentClip = nullptr;
 	SetComponentTickEnabled(true);
@@ -206,6 +216,285 @@ bool UAHMetaHumanBodyComponent::ApplyBody()
 		*GetNameSafe(GetOwner()), *Wanted, *Body->GetName(), Followers.Num(),
 		IdleClip ? TEXT("yes") : TEXT("no"), WalkClip ? TEXT("yes") : TEXT("no"), RunClip ? TEXT("yes") : TEXT("no"));
 	return true;
+}
+
+// ------------------------------------------------------------------ somebody's moves
+
+UAHMetaHumanBodyComponent::FGait UAHMetaHumanBodyComponent::Find(const TCHAR* Name) const
+{
+	FGait Out;
+	if (!Name)
+	{
+		return Out;
+	}
+	if (Name[0] == TEXT('*'))
+	{
+		// one of the old clips
+		const FString Which(Name + 1);
+		if (Which == TEXT("Idle")) Out.Move.Clip = IdleClip;
+		else if (Which == TEXT("Walk"))
+		{
+			Out.Move.Clip = WalkClip;
+			Out.Move.CmS = NominalWalkSpeed * StepScale;
+		}
+		else if (Which == TEXT("Run"))
+		{
+			Out.Move.Clip = RunClip;
+			Out.Move.CmS = NominalRunSpeed * StepScale;
+		}
+		else
+		{
+			for (const TObjectPtr<UAnimSequence>& One : AttackClips)
+			{
+				if (One && One->GetName().Contains(Which)) Out.Move.Clip = One;
+			}
+		}
+		return Out;
+	}
+	Out.bStill = Name[0] == TEXT('=');
+	Out.Move.Motion = AHMotion::Find(FName(Out.bStill ? Name + 1 : Name));
+	if (Out.Move.Motion)
+	{
+		Out.Move.CmS = Out.Move.Motion->CmS * OwnLeg / FMath::Max(Out.Move.Motion->Leg, 1.f);
+	}
+	return Out;
+}
+
+void UAHMetaHumanBodyComponent::Learn(USkeletalMesh* Body)
+{
+	const AEnemy* Enemy = Cast<AEnemy>(GetOwner());
+	Ways = Enemy ? Enemy->GetManners() : nullptr;
+	Wanders.Reset();
+	Hunts.Reset();
+	if (!Ways || !Body)
+	{
+		return;
+	}
+	// how long are its legs?
+	const FReferenceSkeleton& Ref = Body->GetRefSkeleton();
+	const auto At = [&Ref](const TCHAR* Bone)
+	{
+		FTransform T = FTransform::Identity;
+		for (int32 i = Ref.FindBoneIndex(Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i)) T = T * Ref.GetRefBonePose()[i];
+		return T.GetTranslation();
+	};
+	const float Leg = static_cast<float>(FVector::Dist(At(TEXT("thigh_l")), At(TEXT("calf_l"))) + FVector::Dist(At(TEXT("calf_l")), At(TEXT("foot_l"))));
+	if (Leg > 10.f) OwnLeg = Leg;
+	if (UGauntAnimInstance* Anim = BodyMesh.IsValid() ? Cast<UGauntAnimInstance>(BodyMesh->GetAnimInstance()) : nullptr)
+	{
+		Anim->SetUnder(IdleClip, Body->GetSkeleton());
+	}
+	FRandomStream Mine(Enemy->GetOwnSeed() * 7919 + 13);
+	bFlip = Ways->bEitherWay && Mine.FRand() < 0.5f;
+	Own = Mine.FRandRange(0.9f, 1.12f);
+	BreathAt = Mine.FRandRange(0.f, 6.f);
+	Waits = Find(Ways->Idle);
+	Readies = Find(Ways->Ready);
+	if (!Waits.Move.IsSet()) Waits.Move.Clip = IdleClip;
+	if (!Readies.Move.IsSet()) Readies = Waits;
+	for (const TCHAR* Name : Ways->Gaits) if (const FGait G = Find(Name); G.Move.IsSet() && G.Move.CmS > 1.f) Wanders.Add(G);
+	for (const TCHAR* Name : Ways->Hunts) if (const FGait G = Find(Name); G.Move.IsSet() && G.Move.CmS > 1.f) Hunts.Add(G);
+	if (Wanders.Num() == 0 || Hunts.Num() == 0)
+	{
+		Ways = nullptr;          // nothing to walk with: the old way
+	}
+}
+
+float UAHMetaHumanBodyComponent::WalkingSpeed(bool bBrisk) const
+{
+	if (!bApplied || !Ways || Wanders.Num() == 0)
+	{
+		return 0.f;
+	}
+	const float Tall = BodyMesh.IsValid() ? static_cast<float>(BodyMesh->GetRelativeScale3D().Z) : 1.f;
+	return Wanders[bBrisk ? FMath::Min(1, Wanders.Num() - 1) : 0].Move.CmS * Own * Tall;
+}
+
+float UAHMetaHumanBodyComponent::GetPace() const
+{
+	const UGauntAnimInstance* Anim = bApplied && Ways && bGoing && BodyMesh.IsValid() ? Cast<UGauntAnimInstance>(BodyMesh->GetAnimInstance()) : nullptr;
+	return Anim && BodyMesh->bRecentlyRendered ? Anim->GetPace() : 1.f;
+}
+
+bool UAHMetaHumanBodyComponent::GetSteps(int32& OutLeft, int32& OutRight, float& OutDragging) const
+{
+	const UGauntAnimInstance* Anim = bApplied && Ways && BodyMesh.IsValid() ? Cast<UGauntAnimInstance>(BodyMesh->GetAnimInstance()) : nullptr;
+	if (!Anim || !(BodyMesh->bRecentlyRendered || BodyMesh->VisibilityBasedAnimTickOption == EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones))
+	{
+		return false;            // nobody's looking, so it isn't moving its legs
+	}
+	OutLeft = Anim->GetSteps(0);
+	OutRight = Anim->GetSteps(1);
+	OutDragging = Anim->GetDragging();
+	return true;
+}
+
+void UAHMetaHumanBodyComponent::PlayGait(UGauntAnimInstance* Anim, const FGait& It, float Rate, float Blend)
+{
+	FAHMove Move = It.Move;
+	Move.bMirror = bFlip && Move.Motion;
+	if (It.bStill) Anim->RequestAt(Move, 0.35f, Blend, false);
+	else Anim->Request(Move, true, Rate, Blend, false);
+	CurrentClip = Move.Clip;
+}
+
+void UAHMetaHumanBodyComponent::PlayGait(UGauntAnimInstance* Anim, const AEnemy* Enemy, float Dt)
+{
+	const bool bHunts = Enemy && Enemy->IsOnToYou();
+	const TArray<FGait>& Which = bHunts ? Hunts : Wanders;
+	const float Tall = FMath::Max(0.2f, static_cast<float>(BodyMesh->GetRelativeScale3D().Z));
+	// how fast it means to go, not how fast it's going at this moment of the stride
+	const float Means = SmoothedSpeed / FMath::Max(SmoothPace, 0.35f);
+	bGoing = SmoothedSpeed > (bGoing ? 9.f : 17.f);
+	if (!bGoing)
+	{
+		Gait = INDEX_NONE;
+		PlayGait(Anim, bHunts ? Readies : Waits, Own, 0.28f);
+		return;
+	}
+	int32 Best = INDEX_NONE;
+	float Least = 1.e6f;
+	for (int32 i = 0; i < Which.Num(); ++i)
+	{
+		float Off = FMath::Abs(FMath::Loge(FMath::Max(Means, 5.f) / (Which[i].Move.CmS * Tall)));
+		if (bHunts == bGaitHunts && i == Gait) Off -= 0.24f;
+		if (Off < Least)
+		{
+			Least = Off;
+			Best = i;
+		}
+	}
+	const bool bNew = Best != Gait || bHunts != bGaitHunts;
+	Gait = Best;
+	bGaitHunts = bHunts;
+	const float Rate = FMath::Clamp(Means / (Which[Best].Move.CmS * Tall), 0.5f, 1.85f);
+	PlayGait(Anim, Which[Best], Rate * Backs, bNew ? 0.26f : 0.2f);
+}
+
+void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, const AEnemy* Enemy, UGauntAnimInstance* Anim)
+{
+	FAHFeel Feel;
+	if (!Ways || !Enemy || Dt <= 0.f)
+	{
+		Feel.Plant = 0.f;
+		if (!Ways) Anim->SetFeel(Feel);
+		return;
+	}
+	const FTransform& Mine = Skel->GetComponentTransform();
+	const bool bUp = Enemy->GetBodyState() == EAHBodyState::Animated && !Enemy->IsLying();
+
+	// ---- your eye
+	FVector To;
+	const bool bWants = bUp && !Enemy->IsStaggered() && Ways->Watch > 0.f && Enemy->GetGaze(To);
+	if (bWants) LookingAt = LookShare < 0.03f ? To : FMath::VInterpTo(LookingAt, To, Dt, 9.f);
+	LookShare = FMath::FInterpTo(LookShare, bWants ? Ways->Watch : 0.f, Dt, bWants ? 4.f : 2.f);
+	Feel.LookAt = Mine.InverseTransformPosition(LookingAt);
+	Feel.Look = LookShare;
+
+	// ---- which way it's really going, against which way it's facing
+	const FVector V = Enemy->GetVelocity();
+	float WantHips = 0.f;
+	if (bUp && !Enemy->IsInBlow() && V.Size2D() > 22.)
+	{
+		float Off = static_cast<float>(FMath::FindDeltaAngleDegrees(Enemy->GetActorRotation().Yaw, V.Rotation().Yaw));      // + to its right
+		const bool bBackwards = FMath::Abs(Off) > (Backs < 0.f ? 95.f : 118.f);
+		Backs = bBackwards ? -1.f : 1.f;
+		if (bBackwards) Off -= FMath::Sign(Off) * 180.f;
+		WantHips = -FMath::Clamp(Off, -62.f, 62.f);
+	}
+	else
+	{
+		Backs = 1.f;
+	}
+	Hips = FMath::FInterpTo(Hips, WantHips, Dt, 6.f);
+	Feel.Hips = Hips;
+
+	// ---- the last thing that hit it
+	if (Enemy->GetLastHitTime() > FeltHit + KINDA_SMALL_NUMBER)
+	{
+		const bool bFirst = FeltHit < -900.f;
+		FeltHit = Enemy->GetLastHitTime();
+		if (!bFirst || GetWorld()->GetTimeSeconds() - FeltHit < 0.2)
+		{
+			const float A = FMath::Clamp(Enemy->HurtAmount / 28.f, 0.18f, 1.25f);
+			const FVector D = Mine.InverseTransformVectorNoScale(Enemy->HurtDir.GetSafeNormal()), Up = FVector::UpVector;
+			const FVector Over = FVector::CrossProduct(Up, FVector(D.X, D.Y, 0.).GetSafeNormal());       // turning about this takes the top of it the way the blow went
+			const float Any = FMath::FRandRange(-1.f, 1.f);
+			switch (Enemy->HurtZone)
+			{
+			case EAHHitZone::Head:
+			case EAHHitZone::Neck:
+				SprungSpeed[1] += (Over * 760.f + Up * 420.f * Any) * A;
+				SprungSpeed[0] += Over * 210.f * A;
+				break;
+			case EAHHitZone::ArmL:
+			case EAHHitZone::ArmR:
+			{
+				const int32 s = Enemy->HurtZone == EAHHitZone::ArmL ? 0 : 1;
+				SprungSpeed[2 + s] += (Over * 900.f + Up * 260.f * Any) * A;
+				// that shoulder goes back, and takes the rest round with it
+				SprungSpeed[0] += (Over * 120.f + Up * (s == 0 ? 1.f : -1.f) * -260.f * FMath::Sign(static_cast<float>(D.Y))) * A;
+				break;
+			}
+			case EAHHitZone::LegL:
+			case EAHHitZone::LegR:
+				SagSpeed += 170.f * A;
+				SprungSpeed[0] += (Over * -190.f + FVector(0., 1., 0.) * (Enemy->HurtZone == EAHHitZone::LegL ? 150.f : -150.f)) * A;
+				break;
+			default:
+				// the middle goes, and the head hasn't heard yet
+				SprungSpeed[0] += (Over * 470.f + Up * 190.f * Any) * A;
+				SprungSpeed[1] -= Over * 330.f * A;
+				SagSpeed += 45.f * A;
+				break;
+			}
+		}
+	}
+	static const float Stiff[4] = { 190.f, 240.f, 130.f, 130.f }, Slack[4] = { 15.f, 14.f, 12.f, 12.f }, Most[4] = { 42.f, 52.f, 75.f, 75.f };
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Dt / 0.008f), 1, 12);
+	const float H = FMath::Min(Dt, 0.1f) / static_cast<float>(Steps);
+	for (int32 k = 0; k < Steps; ++k)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			SprungSpeed[i] += (Sprung[i] * -Stiff[i] - SprungSpeed[i] * Slack[i]) * H;
+			Sprung[i] = (Sprung[i] + SprungSpeed[i] * H).GetClampedToMaxSize(Most[i]);
+		}
+		SagSpeed += (Sagged * -150.f - SagSpeed * 15.f) * H;
+		Sagged = FMath::Clamp(Sagged + SagSpeed * H, -1.f, 22.f);
+	}
+	Feel.Knock = Sprung[0];
+	Feel.HeadKnock = Sprung[1];
+	Feel.ArmKnock[0] = Sprung[2];
+	Feel.ArmKnock[1] = Sprung[3];
+	Feel.Sag = FMath::Max(0.f, Sagged);
+
+	// ---- in, and out. Quicker when it's after you
+	BreathAt += Dt * (Enemy->IsOnToYou() ? 3.4f : 1.7f) * Own;
+	Feel.Breath = Ways->Breath * FMath::Sin(BreathAt) * (Enemy->IsOnToYou() ? 1.35f : 1.f);
+
+	// ---- and where its hands are going
+	FVector Aim;
+	uint8 With = 0;
+	const float Sure = Enemy->GetAim(Aim, With);
+	if (Sure > 0.01f)
+	{
+		const FVector At = Mine.InverseTransformPosition(Aim);
+		const bool bBoth = (With & EAHPart::Hands) == EAHPart::Hands;
+		for (int32 s = 0; s < 2; ++s)
+		{
+			if (!(With & (1 << s))) continue;
+			Feel.Hand[s] = At + FVector(bBoth ? (s == 0 ? 11. : -11.) : 0., 0., 0.);
+			Feel.HandPull[s] = 0.62f * Sure;
+		}
+		if (With & EAHPart::Head)
+		{
+			Feel.LookAt = At;
+			Feel.Look = FMath::Max(Feel.Look, Sure);
+		}
+	}
+	Feel.Plant = bUp ? (Enemy->IsInBlow() ? 0.7f : 1.f) : 0.f;
+	Anim->SetFeel(Feel);
 }
 
 void UAHMetaHumanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -233,8 +522,10 @@ void UAHMetaHumanBodyComponent::StandOnFloor(USkeletalMeshComponent* Skel, const
 	}
 	const float Now = static_cast<float>(Skel->GetSocketTransform(TEXT("pelvis"), RTS_Component).GetTranslation().Z);
 	const float Share = FMath::Clamp((Now - HipsOwn + HipsClip) / HipsClip, 0.f, 1.3f);
+	const UGauntAnimInstance* Anim = Ways ? Cast<UGauntAnimInstance>(Skel->GetAnimInstance()) : nullptr;
+	const float Clips = Anim ? 1.f - Anim->GetMotionShare() : 1.f;        // moves know how tall it is already
 	FVector At = Skel->GetRelativeLocation();
-	At.Z = -Enemy->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Drop + (HipsOwn - HipsClip) * (Share - 1.f);
+	At.Z = -Enemy->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Drop + (HipsOwn - HipsClip) * (Share - 1.f) * Clips;
 	Skel->SetRelativeLocation(At);
 }
 
@@ -261,6 +552,8 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 
 	const float Speed = GetOwner() ? static_cast<float>(GetOwner()->GetVelocity().Size2D()) : 0.f;
 	SmoothedSpeed = (DeltaTime > 0.f) ? FMath::FInterpTo(SmoothedSpeed, Speed, DeltaTime, 8.f) : Speed;
+	SmoothPace = DeltaTime > 0.f && Ways && bGoing ? FMath::FInterpTo(SmoothPace, Anim->GetPace(), DeltaTime, 8.f) : 1.f;
+	Sense(DeltaTime, Skel, Enemy, Anim);
 
 	// Schmitt thresholds so speed noise doesn't keep restarting the blend
 	bMoving = SmoothedSpeed > (bMoving ? 12.f : 25.f);
@@ -315,8 +608,52 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 	}
 	bWasScreaming = false;
 
-	// ---- flinch when hit (AEnemy stamps LastHitTime)
-	if (Enemy && HitClip)
+	// ---- hitting you: it's exactly as far into it as it says it is
+	if (Enemy && Ways && Enemy->IsInBlow())
+	{
+		int32 Serial = 0;
+		bool bMirror = false;
+		float Seconds = 0.f;
+		if (const FAHSwing* Swing = Enemy->GetSwing(Serial, bMirror, Seconds))
+		{
+			FGait It = Find(Swing->Move);
+			if (!It.Move.IsSet()) It.Move.Clip = AttackClip;
+			It.Move.bMirror = bMirror && It.Move.Motion;
+			Anim->RequestAt(It.Move, Seconds, SeenBlow != Serial ? 0.16f : 0.1f, SeenBlow != Serial);
+			SeenBlow = Serial;
+			LastSeenAttackTime = Enemy->GetLastAttackTime();
+			AttackUntil = -1.f;
+			CurrentClip = It.Move.Clip;
+			bGoing = false;
+			return;
+		}
+	}
+
+	// ---- flinch when hit (AEnemy stamps LastHitTime). With moves of its own it's only the ones that stop it that stop it
+	if (Enemy && HitClip && Ways)
+	{
+		if (Enemy->GetStaggerLeft() > 0.f)
+		{
+			if (HitUntil < Now && Enemy->GetStaggerLeft() > 0.3f)
+			{
+				HitUntil = Now + FMath::Min(Enemy->GetStaggerLeft(), HitClip->GetPlayLength());
+				bRestartHit = true;
+			}
+			if (Now < HitUntil)
+			{
+				Anim->RequestClip(HitClip, false, 1.1f, 0.08f, bRestartHit);
+				bRestartHit = false;
+				CurrentClip = HitClip;
+				bGoing = false;
+				return;
+			}
+		}
+		else
+		{
+			HitUntil = -1.f;
+		}
+	}
+	else if (Enemy && HitClip)
 	{
 		const float Stamp = Enemy->GetLastHitTime();
 		if (Stamp > LastSeenHitTime + KINDA_SMALL_NUMBER && Now - Stamp < 0.3f)
@@ -349,6 +686,11 @@ void UAHMetaHumanBodyComponent::UpdateLocomotion(float DeltaTime)
 
 	UAnimSequence* Want = IdleClip;
 	const bool bAttack = AttackClip && Now < AttackUntil;
+	if (!bAttack && Ways)
+	{
+		PlayGait(Anim, Enemy, DeltaTime);
+		return;
+	}
 	float Rate = 1.f;
 	if (bAttack)
 	{

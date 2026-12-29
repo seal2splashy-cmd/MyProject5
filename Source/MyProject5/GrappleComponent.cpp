@@ -170,7 +170,9 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 				static_cast<float>(FVector::DotProduct(View, (P - Eye).GetSafeNormal())), -1.f, 1.f)));
 			// right in your face everything is off to one side: open the cone up close
 			if (Off > AimCone * FMath::Clamp(120.f / FMath::Max(Dist, 40.f), 1.f, 2.f)) continue;
-			const float Score = Off + Dist * 0.06f - S.Bonus;
+			// an arm that's coming at you is the one to go for
+			const bool bComing = bArm && Enemy->IsArmComing(S.Zone == EAHHitZone::ArmL);
+			const float Score = Off + Dist * 0.06f - S.Bonus - (bComing ? 26.f : 0.f);
 			if (Score >= Best) continue;
 
 			FHitResult Block;
@@ -428,6 +430,16 @@ void UGrappleComponent::SetHandsBusy(bool bBusy)
 	}
 }
 
+bool UGrappleComponent::Catch(AEnemy* Coming)
+{
+	if (Phase != EPhase::Reaching || !Coming || Grab.Enemy.Get() != Coming || !Coming->CanBeGrabbed())
+	{
+		return false;
+	}
+	Latch();
+	return Held.Get() == Coming;
+}
+
 void UGrappleComponent::Latch()
 {
 	AMyFPSPawn* Pawn = GetPawn();
@@ -464,7 +476,8 @@ void UGrappleComponent::Latch()
 	const FVector Point = GrabPoint(Grab);
 	const FVector ToMe = (Pawn->GetActorLocation() - Enemy->GetActorLocation()).GetSafeNormal2D();
 	bFromBehind = Enemy->GetBodyState() == EAHBodyState::Animated && FVector::DotProduct(Enemy->GetActorForwardVector(), ToMe) < -0.25f;
-	const bool bReeling = Enemy->IsStaggered();
+	// caught in the middle of a swing, it's got all its weight going the wrong way
+	const bool bReeling = Enemy->IsStaggered() || Enemy->IsInBlow();
 	const FVector Moving = Enemy->GetVelocity();
 
 	if (!Enemy->BeginHeld(Pawn))

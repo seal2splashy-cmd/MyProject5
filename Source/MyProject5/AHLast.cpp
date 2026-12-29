@@ -84,6 +84,7 @@ AAHWarden::AAHWarden()
     HeadKnockdownDamage = 48.f;
     RegrowReserve = FVector2D(0.f, 0.f);
     bLogDecisions = false;
+    MovesLike = TEXT("Warden");
 }
 
 void AAHWarden::PostInitializeComponents()

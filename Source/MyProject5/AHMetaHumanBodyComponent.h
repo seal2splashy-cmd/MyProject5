@@ -11,12 +11,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AHMotion.h"
 #include "Components/ActorComponent.h"
 #include "AHMetaHumanBodyComponent.generated.h"
 
+class AEnemy;
 class UAnimSequence;
 class UAnimationAsset;
+class UGauntAnimInstance;
 class UMaterialInterface;
+struct FAHManners;
+struct FAHSwing;
 class USceneComponent;
 class USkeletalMesh;
 class USkeletalMeshComponent;
@@ -103,12 +108,46 @@ public:
 	/** Applies the body now (called from BeginPlay; safe to call again). */
 	bool ApplyBody();
 
+	/** How fast it goes when it isn't in a hurry (cm/s), or when it is a bit. 0: it hasn't got a walk of its own. */
+	float WalkingSpeed(bool bBrisk) const;
+	/** A bad leg's slower than a good one: how fast it's going at this moment of its stride, against its average. */
+	float GetPace() const;
+	/** Feet put down (left, right) and dragged (cm/s), for whoever has to make the noise. False: nobody's counting. */
+	bool GetSteps(int32& OutLeft, int32& OutRight, float& OutDragging) const;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	FString ResolveProfileName() const;
 	void UpdateLocomotion(float DeltaTime);
+
+	// ---- somebody's moves (AHMoves.h)
+	struct FGait
+	{
+		FAHMove Move;
+		/** It's a moment, not a movement. */
+		bool bStill = false;
+	};
+	FGait Find(const TCHAR* Name) const;
+	void Learn(USkeletalMesh* Body);
+	/** The one that goes with this speed. It doesn't change its mind over nothing. */
+	void PlayGait(UGauntAnimInstance* Anim, const AEnemy* Enemy, float Dt);
+	void PlayGait(UGauntAnimInstance* Anim, const FGait& It, float Rate, float Blend);
+	/** Your eye, the last thing that hit it, which way it's really going: laid over whatever's playing. */
+	void Sense(float Dt, USkeletalMeshComponent* Skel, const AEnemy* Enemy, UGauntAnimInstance* Anim);
+	const FAHManners* Ways = nullptr;
+	FGait Waits, Readies;
+	TArray<FGait> Wanders, Hunts;
+	int32 Gait = INDEX_NONE;
+	bool bGaitHunts = false, bGoing = false;
+	/** This one: the other way round, and a bit quicker or slower than the next. */
+	bool bFlip = false;
+	float Own = 1.f, OwnLeg = 84.f, SmoothPace = 1.f, Hips = 0.f, Backs = 1.f, LookShare = 0.f, BreathAt = 0.f, Sagged = 0.f, SagSpeed = 0.f, FeltHit = -1000.f;
+	int32 SeenBlow = 0;
+	FVector LookingAt = FVector::ZeroVector;
+	/** Four springs: back, head, and an arm each (component space, axis times degrees). */
+	FVector Sprung[4], SprungSpeed[4];
 
 	bool bApplied = false;
 	/** Somebody else's body: how high its hips are, and how high they are on whoever the clips were made for (cm). */
