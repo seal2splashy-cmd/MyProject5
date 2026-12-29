@@ -97,7 +97,7 @@ def water():
 
 
 def looks():
-    pat, plain, pic = H["master"](True), H["master"](), eal.load_asset(HOSP + "/Materials/M_AH_HospitalPicture")
+    pat, plain, pic = H["master"](True), H["master"](), H["picture_master"]()
     water()
     for k, (t, size, c, me, ro, gr, ru, lo, rs, fi, pi) in Y.LOOKS.items():
         n = dict(Metal=me, Rough=ro, Grime=gr, Runs=ru, LowDirt=lo, RustOn=rs, Pits=pi)
@@ -105,7 +105,7 @@ def looks():
             n["Size"] = size
         instance("MI_AH_" + k, pat if t else plain, n, dict(Colour=c, Film=fi), dict(Pattern=qtex(t)) if t else None)
     for k, (t, gl, pa, ro, ti) in Y.PICTURES.items():
-        instance("MI_AH_" + k, pic, dict(Glow=gl, Paint=pa, Rough=ro), dict(Tint=ti), dict(Picture=qtex(t)))
+        instance("MI_AH_" + k, pic, dict(Glow=gl, Paint=pa, Rough=ro, Round=.9 if k == "q_globe" else 0.), dict(Tint=ti), dict(Picture=qtex(t)))
     log("materials done")
 
 

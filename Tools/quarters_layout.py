@@ -14,7 +14,7 @@ LOOKS = dict(
     q_quilt=("Carpet", 1.1, (.70, .62, .45), 0, .95, .8, .3, 0, 0, F1, .7), q_iron=(None, 1, (.035, .040, .036), .3, .5, .7, .4, .5, 1, F2, .5), q_leaf=(None, 1, (.045, .105, .030), 0, .42, 1., .2, 0, 0, F1, .1), q_wax=(None, 1, (.50, .43, .28), 0, .35, .4, .3, 0, 0, F2, .1), q_white=(None, 1, (.62, .60, .54), 0, .7, 1., .8, .3, 0, F1, .2))
 # pictures and things that glow: texture, glow (nits), paint, rough, tint
 PICTURES = dict(q_signs=("Signs", 0, .75, .5, (1, 1, 1)), q_sky=("Sky", 17., .5, .85, (1, .97, .90)), q_mural_a=("Mural_A", 0, .8, .8, (1, 1, 1)), q_mural_b=("Mural_B", 0, .8, .8, (1, 1, 1)), q_mural_c=("Mural_C", 0, .8, .8, (1, 1, 1)), q_screen=("Screen", 60., 0, .12, (1, 1, 1)),
-                q_globe=(None, 900., .6, .3, (1, .76, .46)), q_window=("Windows", 46., .10, .16, (1, 1, 1)), q_blind=(None, 26., .6, .8, (1, .66, .30)), q_shade=(None, 60., .6, .8, (1, .60, .28)), q_flame=(None, 900., 0, .5, (1, .48, .12)))
+                q_globe=(None, 380., .6, .3, (1, .76, .46)), q_window=("Windows", 46., .10, .16, (1, 1, 1)), q_blind=(None, 26., .6, .8, (1, .66, .30)), q_shade=(None, 60., .6, .8, (1, .60, .28)), q_flame=(None, 900., 0, .5, (1, .48, .12)))
 NOT_NANITE = ("Street_S_Glass", "Street_N_Glass", "Bedside")
 
 def wall(room, side, at, off=0.):

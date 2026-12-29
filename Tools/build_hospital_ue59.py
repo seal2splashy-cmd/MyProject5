@@ -223,7 +223,10 @@ def picture_master():
     put(g.m, "used_with_nanite", True)
     t = g.sample(None, tex(None), ST.SAMPLERTYPE_COLOR, "Picture")
     c = g.op("Multiply", (t, "RGB"), g.vec("Tint", (1, 1, 1)))
-    g.out(g.mul(c, g.num("Glow", 0)), "EMISSIVE_COLOR")
+    rim = g.op("Multiply", g.e("Fresnel", exponent=.8, base_reflect_fraction=0.), g.num("Round", 0))          # Round: opal glass, hottest where it faces you and dimmer round the edge
+    away = g.e("OneMinus")
+    g.l(rim, away, "")
+    g.out(g.mul(g.mul(c, g.num("Glow", 0)), away), "EMISSIVE_COLOR")
     g.out(g.op("Add", g.mul(c, g.num("Paint", 1)), None, const_b=.012), "BASE_COLOR")
     g.out(g.num("Rough", .4), "ROUGHNESS")
     return g.done()
