@@ -55,6 +55,9 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         int32 Upper[2] = { INDEX_NONE, INDEX_NONE }, Lower[2] = { INDEX_NONE, INDEX_NONE }, Hand[2] = { INDEX_NONE, INDEX_NONE };
         int32 Thigh[2] = { INDEX_NONE, INDEX_NONE }, Calf[2] = { INDEX_NONE, INDEX_NONE }, Foot[2] = { INDEX_NONE, INDEX_NONE };
         int32 Ball[2] = { INDEX_NONE, INDEX_NONE }, All[FAHMotion::NumBones];
+        /** Four fingers of three, a thumb of three; and the way they shut (each knuckle, in the hand's own space). */
+        int32 Fingers[2][5][3];
+        FVector Shuts[2] = { FVector::ZeroVector, FVector::ZeroVector }, ThumbShuts[2] = { FVector::ZeroVector, FVector::ZeroVector };
         FQuat HeadRest = FQuat::Identity;
         FVector HipsRest = FVector::ZeroVector;
         float FootRest[2] = { 8.f, 8.f }, BallRest[2] = { 2.f, 2.f };
@@ -328,6 +331,23 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
             if (J.Ball[s] != INDEX_NONE) J.BallRest[s] = static_cast<float>(Rest(J.Ball[s]).GetLocation().Z);
         }
         for (int32 i = 0; i < FAHMotion::NumBones; ++i) J.All[i] = Of(AHMotion::BoneName(i));
+        static const TCHAR* const Digits[5] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") };
+        for (int32 s = 0; s < 2; ++s)
+        {
+            for (int32 f = 0; f < 5; ++f)
+            {
+                for (int32 k = 0; k < 3; ++k) J.Fingers[s][f][k] = Of(*FString::Printf(TEXT("%s_%02d_%s"), Digits[f], k + 1, s == 0 ? TEXT("l") : TEXT("r")));
+            }
+            if (J.Hand[s] == INDEX_NONE || J.Fingers[s][0][0] == INDEX_NONE || J.Fingers[s][1][0] == INDEX_NONE || J.Fingers[s][3][0] == INDEX_NONE) continue;
+            const FTransform H = Rest(J.Hand[s]);
+            const FVector Along = (Rest(J.Fingers[s][1][0]).GetLocation() - H.GetLocation()).GetSafeNormal(), Across = (Rest(J.Fingers[s][0][0]).GetLocation() - Rest(J.Fingers[s][3][0]).GetLocation()).GetSafeNormal();
+            // its palms face its thighs, standing there
+            FVector Palm = FVector::CrossProduct(Across, Along).GetSafeNormal();
+            if (Palm.X * (s == 0 ? -1. : 1.) < 0.) Palm = -Palm;
+            // turning about this takes the end of a finger towards the palm
+            J.Shuts[s] = H.GetRotation().UnrotateVector(FVector::CrossProduct(Along, Palm).GetSafeNormal());
+            J.ThumbShuts[s] = H.GetRotation().UnrotateVector((FVector::CrossProduct(Across, Palm) * 0.75 - Along * (FVector::DotProduct(FVector::CrossProduct(Along, Palm), Across) > 0. ? -0.5 : 0.5)).GetSafeNormal());
+        }
         if (J.bLegs)
         {
             const FVector A = Rest(J.Thigh[0]).GetLocation(), B = Rest(J.Calf[0]).GetLocation(), C = Rest(J.Foot[0]).GetLocation();
@@ -394,6 +414,7 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
             for (int32 s = 0; s < 2; ++s)
             {
                 if (!Feel.ArmKnock[s].IsNearlyZero(0.05)) Turn(P, J.Upper[s], By(Feel.ArmKnock[s], 1.f));
+                if (Feel.Fist[s] > 0.01f) Shut(P, s, Feel.Fist[s]);
                 if (Feel.HandPull[s] > 0.01f) Reach(P, J.Upper[s], J.Lower[s], J.Hand[s], Feel.Hand[s], Feel.HandPull[s], (s == 0 ? Left : -Left) - Up * 0.6, false);
             }
         }
@@ -403,6 +424,22 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
             Drags = 0.f;
             for (int32 s = 0; s < 2; ++s) StandOn(P, s, Stood[s], Front);
             Dragging.store(Drags, std::memory_order_relaxed);
+        }
+    }
+
+    /** Round whatever's in it. */
+    void Shut(FCompactPose& P, int32 s, float How)
+    {
+        if (J.Shuts[s].IsZero()) return;
+        const FQuat Hand = Whole(P, J.Hand[s]).GetRotation();
+        static const float Bend[3] = { 58.f, 74.f, 42.f }, Thumb[3] = { 18.f, 26.f, 34.f };
+        for (int32 f = 0; f < 5; ++f)
+        {
+            const FVector Axis = Hand.RotateVector(f == 4 ? J.ThumbShuts[s] : J.Shuts[s]);
+            for (int32 k = 0; k < 3; ++k)
+            {
+                if (J.Fingers[s][f][k] != INDEX_NONE) Turn(P, J.Fingers[s][f][k], FQuat(Axis, FMath::DegreesToRadians(How * (f == 4 ? Thumb[k] : Bend[k]))));
+            }
         }
     }
 

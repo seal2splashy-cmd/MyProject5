@@ -914,11 +914,17 @@ void AMyFPSPawn::UpdateGrab(float DeltaTime)
     const AActor* By = GrabbedBy.Get();
     if (bIsDead || !By || GetWorld()->GetTimeSeconds() >= GrabEndTime)
     {
-        bGrabbed = false;
+        bGrabbed = bWrestling = false;
         GrabbedBy.Reset();
         return;
     }
     PlanarVelocity = FVector::ZeroVector;
+    if (bWrestling)
+    {
+        if (BodycamLens) BodycamLens->ReportInterference(0.35f);
+        LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 0.9f);
+        return;
+    }
     // Your head is wrenched round to look at it
     if (AController* C = GetController())
     {
@@ -2133,6 +2139,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
 
     if (bIsDead || bGrabbed)
     {
+        Wriggle(static_cast<float>(MovementInput.Y));
         MovementInput = FVector::ZeroVector;
         CurrentTurnInput = 0.f;
         CurrentLookInput = 0.f;
@@ -2551,8 +2558,8 @@ void AMyFPSPawn::MoveRight(float Value)   { MovementInput.Y = bIsDead ? 0.f : FM
 
 void AMyFPSPawn::Turn(float Value)
 {
-    if (bIsDead || bGrabbed) return;
-    Value *= LookSensitivity;
+    if (bIsDead || (bGrabbed && !bWrestling)) return;
+    Value *= LookSensitivity * (bWrestling ? 0.45f : 1.f);
     if (bInScene) { SceneLook.X += Value; return; }
     const bool bHolding = Grapple && Grapple->IsHolding();
     if (bOnChoir && Choir.IsValid()) { Choir->Pull(FVector2D(Value, 0.f)); Value *= 0.10f; }
@@ -2567,8 +2574,8 @@ void AMyFPSPawn::Turn(float Value)
 
 void AMyFPSPawn::LookUp(float Value)
 {
-    if (bIsDead || bGrabbed) return;
-    Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f);
+    if (bIsDead || (bGrabbed && !bWrestling)) return;
+    Value *= LookSensitivity * (bInvertLookY ? -1.f : 1.f) * (bWrestling ? 0.45f : 1.f);
     if (bInScene) { SceneLook.Y -= Value; return; }
     // LookUp is mapped with Scale -1, so flip it for the blade (mouse up = blade up)
     if (bOnChoir && Choir.IsValid()) { Choir->Pull(FVector2D(0.f, -Value)); Value *= 0.10f; }

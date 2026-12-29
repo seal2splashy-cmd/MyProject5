@@ -132,7 +132,7 @@ private:
     void Snip(float Volume);
     /** Straight to you, round what's in the way and over what's come down. */
     void GoTo(const FVector& Target, float DeltaTime, float StopDist);
-    void Stab(AMyFPSPawn* You);
+    void Stab(AMyFPSPawn* You, const FVector& At);
 
     UPROPERTY(VisibleInstanceOnly, Category = "Smile")
     EAHSmileMood Mood = EAHSmileMood::Away;

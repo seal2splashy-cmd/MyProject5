@@ -65,6 +65,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "Ambience")
     float StingerCooldown = 12.f;
 
+    /** Everything that hums, drips and mutters stops, now, for this long. */
+    void HoldBreath(float Seconds);
+
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -83,6 +86,8 @@ private:
     float NextEventTime = 0.f;
     float NextHushCheck = 0.f;
     float HushTarget = 0.f;
+    float HeldFor = 0.f;
+    TArray<TWeakObjectPtr<UAudioComponent>> Held;
     float Hush = 0.f;               // 0 = the building makes its noises, 1 = dead silent
     float NextStingerCheck = 0.f;
     float NextStingerRefresh = 0.f;

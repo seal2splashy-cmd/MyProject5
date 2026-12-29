@@ -13,6 +13,7 @@
 #include "Animation/AnimationAsset.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -331,6 +332,48 @@ bool UAHMetaHumanBodyComponent::GetSteps(int32& OutLeft, int32& OutRight, float&
 	return true;
 }
 
+UStaticMeshComponent* UAHMetaHumanBodyComponent::PutInHand(UStaticMesh* What, bool bLeft, float Lean)
+{
+	USkeletalMeshComponent* Skel = BodyMesh.Get();
+	const USkeletalMesh* Body = Skel ? Skel->GetSkeletalMeshAsset() : nullptr;
+	if (!Body || !What)
+	{
+		return nullptr;
+	}
+	const FReferenceSkeleton& Ref = Body->GetRefSkeleton();
+	const TCHAR* const S = bLeft ? TEXT("l") : TEXT("r");
+	bool bAll = true;
+	const auto At = [&](const TCHAR* Bone)
+	{
+		FTransform T = FTransform::Identity;
+		int32 i = Ref.FindBoneIndex(*FString::Printf(TEXT("%s_%s"), Bone, S));
+		bAll &= i != INDEX_NONE;
+		for (; i != INDEX_NONE; i = Ref.GetParentIndex(i)) T = T * Ref.GetRefBonePose()[i];
+		return T;
+	};
+	const FTransform Hand = At(TEXT("hand"));
+	const FVector Middle = At(TEXT("middle_01")).GetTranslation(), Index = At(TEXT("index_01")).GetTranslation(), Pinky = At(TEXT("pinky_01")).GetTranslation();
+	if (!bAll)
+	{
+		return nullptr;
+	}
+	const FVector Along = (Middle - Hand.GetTranslation()).GetSafeNormal(), Across = (Index - Pinky).GetSafeNormal();
+	FVector Palm = FVector::CrossProduct(Across, Along).GetSafeNormal();
+	if (Palm.X * (bLeft ? -1. : 1.) < 0.) Palm = -Palm;
+	const FVector Stick = (Across * FMath::Cos(FMath::DegreesToRadians(Lean)) + Along * FMath::Sin(FMath::DegreesToRadians(Lean))).GetSafeNormal();
+	const FTransform Grip(FRotationMatrix::MakeFromXZ(Stick, Palm).ToQuat(), Middle * 0.9 + Hand.GetTranslation() * 0.1 + Palm * 3.1);
+	UStaticMeshComponent* It = NewObject<UStaticMeshComponent>(GetOwner());
+	It->SetStaticMesh(What);
+	It->SetMobility(EComponentMobility::Movable);
+	It->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	It->SetCanEverAffectNavigation(false);
+	It->SetupAttachment(Skel, bLeft ? TEXT("hand_l") : TEXT("hand_r"));
+	It->SetRelativeTransform(Grip.GetRelativeTransform(Hand));
+	It->RegisterComponent();
+	Fists[bLeft ? 0 : 1] = 1.f;
+	return It;
+}
+
 void UAHMetaHumanBodyComponent::PlayGait(UGauntAnimInstance* Anim, const FGait& It, float Rate, float Blend)
 {
 	FAHMove Move = It.Move;
@@ -506,6 +549,8 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 			Feel.Look = FMath::Max(Feel.Look, Sure);
 		}
 	}
+	Feel.Fist[0] = Fists[0];
+	Feel.Fist[1] = Fists[1];
 	Feel.Plant = bUp ? (Enemy->IsInBlow() ? 0.7f : 1.f) : 0.f;
 	Anim->SetFeel(Feel);
 }

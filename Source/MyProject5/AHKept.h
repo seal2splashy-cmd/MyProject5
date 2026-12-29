@@ -120,16 +120,18 @@ protected:
 private:
     /** You've a light on you, or you're standing in one. */
     bool IsLit(const AMyFPSPawn* Player) const;
-    void Bite(AMyFPSPawn* Player);
-    enum class EMood : uint8 { Prowl, Lamp, Stare, Hunt, Leap, Away };
+    void Bite(const FVector& At);
+    /** Head down, a growl you can feel in your knees, and then its teeth. */
+    void Snap(bool bThenHunt);
+    enum class EMood : uint8 { Prowl, Lamp, Stare, Hunt, Snap, Leap, Away };
     void Set(EMood New, float InFor);
     UPROPERTY(VisibleAnywhere, Category = "Shuck")
     TObjectPtr<class UPointLightComponent> Eye;
     EMood Mood = EMood::Prowl;
     TWeakObjectPtr<AAHLure> Lamp;
     FVector Going = FVector::ZeroVector, LastLit = FVector::ZeroVector, LeapTo = FVector::ZeroVector;
-    float Since = 0.f, For = 0.f, NextLook = 0.f, NextBreath = 0.f, NextBite = 0.f, NextHowl = 0.f, LitAt = -100.f, Hurt = 0.f, Bump = 0.f;
-    bool bHome = false, bSees = false, bBit = false, bTold = false;
+    float Since = 0.f, For = 0.f, NextLook = 0.f, NextBreath = 0.f, NextBite = 0.f, NextHowl = 0.f, LitAt = -100.f, Hurt = 0.f, Bump = 0.f, LeapAt = -1.f;
+    bool bHome = false, bSees = false, bBit = false, bTold = false, bThenHunts = false;
 };
 
 UCLASS()
@@ -198,14 +200,19 @@ public:
 protected:
     virtual void PerformAttack() override;
     virtual void HandleState_Patrol(float DeltaTime) override;
+    virtual void OnTell(const FAHSwing& Swing) override;
+    virtual void OnLand(const FAHSwing& Swing, AMyFPSPawn* Player, const FVector& At) override;
+    virtual void OnMiss(const FAHSwing& Swing) override;
+    virtual void OnOpen(float DeltaTime) override;
+    virtual const FAHSwing* PickSwing(float Dist) override;
     /** How far off it can smell a cut (cm). */
     UPROPERTY(EditAnywhere, Category = "Rawhead")
     float BloodRange = 4200.f;
 
 private:
     TWeakObjectPtr<AAHLure> Bucket;
-    float Bleeding = 0.f, LastWell = 1.f, NextSniff = 0.f, NextLick = 0.f, NextLaugh = 0.f;
-    bool bTold = false;
+    float Bleeding = 0.f, LastWell = 1.f, NextSniff = 0.f, NextLick = 0.f, NextLaugh = 0.f, Spinning = 0.f;
+    bool bTold = false, bToldBack = false, bReeled = false;
 };
 
 UCLASS()
@@ -220,6 +227,7 @@ public:
 
 protected:
     virtual void PerformAttack() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
 
 private:
     void Call(bool bLoud);

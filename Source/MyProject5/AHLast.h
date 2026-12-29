@@ -20,6 +20,7 @@
 
 class AAHTornLimb;
 class USpotLightComponent;
+class UStaticMeshComponent;
 
 UCLASS()
 class MYPROJECT5_API AAHWarden : public ASmartEnemy
@@ -43,8 +44,16 @@ protected:
     virtual void HandleState_Patrol(float DeltaTime) override;
     virtual void OnDeath() override;
     virtual FString GetQTablePath() const override;
+    virtual const FAHSwing* PickSwing(float Dist) override;
+    virtual bool GetPlace(FVector& OutWhere) const override;
+    virtual void OnTell(const FAHSwing& Swing) override;
 
 private:
+    /** The other one that's after you, if there is one. */
+    AAHWarden* Mate() const;
+    void GiveBaton();
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMeshComponent> Baton;
     float Sight = 2500.f, NextRadio = 0.f, NextWord = 0.f, Pause = 0.f;
     int32 Leg = 0, LastWhere = 1;
 };
@@ -121,6 +130,10 @@ protected:
 
 private:
     void Take(AMyFPSPawn* Player);
+    /** Open arms, all four of them; two on your shoulders; and then the other two find something to do. Seconds in, below 0: not yet. */
+    float Taking = -1.f, Wide = 0.f, Tug = 0.f;
+    bool bHas = false, bToldHold = false;
+    void Embrace(AMyFPSPawn* Player, float Dist, float Dt);
     float Reach = 0.f, NextTake = 0.f, Sick = -1.f, NextMoan = 0.f, SeenAt = -100.f, Chewing = 0.f;
     FVector Last = FVector::ZeroVector, Bed = FVector::ZeroVector;
     int32 Kept = 0;
@@ -164,9 +177,11 @@ public:
     /** 0 a man, 1 a woman, 2 somebody old. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Looker")
     int32 Kind = 0;
+    virtual bool GetGaze(FVector& OutAt) const override;
 
 protected:
     virtual void BeginPlay() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
 
 private:
     FVector Stood = FVector::ZeroVector;
@@ -194,11 +209,13 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
+    virtual void OnHold(AMyFPSPawn* Player, float DeltaTime) override;
 
 private:
-    float NextAsk = 0.f, Thanks = -1.f;
+    float NextAsk = 0.f, Thanks = -1.f, Squeezed = 0.f;
     int32 Line = 0;
-    bool bIn = false;
+    bool bIn = false, bOffered = false;
 };
 
 UCLASS()

@@ -24,6 +24,8 @@ struct FAHFeel
     /** A hand that knows where it's going. */
     FVector Hand[2] = { FVector::ZeroVector, FVector::ZeroVector };
     float HandPull[2] = { 0.f, 0.f };
+    /** Fingers: this much more shut than the clip has them (0..1). For anything with something in its hand. */
+    float Fist[2] = { 0.f, 0.f };
     /** Feet stay where they're put down (0 off). */
     float Plant = 0.f;
     /** Chest goes in and out (degrees). */

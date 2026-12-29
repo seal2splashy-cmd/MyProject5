@@ -1097,20 +1097,29 @@ void AAHOrchard::Think(float Dt)
         }
         break;
     case EAHTreeMood::Rearing:
-        if (T > MoodFor) SetMood(EAHTreeMood::Striking, 1.15f);
+        if (T > MoodFor)
+        {
+            SetMood(EAHTreeMood::Striking, 1.15f);
+            StrikeAt = Prey ? Prey->GetActorLocation() : Me;        // it's made up its mind where
+        }
         break;
     case EAHTreeMood::Striking:
         if (T > 0.2f && !bStruck)
         {
             bStruck = true;
-            const FVector At = Prey ? Prey->GetActorLocation() : Me;
-            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Door_Slam"), 1), At, 1.f, 0.5f, 6000.f);
-            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Wood"), 3), At, 1.f, 0.6f, 5000.f);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Door_Slam"), 1), StrikeAt, 1.f, 0.5f, 6000.f);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Wood"), 3), StrikeAt, 1.f, 0.6f, 5000.f);
             if (Prey && Dist < BoughRange)
             {
-                UGameplayStatics::ApplyDamage(Prey, 24.f, nullptr, this, UDamageType::StaticClass());
-                Prey->AddBodyPush((At - Me).GetSafeNormal2D() * 620.f);
-                Prey->AddViewKick(8.f);
+                // a bough's a line, from it to where you were. Off the line, and it's only leaves
+                const FVector At = Prey->GetActorLocation(), Way = (StrikeAt - Me).GetSafeNormal2D();
+                const float Aside = static_cast<float>(FMath::PointDistToSegment(FVector(At.X, At.Y, 0.), FVector(Me.X, Me.Y, 0.), FVector(StrikeAt.X, StrikeAt.Y, 0.) + Way * 70.));
+                if (Aside < 82.f)
+                {
+                    Give(Prey->GetPawnViewLocation(), Way, 24.f, 620.f, true);
+                    Prey->AddViewKick(8.f);
+                }
+                else Prey->AddViewKick(4.f);
             }
         }
         if (T > MoodFor) SetMood(EAHTreeMood::Awake, Health < TreeHealth * 0.4f ? 0.7f : 1.4f);

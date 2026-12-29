@@ -197,9 +197,95 @@ FVector AAHWardrobe::Facing() const { return -GetActorRightVector(); }
 FVector AAHWardrobe::Inside() const { return GetActorTransform().TransformPosition(FVector(-9.f, -29.f, 10.f)); }
 FVector AAHWardrobe::Outside() const { return GetActorTransform().TransformPosition(FVector(0.f, -112.f, 2.f)); }
 
+bool AAHWardrobe::IsAnybodyUnder() const
+{
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        if (It->IsDead() || It->IsHidden() || It->IsHarmless()) continue;
+        const FVector P = GetActorTransform().InverseTransformPosition(It->GetActorLocation());
+        if (P.Y < -20. && P.Y > -205. && FMath::Abs(P.X) < 66. && FMath::Abs(P.Z - 90.) < 110.) return true;
+    }
+    return false;
+}
+
+void AAHWardrobe::PullOver(AMyFPSPawn* By)
+{
+    if (Toppling >= 0.f) return;
+    Toppling = 0.10f;
+    TopplingSpeed = 1.35f;
+    Shaking = 0.f;
+    SetActorTickEnabled(true);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Amb_Creak"), 2), Inside() + FVector(0.f, 0.f, 120.f), 1.f, 0.8f, 2800.f);
+    if (By)
+    {
+        By->SpendStamina(14.f);
+        By->AddArmKick(FVector(-70.f, 0.f, -30.f), FVector(-30.f, 0.f, 0.f));
+    }
+    if (Who.IsValid() && Who->IsIn(this))
+    {
+        // with him in it
+        AAHLodger* Him = Who.Get();
+        Him->HurtThrough(150.f, By ? By->GetController() : nullptr, By);
+    }
+}
+
+void AAHWardrobe::TickTopple(float DeltaTime)
+{
+    if (bLanded)
+    {
+        SetActorTickEnabled(false);
+        return;
+    }
+    // a tall box going over: slowly, and then not slowly
+    TopplingSpeed += 7.3f * FMath::Sin(Toppling) * DeltaTime;
+    Toppling += TopplingSpeed * DeltaTime;
+    AEnemy* Under = nullptr;
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        const FVector P = GetActorTransform().InverseTransformPosition(It->GetActorLocation());
+        if (!It->IsDead() && !It->IsHidden() && P.Y < -20. && P.Y > -205. && FMath::Abs(P.X) < 66. && FMath::Abs(P.Z - 90.) < 110.) Under = *It;
+    }
+    const float Flat = Under ? 1.30f : 1.545f;
+    if (Toppling >= Flat)
+    {
+        Toppling = Flat;
+        bLanded = true;
+        const FVector At = GetActorTransform().TransformPosition(FVector(0.f, -120.f, 30.f));
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Door_Slam"), 1), At, 1.f, 0.62f, 6000.f);
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Wood"), 3), At, 1.f, 0.5f, 4000.f);
+        AEnemy::ReportNoise(this, At, 3200.f, this);
+        if (Under)
+        {
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, At, 1.f, 3000.f);
+            FHitResult Hit(Under, Under->GetMesh(), At, FVector::UpVector);
+            UGameplayStatics::ApplyPointDamage(Under, 140.f, -FVector::UpVector, Hit, nullptr, this, UDamageType::StaticClass());
+            if (!Under->IsDead()) Under->KnockDown(4.5f, Facing() * 60.f);
+        }
+        if (AMyFPSPawn* Player = TenantYou(this))
+        {
+            const FVector P = GetActorTransform().InverseTransformPosition(Player->GetActorLocation());
+            Player->AddViewKick(FMath::GetMappedRangeValueClamped(FVector2f(120.f, 700.f), FVector2f(7.f, 1.f), static_cast<float>(FVector::Dist(Player->GetActorLocation(), At))));
+            if (P.Y < -20. && P.Y > -205. && FMath::Abs(P.X) < 60.)
+            {
+                UGameplayStatics::ApplyDamage(Player, 32.f, nullptr, this, UDamageType::StaticClass());
+                Player->Trip(1.4f);
+            }
+        }
+    }
+    // over its own front edge
+    const FVector Edge(0.f, -27.f, 0.f);
+    const FQuat Over(FVector::XAxisVector, Toppling);
+    Wood->SetRelativeLocationAndRotation(Edge - Over.RotateVector(Edge), Over);
+}
+
 void AAHWardrobe::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (Toppling >= 0.f)
+    {
+        TickTopple(DeltaTime);
+        return;
+    }
     Shaking -= DeltaTime;
     if (Shaking <= 0.f)
     {
@@ -221,12 +307,20 @@ void AAHWardrobe::Tick(float DeltaTime)
 
 FString AAHWardrobe::GetPrompt(const AMyFPSPawn* User) const
 {
+    if (Toppling >= 0.f) return FString();
+    if (IsAnybodyUnder()) return TEXT("Pull it over");
     if (bAjar) return TEXT("Shut it");
     return Who.IsValid() && Who->IsIn(this) ? FString(TEXT("Hold it shut")) : FString();
 }
 
 void AAHWardrobe::Interact(AMyFPSPawn* User)
 {
+    if (Toppling >= 0.f) return;
+    if (IsAnybodyUnder())
+    {
+        PullOver(User);
+        return;
+    }
     if (!bAjar)
     {
         return;
@@ -311,7 +405,7 @@ AAHWardrobe* AAHLodger::Choose(float From, float To, bool bBehind) const
     for (const TWeakObjectPtr<AAHWardrobe>& Each : Rooms)
     {
         AAHWardrobe* It = Each.Get();
-        if (!It || It == Home.Get()) continue;
+        if (!It || It == Home.Get() || It->IsDown()) continue;
         const FVector At = It->Inside() + FVector(0.f, 0.f, 100.f);
         const float Dist = FVector::Dist(At, Eye);
         if (Dist < From || Dist > To || IsSeen(It->Outside() + FVector(0.f, 0.f, 110.f), 62.f, It)) continue;
@@ -357,6 +451,7 @@ void AAHLodger::ComeOut()
     {
         return;
     }
+    Peeking = -1.f;
     Stage = EStage::Out;
     Since = Lost = 0.f;
     Unfold = 0.f;
@@ -410,6 +505,18 @@ void AAHLodger::Tick(float DeltaTime)
         return;
     }
 
+    if (Peeking >= 0.f)
+    {
+        // a hand on the edge of the door, and then a face. He's having a look first
+        Peeking += DeltaTime;
+        const float A = TenantEase(Peeking / 0.75f), Half = GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+        SetActorHiddenInGame(false);
+        SetActorLocationAndRotation(FMath::Lerp(It->Inside(), It->Outside(), 0.42f * A) + FVector(0.f, 0.f, Half), (Player->GetActorLocation() - It->Inside()).GetSafeNormal2D().Rotation(), false, nullptr, ETeleportType::TeleportPhysics);
+        Fold(FVector(FMath::Lerp(0.62f, 0.8f, A), FMath::Lerp(0.62f, 0.8f, A), 0.95f));
+        if (Peeking > 0.95f) ComeOut();
+        return;
+    }
+
     // ---- in
     const FVector Gap = It->Inside() + It->Facing() * 45.f + FVector(0.f, 0.f, 125.f);
     const FVector Eye = Player->GetPawnViewLocation();
@@ -430,7 +537,9 @@ void AAHLodger::Tick(float DeltaTime)
         const bool bTurned = Front < 0.25f && Near > (bNight ? 0.5f : 1.2f);        // you looked, and then you looked away
         if (bTurned || Looked > (bNight ? 2.5f : 5.5f) || Dist < 95.f)
         {
-            ComeOut();
+            Peeking = 0.f;
+            Awareness = 1.f;
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Amb_Creak"), 2), Gap, 1.f, 1.15f, 2200.f);
         }
         return;
     }

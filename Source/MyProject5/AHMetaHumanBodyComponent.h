@@ -112,6 +112,8 @@ public:
 	float WalkingSpeed(bool bBrisk) const;
 	/** A bad leg's slower than a good one: how fast it's going at this moment of its stride, against its average. */
 	float GetPace() const;
+	/** Something with its handle at the origin and the rest of it along +X: shuts that hand round it. Lean: how far it tips the way the fingers point (degrees). */
+	class UStaticMeshComponent* PutInHand(class UStaticMesh* What, bool bLeft, float Lean = 20.f);
 	/** Feet put down (left, right) and dragged (cm/s), for whoever has to make the noise. False: nobody's counting. */
 	bool GetSteps(int32& OutLeft, int32& OutRight, float& OutDragging) const;
 
@@ -144,6 +146,7 @@ private:
 	/** This one: the other way round, and a bit quicker or slower than the next. */
 	bool bFlip = false;
 	float Own = 1.f, OwnLeg = 84.f, SmoothPace = 1.f, Hips = 0.f, Backs = 1.f, LookShare = 0.f, BreathAt = 0.f, Sagged = 0.f, SagSpeed = 0.f, FeltHit = -1000.f;
+	float Fists[2] = { 0.f, 0.f };
 	int32 SeenBlow = 0;
 	float SlidAlong = 0.f, SaidGait = 0.f;
 	FVector LookingAt = FVector::ZeroVector;

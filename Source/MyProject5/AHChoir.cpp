@@ -576,9 +576,10 @@ void AAHChoir::ThinkListeners(float Dt, AMyFPSPawn* You)
     auto Strike = [&](float Reach)
     {
         if (Now < NextStrike || IsGripped() || !Touches(You, Reach)) return false;
-        NextStrike = Now + 1.15f;
+        NextStrike = Now + 1.6f;
         StruckAt = Now;
         bBlow = true;
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Choir_Inhale"), 2), Me + FVector(0.f, 0.f, 60.f), 1.f, 1.25f, 2600.f);
         // whichever hand's nearest
         float Best = 1.e9f;
         for (int32 i = 0; i < ListenerLegs.Num(); ++i)
@@ -592,22 +593,22 @@ void AAHChoir::ThinkListeners(float Dt, AMyFPSPawn* You)
             L.From = L.At;
             L.To = At + FVector(0.f, 0.f, 10.f);
             L.Phase = 0.f;
-            L.Seconds = 0.2f;
-            L.Lift = 55.f;
+            L.Seconds = 0.56f;
+            L.Lift = 95.f;
         }
         return true;
     };
     // the blow lands a moment after it starts: you can be gone by then
-    if (Now - StruckAt > 0.17f && Now - StruckAt < 0.5f && bBlow)
+    if (Now - StruckAt > 0.53f && Now - StruckAt < 0.9f && bBlow)
     {
         bBlow = false;
-        if (Touches(You, 165.f))
+        const FVector Hand = ListenerLegs.IsValidIndex(Striking) ? FVector(ListenerLegs[Striking].To) : At;
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Concrete"), 3), Hand, 0.9f, 0.8f, 2600.f);
+        if (You && FVector::Dist2D(Hand, At) < 52. && FMath::Abs(You->GetFeetLocation().Z - Hand.Z) < 90.f + 60.f)
         {
             AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Enemy_Attack"), 3), At, 1.f, FMath::FRandRange(0.85f, 0.95f), 3000.f);
-            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, At, 0.9f, 2200.f);
-            UGameplayStatics::ApplyDamage(You, StrikeDamage, GetController(), this, UDamageType::StaticClass());
+            Give(FMath::Lerp(You->GetFeetLocation(), You->GetPawnViewLocation(), 0.8f), (At - Me).GetSafeNormal2D(), StrikeDamage, 260.f);
             You->AddViewKick(9.f);
-            You->AddBodyPush((At - Me).GetSafeNormal2D() * 260.f);
             HeardAt = At;
             HeardTime = Now;
             Interest = 1.f;

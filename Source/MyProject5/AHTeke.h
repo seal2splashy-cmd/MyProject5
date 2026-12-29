@@ -51,6 +51,8 @@ public:
     virtual void Tick(float DeltaTime) override;
     virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
     virtual void HearNoise(const FVector& Location, float Range, AActor* NoiseMaker) override;
+    /** The hand that's feeling for you. Or the back of her head. */
+    virtual bool GetUnderfoot(const FVector& Near, FVector& OutAt) const override;
 
     /** Something very heavy has come down across her at Where (its bottom edge, world) and is staying there. */
     void Crush(const FVector& Where, const FVector& Along);
@@ -109,7 +111,10 @@ private:
     void Rush(const FVector& To, float Loudness);
     /** She's right there, whether you made a noise or not. */
     bool Touches(float Reach) const;
-    void Hit(float Damage, const TCHAR* Sound);
+    /** False: you had something in the way, or you'd got hold of her. */
+    bool Hit(const FVector& At, float Damage, float Push, const TCHAR* Sound);
+    /** One hand goes along the floor till it finds a boot; and then the other one knows where you are. */
+    void Feel(float DeltaTime);
     float MoodTime() const;
 
     UPROPERTY(VisibleInstanceOnly, Category = "Teke")
@@ -121,7 +126,13 @@ private:
     FVector CreepTo = FVector::ZeroVector;
     float StuckFor = 0.f, NextSwipe = 0.f, LastScream = -100.f, NextRasp = 1.f;
     int32 SwipeHand = 0;
-    float SwipeAt = -10.f;
+    enum class EGrope : uint8 { None, Sweep, Found, Strike };
+    EGrope Grope = EGrope::None;
+    float GropeFor = 0.f, GropeFrom = 0.f, GropeTo = 0.f, GropeFar = 50.f, NextScrape = 0.f;
+    /** Where that hand's going, where the other one is, and where your foot was. */
+    FVector GropeAt = FVector::ZeroVector, StrikeAt = FVector::ZeroVector, FootWas = FVector::ZeroVector;
+    /** Her arm's been knocked from under her. */
+    bool bFlat = false, bToldHand = false;
     bool bLeapHit = false, bDoorKill = false;
     TWeakObjectPtr<AAHTornLimb> Found;
     float NextBite = 0.f;

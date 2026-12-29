@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "UObject/UObjectIterator.h"
 
 namespace
 {
@@ -83,10 +84,26 @@ bool UAHAmbienceComponent::IsBreached()
     return bBreachedCached;
 }
 
+void UAHAmbienceComponent::HoldBreath(float Seconds)
+{
+    HeldFor = FMath::Max(HeldFor, Seconds);
+    for (TObjectIterator<UAudioComponent> It; It; ++It)
+    {
+        if (It->GetWorld() != GetWorld() || !It->IsPlaying() || Held.Contains(*It)) continue;
+        It->AdjustVolume(0.2f, 0.02f);
+        Held.Add(*It);
+    }
+}
+
 void UAHAmbienceComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     FActorComponentTickFunction* ThisTickFunction)
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    if (HeldFor > 0.f && (HeldFor -= DeltaTime) <= 0.f)
+    {
+        for (const TWeakObjectPtr<UAudioComponent>& One : Held) if (One.IsValid()) One->AdjustVolume(0.6f, 1.f);
+        Held.Reset();
+    }
     const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
     if (!bEnabled || !Pawn)
     {

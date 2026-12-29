@@ -161,7 +161,7 @@ void AEnemy::Tick(float DeltaTime)
         CancelBlow(0.25f);
         return;   // reeling: the shove from the blow carries it, it isn't choosing to do anything
     }
-    if (bPassive)
+    if (bPassive && !Hitting.bForced)
     {
         CancelBlow();
         return;

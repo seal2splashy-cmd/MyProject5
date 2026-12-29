@@ -51,6 +51,7 @@ public:
 
     AGun* GetCurrentGun() const { return CurrentGun; }
     UBodycamTorchComponent* GetTorch() const { return bHasTorch ? Torch : nullptr; }
+    UAHAmbienceComponent* GetAmbience() const { return Ambience; }
     UOperatorArmsComponent* GetOperatorArms() const { return OperatorArms; }
     /** Picked one up. */
     void GiveTorch();
@@ -190,6 +191,11 @@ public:
     /** It isn't holding you any more (null: nobody is). */
     void LetLoose(const AActor* From);
     AActor* GetGrabber() const { return bGrabbed ? GrabbedBy.Get() : nullptr; }
+    /** It's got you by the arms, but you've got it too: turn, and it comes round with you. Left and right shakes it off sooner. */
+    void Wrestle(AActor* By, float Seconds);
+    bool IsWrestling() const { return bGrabbed && bWrestling; }
+    bool IsTripped() const;
+    void TeachGuard();
     /** A shove to the whole body (cm/s, horizontal). */
     void AddBodyPush(const FVector& Push) { PlanarVelocity += FVector(Push.X, Push.Y, 0.f); }
     /** Knees: negative = drop (cm/s into the leg spring). */
@@ -939,7 +945,9 @@ private:
     FVector Knock = FVector::ZeroVector, KnockVel = FVector::ZeroVector;   // heel strikes: nod, roll, drop
     /** Where a blow's sent your head: yaw, pitch, roll (degrees), and forward, right, up (cm). */
     FVector HurtRot = FVector::ZeroVector, HurtRotVel = FVector::ZeroVector, HurtLoc = FVector::ZeroVector, HurtLocVel = FVector::ZeroVector;
-    float TripUntil = -1.f, WindUntil = -1.f;
+    float TripUntil = -1.f, WindUntil = -1.f, WriggleWas = 0.f;
+    bool bWrestling = false, bToldGuard = false, bToldWriggle = false;
+    void Wriggle(float Way);
     void TickHurt(float DeltaTime);
     float HeadMotion = 1.f;                        // the player's own setting
     void KnockHead(bool bRightFoot);

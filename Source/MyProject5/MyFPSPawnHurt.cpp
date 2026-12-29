@@ -119,6 +119,45 @@ void AMyFPSPawn::Wind(float Seconds)
     if (bIsRunning) StopRun();
 }
 
+bool AMyFPSPawn::IsTripped() const
+{
+    return GetWorld() && GetWorld()->GetTimeSeconds() < TripUntil;
+}
+
+void AMyFPSPawn::TeachGuard()
+{
+    if (bToldGuard || !IsMeleeEquipped()) return;
+    bToldGuard = true;
+    Suggest(TEXT("Watch its hands. Step back, guard, or catch the arm [V]"), 5.f);
+}
+
+void AMyFPSPawn::Wrestle(AActor* By, float Seconds)
+{
+    if (bIsDead || !By || bGrabbed) return;
+    Grab(By, Seconds);
+    bWrestling = bGrabbed;
+    WriggleWas = 0.f;
+    if (!bToldWriggle)
+    {
+        bToldWriggle = true;
+        Suggest(TEXT("Left and right to get loose. Or hit it. Or turn, and let something else hit it"), 5.f);
+    }
+}
+
+void AMyFPSPawn::Wriggle(float Way)
+{
+    if (!bGrabbed || !bWrestling || FMath::Abs(Way) < 0.4f || Way * WriggleWas > 0.f) return;
+    if (WriggleWas != 0.f)
+    {
+        GrabEndTime -= 0.17f;
+        SpendStamina(2.5f);
+        LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 1.6f);
+        SwayLocVel += FVector(0.f, 55.f * FMath::Sign(Way), 0.f);
+        HurtRotVel += FVector(45.f * FMath::Sign(Way), 0.f, 40.f * FMath::Sign(Way));
+    }
+    WriggleWas = Way;
+}
+
 void AMyFPSPawn::LetLoose(const AActor* From)
 {
     if (bGrabbed && (!From || GrabbedBy.Get() == From))

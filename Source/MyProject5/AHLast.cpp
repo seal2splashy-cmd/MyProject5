@@ -1,6 +1,7 @@
 // AHLast.cpp
 
 #include "AHLast.h"
+#include "AHAmbienceComponent.h"
 #include "AHDoor.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
@@ -104,6 +105,7 @@ void AAHWarden::BeginPlay()
     Super::BeginPlay();
     Sight = DetectionRadius;
     NextWord = FMath::FRandRange(4.f, 16.f);
+    GiveBaton();
 }
 
 void AAHWarden::Told(const FVector& Where)
@@ -159,6 +161,7 @@ void AAHWarden::Tick(float DeltaTime)
     DarkSightRange = 620.f * FMath::Max(Eyes, 0.35f);
     HearingScale = All && All->IsRaining() ? 0.3f : 1.f;
     const EAIState Before = State;
+    if (const AMyFPSPawn* Player = Cast<AMyFPSPawn>(PlayerPawn); Player && NextSwing && Player->IsGrabbed() && Player->GetGrabber() != this && !IsInBlow()) NextSwing = nullptr;       // that changes things
     Super::Tick(DeltaTime);
     if (IsDead()) return;
     const float T = static_cast<float>(GetWorld()->GetTimeSeconds());
@@ -573,15 +576,29 @@ void AAHAnnouncer::Think(float Dt)
         Stand(Dt);
         const float Was = Swing;
         Swing += Dt / 1.05f;
-        if (Was < 0.55f && Swing >= 0.55f && Player && Dist < 300.f)
+        // it's a very long arm, and it comes round flat. It only counts if it's you it comes to
+        if (!bHit && Player && Swing > 0.47f && Swing < 0.72f)
         {
-            UGameplayStatics::ApplyDamage(Player, 31.f, nullptr, this, UDamageType::StaticClass());
-            Player->AddBodyPush((Player->GetActorLocation() - Me).GetSafeNormal2D() * 560.f);
-            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, Player->GetPawnViewLocation(), 1.f, 2000.f);
+            const FTransform& W = Hide->GetComponentTransform();
+            const int32 Elbow = Body.I(TEXT("arm_r_2")), Hand = Body.I(TEXT("arm_r_3"));
+            const FVector Fwd = GetActorForwardVector(), Across = FVector::CrossProduct(FVector::UpVector, Fwd);
+            FVector A = Elbow != INDEX_NONE ? W.TransformPosition(Body.P[Elbow]) : Me, B = Hand != INDEX_NONE ? W.TransformPosition(Body.P[Hand]) : Me + Fwd * 150.f, At;
+            B += (B - A).GetSafeNormal() * 30.;
+            // he bends for you, near enough. Not if you're on the floor
+            const float High = static_cast<float>(Player->GetFeetLocation().Z) + 138.f;
+            A.Z = FMath::Min(A.Z, static_cast<double>(High + 40.f));
+            B.Z = FMath::Min(B.Z, static_cast<double>(High));
+            if (Reaches(A, B, 13.f, At))
+            {
+                bHit = true;
+                Give(At, (Across * -0.8 + Fwd * 0.6).GetSafeNormal(), 31.f, 560.f);
+            }
         }
+        if (Was < 0.45f && Swing >= 0.45f) LastPlay(this, TEXT("SW_Melee_Whoosh"), 2, HeadAt() - FVector(0.f, 0.f, 90.f), 1.f, 0.55f, 2600.f);
         if (Swing >= 1.f)
         {
             Swing = -1.f;
+            bHit = false;
             NextBlow = Clock + 1.f;
         }
         return;
@@ -592,6 +609,15 @@ void AAHAnnouncer::Think(float Dt)
         SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0.f, (Heard - Me).Rotation().Yaw, 0.f), Dt, 4.f));
         const float Was = Winding;
         Winding += Dt;
+        if (Winding < 1.25f)
+        {
+            // everything loose in the room leans towards him
+            if (UAHFxComponent* Fx = AHLimbs::Fx(this); Fx && FMath::FRand() < Dt * 22.f)
+            {
+                const FVector From = HeadAt() + (GetActorForwardVector() * FMath::FRandRange(120.f, 420.f)).RotateAngleAxis(FMath::FRandRange(-38.f, 38.f), FVector::UpVector) - FVector(0.f, 0.f, FMath::FRandRange(0.f, 230.f));
+                Fx->Puff(From, (HeadAt() - From) * 1.5f, 3.f, 22.f, 0.7f, 0.22f, FLinearColor(0.5f, 0.48f, 0.44f));
+            }
+        }
         if (Was < 1.25f && Winding >= 1.25f) Shout(Player);
         if (Winding > 2.3f)
         {
@@ -613,7 +639,9 @@ void AAHAnnouncer::Think(float Dt)
         LookAt(Heard);
         if (Clock > NextShout && FVector::Dist2D(Heard, Me) < 1300.)
         {
+            // every speaker in the building stops. That's how you know
             Winding = 0.f;
+            if (UAHAmbienceComponent* Air = Player ? Player->GetAmbience() : nullptr) Air->HoldBreath(1.35f);
             LastPlay(this, TEXT("SW_L_AnnBreath"), 1, HeadAt(), 1.f, 1.f, 5000.f);
             return;
         }
@@ -751,6 +779,73 @@ void AAHZero::Take(AMyFPSPawn* Player)
     Player->AddBodyPush((Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 620.f);
 }
 
+void AAHZero::Embrace(AMyFPSPawn* Player, float Dist, float Dt)
+{
+    const float Was = Taking;
+    Taking += Dt;
+    const FVector Me = GetActorLocation(), To = (Player->GetActorLocation() - Me).GetSafeNormal2D();
+    LookAt(Player->GetPawnViewLocation());
+    if (Taking < 0.9f)
+    {
+        // it looks like a welcome
+        SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), FRotator(0.f, To.Rotation().Yaw, 0.f), Dt, 60.f));
+        Go(Player->GetActorLocation(), Dt, 55.f, 120.f);
+        return;
+    }
+    Stand(Dt);
+    if (!bHas)
+    {
+        if (Was < 0.9f) LastPlay(this, TEXT("SW_Melee_Whoosh"), 2, HeadAt() - FVector(0.f, 0.f, 60.f), 1.f, 0.5f, 2600.f);
+        if (Taking > 1.0f && Taking < 1.25f && Dist < 172.f * Grown && FVector::DotProduct(To, GetActorForwardVector()) > 0.5 && !Player->IsGrabbed() && IsWayClear(Me, Player->GetActorLocation()))
+        {
+            bHas = true;
+            Tug = 0.f;
+            Player->Wrestle(this, 2.35f);
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Grab, Player->GetPawnViewLocation(), 1.f, 2400.f);
+            if (!bToldHold)
+            {
+                bToldHold = true;
+                Player->Suggest(TEXT("Two of them hold you. The other two are after your arm. Shake him off"), 4.f);
+            }
+        }
+        if (Taking > 2.4f)
+        {
+            // nobody in them
+            Taking = -1.f;
+            NextTake = Clock + 1.4f;
+        }
+        return;
+    }
+    if (Player->GetGrabber() != this)
+    {
+        Taking = -1.f;
+        bHas = false;
+        NextTake = Clock + 2.6f;
+        Flinch = 0.8f;
+        Player->AddBodyPush(To * 380.f);
+        LastPlay(this, TEXT("SW_L_Zero"), 3, HeadAt(), 1.f, 0.8f, 3000.f);
+        return;
+    }
+    const FVector Want = Me + GetActorForwardVector() * 92.f * Grown;
+    Player->AddActorWorldOffset(((Want - Player->GetActorLocation()) * FVector(1., 1., 0.)).GetClampedToMaxSize(170.) * FMath::Min(1.f, Dt * 6.f), true);
+    Tug -= Dt;
+    if (Tug < 0.f)
+    {
+        Tug = FMath::Lerp(0.42f, 0.2f, FMath::Clamp((Taking - 1.2f) / 1.9f, 0.f, 1.f));
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Player->GetPawnViewLocation() - FVector(0.f, 0.f, 40.f), 0.5f, 1600.f);
+        Player->AddViewKick(2.5f);
+        Player->AddArmKick(FVector(60.f, -90.f, -20.f), FVector(0.f, -60.f, -60.f));
+        UGameplayStatics::ApplyDamage(Player, 2.f, nullptr, this, UDamageType::StaticClass());
+    }
+    if (Taking > 3.1f)
+    {
+        Player->LetLoose(this);
+        Taking = -1.f;
+        bHas = false;
+        Take(Player);
+    }
+}
+
 void AAHZero::Think(float Dt)
 {
     AMyFPSPawn* Player = You();
@@ -792,10 +887,24 @@ void AAHZero::Think(float Dt)
         LastPlay(this, TEXT("SW_L_Zero"), 3, HeadAt(), 0.9f, FMath::FRandRange(0.94f, 1.05f), 2600.f);
     }
     const bool bAfter = Clock - SeenAt < 8.f && Chewing <= 0.f;
-    Reach = FMath::FInterpTo(Reach, bAfter && Dist < 520.f ? 1.f : 0.f, Dt, 2.6f);
-    if (Player && bAfter && Dist < 175.f * Grown && Clock > NextTake)
+    const bool bOpen = Taking >= 0.f && Taking < 0.95f;
+    Wide = FMath::FInterpTo(Wide, bOpen ? 1.f : 0.f, Dt, bOpen ? 5.f : 15.f);
+    Reach = FMath::FInterpTo(Reach, Taking >= 0.95f || (bAfter && Dist < 520.f) ? 1.f : 0.f, Dt, 2.6f);
+    if (Player && Taking >= 0.f)
     {
-        Take(Player);
+        Embrace(Player, Dist, Dt);
+        return;
+    }
+    if (!Player)
+    {
+        Taking = -1.f;
+        bHas = false;
+    }
+    if (Player && bAfter && Dist < 195.f * Grown && Clock > NextTake)
+    {
+        Taking = 0.f;
+        bHas = false;
+        LastPlay(this, TEXT("SW_L_Zero"), 3, HeadAt(), 1.f, 1.15f, 3200.f);
         return;
     }
     if (Chewing > 0.f) Stand(Dt);
@@ -822,11 +931,12 @@ void AAHZero::Pose(float Dt, const FTransform& W, float V)
         const float G = s ? -1.f : 1.f;
         const TCHAR* const L = s ? TEXT("r") : TEXT("l");
         const auto B = [&](const TCHAR* Name, int32 k) { return Body.I(FString::Printf(TEXT("%s_%s_%d"), Name, L, k)); };
-        const float A = LastDrift(Clock * 0.7f, Seed + s * 5.f);
-        Body.Turn(B(TEXT("arm"), 1), Made(-8.f * A, G * FMath::Lerp(56.f, 12.f, Reach) + 6.f * A, G * -72.f * Reach) * Made(0.f, 0.f, 10.f * Fit));
-        Body.Turn(B(TEXT("arm"), 2), Made(FMath::Lerp(-44.f, -8.f, Reach) + 8.f * A, 0.f, 0.f));
-        Body.Turn(B(TEXT("low"), 1), Made(FMath::Lerp(-14.f, -58.f, Reach) + 6.f * A, 0.f, G * -30.f * Reach) * Made(12.f * Fit, 0.f, 0.f));
-        Body.Turn(B(TEXT("low"), 2), Made(FMath::Lerp(-26.f, -14.f, Reach), 0.f, 0.f));
+        const float A = LastDrift(Clock * 0.7f, Seed + s * 5.f), Pulls = bHas ? 9.f * FMath::Sin(Clock * 13.f + s) : 0.f;
+        // open: like somebody who's pleased to see you
+        Body.Turn(B(TEXT("arm"), 1), Made(-8.f * A - 14.f * Wide, G * FMath::Lerp(56.f, 12.f - 10.f * Wide, Reach) + 6.f * A, G * -72.f * Reach * (1.f - 0.86f * Wide)) * Made(0.f, 0.f, 10.f * Fit));
+        Body.Turn(B(TEXT("arm"), 2), Made(FMath::Lerp(-44.f, bHas ? -30.f : -8.f, Reach) + 8.f * A, 0.f, 0.f));
+        Body.Turn(B(TEXT("low"), 1), Made(FMath::Lerp(-14.f, -58.f, Reach) + 6.f * A + Pulls, G * 22.f * Wide, G * (-30.f * Reach + 58.f * Wide)) * Made(12.f * Fit, 0.f, 0.f));
+        Body.Turn(B(TEXT("low"), 2), Made(FMath::Lerp(-26.f, -14.f, Reach) + Pulls, 0.f, 0.f));
     }
 }
 
@@ -1195,14 +1305,17 @@ void AAHBehind::Think(float Dt)
             FVector At = Me;
             for (int32 i = 0; i < 2; ++i) if (!bLost[i]) At = Legs[i].To;
             LastPlay(this, TEXT("SW_L_Fall"), 2, At, 0.8f, 1.4f, 5000.f);
-            if (Player && FVector::Dist2D(Player->GetActorLocation(), At) < 150.f * FMath::Max(0.75f, Grown))
+            // under one hand or the other. Between them, or a step to the side, and it's only the wind of it
+            bool bUnder = false;
+            for (int32 i = 0; i < 2 && Player; ++i) bUnder |= !bLost[i] && FVector::Dist2D(Player->GetActorLocation(), Legs[i].To) < 78.f * FMath::Max(0.8f, Grown);
+            if (Player && bUnder)
             {
                 // if you've one on you, it'd like that back
                 if (Player->HasArm(true) && FMath::FRand() < 0.55f) Player->LoseArm((Me - Player->GetActorLocation()).GetSafeNormal() * 320.f + FVector(0.f, 0.f, 160.f), this);
-                UGameplayStatics::ApplyDamage(Player, FMath::Lerp(14.f, 40.f, Grown), nullptr, this, UDamageType::StaticClass());
-                Player->AddBodyPush((Player->GetActorLocation() - Me).GetSafeNormal2D() * 640.f);
+                Give(Player->GetPawnViewLocation(), (Player->GetActorLocation() - Me).GetSafeNormal2D(), FMath::Lerp(14.f, 40.f, Grown), 640.f, true);
                 Player->AddViewKick(9.f);
             }
+            else if (Player && Dist < 520.f) Player->AddViewKick(3.f);
         }
         if (Blow > 1.5f)
         {

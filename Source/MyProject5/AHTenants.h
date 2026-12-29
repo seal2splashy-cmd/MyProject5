@@ -73,6 +73,9 @@ public:
     FVector Inside() const;
     FVector Outside() const;
     FVector Facing() const;
+    /** Two metres of wood, and it was never fixed to the wall. */
+    void PullOver(AMyFPSPawn* By);
+    bool IsDown() const { return Toppling >= 0.f; }
 
     UPROPERTY(EditAnywhere, Category = "Wardrobe")
     bool bAjar = false;
@@ -85,7 +88,11 @@ private:
     TObjectPtr<UStaticMesh> Shut;
     UPROPERTY()
     TObjectPtr<UStaticMesh> Open;
-    float Shaking = 0.f, NextBang = 0.f;
+    float Shaking = 0.f, NextBang = 0.f, Toppling = -1.f, TopplingSpeed = 0.f;
+    bool bLanded = false;
+    /** Somebody'd be under it. */
+    bool IsAnybodyUnder() const;
+    void TickTopple(float DeltaTime);
 };
 
 UCLASS()
@@ -106,6 +113,8 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
+    virtual void OnHold(AMyFPSPawn* Player, float DeltaTime) override;
 
     /** Seconds before he'll move house again. */
     UPROPERTY(EditAnywhere, Category = "Lodger")
@@ -121,7 +130,7 @@ private:
     EStage Stage = EStage::In;
     TWeakObjectPtr<AAHWardrobe> Home;
     TArray<TWeakObjectPtr<AAHWardrobe>> Rooms;
-    float Since = 0.f, NextThink = 0.f, Near = 0.f, Looked = 0.f, Lost = 0.f, Unfold = 1.f, Moved = 0.f;
+    float Since = 0.f, NextThink = 0.f, Near = 0.f, Looked = 0.f, Lost = 0.f, Unfold = 1.f, Moved = 0.f, Choked = 0.f, Peeking = -1.f;
 };
 
 UCLASS()

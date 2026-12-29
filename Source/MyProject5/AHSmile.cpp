@@ -474,11 +474,18 @@ void AAHSmile::GoTo(const FVector& Target, float DeltaTime, float StopDist)
     MoveTowards(Target, DeltaTime, StopDist, 1.f);
 }
 
-void AAHSmile::Stab(AMyFPSPawn* You)
+void AAHSmile::Stab(AMyFPSPawn* You, const FVector& At)
 {
-    const FVector At = You->GetPawnViewLocation() - FVector(0.f, 0.f, 28.f);
+    const EAHMet Met = Give(At, GetActorForwardVector(), ShearsDamage, 90.f);
+    if (Met == EAHMet::Parried || Met == EAHMet::Caught)
+    {
+        // she looks at them, and then at you
+        StabAt = -10.f;
+        NextStab = MoodTime() + 2.4f;
+        return;
+    }
+    if (Met == EAHMet::Blocked) return;
     AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.8f, 2000.f);
-    UGameplayStatics::ApplyDamage(You, ShearsDamage, GetController(), this, UDamageType::StaticClass());
     You->AddViewKick(ShearsDamage * 0.3f);
 }
 
@@ -650,7 +657,7 @@ void AAHSmile::Think(float DeltaTime)
         }
         MoveSpeed = FMath::Min(CuttingSpeed + AngerSpeed * Hurts, 470.f);
         FaceYou(300.f);
-        const bool bStabbing = Now - StabAt < 0.75f;
+        const bool bStabbing = Now - StabAt < 1.05f;
         if (T < 0.5f || bStabbing) Brake(); else GoTo(Them, DeltaTime, 62.f);
         NextSnip -= DeltaTime;
         if (NextSnip < 0.f && !bStabbing)
@@ -660,16 +667,27 @@ void AAHSmile::Think(float DeltaTime)
         }
         if (Far < AttackRange && T > NextStab && HasLineOfSightToPlayer())
         {
+            // open: a long clean sound. Then they come at you
             StabAt = Now;
             LastAttackTime = Now;
-            NextStab = T + 1.45f;
+            NextStab = T + 1.85f;
             bStruck = false;
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Smile_Snip"), 0), FaceAt - FVector(0.f, 0.f, 20.f), 1.f, 0.62f, 2200.f);
         }
-        if (bStabbing && !bStruck && Now - StabAt > 0.34f)
+        if (FVector On; bStabbing && !bStruck && Now - StabAt > 0.55f)
         {
-            bStruck = true;
-            Snip(1.f);
-            if (Far < AttackRange + 18.f && HasLineOfSightToPlayer()) Stab(You);
+            const FVector Fwd = GetActorForwardVector(), Shoulder = Me + FVector(0.f, 0.f, 42.f);
+            if (Reaches(Shoulder + Fwd * 20.f, Shoulder + Fwd * 66.f + FVector(0.f, 0.f, 6.f), 12.f, On))
+            {
+                bStruck = true;
+                Snip(1.f);
+                Stab(You, On);
+            }
+            else if (Now - StabAt > 0.74f)
+            {
+                bStruck = true;             // on nothing
+                Snip(1.f);
+            }
         }
         // get right away from her and she lets you. This time
         LostFor = Far > 1100.f && !HasLineOfSightToPlayer() ? LostFor + DeltaTime : 0.f;
@@ -1035,7 +1053,7 @@ void AAHSmile::Animate(float Dt)
     float LeanTo = 1.5f + V * 0.018f;
     if (Mood == EAHSmileMood::Watching || Mood == EAHSmileMood::AskingAgain) LeanTo = 7.f;
     if (Mood == EAHSmileMood::Marking && bStruck) LeanTo = 9.f;
-    if (Now - StabAt < 0.55f) LeanTo = 16.f;
+    if (Now - StabAt < 0.85f) LeanTo = Now - StabAt < 0.5f ? -5.f : 18.f;
     Lean = FMath::FInterpTo(Lean, LeanTo, Dt, 6.f);
     const float Breath = FMath::Sin(Clock * 1.5f);
     const FVector Hips = Ground + FVector(0.f, 0.f, Rest[I(TEXT("pelvis"))].Z - 1.2f - 2.2f * Pace + Bob) + Left * HipSway + Facing * (1.f + V * 0.008f);
@@ -1079,7 +1097,7 @@ void AAHSmile::Animate(float Dt)
     const bool bTalking = bSaid && T < 2.4f && (Mood == EAHSmileMood::Asking || Mood == EAHSmileMood::AskingAgain);
     if (bTalking) JawTo += 4.5f + 4.5f * FMath::Sin(Clock * 17.f) * FMath::Sin(Clock * 6.3f);
     if (Mood == EAHSmileMood::AskingAgain && T > 2.2f) JawTo = 9.f;
-    if (Mood == EAHSmileMood::Cutting) JawTo = Now - StabAt < 0.6f ? 24.f : 9.f + 2.f * FMath::Sin(Clock * 9.f);
+    if (Mood == EAHSmileMood::Cutting) JawTo = Now - StabAt < 0.9f ? 24.f : 9.f + 2.f * FMath::Sin(Clock * 9.f);
     if (Mood == EAHSmileMood::Watching && You) JawTo = 4.f + 20.f * You->GetMouthTear01();
     if (Mood == EAHSmileMood::Marking) JawTo = 13.f;
     if (Mood == EAHSmileMood::Pleased) JawTo = T < 2.f ? 15.f + 9.f * FMath::Sin(Clock * 21.f) : 6.f;
@@ -1143,12 +1161,12 @@ void AAHSmile::Animate(float Dt)
             if (Mood == EAHSmileMood::AskingAgain || Mood == EAHSmileMood::Watching) { To = FVector(17.f, -17.f, 7.f + 0.8f * Breath); Pose = AtFace; Rate = 3.5f; }
             if (Mood == EAHSmileMood::Pleased) { To = FVector(22.f, -20.f, -4.f); Pose = AtFace; Rate = 4.f; }
             if (Mood == EAHSmileMood::Cutting) { To = FVector(22.f, -23.f, -4.f + 3.f * FMath::Sin(Clock * 5.f)); Pose = AtFace; Rate = 8.f; }
-            if (Now - StabAt < 0.75f)
+            if (Now - StabAt < 1.05f)
             {
                 const float A = Now - StabAt;
                 Pose = Reaching;
-                Rate = A < 0.24f ? 14.f : 30.f;
-                To = A < 0.24f ? FVector(6.f, -27.f, 16.f) : A < 0.5f && You ? InHers(You->GetPawnViewLocation() - Facing * 26.f - FVector(0.f, 0.f, 16.f)) : FVector(26.f, -14.f, -6.f);
+                Rate = A < 0.5f ? 9.f : 30.f;
+                To = A < 0.5f ? FVector(4.f, -30.f, 20.f) : A < 0.78f && You ? InHers(You->GetPawnViewLocation() - Facing * 26.f - FVector(0.f, 0.f, 16.f)) : FVector(26.f, -14.f, -6.f);
             }
             if (Mood == EAHSmileMood::Marking) { Pose = Reaching; Rate = 6.f; To = bStruck && You ? InHers(You->GetPawnViewLocation() - Facing * (T < 1.3f ? 21.f : 15.f) - FVector(0.f, 0.f, T < 1.3f ? 9.f : 7.f) - Left * 5.f) : FVector(26.f, -14.f, 4.f); }
         }

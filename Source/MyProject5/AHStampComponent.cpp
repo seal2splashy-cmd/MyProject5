@@ -58,6 +58,18 @@ AEnemy* UAHStampComponent::Find(FVector& At, float Range) const
             }
             continue;
         }
+        FVector Loose;
+        if (It->GetUnderfoot(Mid, Loose))
+        {
+            const double D = FVector::Dist2D(Loose, Mid) - 12.;
+            if (D < Least && FVector::Dist2D(Loose, Feet) < Range)
+            {
+                Least = D;
+                Best = *It;
+                At = Loose;
+            }
+            continue;
+        }
         const USkeletalMeshComponent* Skel = It->GetMesh();
         if (!Skel || !(It->IsDead() || It->GetBodyState() == EAHBodyState::Down) || It->IsHeld()) continue;
         for (const TCHAR* Bone : { TEXT("head"), TEXT("spine_04"), TEXT("spine_02"), TEXT("lowerarm_l"), TEXT("lowerarm_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("hand_l"), TEXT("hand_r") })
@@ -184,6 +196,16 @@ void UAHStampComponent::Land()
         }
     }
     AEnemy* Down = Under.Get();
+    FVector Loose;
+    if (Down && Down->GetUnderfoot(Aim, Loose))
+    {
+        if (FVector::Dist2D(Loose, Aim) > 24.) return;
+        FHitResult Hit(Down, nullptr, Loose, FVector::UpVector);
+        Hit.ImpactPoint = Loose;
+        AHRealism::PlayFlesh(this, AHRealism::EFlesh::Break, Loose, 1.f, 2200.f);
+        UGameplayStatics::ApplyPointDamage(Down, Damage, -FVector::UpVector, Hit, You->GetController(), You, UDamageType::StaticClass());
+        return;
+    }
     USkeletalMeshComponent* Skel = Down && !Cast<AAHLeftover>(Down) ? Down->GetMesh() : nullptr;
     if (!Skel)
     {

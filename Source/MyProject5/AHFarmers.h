@@ -40,6 +40,10 @@ protected:
     virtual void HandleState_Patrol(float DeltaTime) override;
     virtual void HandleState_Chase(float DeltaTime) override;
     virtual void HandleState_Search(float DeltaTime) override;
+    virtual void OnTell(const FAHSwing& Swing) override;
+    virtual void OnStrike(const FAHSwing& Swing) override;
+    virtual void OnMiss(const FAHSwing& Swing) override;
+    virtual void OnHold(AMyFPSPawn* Player, float DeltaTime) override;
 
     /** How far off it can smell you when you're well and there's nothing else in the air (cm). */
     UPROPERTY(EditAnywhere, Category = "Starved")
@@ -55,7 +59,7 @@ private:
     TWeakObjectPtr<AEnemy> Food;
     TWeakObjectPtr<class AAHMeatLine> Line;
     int32 Hook = INDEX_NONE, Meals = 0;
-    float Hungry = 0.f, Eating = 0.f, NextSniff = 0.f, NextBurn = 0.f, AtEdge = 0.f, FleeUntil = 0.f, NextBite = 0.f, Usual = 300.f, LastWell = 1.f, Bleeding = 0.f;
+    float Hungry = 0.f, Eating = 0.f, NextSniff = 0.f, NextBurn = 0.f, AtEdge = 0.f, FleeUntil = 0.f, NextBite = 0.f, Usual = 300.f, LastWell = 1.f, Bleeding = 0.f, Bitten = 0.f;
     FVector Dark = FVector::ZeroVector;
 };
 
@@ -72,6 +76,7 @@ public:
 
 protected:
     virtual void PerformAttack() override;
+    virtual void OnTell(const FAHSwing& Swing) override;
     /** Health a second under a lamp. */
     UPROPERTY(EditAnywhere, Category = "Bloom")
     float Grows = 34.f;
@@ -96,6 +101,8 @@ public:
 protected:
     virtual void BeginPlay() override;
     virtual void PerformAttack() override;
+    virtual const FAHSwing* PickSwing(float Dist) override;
+    virtual void OnTell(const FAHSwing& Swing) override;
     UPROPERTY(EditAnywhere, Category = "Redcap")
     float DrySeconds = 55.f;
 
@@ -211,4 +218,6 @@ private:
     int32 HeartBone[20] = {};
     float HeartLeft[20] = {};
     bool bStruck = false, bReady = false, bUse[2] = { false, false };
+    /** Where the boughs are coming down. */
+    FVector StrikeAt = FVector::ZeroVector;
 };

@@ -106,6 +106,8 @@ void AAHTeke::SetMood(EAHTekeMood New)
     Mood = New;
     MoodSince = static_cast<float>(GetWorld()->GetTimeSeconds());
     StuckFor = 0.f;
+    Grope = EGrope::None;
+    bFlat = false;
     if (UCharacterMovementComponent* Move = GetCharacterMovement())
     {
         Move->bOrientRotationToMovement = New == EAHTekeMood::Creeping || New == EAHTekeMood::Rushing;
@@ -132,6 +134,10 @@ void AAHTeke::SetMood(EAHTekeMood New)
         Hands[1].Wait = 0.12f;
         break;
     case EAHTekeMood::Coiled:
+        // down, and in, and the breath goes in with it
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Teke_Rasp"), 4), HeadAt, 1.f, 1.35f, 2600.f);
+        SwitchState(EAIState::Attack);
+        break;
     case EAHTekeMood::Leaping:
         SwitchState(EAIState::Attack);
         break;
@@ -223,24 +229,134 @@ bool AAHTeke::Touches(float Reach) const
     return FVector::Dist2D(Chest, You) < Reach && FMath::Abs(You.Z - Chest.Z) < 170.f && HasLineOfSightToPlayer();
 }
 
-void AAHTeke::Hit(float Damage, const TCHAR* Sound)
+bool AAHTeke::Hit(const FVector& At, float Damage, float Push, const TCHAR* Sound)
 {
-    if (!PlayerPawn)
+    AMyFPSPawn* You = Cast<AMyFPSPawn>(PlayerPawn);
+    if (!You)
     {
+        return false;
+    }
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(Sound, 3), At, 1.f, FMath::FRandRange(1.05f, 1.2f), 3000.f);
+    const EAHMet Met = Give(At, Facing, Damage, Push);
+    HeardAt = You->GetActorLocation();       // well, now she knows
+    HeardTime = static_cast<float>(GetWorld()->GetTimeSeconds());
+    Interest = 1.f;
+    if (Met != EAHMet::No && Met != EAHMet::Broken) return false;
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.8f, 2200.f);
+    You->AddViewKick(Damage * 0.35f);
+    return true;
+}
+
+bool AAHTeke::GetUnderfoot(const FVector& Near, FVector& OutAt) const
+{
+    if ((Grope == EGrope::Sweep && GropeFor > 0.2f) || Grope == EGrope::Found || Grope == EGrope::Strike)
+    {
+        OutAt = Hands[SwipeHand].At;
+        return true;
+    }
+    if ((bFlat || Mood == EAHTekeMood::Broken) && HeadAt.Z - FloorZ < 45.)
+    {
+        OutAt = FVector(HeadAt.X, HeadAt.Y, FloorZ + 8.f);
+        return true;
+    }
+    return false;
+}
+
+void AAHTeke::Feel(float DeltaTime)
+{
+    AMyFPSPawn* You = Cast<AMyFPSPawn>(PlayerPawn);
+    if (!You)
+    {
+        Grope = EGrope::None;
         return;
     }
-    const FVector At = PlayerPawn->GetActorLocation() - FVector(0.f, 0.f, 30.f);
-    AHRealism::PlayAt(this, AHRealism::RandomVariant(Sound, 3), At, 1.f, FMath::FRandRange(1.05f, 1.2f), 3000.f);
-    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.8f, 2200.f);
-    LastAttackTime = static_cast<float>(GetWorld()->GetTimeSeconds());
-    UGameplayStatics::ApplyDamage(PlayerPawn, Damage, GetController(), this, UDamageType::StaticClass());
-    if (AMyFPSPawn* You = Cast<AMyFPSPawn>(PlayerPawn))
+    const FVector Feet = You->GetFeetLocation(), Mid(Shoulders.X, Shoulders.Y, FloorZ), Side = FVector::CrossProduct(FVector::UpVector, Facing);
+    GropeFor += DeltaTime;
+    MoodFor = FMath::Max(MoodFor, MoodTime() + 1.5f);
+    switch (Grope)
     {
-        You->AddViewKick(Damage * 0.35f);
+    case EGrope::None:
+    {
+        // she stops breathing, and a hand goes out along the floor
+        Grope = EGrope::Sweep;
+        GropeFor = 0.f;
+        SwipeHand = 1 - SwipeHand;
+        NextRasp = 2.6f;
+        const float Out = SwipeHand == 0 ? -1.f : 1.f, Bearing = static_cast<float>(FMath::FindDeltaAngleDegrees(Facing.Rotation().Yaw, (Feet - Mid).Rotation().Yaw));
+        GropeFrom = FMath::Clamp(Bearing + Out * 64.f, -110.f, 110.f);
+        GropeTo = FMath::Clamp(Bearing - Out * 34.f, -110.f, 110.f);
+        GropeFar = FMath::Clamp(static_cast<float>(FVector::Dist2D(Feet, Mid)), 34.f, 82.f);
+        GropeAt = Hands[SwipeHand].At;
+        break;
     }
-    HeardAt = PlayerPawn->GetActorLocation();       // well, now she knows
-    HeardTime = LastAttackTime;
-    Interest = 1.f;
+    case EGrope::Sweep:
+    {
+        const float A = FMath::SmoothStep(0.f, 1.f, FMath::Clamp((GropeFor - 0.12f) / 0.75f, 0.f, 1.f));
+        GropeAt = Mid + Facing.RotateAngleAxis(FMath::Lerp(GropeFrom, GropeTo, A), FVector::UpVector) * GropeFar;
+        GropeAt.Z = FloorAt(GropeAt) + (GropeFor < 0.12f ? 7.f : 1.2f);
+        NextScrape -= DeltaTime;
+        if (NextScrape < 0.f && GropeFor > 0.12f)
+        {
+            NextScrape = 0.17f;
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Hand_Slide"), 3), Hands[SwipeHand].At, 0.7f, FMath::FRandRange(0.9f, 1.15f), 900.f);
+        }
+        if (GropeFor > 0.3f && FVector::Dist2D(Hands[SwipeHand].At, Feet) < 27. && FMath::Abs(Feet.Z - Hands[SwipeHand].At.Z) < 40.)
+        {
+            Grope = EGrope::Found;
+            GropeFor = 0.f;
+            FootWas = Feet;
+            You->AddViewKick(1.3f);
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Cloth_Grab"), 2), Feet, 0.6f, 1.3f, 700.f);
+            if (!bToldHand)
+            {
+                bToldHand = true;
+                You->Suggest(TEXT("That was your boot. Move. Or stamp on it"), 3.f);
+            }
+        }
+        else if (GropeFor > 0.95f)
+        {
+            Grope = EGrope::None;
+            NextSwipe = MoodTime() + FMath::FRandRange(0.25f, 0.7f);
+        }
+        break;
+    }
+    case EGrope::Found:
+        GropeAt = FootWas + FVector(0.f, 0.f, 2.f);
+        if (GropeFor > 0.16f)
+        {
+            Grope = EGrope::Strike;
+            GropeFor = 0.f;
+            AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Teke_Attack"), 3), HeadAt, 1.f, FMath::FRandRange(1.05f, 1.2f), 3000.f);
+        }
+        break;
+    case EGrope::Strike:
+    {
+        const float Out = SwipeHand == 0 ? 1.f : -1.f, Down = FMath::Clamp((GropeFor - 0.26f) / 0.14f, 0.f, 1.f);
+        const FVector Over = Mid + Facing * 16.f + Side * Out * 24.f + FVector(0.f, 0.f, 62.f);
+        StrikeAt = FMath::Lerp(Over, FootWas + FVector(0.f, 0.f, 6.f), Down * Down);
+        if (GropeFor > 0.41f)
+        {
+            Hands[1 - SwipeHand].At = FootWas + FVector(0.f, 0.f, 3.f);
+            Tap(1 - SwipeHand, 1.f);
+            const bool bStill = FVector::Dist2D(Feet, FootWas) < 36.;
+            Grope = EGrope::None;
+            NextSwipe = MoodTime() + 1.f;
+            if (bStill)
+            {
+                if (Hit(Feet + FVector(0.f, 0.f, 18.f), SwipeDamage * 1.35f, 60.f, TEXT("SW_Enemy_Attack"))) You->Trip(0.9f);
+                MoodFor = MoodTime() + 3.f;
+            }
+            else
+            {
+                // all of her was on that hand
+                HeardAt = FootWas;
+                SetMood(EAHTekeMood::Reeling);
+                MoodFor = 0.95f;
+            }
+        }
+        break;
+    }
+    }
 }
 
 void AAHTeke::Think(float DeltaTime)
@@ -316,7 +432,7 @@ void AAHTeke::Think(float DeltaTime)
     case EAHTekeMood::Coiled:
         Brake();
         FaceTo(HeardAt, 420.f);
-        if (T > 0.24f && Move)
+        if (T > 0.5f && Move)
         {
             const FVector Aim = Touches(110.f) ? PlayerPawn->GetActorLocation() : HeardAt;
             const FVector To = Aim - Me;
@@ -331,13 +447,21 @@ void AAHTeke::Think(float DeltaTime)
         break;
 
     case EAHTekeMood::Leaping:
-        if (!bLeapHit && Touches(98.f))
+        if (FVector On; !bLeapHit && PlayerPawn && (Reaches(Hands[0].At, Hands[1].At, 13.f, On) || Reaches(Shoulders, HeadAt, 17.f, On)))
         {
             bLeapHit = true;
-            Hit(LeapDamage, TEXT("SW_Enemy_Attack"));
+            const bool bHurt = Hit(On, LeapDamage, 200.f, TEXT("SW_Enemy_Attack"));
             if (Move)
             {
-                Move->Velocity = FVector(-Facing.X * 90.f, -Facing.Y * 90.f, Move->Velocity.Z * 0.3f);
+                const float Back = bHurt ? 90.f : 230.f;
+                Move->Velocity = FVector(-Facing.X * Back, -Facing.Y * Back, Move->Velocity.Z * 0.3f);
+            }
+            if (!bHurt)
+            {
+                SetMood(EAHTekeMood::Reeling);
+                bFlat = true;
+                MoodFor = 1.3f;
+                break;
             }
         }
         if (T > 0.16f && Move && (!Move->IsFalling() || T > 1.2f))
@@ -374,20 +498,11 @@ void AAHTeke::Think(float DeltaTime)
             FaceTo(HeardAt + FVector(FMath::Sin(T * 2.3f), FMath::Cos(T * 1.7f), 0.f) * 140.f, 150.f);
             MoveTowards(Round, DeltaTime, -600.f, 1.f);
         }
-        if (Touches(ArmReach))
+        if (Grope != EGrope::None || (T > NextSwipe && Touches(ArmReach)))
         {
-            const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
-            if (T > NextSwipe && Now - LastAttackTime > 0.95f)
-            {
-                SwipeHand = 1 - SwipeHand;
-                SwipeAt = Now;
-                const FVector To = PlayerPawn->GetActorLocation() - Me;
-                StepHand(SwipeHand, PlayerPawn->GetActorLocation() + FVector(0.f, 0.f, -45.f), 0.16f, 22.f);
-                SetActorRotation(FRotator(0.f, To.Rotation().Yaw, 0.f));
-                NextSwipe = T + 0.95f;
-                Hit(SwipeDamage, TEXT("SW_Enemy_Attack"));
-                MoodFor = T + 3.f;
-            }
+            Brake();
+            if (PlayerPawn) FaceTo(PlayerPawn->GetActorLocation(), Grope == EGrope::Sweep ? 45.f : 0.f);
+            Feel(DeltaTime);
             break;
         }
         // a thrown arm: that'll do. She stays with it for a while
@@ -499,9 +614,20 @@ float AAHTeke::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, A
         AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, Point, 0.6f, 2000.f);
         return 0.f;
     }
+    const bool bPropped = Grope != EGrope::None;
+    if (bFlat) DamageAmount *= 1.6f;
     const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
     if (Mood != EAHTekeMood::Broken && Mood != EAHTekeMood::Crushed && !IsDead())
     {
+        if (bPropped && DamageAmount >= 5.f)
+        {
+            // one hand out, and all her weight on the other: it goes, and so does she
+            AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, GetActorLocation(), 0.9f, 2000.f);
+            SetMood(EAHTekeMood::Reeling);
+            bFlat = true;
+            MoodFor = 1.7f;
+            return Applied;
+        }
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Teke_Hurt"), 3), HeadAt, 0.9f, FMath::FRandRange(0.95f, 1.1f), 3000.f);
         if (DamageAmount >= 14.f && Mood != EAHTekeMood::Leaping)
         {
@@ -660,6 +786,16 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
     {
         FHandState& H = Hands[k];
         const float Out = k == 0 ? -1.f : 1.f;      // Side points right
+        if (Grope != EGrope::None && Mood == EAHTekeMood::Feeling && (k == SwipeHand || Grope == EGrope::Strike))
+        {
+            const bool bFeels = k == SwipeHand;
+            H.At = FMath::VInterpTo(H.At, bFeels ? GropeAt : StrikeAt, DeltaTime, bFeels ? 20.f : 28.f);
+            H.Curl = FMath::FInterpTo(H.Curl, bFeels ? 0.f : 0.75f, DeltaTime, 12.f);
+            H.Phase = 1.f;
+            H.Wait = 0.2f;
+            H.bDown = bFeels;
+            continue;
+        }
         if (Mood == EAHTekeMood::Leaping)
         {
             // both arms out in front, fingers wide
@@ -671,7 +807,7 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
             H.bDown = false;
             continue;
         }
-        if (Mood == EAHTekeMood::Broken || Mood == EAHTekeMood::Crushed)
+        if (Mood == EAHTekeMood::Broken || Mood == EAHTekeMood::Crushed || bFlat)
         {
             // where they fell; near the end they start to feel for the floor again
             H.Wait -= DeltaTime;
@@ -690,7 +826,7 @@ void AAHTeke::MoveHands(float DeltaTime, const FVector& Foot, const FVector& Fwd
         {
             // patting about: short quick reaches all over the place in front
             H.Wait -= DeltaTime;
-            if (H.Phase >= 1.f && H.Wait < 0.f)
+            if (H.Phase >= 1.f && H.Wait < 0.f && Grope == EGrope::None)
             {
                 const float A = FMath::FRandRange(-10.f, 78.f) * Out;
                 FVector To = Mid + Fwd.RotateAngleAxis(A, FVector::UpVector) * FMath::FRandRange(26.f, 62.f);
@@ -854,7 +990,7 @@ void AAHTeke::Animate(float Dt)
     const FVector Foot = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
     const UCharacterMovementComponent* Move = GetCharacterMovement();
     const bool bAir = Move && Move->IsFalling() && Mood == EAHTekeMood::Leaping;
-    const bool bLimp = Mood == EAHTekeMood::Broken || Mood == EAHTekeMood::Crushed;
+    const bool bLimp = Mood == EAHTekeMood::Broken || Mood == EAHTekeMood::Crushed || bFlat;
     FloorZ = bAir ? FloorAt(Foot) : FMath::FInterpTo(FloorZ, static_cast<float>(Foot.Z), Dt, bPlaced ? 18.f : 0.f);
     const FVector Vel = bLimp ? FVector::ZeroVector : FVector(GetVelocity().X, GetVelocity().Y, 0.f);
     const float V = static_cast<float>(Vel.Size());
@@ -871,10 +1007,10 @@ void AAHTeke::Animate(float Dt)
     case EAHTekeMood::Listening: High = 47.f + 1.2f * FMath::Sin(Clock * 1.1f); Ahead = 6.f; break;
     case EAHTekeMood::Creeping:  High = 25.f; break;
     case EAHTekeMood::Rushing:   High = 31.f; Ahead = 16.f; break;
-    case EAHTekeMood::Feeling:   High = 24.f; Ahead = 14.f; break;
+    case EAHTekeMood::Feeling:   High = Grope == EGrope::Strike ? 31.f : Grope != EGrope::None ? 19.f : 24.f; Ahead = Grope != EGrope::None ? 20.f : 14.f; break;
     case EAHTekeMood::Coiled:    High = 19.f; Ahead = 0.f; break;
     case EAHTekeMood::Leaping:   High = 34.f + 62.f * Smooth01(0.08f, 0.40f, T); Ahead = 26.f; break;      // up you, hand over hand
-    case EAHTekeMood::Reeling:   High = 20.f; break;
+    case EAHTekeMood::Reeling:   High = bFlat ? (T > MoodFor - 0.45f ? 20.f : 11.8f) : 20.f; break;
     case EAHTekeMood::Broken:    High = T > MoodFor - 1.2f ? 22.f : 12.5f; break;
     case EAHTekeMood::Crushed:   High = 11.5f; break;
     }

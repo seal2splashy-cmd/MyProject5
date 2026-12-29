@@ -26,6 +26,7 @@ class UPhysicalAnimationComponent;
 class AMyFPSPawn;
 struct FAHSwing;
 struct FAHManners;
+enum class EAHMet : uint8;
 
 /** Hitting you: the warning, the hit, and off balance afterwards. */
 enum class EAHBlow : uint8
@@ -137,6 +138,8 @@ public:
     bool IsOpen() const { return GetBlow() == EAHBlow::Open; }
     /** Do that, now (testing). */
     void Try(const FAHSwing& Swing);
+    /** Get him. */
+    void Sic();
     /** What it's doing, for whoever has to draw it: which go this is, which way round, and how far into the move it should be (seconds). Null: nothing. */
     const FAHSwing* GetSwing(int32& OutSerial, bool& bOutMirror, float& OutSeconds) const;
     /** Where the hands are going, once it's made its mind up (world). 0..1: how sure. */
@@ -154,6 +157,8 @@ public:
     EAHHitZone HurtZone = EAHHitZone::None;
     FVector HurtDir = FVector::ZeroVector;
     float HurtAmount = 0.f;
+    /** Something of it on the floor, near there, if you wanted to put your foot on it (AHStampComponent.h). */
+    virtual bool GetUnderfoot(const FVector& Near, FVector& OutAt) const { return false; }
     /** Hunting you, as opposed to getting on with its day. */
     bool IsOnToYou() const { return State == EAIState::Chase || State == EAIState::Attack; }
 
@@ -280,7 +285,7 @@ protected:
         EAHBlow Stage = EAHBlow::None;
         /** Seconds into that stage, and how long this one takes over the first and the last. */
         float In = 0.f, Tell = 0.6f, Open = 0.8f;
-        bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false;
+        bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false, bForced = false, bHolding = false;
         FVector Way = FVector::ForwardVector, Aim = FVector::ZeroVector;
         float Rush = 0.f;
         /** Where each part and the end of whatever's in it was. */
@@ -294,6 +299,22 @@ protected:
     /** Has any of it touched you? */
     bool SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt);
     void Land(AMyFPSPawn* Player, const FVector& At);
+    /** Nothing solid between those two (you, it, and anybody's capsule don't count). */
+    bool IsWayClear(const FVector& From, const FVector& To, struct FHitResult* OutWall = nullptr) const;
+    /** One of its own was in the way: and that's who got it. */
+    bool HitFriend(const FVector& A, const FVector& B, float Radius);
+    /** For anything with a body of its own. Has that (both ends of it, world) got to you? */
+    bool Reaches(const FVector& A, const FVector& B, float Radius, FVector& OutAt) const;
+    /** ...and then this is what comes of it: stopped, turned away, caught, or it hurts. The damage and the shove (cm/s) are seen to. */
+    EAHMet Give(const FVector& At, const FVector& Way, float Damage, float Push, bool bThrough = false);
+    /** It's got you by the arms: it goes where you turn. */
+    void Hug(AMyFPSPawn* Player, float Near, float DeltaTime);
+    /** Every frame that it's off balance. */
+    virtual void OnOpen(float DeltaTime) {}
+    /** Every frame it's got hold of you. */
+    virtual void OnHold(AMyFPSPawn* Player, float DeltaTime) {}
+    /** Where it'd sooner be while it waits its turn. False: anywhere. */
+    virtual bool GetPlace(FVector& OutWhere) const { return false; }
     /** It's about to: the noise it makes, and anything else you'd notice. */
     virtual void OnTell(const FAHSwing& Swing);
     virtual void OnStrike(const FAHSwing& Swing);

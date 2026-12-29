@@ -768,7 +768,7 @@ void AAHChoir::PoseListeners(float Dt)
         const float Snap = Mood == EAHChoirMood::Hunting ? 0.f : FMath::Pow(FMath::Max(0.f, FMath::Sin(Clock * 0.7f + i * 2.4f)), 12.f);
         float Jaw = 2.f + 11.f * Loud[i] * (0.6f + 0.4f * ChoirDrift(Clock * 1.6f, i * 2.7f));
         if (Mood == EAHChoirMood::Hunting) Jaw = 11.f + 3.f * FMath::Sin(Clock * 13.f + i);
-        if (Mood == EAHChoirMood::Reeling || Now - StruckAt < 0.5f) Jaw = 15.f;
+        if (Mood == EAHChoirMood::Reeling || Now - StruckAt < 0.8f) Jaw = 15.f;
         if (bHush) Jaw = 1.f;
         if (bOver) Jaw = 9.f;
         Look(B, H.Name, H.Fwd, H.Up, 3, At, 62.f, Tilt + 25.f * Snap * Still, Jaw, bKnows ? 210.f : 80.f, 11 + i, Dt);

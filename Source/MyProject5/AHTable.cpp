@@ -255,9 +255,13 @@ void AAHTable::Think(float Dt)
         const FVector Hit = SlapAt;
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Melee_HitFlesh"), 3), Hit, 1.f, 0.7f, 2500.f);
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Wood"), 3), Hit, 0.8f, 0.7f, 2500.f);
-        if (You && FVector::Dist2D(Hit, At) < 78.f && FMath::Abs(You->GetFeetLocation().Z - Hit.Z) < 130.f)
+        if (You && FVector::Dist2D(Hit, At) < 66.f && FMath::Abs(You->GetFeetLocation().Z - Hit.Z) < 130.f)
         {
-            UGameplayStatics::ApplyDamage(You, SlapDamage, nullptr, this, UDamageType::StaticClass());
+            Give(You->GetPawnViewLocation(), (At - Me).GetSafeNormal2D(), SlapDamage, 180.f);
+        }
+        else if (You && FVector::Dist2D(Hit, At) < 260.f)
+        {
+            You->AddViewKick(2.4f);         // that was meant for you
         }
     }
     if (Slapping != INDEX_NONE && Now > NextSlap - 0.25f) Slapping = INDEX_NONE;
@@ -344,7 +348,8 @@ void AAHTable::Think(float Dt)
         if (You && !bRanInto && Dist < (Half ? 120.f : 165.f) && FMath::Abs(At.Z - Me.Z) < 190.f)
         {
             bRanInto = true;
-            UGameplayStatics::ApplyDamage(You, RunDamage * (Half ? 0.7f : 1.f), nullptr, this, UDamageType::StaticClass());
+            Give(You->GetPawnViewLocation() - FVector(0.f, 0.f, 30.f), RunWay, RunDamage * (Half ? 0.7f : 1.f), 260.f, true);
+            You->Trip(1.1f);
             You->AddActorWorldOffset((RunWay * 0.6f + FVector::CrossProduct(FVector::UpVector, RunWay) * (FMath::RandBool() ? 1.f : -1.f)) * 90.f, true);
             AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, At, 1.f, 2500.f);
         }

@@ -381,6 +381,7 @@ void AAHShuck::Set(EMood New, float InFor)
     Mood = New;
     For = InFor;
     bBit = false;
+    LeapAt = -1.f;
 }
 
 bool AAHShuck::IsLit(const AMyFPSPawn* Player) const
@@ -425,17 +426,33 @@ float AAHShuck::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, 
     return DamageAmount;
 }
 
-void AAHShuck::Bite(AMyFPSPawn* Player)
+void AAHShuck::Bite(const FVector& At)
 {
+    AMyFPSPawn* Player = You();
+    if (!Player) return;
     NextBite = Now() + 1.5f;
-    LastAttackTime = static_cast<float>(GetWorld()->GetTimeSeconds());
-    UGameplayStatics::ApplyDamage(Player, 27.f, nullptr, this, UDamageType::StaticClass());
-    Player->AddBodyPush((Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 520.f);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckBite"), 2), HeadAt(), 1.f, 1.f, 3000.f);
+    const EAHMet Met = Give(At, (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), 27.f, 520.f);
+    if (Met != EAHMet::No && Met != EAHMet::Broken)
+    {
+        // a mouthful of something that isn't you
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckYelp"), 2), HeadAt(), 0.8f, 1.05f, 3000.f);
+        Flinch = 1.f;
+        Hurt += 45.f;
+        NextBite = Now() + 2.2f;
+        return;
+    }
     Player->AddViewKick(9.f);
     if (UBodycamLensComponent* Lens = Player->GetBodycamLens()) Lens->ForceGlitch(0.35f);
-    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckBite"), 2), HeadAt(), 1.f, 1.f, 3000.f);
-    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, Player->GetPawnViewLocation() - FVector(0.f, 0.f, 40.f), 0.9f, 2000.f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.9f, 2000.f);
     if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(HeadAt(), (HeadAt() - Player->GetActorLocation()).GetSafeNormal() * 120.f, 12, 0.7f);
+}
+
+void AAHShuck::Snap(bool bThenHunt)
+{
+    bThenHunts = bThenHunt;
+    Set(EMood::Snap, 1.35f);
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckGrowl"), 3), HeadAt(), 1.f, 0.8f, 3400.f);
 }
 
 void AAHShuck::Think(float Dt)
@@ -461,7 +478,7 @@ void AAHShuck::Think(float Dt)
             LastLit = Player->GetActorLocation();
             LitAt = Clock;
         }
-        if (!bHome && Mood != EMood::Leap && Mood != EMood::Away)
+        if (!bHome && Mood != EMood::Leap && Mood != EMood::Snap && Mood != EMood::Away)
         {
             AAHLure* Best = nullptr;
             double Near = FMath::Square(5200.);
@@ -496,16 +513,11 @@ void AAHShuck::Think(float Dt)
     }
 
     // you walked into it
-    if (Player && Dist < 118.f && Bump <= 0.f && Mood != EMood::Leap && Mood != EMood::Away && Mood != EMood::Hunt)
+    if (Player && Dist < 118.f && Bump <= 0.f && Mood != EMood::Leap && Mood != EMood::Snap && Mood != EMood::Away && Mood != EMood::Hunt)
     {
         Bump = 4.f;
-        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckGrowl"), 3), HeadAt(), 1.f, 0.85f, 3000.f);
-        if (Mood == EMood::Lamp || FMath::FRand() < 0.5f)
-        {
-            Bite(Player);
-            Going = RandomReachablePoint(Me, 900.f);
-        }
-        Set(EMood::Stare, 2.2f);
+        Going = RandomReachablePoint(Me, 900.f);
+        Snap(false);
     }
 
     switch (Mood)
@@ -607,16 +619,26 @@ void AAHShuck::Think(float Dt)
         {
             For = 5.f;
             LookAt(Player->GetPawnViewLocation());
-            if (Dist < 390.f && Dist > 150.f && Clock > NextBite && GetVelocity().Size2D() > 200.)
+            if (LeapAt < 0.f && Dist < 460.f && Dist > 210.f && Clock > NextBite && GetVelocity().Size2D() > 200.)
             {
+                // it barks, and then it's in the air
+                LeapAt = Clock + 0.16f;
+                AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckBark"), 2), HeadAt(), 1.f, 1.15f, 5000.f);
+            }
+            if (LeapAt > 0.f && Clock > LeapAt)
+            {
+                LeapAt = -1.f;
                 LeapTo = Player->GetActorLocation() + Player->GetVelocity() * 0.25f;
                 const FVector Dir = (LeapTo - Me).GetSafeNormal2D();
                 LaunchCharacter(Dir * 780.f + FVector(0.f, 0.f, 230.f), true, true);
                 Set(EMood::Leap, 0.8f);
-                AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_A_ShuckBark"), 2), HeadAt(), 1.f, 1.15f, 5000.f);
                 break;
             }
-            if (Dist < 170.f && Clock > NextBite) Bite(Player);
+            if (Dist < 205.f && Clock > NextBite && LeapAt < 0.f)
+            {
+                Snap(true);
+                break;
+            }
         }
         else if (FVector::Dist2D(LastLit, Me) < 130. || For <= 0.f)
         {
@@ -631,14 +653,51 @@ void AAHShuck::Think(float Dt)
         }
         break;
 
+    case EMood::Snap:
+    {
+        // down in front, lips up. It means it, but it says so
+        const bool bGoes = Since > 0.52f;
+        Bow = bGoes ? 0.f : 34.f;
+        NeckDown = bGoes ? -8.f : 26.f;
+        HeadDown = bGoes ? -4.f : -20.f;
+        Jaw = bGoes ? 36.f : 16.f + 3.f * FMath::Sin(Clock * 40.f);
+        TailUp = 26.f;
+        Pant = 0.8f;
+        if (!bGoes)
+        {
+            Stand(Dt);
+            if (Player)
+            {
+                LookAt(Player->GetPawnViewLocation());
+                SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), FRotator(0.f, (Player->GetActorLocation() - Me).Rotation().Yaw, 0.f), Dt, Since < 0.42f ? 210.f : 0.f));
+            }
+        }
+        else if (Since - Dt <= 0.52f)
+        {
+            LaunchCharacter(GetActorForwardVector() * FMath::Clamp((Dist - 95.f) * 4.2f, 120.f, 520.f) + FVector(0.f, 0.f, 95.f), true, true);
+        }
+        FVector On;
+        if (bGoes && !bBit && Since < 0.8f && Reaches(HeadAt(), HeadAt() + GetActorForwardVector() * 26.f, 17.f, On))
+        {
+            bBit = true;
+            Bite(On);
+        }
+        if (For <= 0.f)
+        {
+            NextBite = FMath::Max(NextBite, Clock + 0.7f);
+            Set(bThenHunts ? EMood::Hunt : EMood::Stare, bThenHunts ? 5.f : 2.f);
+        }
+        break;
+    }
+
     case EMood::Leap:
         Jaw = 34.f;
         NeckDown = -14.f;
         HeadDown = -10.f;
         Pant = 1.f;
-        if (!bBit && Player && FVector::Dist(HeadAt(), Player->GetActorLocation() + FVector(0.f, 0.f, 30.f)) < 125.)
+        if (FVector On; !bBit && Player && (Reaches(HeadAt(), HeadAt() + GetActorForwardVector() * 30.f, 19.f, On) || Reaches(Me, Me + GetActorForwardVector() * 45.f, 22.f, On)))
         {
-            Bite(Player);
+            Bite(On);
             bBit = true;
         }
         if (For <= 0.f)
