@@ -1221,7 +1221,8 @@ namespace AHLockdownLocal
 
 void AAHPhone::Ring()
 {
-    if (Ringing > 0.f) return;
+    if (Ringing > 0.f || Line >= 0) return;
+    Tags.AddUnique(TEXT("Rung"));
     Ringing = 34.f;
     NextRing = 0.f;
     bRung = true;
