@@ -152,7 +152,7 @@ public:
     TSoftObjectPtr<UTexture> MeterMask;
 
     UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "8"))
-    float NaturalBloom = 0.2f;
+    float NaturalBloom = 0.8f;
 
     /** Natural lens falloff (cos^4) - not a stylised vignette. */
     UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "1"))

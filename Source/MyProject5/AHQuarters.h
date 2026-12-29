@@ -244,7 +244,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Onlooker")
     int32 GetWhich() const { return bOut ? INDEX_NONE : Which; }
     UFUNCTION(BlueprintCallable, Category = "Onlooker")
-    void Hurry() { Next = 0.f; }
+    void Hurry() { if (Which == INDEX_NONE || bOut) Gone(0.f); }
 
 private:
     /** How straight you're looking at it (1 = dead on), or -1 if something's in the way. Far: in cm. */

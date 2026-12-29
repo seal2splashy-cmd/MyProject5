@@ -169,6 +169,7 @@ class MYPROJECT5_API AAHMeatLine : public AActor
 public:
     AAHMeatLine();
     virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
     virtual void Tick(float DeltaTime) override;
 
     /** The nearest one to there (its middle), or false. */
@@ -194,6 +195,7 @@ private:
     void At(float S, FVector& Where, float& Yaw) const;
     float Length() const;
     void Place(float DeltaTime);
+    void Hang();
     struct FHung { FVector2D Swing = FVector2D::ZeroVector, Vel = FVector2D::ZeroVector; float Yaw = 0.f; bool bGone = false; FVector Now = FVector::ZeroVector; };
     TArray<FHung> Hung;
     UPROPERTY(VisibleAnywhere, Category = "Meat")

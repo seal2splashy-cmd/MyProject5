@@ -532,7 +532,15 @@ void AAHRedcap::Tick(float DeltaTime)
     }
     FVector At;
     int32 Which = 0;
-    if (const AAHMeatLine* It = Line.Get(); It && It->Nearest(GetActorLocation(), 9000.f, At, Which))
+    const AAHMeatLine* It = Line.Get();
+    const bool bMeat = It && It->Nearest(GetActorLocation(), 9000.f, At, Which);
+    if (T > NextDrip)
+    {
+        NextDrip = T + 2.f;
+        UE_LOG(LogTemp, Verbose, TEXT("[Redcap] dry: line %d, meat %d %.0f cm off, going %.0f, may go %.0f, mode %d"), It ? 1 : 0, bMeat ? 1 : 0, FVector::Dist2D(At, GetActorLocation()),
+            GetVelocity().Size2D(), GetCharacterMovement()->MaxWalkSpeed, static_cast<int32>(GetCharacterMovement()->MovementMode));
+    }
+    if (bMeat)
     {
         At.Z = GetActorLocation().Z;
         MoveTowards(At, DeltaTime, 60.f, 1.f);

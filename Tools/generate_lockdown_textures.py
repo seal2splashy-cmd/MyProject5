@@ -103,7 +103,35 @@ def orders():                       # 4 across: papers. Who's who, the code's pa
     w, h = 512, 724; im = Image.new("RGB", (w * 4, h), (214, 204, 176)); D = ImageDraw.Draw(im); r = random.Random(3); T = [("STANDING ORDERS", ["1  Nobody out.", "2  Nobody in.", "3  If it asks nicely,", "    it isn't one of us.", "4  See 1."]), ("THE LOCK", ["Power.", "A code: ask Numbers.", "An order: two keys.", "", "Four minutes.", "It hears all of it."]), ("CALLS", ["If it's you on the line,", "do what you didn't.", "", "If it's Mother,", "hang up."]), ("ROTA", ["Mon  Hale, Ince", "Tue  Hale, Ince", "Wed  Hale", "Thu  Hale, someone", "Fri  someone"])]
     for k, (t, L) in enumerate(T): x = k * w; D.text((x + w / 2, 70), t, font=F(50, "Bold"), fill=(120, 34, 26), anchor="mm"); D.line([x + 50, 108, x + w - 50, 108], fill=(120, 34, 26), width=4); [D.text((x + 46, 170 + 62 * i), s, font=F(43), fill=(44, 38, 40), anchor="lm") for i, s in enumerate(L)]
     save("Orders", soft(im, .6) + fuzz(2048, 30, 6)[:h] + fuzz(2048, 1, 3)[:h])
+def frost():                        # 2 across, 1.6 x 1.4 m each: the windows by the front door. Obscured glass, night behind it, and whoever's been leaning on it from outside. Linear light
+    n = 1024; v, u = (np.mgrid[0:n, 0:n] + .5) / n; q = random.Random(12); rng = G.rng; out = np.zeros((n, 2 * n, 3))
+    def ink(draw, s): im = Image.new("L", (n, n), 0); draw(ImageDraw.Draw(im)); return gaussian_filter(np.asarray(im, float) / 255, s)
+    def hand(D, cx, cy, s, t, m):   # what of a hand touches: the heel, the pads. The fingers are longer than they ought to be
+        def at(x, y): x *= m; return cx * n + s * (x * math.cos(t) - y * math.sin(t)), cy * n + s * (x * math.sin(t) + y * math.cos(t))
+        def pad(x, y, a, b, w):     # an oval at x, y, a wide and b long, turned w
+            P = [at(x + a * math.cos(k * .26) * math.cos(w) - b * math.sin(k * .26) * math.sin(w), y + a * math.cos(k * .26) * math.sin(w) + b * math.sin(k * .26) * math.cos(w)) for k in range(25)]; D.polygon(P, fill=255)
+        pad(-19, 25, 18, 29, .30); pad(19, 23, 17, 31, -.12); pad(2, 44, 24, 11, 0); pad(-23, -14, 14, 12, 0); pad(-5, -20, 14, 12, 0); pad(13, -17, 13, 12, 0); pad(28, -8, 11, 12, .3)
+        for x, a, L in ((-26, -.14, 1.), (-7, -.03, 1.14), (13, .08, 1.08), (31, .22, .86)):
+            for d, b, w in ((28, 17, 9.4), (60, 15, 8.8), (90, 13, 9.2)): d *= L; pad(x + math.sin(a) * d, -20 - math.cos(a) * d, w, b * L, a)
+        for d, b in ((14, 12), (38, 13)): pad(-37 - d * .72, 12 - d * .70, 10, b + 2, -.80)
+    for k in (0, 1):
+        sky = .34 + .50 * (1 - v) + .22 * np.exp(-(((u - (.2 if k else .85)) / .35) ** 2 + ((v - .55) / .30) ** 2)); r = random.Random(5 + k)
+        hedge = ink(lambda D: (D.rectangle([0, n * .76, n, n], fill=235), [D.ellipse([x - 70, n * r.uniform(.68, .76), x + 70, n], fill=235) for x in range(0, n + 60, 60)], [D.rectangle([n * x, n * .60, n * (x + .035), n], fill=255) for x in ((.30, .62) if k == 0 else (.10,))]), 26)
+        L = sky * (1 - .66 * hedge); g = gaussian_filter(rng.standard_normal((n, n)), 3.2); g /= g.std(); f = gaussian_filter(rng.standard_normal((n, n)), .9); f /= f.std(); L *= 1 + .085 * g + .035 * f                   # the glass is all little lumps
+        wet = np.clip(.55 + .9 * (v - .25), 0, 1) * (1 + .25 * gaussian_filter(rng.standard_normal((n, n)), 60) / .0045 * .3); L *= 1 + .16 * wet                                                                        # breathed on, more so lower down
+        def drips(D):
+            for _ in range(34):
+                x, y, w = r.uniform(0, n), r.uniform(-.1, .75) * n, r.choice((2, 3, 3, 4)); e = y + r.uniform(60, 420)
+                while y < e: x2 = x + r.gauss(0, 1.5); D.line([x, y, x2, y + 9], fill=210, width=w); x, y = x2, y + 9
+                D.ellipse([x - w - 1, y - w - 1, x + w + 1, y + w + 3], fill=255)
+        L *= 1 - .38 * ink(drips, 1.1)
+        if k == 0: marks = lambda D: (hand(D, .70, .30, 1.45, .10, 1), hand(D, .27, .66, 1.30, -.32, -1)); drag = lambda D: [D.line([n * (.66 + .030 * j), n * .22, n * (.655 + .032 * j), n * (.74 + .03 * math.sin(j * 2))], fill=150, width=17) for j in range(4)]
+        else:                       # both hands, and a face between them
+            marks = lambda D: (hand(D, .20, .47, 1.42, -.10, -1), hand(D, .73, .45, 1.42, .12, 1), D.ellipse([n * .395, n * .215, n * .535, n * .295], fill=255), D.ellipse([n * .455, n * .28, n * .475, n * .36], fill=235), D.ellipse([n * .443, n * .335, n * .487, n * .395], fill=255), D.ellipse([n * .405, n * .335, n * .437, n * .40], fill=215), D.ellipse([n * .493, n * .335, n * .525, n * .40], fill=215), D.ellipse([n * .422, n * .437, n * .508, n * .463], fill=255), D.ellipse([n * .428, n * .466, n * .502, n * .497], fill=255), D.ellipse([n * .433, n * .52, n * .497, n * .565], fill=235)); drag = lambda D: D.ellipse([n * .36, n * .44, n * .57, n * .64], fill=120)
+        t = np.clip((ink(marks, 4) + .10 * g - .40) / .22, 0, 1); m = t * t * (3 - 2 * t) * np.clip(.78 + .16 * g, .3, 1); L = L * (1 - .58 * m) * (1 - .34 * ink(drag, 6)) + (.10 * ink(drag, 20) if k else 0); out[:, k * n:(k + 1) * n] = np.clip(L, 0, 1.2)[..., None] * np.array((.44, .58, .82))
+    out = np.clip(out, 0, 1); save("Frost", np.where(out < .0031308, out * 12.92, 1.055 * np.maximum(out, 1e-9) ** (1 / 2.4) - .055) * 255)
+
 if __name__ == "__main__":
-    A = [slab, block, slat, lawn, foamwall, sky, man, signs, plan, screens, chalk, orders]
+    A = [slab, block, slat, lawn, foamwall, sky, man, signs, plan, screens, chalk, orders, frost]
     for f in A:
         if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]: f()

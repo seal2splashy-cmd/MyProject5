@@ -595,6 +595,17 @@ void AAHMeatLine::At(float S, FVector& Where, float& Yaw) const
 void AAHMeatLine::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
+    Hang();
+}
+
+void AAHMeatLine::BeginPlay()
+{
+    Super::BeginPlay();
+    if (Hung.IsEmpty()) Hang();     // a level that's loaded, instead of built, comes with the meat on it but nobody's counted it
+}
+
+void AAHMeatLine::Hang()
+{
     Carriers->ClearInstances();
     Bodies->ClearInstances();
     Hung.Reset();

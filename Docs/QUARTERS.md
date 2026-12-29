@@ -30,6 +30,11 @@ Then the lift in departures. Putting the card in turns the lights out for good.
 | The Hat Man | a doorway you can see, only in the dark | nearer each time you look at him. Ignore him for eight seconds and he's gone | the dance hall: turn a wheeled mirror (F) to face the wall of mirrors and have him step in between |
 | The Table | the canteen, where a table's missing | gets up once you've eaten, or in the dark, or if you hang about. Slaps, and runs at you from across the room | step aside and let it hit the wall, then the heads. It comes in half, and then there are two |
 
+## Upstairs on the street
+Nobody lives over the shops: it's half a metre deep, and the windows are a picture with a light behind it (`windows()` in `generate_quarters_textures.py`). But some of the time there's
+somebody in one of them, much too tall for it. It's never in the one you saw it in last, only ever where you aren't looking yet, and if you look for more than a couple of seconds its
+light goes out. At lights out it's the only window lit. It doesn't do anything else. `AAHOnlooker`, `ah.Onlooker`. The same one that's in the background of every mural (Docs/FLOORS.md, the Tall Guest).
+
 ## The chapel
 Four people signed the book by the door. Five are sitting there with blankets over their heads, so it can't learn their faces. Which one is him is different every time. **F** talks (twice), and after that it takes the blanket off.
 - **They** breathe, cough, cry in the dark and turn away from a torch.
@@ -39,6 +44,8 @@ Four people signed the book by the door. Five are sitting there with blankets ov
 - He's soft where the other face is, in his chest, and hard everywhere else. Afterwards everyone who's left gives you something.
 
 `ah.Extra who|move|eat|right|wrong`. Code: `AHExtra.*`. Bodies: `Tools/quarters_people/drape.py`, `rig.py`, then `Tools/chapel_ue59.py`.
+
+**Can you get to it?** `python Tools/reach.py /tmp quarters` floods the floor from the layout alone, without Unreal: which doorways, pickups and people are shut in. All floors: leave the name out.
 
 Code: `AHTenants.*`, `AHTable.*`. Bodies: `Tools/quarters_people/`, `Tools/quarters_people_ue59.py` (`table` for just that one). Noises: `Tools/quarters_people/sounds.py`.
 

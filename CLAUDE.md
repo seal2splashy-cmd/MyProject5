@@ -56,7 +56,7 @@
 - AHTenants (AAHTenant : AEnemy) - AAHLodger + AAHWardrobe, AAHDrowned, AAHRedBlue + AAHPaper, AAHKnocker, AAHHatMan (static, not an enemy) + AAHWheeledMirror. `ah.Tenant lodger|hat|knock`
 - AHExtra - the chapel: AAHHooded (five, posed on FAHChoirBody), AAHChapel (deals out who's who, moves him in the dark), AAHExtra (AAHTenant, soft in the chest). `ah.Extra who|move|eat|right|wrong`. Tools/chapel_ue59.py
 - AAHTable (AHTable) - canteen boss: procedural arms on FAHChoirBody, splits into two AAHTable halves (Half = 1 / -1). `ah.Table up|part|<damage>`. Rig: Tools/quarters_people/tablerig.py
-- AHQuarters (AAHRoutine = lights out + your card, AAHCard, AAHPunchClock, AAHDinner, AAHBaths, AAHValve) - the second floor, /Game/Maps/AH_Quarters. Actor tags Day / Night / Resident / Speaker.
+- AHQuarters (AAHRoutine = lights out + your card, AAHCard, AAHPunchClock, AAHDinner, AAHBaths, AAHValve, AAHOnlooker = somebody in a window over the shops) - the second floor, /Game/Maps/AH_Quarters. Actor tags Day / Night / Resident / Speaker.
   Built by Tools/quarters_*.py + build_quarters_ue59.py; Docs/QUARTERS.md. `ah.Night`, `ah.Punch`, `ah.Drain`, `ah.GoTo x y`
 - AHFarm (AAHFarm = grow lamps by hall, AAHBreaker, AAHCrops = instanced plants that wake in light, AAHMeatLine, AAHJet nitrogen / gas) - the third floor, /Game/Maps/AH_Farm. Actor tags Grow_A..D / Grow_T / Meat / Fan / Speaker.
   Built by Tools/farm_*.py + build_farm_ue59.py; Docs/FARM.md. `ah.Farm A|B|C|D|all|jets`. AEnemy::Chill freezes any enemy (FrozenDamageScale)

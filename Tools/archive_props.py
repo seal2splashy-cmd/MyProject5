@@ -142,7 +142,7 @@ def make(B):
         """from the floor at x = 0 up 4 m at x = 5.2, 1 m wide (y 0 to 1), and a landing 1.2 on"""
         p = Prop("GantryStair", 16); n = 20; R_, G_ = 4. / n, 5.2 / n
         for k in range(n - 1): p.box((G_ * (k + .5) + .01, .5, R_ * (k + 1) - .02), (G_ + .03, .94, .04), "a_tread", .003)
-        p.box((5.2 + .55, .5, 3.98), (1.2, 1.0, .04), "a_tread", 0); a = math.atan2(4, 5.2); l = math.hypot(4, 5.2)
+        p.box((5.64, .5, 3.98), (1.42, 1.0, .04), "a_tread", 0); a = math.atan2(4, 5.2); l = math.hypot(4, 5.2)
         for y in (.015, .985): p.box((2.6, y, 1.92), (l + .1, .03, .26), "steel", .004, RY(-a)); [p.cyl((G_ * k, y, R_ * k), (G_ * k, y, R_ * k + 1.0), .018, "steel", 12) for k in (1, 5, 9, 13, 17)]; p.cyl((G_, y, R_ + 1.0), (G_ * n, y, 4. + 1.05), .022, "steel", 12); p.cyl((G_, y, R_ + .5), (G_ * n, y, 4. + .52), .015, "steel", 12)
         rail(p, 6.33, 0, 6.33, 1, 4.0); rail(p, 5.24, .985, 6.33, .985, 4.0); [p.cyl((x, y, 0), (x, y, 3.96), .04, "steel", 14) for x in (5.3, 6.28) for y in (.05, .95)]; return p.done(1.2, 1.)
     @prop
