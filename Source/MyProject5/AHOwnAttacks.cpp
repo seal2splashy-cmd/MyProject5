@@ -214,8 +214,8 @@ void AAHWarden::GiveBaton()
 {
     if (!HumanBody || !HumanBody->IsApplied()) return;
     static const TCHAR* const Path = TEXT("/Game/AnomalyHunter/Lockdown/Meshes/SM_AH_L_Baton");
-    UStaticMesh* Mesh = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *(FString(Path) + TEXT(".SM_AH_L_Baton"))) : nullptr;
-    if (Mesh) Baton = HumanBody->PutInHand(Mesh, false, 24.f);
+    UStaticMesh* Stick = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *(FString(Path) + TEXT(".SM_AH_L_Baton"))) : nullptr;
+    if (Stick) Baton = HumanBody->PutInHand(Stick, false, 24.f);
 }
 
 // ------------------------------------------------------------------ the Lookers: they never look at you. They don't need to

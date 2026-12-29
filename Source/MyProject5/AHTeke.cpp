@@ -1163,8 +1163,8 @@ void AAHTeke::Animate(float Dt)
         const int32 Mid = I(bL ? TEXT("middle_01_l") : TEXT("middle_01_r")), Ix = I(bL ? TEXT("index_01_l") : TEXT("index_01_r")), Pk = I(bL ? TEXT("pinky_01_l") : TEXT("pinky_01_r"));
 
         // hands: up on the fingertips, wrist high, like something that isn't a hand any more
-        const bool bFlat = bLimp;
-        const float Tilt = bAir ? -8.f : bFlat ? 6.f : FMath::Lerp(34.f, 48.f, H.Phase < 1.f ? FMath::Sin(PI * H.Phase) : 0.f);
+        const bool bLaid = bLimp;
+        const float Tilt = bAir ? -8.f : bLaid ? 6.f : FMath::Lerp(34.f, 48.f, H.Phase < 1.f ? FMath::Sin(PI * H.Phase) : 0.f);
         const FVector Reach = (Facing * 0.86f + Out * 0.5f).GetSafeNormal();
         const FVector Fingers = Reach * FMath::Cos(FMath::DegreesToRadians(Tilt)) - FVector::UpVector * FMath::Sin(FMath::DegreesToRadians(Tilt));
         const FVector Palm = (-FVector::UpVector * FMath::Cos(FMath::DegreesToRadians(Tilt)) - Reach * FMath::Sin(FMath::DegreesToRadians(Tilt)));
@@ -1172,7 +1172,7 @@ void AAHTeke::Animate(float Dt)
         FVector RestPalm = FVector::CrossProduct(Rest[Ix] - Rest[Pk], RestFingers).GetSafeNormal();
         if (RestPalm.X * (bL ? -1.f : 1.f) < 0.f) RestPalm *= -1.f;     // palms face in when the arms hang
         const FQuat Hand = Turn(RestFingers, RestPalm, Fingers, Palm);
-        const FVector Wrist = H.At + (bAir ? FVector::ZeroVector : -Fingers * 15.f + FVector(0.f, 0.f, bFlat ? 3.f : 2.f));
+        const FVector Wrist = H.At + (bAir ? FVector::ZeroVector : -Fingers * 15.f + FVector(0.f, 0.f, bLaid ? 3.f : 2.f));
 
         // the shoulder goes some of the way after the hand
         const FVector Sh0 = Shoulders + Chest.RotateVector(Rest[A] - RestMid);
