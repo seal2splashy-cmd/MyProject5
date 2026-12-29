@@ -101,6 +101,7 @@ def props():
     a("a:Case_Small", 64.0, 18.0, 0, 30); a("Ammo", 80.6, 17.8, 0, 40); a("a:Case_Big", 82.4, 20.6, 0, 6); a("h:chair", 81.8, 11.4, 0, -80); a("Flood_Off", 69.0, 19.6, 0, 200); [a("f:Pallet", *q) for q in ((63.4, 12.4, 0, 4), (63.4, 12.4, .15, 10))]
     # ---- the way round
     [a("h:ceilinglight", x, 13., 2.395, 0, "Always" if k in (0, 3) else "Bad_BS%d" % k) for k, x in enumerate((31., 39., 47., 55., 60.5))]; [w("Sign_15", "back_s", "s", x, 1.7) for x in (42., 53.)]; a("a:Case_Small", 33.4, 12.6, 0, 88); a("BodyBag", 51.0, 12.5, 0, 0)
+    import furnish; o += [q + (1.,) for q in furnish.more("lockdown")]
     return [q for q in o if not _in_the_way(*q[:4])]
 
 def lights():

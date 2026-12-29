@@ -3,6 +3,7 @@
 // afterwards when it's off balance and it's your turn. Who does what: AHMoves.cpp.
 
 #include "AEnemy.h"
+#include "AHDying.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "AHMetaHumanBodyComponent.h"
@@ -151,6 +152,13 @@ const FAHSwing* AEnemy::GetSwing(int32& OutSerial, bool& bOutMirror, float& OutS
 
 float AEnemy::GetAim(FVector& OutAt, uint8& OutWith) const
 {
+    if (Bent > 0.5f && PlayerPawn)
+    {
+        // it wants to see whether you'll do anything
+        OutAt = PlayerPawn->GetPawnViewLocation() + FVector(0.f, 0.f, 9.f);
+        OutWith = HasLost(EAHLimb::UpperArmR) || HasLost(EAHLimb::ForearmR) ? EAHPart::HandL : EAHPart::HandR;
+        return 0.92f * FMath::SmoothStep(0.95f, 2.5f, StoodOver);
+    }
     if (!Hitting.What || !Hitting.bLocked || Hitting.What->With == 0) return 0.f;
     OutAt = Hitting.Aim;
     OutWith = Hitting.bMirror ? OtherHand(Hitting.What->With) : Hitting.What->With;
@@ -810,6 +818,38 @@ void AEnemy::Hover(float DeltaTime, float Dist, bool bWaiting)
         return;
     }
     Sidle(Dir, FMath::Min(MoveSpeed, (In > 0.8f ? 165.f : 92.f) * Brisk * FMath::Clamp(Big(), 0.85f, 1.25f)), DeltaTime);
+}
+
+FVector AEnemy::GetFaceAt() const
+{
+    const FName Head = FindBone({ TEXT("head"), TEXT("Head") });
+    return !Head.IsNone() ? GetMesh()->GetSocketLocation(Head) + FVector(0.f, 0.f, 8.f) : GetActorLocation() + FVector(0.f, 0.f, EyeHeight);
+}
+
+void AEnemy::StandOver(float DeltaTime, AMyFPSPawn& You)
+{
+    const FVector Me = GetActorLocation();
+    const UAHDyingComponent* End = You.GetDying();
+    FVector Eye, Ahead;
+    if (You.GetKiller() != this || !End || !End->GetLying(Eye, Ahead))
+    {
+        MoveTowards(Me, DeltaTime, 1.e6f, 0.f);
+        FaceAt(You.GetActorLocation(), 200.f, DeltaTime);
+        return;
+    }
+    // right in front of your face, and a bit to the side it was coming from
+    const double Off = FMath::Clamp(FMath::FindDeltaAngleDegrees(Ahead.Rotation().Yaw, (Me - Eye).Rotation().Yaw), -24., 24.);
+    FVector Spot = Eye + Ahead.RotateAngleAxis(Off, FVector::UpVector) * (84.f * Big());
+    Spot.Z = Me.Z;
+    if (StoodOver <= 0.f && FVector::Dist2D(Me, Spot) > 24.)
+    {
+        MoveTowards(Spot, DeltaTime, 12.f, 0.5f);
+        return;
+    }
+    StoodOver += DeltaTime;
+    MoveTowards(Me, DeltaTime, 1.e6f, 0.f);
+    FaceAt(Eye, 300.f, DeltaTime);
+    if (bBends && StoodOver > 0.1f) Bent = FMath::Min(1.f, Bent + DeltaTime / 1.05f);
 }
 
 float AEnemy::SpeedFor(float SpeedScale) const

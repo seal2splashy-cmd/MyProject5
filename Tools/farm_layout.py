@@ -147,6 +147,7 @@ def props():
     [w("Jars", "seeds", "e", y) for y in (11.4, 13.4, 15.4, 20.4, 22.4)]; [w("Jars", "seeds", "s", x) for x in (91.6, 93.6, 95.6)]; a("h:bench", 94.4, 14.6, 0, 90); a("h:bench", 94.4, 20.8, 0, 90); w("h:specimens", "seeds", "w", 21.6); w("h:dewar_open", "seeds", "w", 23.4, 0, .4); w("Sign_15", "seeds", "n", 97.4, 2.1); [a("h:ceilinglight", 95., y, 3.195, 90, t) for y, t in ((14., "Always"), (22., "Bad_Seeds"))]
     dress(a, w, r)
     for q in ("tunnel_n", "tunnel_s"): x, y = R_[q][:2]; [a("h:ceilinglight", x + k, y + 1, 2.395, 0, "Bad_T%d" % k if k != 5 else "Always") for k in (5, 14, 23)]
+    import furnish; o += [q + (1.,) for q in furnish.more("farm")]
     return [q for q in o if not _in_the_way(*q[:4])]
 
 # the line: a loop through the cutting room and the cold store. Corners, and the pieces of rail

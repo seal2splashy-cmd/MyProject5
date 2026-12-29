@@ -239,8 +239,15 @@ float UAHDyingComponent::GetEyes() const
     float Open = 0.84f * DyingEase(0.10f, 0.50f, Since);
     const float Slow = (Since - 1.45f) / 1.05f;
     if (Slow > 0.f && Slow < 1.f) Open *= 1.f - 0.93f * FMath::Pow(FMath::Sin(UE_PI * Slow), 0.8f);
-    const float Going = EyesShutAfter - 1.0f;
-    return Open * (1.f - DyingEase(Going, EyesShutAfter, Since));
+    const float Going = ShutAfter - 1.0f;
+    return Open * (1.f - DyingEase(Going, ShutAfter, Since));
+}
+
+bool UAHDyingComponent::GetLying(FVector& OutEye, FVector& OutAhead) const
+{
+    OutEye = Eye;
+    OutAhead = FRotator(0.f, YawTo, 0.f).Vector();
+    return Stage == EStage::Down;
 }
 
 void UAHDyingComponent::Land(float Speed)
@@ -258,6 +265,8 @@ void UAHDyingComponent::Land(float Speed)
         Fx->Blood(Mouth, Ahead.GetSafeNormal2D() * 90. + FVector(0.f, 0.f, 30.f), 9, 0.7f);
         Fx->Pool(Mouth, FMath::FRandRange(30.f, 38.f), 6.5f);
     }
+    const AEnemy* Them = Cast<AEnemy>(Who.Get());
+    ShutAfter = Them && !Them->IsDead() && FVector::Dist2D(Them->GetActorLocation(), Eye) < 330. ? EyesShutAfterThem : EyesShutAfter;
     Stage = EStage::Down;
     Since = 0.f;
 }
@@ -398,17 +407,22 @@ bool UAHDyingComponent::Drive(float DeltaTime)
     }
     else
     {
-        // at whoever it was, and then at what's nearest: your own hand
+        // at whoever it was, and then at what's nearest: your own hand. Or them, if that's them
         const FVector Front = Usual.GetForwardVector();
         FVector Want = Front;
         if (Who.IsValid())
         {
-            FVector To = Who->GetActorLocation() + FVector(0.f, 0.f, 35.f) - Now;
-            const float Off = static_cast<float>(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(To.GetSafeNormal(), Front), -1., 1.))));
-            Want = FMath::Lerp(Front, To.GetSafeNormal(), FMath::Clamp(26.f / FMath::Max(Off, 1.f), 0.f, 1.f)).GetSafeNormal();
+            const AEnemy* Them = Cast<AEnemy>(Who.Get());
+            const FVector Face = Them ? Them->GetFaceAt() : Who->GetActorLocation() + FVector(0.f, 0.f, 35.f);
+            const bool bOver = Them && !Them->IsDead() && FVector::Dist2D(Them->GetActorLocation(), Now) < 150.;
+            Near = FMath::FInterpTo(Near, bOver ? 1.f : 0.f, Dt, 2.4f);
+            FaceFar = static_cast<float>(FVector::Dist(Face, Now));
+            const FVector To = (FMath::Lerp(Who->GetActorLocation() + FVector(0.f, 0.f, 35.f), Face, Near) - Now).GetSafeNormal();
+            const float Off = static_cast<float>(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(To, Front), -1., 1.))));
+            Want = FMath::Lerp(Front, To, FMath::Clamp(FMath::Lerp(26.f, 38.f, Near) / FMath::Max(Off, 1.f), 0.f, 1.f)).GetSafeNormal();
         }
         const FVector Hand = (Front.GetSafeNormal2D() * 40. - FVector(0.f, 0.f, High * 0.5f)).GetSafeNormal();
-        Want = FMath::Lerp(Want, Hand, DyingEase(1.75f, 2.7f, Since)).GetSafeNormal();
+        Want = FMath::Lerp(Want, Hand, DyingEase(1.75f, 2.7f, Since) * (1.f - Near)).GetSafeNormal();
         Ahead = FMath::VInterpNormalRotationTo(Ahead, Want, Dt, 26.f);
     }
     const FQuat View = Stage == EStage::Down ? FRotationMatrix::MakeFromXZ(Ahead, Usual.GetUpVector()).ToQuat() : Usual;
@@ -418,7 +432,7 @@ bool UAHDyingComponent::Drive(float DeltaTime)
     Eyes->SetWorldLocationAndRotation(Now, View);
 
     Look(You, Dt);
-    return Stage == EStage::Down ? Since > EyesShutAfter + DarkFor : Age > 6.f;
+    return Stage == EStage::Down ? Since > ShutAfter + DarkFor : Age > 6.f;
 }
 
 void UAHDyingComponent::Look(AMyFPSPawn* You, float Dt)
@@ -426,8 +440,8 @@ void UAHDyingComponent::Look(AMyFPSPawn* You, float Dt)
     if (UBodycamLensComponent* Lens = Stage == EStage::Down ? You->GetBodycamLens() : nullptr)
     {
         // sharp on whoever it is; then on your hand; then on nothing. And the colour goes first
-        const float Them = Who.IsValid() ? FMath::Clamp(static_cast<float>(FVector::Dist(Who->GetActorLocation(), Eye)), 60.f, 900.f) : 220.f;
-        const float At = FMath::Lerp(FMath::Lerp(Them, 42.f, DyingEase(1.7f, 2.5f, Since)), 16.f, DyingEase(2.7f, EyesShutAfter, Since));
+        const float Them = Who.IsValid() ? FMath::Clamp(FMath::Lerp(static_cast<float>(FVector::Dist(Who->GetActorLocation(), Eye)), FaceFar, Near), 45.f, 900.f) : 220.f;
+        const float At = FMath::Lerp(FMath::Lerp(Them, 42.f, DyingEase(1.7f, 2.5f, Since) * (1.f - Near)), 16.f, DyingEase(ShutAfter - 0.8f, ShutAfter + 0.1f, Since));
         Lens->SetLast(At, FMath::Lerp(1.f, 0.22f, DyingEase(0.4f, 3.2f, Since)));
     }
     // and then you can't hear it either

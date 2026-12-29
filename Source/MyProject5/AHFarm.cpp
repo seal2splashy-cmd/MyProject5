@@ -887,7 +887,7 @@ void AAHJet::Tick(float DeltaTime)
     for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
     {
         if (It->IsDead() || !Reaches(It->GetActorLocation())) continue;
-        if (!IsFire()) It->Chill(DeltaTime * 0.75f);
+        if (!IsFire()) It->Chill(DeltaTime * 1.6f);      // most of a second of it: long enough to run the length of it, not to cross it
         else if (bHurtNow) UGameplayStatics::ApplyDamage(*It, 8.f, nullptr, this, UDamageType::StaticClass());
     }
     if (AMyFPSPawn* You = FarmYou(this); You && Reaches(You->GetActorLocation()))

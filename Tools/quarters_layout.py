@@ -97,6 +97,7 @@ def props():
     for k in range(4): x = 13.0 + 1.1 * k; w("h:basin", "washrooms", "s", x); w("h:silver" if k != 2 else "h:silver_broken", "washrooms", "s", x, 1.5)
     for k in range(3): x = 22.6 + 1.1 * k; w("h:basin", "washrooms", "s", x); w("h:silver", "washrooms", "s", x, 1.5)
     [w("Lockers", "washrooms", "e", y) for y in (74., 75.25)]; w("Notice_2", "washrooms", "w", 76., 1.6); [a("h:ceilinglight", x, 75.6, 2.795, 0, t) for x, t in ((16., "Day"), (24., "Bad_Wash"))]
+    import furnish; o += furnish.more("quarters")
     return [q for q in o if q]
 LAMPS = (1, 3, 6, 8, 11, 13, 16, 19, 20, 22, 25, 27)                 # the bedrooms with a lamp still on
 

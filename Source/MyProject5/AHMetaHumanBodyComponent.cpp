@@ -535,6 +535,15 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	Feel.ArmKnock[1] = Sprung[3];
 	Feel.Sag = FMath::Max(0.f, Sagged);
 
+	// ---- down on its haunches, for a look at you
+	if (Enemy->GetBent() > 0.01f)
+	{
+		const float Down = FMath::SmoothStep(0.f, 1.f, Enemy->GetBent());
+		Feel.Sag += 45.f * Down;
+		Feel.Lean.X += 27.f * Down;
+		Feel.Look = FMath::Max(Feel.Look, 0.95f * Down);
+	}
+
 	// ---- in, and out. Quicker when it's after you
 	BreathAt += Dt * (Enemy->IsOnToYou() ? 3.4f : 1.7f) * Own;
 	Feel.Breath = Ways->Breath * FMath::Sin(BreathAt) * (Enemy->IsOnToYou() ? 1.35f : 1.f);

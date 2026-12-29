@@ -8,6 +8,7 @@
 #include "AHOpening.h"
 #include "AHType.h"
 #include "CanvasItem.h"
+#include "RenderUtils.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "AGun.h"
@@ -562,33 +563,52 @@ void AMyHUD::DrawEyelids(float Open)
         return;
     }
     const float W = Canvas->SizeX, H = Canvas->SizeY;
-    constexpr int32 Strips = 96;
-    constexpr int32 Soft = 7;
-    const float StripW = W / Strips;
+    constexpr int32 Strips = 80;
+    const float Soft = H * FMath::Lerp(0.025f, 0.10f, FMath::Clamp(Open * 2.f, 0.f, 1.f));
+    static const float Down[4] = { 0.f, 0.32f, 0.66f, 1.f }, Dark[4] = { 1.f, 0.66f, 0.22f, 0.f };      // how far into the edge, and how much of it's lid
+    TArray<FCanvasUVTri> Tris;
+    Tris.Reserve(Strips * 16);
+    const auto Quad = [&Tris](const FVector2D& A, const FVector2D& B, float Ink, const FVector2D& C, const FVector2D& D, float Under)
+    {
+        FCanvasUVTri T;
+        const FLinearColor One(0.f, 0.f, 0.f, Ink), Two(0.f, 0.f, 0.f, Under);
+        T.V0_Pos = A; T.V0_Color = One;
+        T.V1_Pos = B; T.V1_Color = One;
+        T.V2_Pos = C; T.V2_Color = Two;
+        Tris.Add(T);
+        T.V0_Pos = B; T.V0_Color = One;
+        T.V1_Pos = D; T.V1_Color = Two;
+        T.V2_Pos = C; T.V2_Color = Two;
+        Tris.Add(T);
+    };
+    const auto Edges = [Open, H](float X, float& Top, float& Bottom)
+    {
+        const float U = X * 2.f - 1.f, Arch = 1.f - 0.55f * U * U, Meet = H * (0.56f + 0.03f * U * U);
+        Top = Meet - Open * Arch * H * 1.25f;
+        Bottom = Meet + Open * Arch * H * 0.95f;
+    };
     for (int32 i = 0; i < Strips; ++i)
     {
-        const float X = (i + 0.5f) / Strips * 2.f - 1.f;
-        const float Arch = 1.f - 0.55f * X * X;
-        const float Meet = H * (0.56f + 0.03f * X * X);
-        const float Top = Meet - Open * Arch * H * 1.25f;
-        const float Bottom = Meet + Open * Arch * H * 0.95f;
-        const float SoftH = H * 0.012f * FMath::Clamp(Open * 6.f, 0.3f, 1.f);
-        if (Top > -SoftH * Soft)
+        const float X0 = W * i / Strips, X1 = W * (i + 1) / Strips;
+        float T0, B0, T1, B1;
+        Edges(static_cast<float>(i) / Strips, T0, B0);
+        Edges(static_cast<float>(i + 1) / Strips, T1, B1);
+        if (FMath::Max(T0, T1) > -Soft)
         {
-            DrawRect(FLinearColor::Black, i * StripW, 0.f, StripW + 1.f, FMath::Max(Top, 0.f));
-            for (int32 s = 0; s < Soft; ++s)
-            {
-                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Top + s * SoftH, StripW + 1.f, SoftH);
-            }
+            Quad(FVector2D(X0, FMath::Min(0.f, T0)), FVector2D(X1, FMath::Min(0.f, T1)), 1.f, FVector2D(X0, T0), FVector2D(X1, T1), 1.f);
+            for (int32 s = 0; s < 3; ++s) Quad(FVector2D(X0, T0 + Soft * Down[s]), FVector2D(X1, T1 + Soft * Down[s]), Dark[s], FVector2D(X0, T0 + Soft * Down[s + 1]), FVector2D(X1, T1 + Soft * Down[s + 1]), Dark[s + 1]);
         }
-        if (Bottom < H + SoftH * Soft)
+        if (FMath::Min(B0, B1) < H + Soft)
         {
-            DrawRect(FLinearColor::Black, i * StripW, Bottom, StripW + 1.f, FMath::Max(H - Bottom, 0.f));
-            for (int32 s = 0; s < Soft; ++s)
-            {
-                DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Square(1.f - (s + 0.5f) / Soft)), i * StripW, Bottom - (s + 1) * SoftH, StripW + 1.f, SoftH);
-            }
+            Quad(FVector2D(X0, B0), FVector2D(X1, B1), 1.f, FVector2D(X0, FMath::Max(H, B0)), FVector2D(X1, FMath::Max(H, B1)), 1.f);
+            for (int32 s = 0; s < 3; ++s) Quad(FVector2D(X0, B0 - Soft * Down[s + 1]), FVector2D(X1, B1 - Soft * Down[s + 1]), Dark[s + 1], FVector2D(X0, B0 - Soft * Down[s]), FVector2D(X1, B1 - Soft * Down[s]), Dark[s]);
         }
+    }
+    if (Tris.Num() > 0)
+    {
+        FCanvasTriangleItem Lids(Tris, GWhiteTexture);
+        Lids.BlendMode = SE_BLEND_Translucent;
+        Canvas->DrawItem(Lids);
     }
 }
 

@@ -147,6 +147,7 @@ def props():
     a("h:trolley", 29.4, 19.0, 0, 40); a("h:iv", 34.6, 24.6, 0, 60); w("h:sink", "theatre", "e", 18.8); a("h:bed_bare", 26.0, 25.0, 0, 90); a("h:dewar", 39.2, 26.8, 0, 0); a("h:dewar_open", 39.2, 25.8, 0, 40)
     # ---- behind
     for q, y in (("back_n", 65.), ("back_s", 13.)): [a("h:ceilinglight", 24. + k, y, 2.395, 0, "Always" if k in (4, 28, 54) else "Bad_B%d%s" % (k, q[-1])) for k in (4, 16, 28, 41, 54)]; [w("Sign_12", q, "n" if q == "back_n" else "s", x, 1.7) for x in (38., 62.)]; a("Case_Small", 41., y + (.55 if q == "back_n" else -.55), 0, 90); a("Case_Small", 60.6, y + (.5 if q == "back_n" else -.5), 0, 84)
+    import furnish; o += [q + (1.,) for q in furnish.more("archive")]
     return [q for q in o if not _in_the_way(*q[:4])]
 
 # levers: room whose vault it shuts, where, which way it faces. One in the hall by each door, one in the passage behind

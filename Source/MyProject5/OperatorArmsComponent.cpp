@@ -1951,15 +1951,15 @@ void UOperatorArmsComponent::HandsToFloor(FHandTarget* Targets, int32* Sources) 
 		}
 		T.Grip = FMath::Lerp(Loose, Flat, There) + Up * (0.9f * Jerk);
 		const FVector P = FMath::Lerp(LoosePalm, Palm, There).GetSafeNormal(UE_SMALL_NUMBER, Palm);
-		T.FwdHint = FMath::Lerp(LooseFwd, bUnder ? FVector(0.88f, 0.f, 0.40f) : FVector(0.66f, 0.f, 0.60f), There);
+		T.FwdHint = FMath::Lerp(LooseFwd, bUnder ? FVector(0.88f, 0.f, 0.40f) : FVector(0.86f, 0.f, 0.46f), There);
 		T.FwdHint = (T.FwdHint - P * FVector::DotProduct(T.FwdHint, P)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 		T.Axis = (FVector::CrossProduct(T.FwdHint, P) * (i == 1 ? 1.f : -1.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 		T.ElbowDir = FMath::Lerp(FVector(-0.35f, Side * 0.35f, -0.85f), (bUnder ? -Up * 0.45 : Up * 0.30) + FVector(-0.35f, 0.f, -0.75f), There).GetSafeNormal();
 		T.bRelaxed = true;
 		// a hand with nobody in it closes a little by itself
-		T.Openness = FMath::Lerp(1.25f, bUnder ? 1.35f : 0.65f, There) + 0.55f * Jerk;
-		T.Curl = 0.45f + 0.35f * Jerk;
-		T.IndexCurl = 0.34f + 0.45f * Jerk;
+		T.Openness = FMath::Lerp(1.25f, bUnder ? 0.95f : 0.42f, There) + 0.55f * Jerk;
+		T.Curl = (bUnder ? 0.40f : 0.24f) + 0.35f * Jerk;
+		T.IndexCurl = (bUnder ? 0.30f : 0.18f) + 0.45f * Jerk;
 	}
 }
 

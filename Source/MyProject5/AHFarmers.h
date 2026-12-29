@@ -37,6 +37,7 @@ public:
 protected:
     virtual void BeginPlay() override;
     virtual void PerformAttack() override;
+    virtual void StandOver(float DeltaTime, AMyFPSPawn& Dead) override;
     virtual void HandleState_Patrol(float DeltaTime) override;
     virtual void HandleState_Chase(float DeltaTime) override;
     virtual void HandleState_Search(float DeltaTime) override;

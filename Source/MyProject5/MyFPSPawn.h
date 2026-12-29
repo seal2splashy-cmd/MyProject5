@@ -66,6 +66,7 @@ public:
     float GetDeathTime() const  { return DeathTime; }
     /** How you go down, and what you see of it (AHDying.h). */
     class UAHDyingComponent* GetDying() const { return Dying; }
+    AActor* GetKiller() const { return KilledBy.Get(); }
     /** You've just come round: your eyes open. */
     void Waken();
     /** 1: they're open. */

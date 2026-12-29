@@ -1,6 +1,7 @@
 // AHFarmers.cpp
 
 #include "AHFarmers.h"
+#include "AHDying.h"
 #include "AHFarm.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
@@ -365,6 +366,21 @@ void AAHStarved::PerformAttack()
     CurrentHealth = FMath::Min(MaxHealth, CurrentHealth + 6.f);        // it's all food
 }
 
+void AAHStarved::StandOver(float DeltaTime, AMyFPSPawn& Dead)
+{
+    Super::StandOver(DeltaTime, Dead);
+    if (Bent < 0.7f || Clock() < NextBite)
+    {
+        return;
+    }
+    // it hasn't come to look
+    NextBite = Clock() + FMath::FRandRange(0.45f, 0.8f);
+    const FVector Eye = Dead.GetPawnViewLocation(), At = Eye + (GetActorLocation() - Eye).GetSafeNormal2D() * 16. - FVector(0.f, 0.f, 4.f);
+    AHRealism::PlayFlesh(this, AHRealism::EFlesh::Tear, At, 0.8f, 2600.f);
+    if (UAHFxComponent* Fx = AHLimbs::Fx(this)) Fx->Blood(At, FMath::VRand() * 60.f + FVector(0.f, 0.f, 90.f), 8, 0.8f);
+    if (UAHDyingComponent* End = Dead.GetDying()) End->Tug(FMath::FRandRange(70.f, 120.f) * (FMath::RandBool() ? 1.f : -1.f));
+}
+
 // ------------------------------------------------------------------ the bloom
 
 AAHBloom::AAHBloom()
@@ -377,6 +393,7 @@ AAHBloom::AAHBloom()
     AttackDamage = 27.f;
     AttackCooldown = 2.1f;
     bGrabbable = false;
+    bBends = false;
     ScreamTime = 0.f;
     HearingScale = 0.8f;
     PatrolRadius = 700.f;

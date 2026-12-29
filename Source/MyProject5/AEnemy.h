@@ -156,6 +156,10 @@ public:
     float GetStaggerLeft() const;
     /** What it's got its eye on. False: nothing. */
     virtual bool GetGaze(FVector& OutAt) const;
+    /** Where its face is, or whatever it's got there. */
+    FVector GetFaceAt() const;
+    /** You're dead, and it did it: how far down it's got, having a look at you (0..1). AHDying.h. */
+    float GetBent() const { return Bent; }
     /** The last thing that hit it: where, which way that was going, how hard. */
     EAHHitZone HurtZone = EAHHitZone::None;
     FVector HurtDir = FVector::ZeroVector;
@@ -347,6 +351,12 @@ protected:
     void Hover(float DeltaTime, float Dist, bool bWaiting);
     void Sidle(const FVector& Dir, float Speed, float DeltaTime);
     void FaceAt(const FVector& Where, float DegreesPerSecond, float DeltaTime);
+    /** There you are, on the floor. Whoever did it comes over and has a look; everybody else stops where they are. */
+    virtual void StandOver(float DeltaTime, AMyFPSPawn& You);
+    /** ...and gets down to do it. Off for anything that couldn't get up again. */
+    UPROPERTY(EditAnywhere, Category = "Enemy|Attack")
+    bool bBends = true;
+    float Bent = 0.f, StoodOver = 0.f;
     /** How fast that is, on these legs. */
     float SpeedFor(float SpeedScale) const;
     bool bSidling = false, bOriented = true, bSideStill = false;

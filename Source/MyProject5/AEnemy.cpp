@@ -186,6 +186,13 @@ void AEnemy::Tick(float DeltaTime)
         if (UCharacterMovementComponent* Move = GetCharacterMovement()) Move->bOrientRotationToMovement = bOriented;
     }
 
+    if (AMyFPSPawn* You = Cast<AMyFPSPawn>(PlayerPawn); You && You->IsDead() && IsOnToYou())
+    {
+        StandOver(DeltaTime, *You);     // nothing left to chase
+        UpdateFootsteps(DeltaTime);
+        return;
+    }
+
     switch (State)
     {
     case EAIState::Patrol: HandleState_Patrol(DeltaTime); break;
@@ -1150,6 +1157,8 @@ float AEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
             // it doesn't fall over. It breaks
             SetStiff(false);
             FrozenUntil = -1.f;
+            GetWorldTimerManager().ClearTimer(TimerHandle_Ragdoll);
+            if (!bBodyPhysics) EnableRagdoll();
             AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Glass"), 2), GetActorLocation(), 1.f, 0.5f, 4500.f);
             if (UAHFxComponent* Fx = AHLimbs::Fx(this))
             {

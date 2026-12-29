@@ -29,7 +29,7 @@ But the Starved can't stand the light. Every hall you turn off is one more place
 | **The Orchard** | Asleep. It wakes if you stand on its feet or hurt it. Boughs up close, roots out of the floor further away. The hearts are worth ten times the bark. You don't have to fight it |
 
 ## Things to use
-- **Nitrogen valves (F):** seven seconds of cold. About a second and a half of it freezes anything solid for eight. A frozen thing takes 2.6 times the damage, and if that kills it, it breaks.
+- **Nitrogen valves (F):** seven seconds of cold. About two thirds of a second of it (running the length of the jet, not across it) freezes anything solid for eight. A frozen thing takes 2.6 times the damage, and if that kills it, it breaks.
 - **Gas burners (F):** the same, with fire. It's loud.
 - **The meat line:** walks its loop for ever. Good cover, and it hides your smell.
 
