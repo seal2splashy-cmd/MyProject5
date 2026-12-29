@@ -15,7 +15,7 @@ def keep(ns, name):
     X.log_warning("[leaves] nothing in %s about area" % [q for q in dir(ns) if not q.startswith("_")]); return False
 
 
-if __name__ == "__main__":
+if __name__ in ("__main__", "x"):
     eal, sub, n = X.EditorAssetLibrary, X.get_editor_subsystem(X.StaticMeshEditorSubsystem), 0
     for floor in LEAFY:
         for path in eal.list_assets("/Game/AnomalyHunter/%s/Meshes" % floor, False):
