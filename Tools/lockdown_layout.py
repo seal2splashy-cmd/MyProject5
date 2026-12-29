@@ -13,7 +13,7 @@ LOOKS = dict(
 # texture, glow (nits), how much of it's paint, rough, tint
 PICTURES = dict(l_sky=("Sky", 0, .9, .85, (1, 1, 1)), l_man=("Man", 0, .9, .85, (1, 1, 1)), l_signs=("Signs", 0, .8, .4, (1, 1, 1)), l_plan=("Plan", 34., .1, .2, (1, 1, 1)), l_screens=("Screens", 46., 0, .12, (1, 1, 1)), l_chalk=("Chalk", 0, .85, .8, (1, 1, 1)), l_orders=("Orders", 0, .8, .85, (1, 1, 1)),
                 l_tube=(None, 900., .5, .2, (1, .97, .88)), l_sun=(None, 1500., .4, .2, (1, .78, .36)), l_pilot=(None, 40., .3, .3, (1, .50, .12)), l_green=(None, 26., .3, .3, (.25, 1, .40)), l_beacon=(None, 130., .3, .2, (1, .07, .03)), l_beaconoff=(None, 0, .6, .2, (.20, .012, .008)), l_flood=(None, 1800., .3, .2, (.86, .93, 1)), l_valve=(None, 26., .3, .1, (1, .42, .10)), l_digit=(None, 210., 0, .3, (1, .16, .04)), l_visor=(None, 0, .6, .06, (.012, .010, .008)),
-                l_shade=(None, 60., .5, .5, (1, .62, .30)), l_sky_dead=(None, 14., .3, .3, (.52, .66, .86)), l_sky_pale=(None, 130., .5, .6, (.86, .93, 1)), l_day=(None, 420., 0, .6, (1, .93, .82)), l_frost=(None, 7., .4, .35, (.42, .56, .80)))
+                l_shade=(None, 60., .5, .5, (1, .62, .30)), l_sky_dead=(None, 14., .3, .3, (.52, .66, .86)), l_sky_pale=(None, 130., .5, .6, (.86, .93, 1)), l_day=(None, 1500., 0, .6, (1, .93, .82)), l_frost=(None, 7., .4, .35, (.42, .56, .80)))
 TWO_SIDED = ("l_blade", "l_leaf", "l_sky", "l_man")
 NOT_NANITE = ("Sun", "Digit", "Man_", "SkyDoor")
 
