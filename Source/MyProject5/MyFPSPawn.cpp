@@ -2639,6 +2639,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     UpdateFear(DeltaTime);
     UpdateBreathing(DeltaTime);
     UpdateVisibility(DeltaTime);
+    if (UAHMemory* Memory = UAHMemory::Get(this)) Memory->Passing(this);
 }
 
 void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

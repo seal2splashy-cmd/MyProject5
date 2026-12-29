@@ -68,7 +68,7 @@ are drawn as one (instanced), the nav mesh is only rebuilt where a door moves, a
 - **Dying** brings you back to the last thing you got done, not to the start of the floor. A single heartbeat, top right, means it's been remembered.
   What counts: a fuse (found, or put in), your card, a hole in it, a hall gone dark, somebody shut back in, power, code and order for the lock, and any weapon you find.
   You're back where you stood with what you had then (at least 55 health). Whoever was dead stays dead, whatever you'd taken is gone, and doors you'd unlocked are unlocked.
-  Everybody else is back where they started. If one of them starts right where you'd be, you wake up at the way in instead.
+  Everybody else is back where they started. If one of them starts right where you'd be, or can see it, you wake up a bit further back the way you came.
 - **Going up** takes what's on you with you: health (at least 65 by the time you're there), hunger, the torch and its battery, the gun and what's in it, magazines, and everything you hit with.
 - **What you find where:** the hospital gives you a torch and, past the drop door, a length of pipe. The quarters: a crowbar (plant room), a fire axe (kitchen), and the gun, with eight rounds in it (offices).
   The farm: a machete (butchery). The archive's guard room and Lockdown's armoury have another gun, if you missed the first.

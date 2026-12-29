@@ -84,8 +84,8 @@ void UAHMemory::Take(UWorld* World)
     const AMyFPSPawn* You = MemYou(World);
     if (!You || You->IsDead() || You->IsInScene()) return;
     Level = UGameplayStatics::GetCurrentLevelName(World);
-    Feet = You->GetFeetLocation();
-    Yaw = You->GetControlRotation().Yaw;
+    Trail = Been;
+    Trail.Add({ You->GetFeetLocation(), static_cast<float>(You->GetControlRotation().Yaw) });
     You->Pack(Had);
     SoFar.Reset();
     EachFloor(World, [this](auto& Floor) { Floor.Keep(SoFar); });
@@ -135,9 +135,36 @@ float UAHMemory::GetMarkAge(const UWorld* World) const
     return World && MarkedIn.Get() == World ? static_cast<float>(World->GetTimeSeconds() - MarkedAt) : 1000.f;
 }
 
+void UAHMemory::Passing(const AMyFPSPawn* You)
+{
+    if (!You || You->IsDead() || You->IsInScene() || You->IsGrabbed() || You->IsClambering() || !You->IsPlanted()) return;
+    const FVector Feet = You->GetFeetLocation();
+    if (Been.Num() && FVector::Dist(Been.Last().Feet, Feet) < 380.) return;
+    if (Been.Num() >= 40) Been.RemoveAt(0);
+    Been.Add({ Feet, static_cast<float>(You->GetControlRotation().Yaw) });
+}
+
+bool UAHMemory::IsClear(const AMyFPSPawn* You, const FPlace& At) const
+{
+    const FVector Eyes = At.Feet + FVector(0.f, 0.f, 155.f);
+    for (TActorIterator<AEnemy> It(You->GetWorld()); It; ++It)
+    {
+        if (It->IsDead() || It->IsHidden() || It->IsActorBeingDestroyed()) continue;
+        const double Far = FVector::Dist(It->GetActorLocation(), At.Feet);
+        if (Far > 900.) continue;
+        if (Far < 330.) return false;
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(MemoryClear), false, *It);
+        Params.AddIgnoredActor(You);
+        if (!You->GetWorld()->LineTraceSingleByChannel(Hit, It->GetPawnViewLocation(), Eyes, ECC_Visibility, Params)) return false;
+    }
+    return true;
+}
+
 void UAHMemory::Wake(AMyFPSPawn* You)
 {
     bTaking = false;
+    Been.Reset();
     if (!You || (!HasMark(You) && !bBrought)) return;
     You->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Who = TWeakObjectPtr<AMyFPSPawn>(You)]()
     {
@@ -175,16 +202,13 @@ void UAHMemory::Restore(AMyFPSPawn* You)
     FAHKit Kit = Had;
     Kit.Health = FMath::Max(Kit.Health, 55.f);
     You->Unpack(Kit);
-    // where you were, unless that's somebody's
-    double Nearest = 1.e12;
-    for (TActorIterator<AEnemy> It(World); It; ++It)
-    {
-        if (!It->IsDead() && !It->IsActorBeingDestroyed()) Nearest = FMath::Min(Nearest, FVector::Dist(It->GetActorLocation(), Feet));
-    }
-    if (Nearest > 650.) You->StandAt(Feet, Yaw);
+    // where you were, unless that's somebody's. Then back the way you came, till it isn't
+    int32 Which = Trail.Num() - 1;
+    while (Which >= 0 && !IsClear(You, Trail[Which])) --Which;
+    if (Which >= 0) You->StandAt(Trail[Which].Feet, Trail[Which].Yaw);
     if (const APlayerController* PC = Cast<APlayerController>(You->GetController()); PC && PC->PlayerCameraManager)
     {
         PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 1.8f, FLinearColor::Black);
     }
-    UE_LOG(LogTemp, Log, TEXT("[memory] back on %s, %s"), *Level, Nearest > 650. ? TEXT("where you were") : TEXT("by the way in"));
+    UE_LOG(LogTemp, Log, TEXT("[memory] back on %s, %s"), *Level, Which < 0 ? TEXT("by the way in") : Which == Trail.Num() - 1 ? TEXT("where you were") : *FString::Printf(TEXT("%.0f m back"), FVector::Dist(Trail[Which].Feet, Trail.Last().Feet) / 100.));
 }

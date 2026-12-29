@@ -42,6 +42,8 @@ public:
 
     /** There's somewhere to wake up on this floor, other than where it starts. */
     bool HasMark(const UObject* Context) const;
+    /** Every so often, while you're walking about: where you've been is somewhere to wake up, if there's somebody stood where you were. */
+    void Passing(const AMyFPSPawn* You);
     /** You've just got here: as you were, or with what you came up with. */
     void Wake(AMyFPSPawn* You);
     /** Up to the next one. */
@@ -51,12 +53,18 @@ public:
     float GetMarkAge(const UWorld* World) const;
 
 private:
+    struct FPlace
+    {
+        FVector Feet = FVector::ZeroVector;
+        float Yaw = 0.f;
+    };
     void Take(UWorld* World);
     void Restore(AMyFPSPawn* You);
+    /** Nobody would be on top of you, or looking at you, if you stood there. */
+    bool IsClear(const AMyFPSPawn* You, const FPlace& At) const;
 
     FString Level;                  // where the mark is
-    FVector Feet = FVector::ZeroVector;
-    float Yaw = 0.f;
+    TArray<FPlace> Been, Trail;     // where you've been since you got here; and up to the mark, which is the last of them
     FAHKit Had, Brought;            // at the mark; and up the last lift
     FAHSoFar SoFar;
     TSet<FName> There, Unlocked;
