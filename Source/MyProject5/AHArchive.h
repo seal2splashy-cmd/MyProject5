@@ -72,6 +72,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "Archive")
     bool IsHome(EAHOwner Who) const { return Home[static_cast<int32>(Who) & 3]; }
     void Shut(EAHOwner Who, bool bIn);
+    /** For coming back to (AHMemory.h). */
+    void Keep(TMap<FName, int32>& Out) const;
+    void Back(const TMap<FName, int32>& In);
     /** Three of them are in. */
     UFUNCTION(BlueprintPure, Category = "Archive")
     bool CanLeave() const { return CountHome() >= Wanted; }
@@ -123,6 +126,8 @@ public:
     void Throw();
     /** For testing: shut, this moment. */
     void SlamNow();
+    /** It was shut already, with whoever it's for in it. */
+    void WasDone();
     bool IsShut() const { return Alpha <= 0.f; }
     bool IsMoving() const { return !FMath::IsNearlyEqual(Alpha, Goal); }
     bool IsWantedShut() const { return Goal <= 0.f; }

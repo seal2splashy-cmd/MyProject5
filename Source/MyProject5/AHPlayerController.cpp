@@ -2,6 +2,7 @@
 
 #include "AHPlayerController.h"
 #include "AHSettingsSave.h"
+#include "AHMemory.h"
 #include "AHMissionProgress.h"
 #include "MyFPSPawn.h"
 #include "BodycamLensComponent.h"
@@ -137,6 +138,7 @@ bool AAHPlayerController::HasCheckpoint() const
     FVector Where;
     float Yaw = 0.f;
     float Elapsed = 0.f;
+    if (const UAHMemory* Memory = UAHMemory::Get(this); Memory && Memory->HasMark(this)) return true;
     return P && P->GetCheckpoint(UGameplayStatics::GetCurrentLevelName(this), Stage, Where, Yaw, Elapsed) && Stage > 0;
 }
 
@@ -370,6 +372,7 @@ void AAHPlayerController::Activate(int32 Index)
         {
             P->Clear();
         }
+        if (UAHMemory* Memory = UAHMemory::Get(this)) Memory->Forget();
         CloseMenu();
         if (!bFresh)
         {

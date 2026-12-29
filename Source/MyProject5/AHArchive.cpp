@@ -6,6 +6,7 @@
 #include "AI/NavigationSystemBase.h"
 #include "AHKept.h"
 #include "AHLimbs.h"
+#include "AHMemory.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -203,6 +204,35 @@ void AAHArchive::Shut(EAHOwner Who, bool bIn)
     if (N < Wanted) Tannoy(N == 1 ? TEXT("SW_A_Say_Two") : TEXT("SW_A_Say_One"), FString::Printf(TEXT("\"Vault %d: returned. %s still out.\""), KeptNumbers[i], N == 1 ? TEXT("Two") : TEXT("One")), 5.f);
     else if (N == Wanted) Tannoy(TEXT("SW_A_Say_Open"), FString::Printf(TEXT("\"Vault %d: returned. Dispatch is open.\""), KeptNumbers[i]), 6.f);
     else Tannoy(TEXT("SW_A_Say_All"), TEXT("\"All returned. Thank you, Registrar.\""), 6.f);
+    UAHMemory::Mark(this);
+}
+
+void AAHArchive::Keep(TMap<FName, int32>& Out) const
+{
+    Out.Add(TEXT("Liar"), static_cast<int32>(Liar));
+    for (int32 i = 0; i < 4; ++i) Out.Add(FName(TEXT("Home"), i + 1), Home[i] ? 1 : 0);
+}
+
+void AAHArchive::Back(const TMap<FName, int32>& In)
+{
+    Liar = static_cast<EAHOwner>(FMath::Clamp(In.FindRef(TEXT("Liar")), 0, 3));
+    for (int32 i = 0; i < 4; ++i)
+    {
+        if (!In.FindRef(FName(TEXT("Home"), i + 1))) continue;
+        Home[i] = true;
+        const EAHOwner Who = static_cast<EAHOwner>(i);
+        AAHVault* V = VaultOf(Who);
+        AEnemy* It = OwnerOf(GetWorld(), Who);
+        if (!V) continue;
+        if (It)
+        {
+            if (AAHFetch* Double = Cast<AAHFetch>(It)) Double->GetUp();
+            It->SetActorLocation(FVector(V->Middle().X, V->Middle().Y, It->GetActorLocation().Z + 30.f), false, nullptr, ETeleportType::TeleportPhysics);
+            SendHome(It);
+        }
+        V->WasDone();
+    }
+    ShowLamps();
 }
 
 bool AAHArchive::Ago(float Seconds, FStep& Out) const
@@ -405,6 +435,15 @@ void AAHVault::SlamNow()
     if (bDone) return;
     Alpha = Goal = Forced = 0.f;
     Place();
+    Settle();
+}
+
+void AAHVault::WasDone()
+{
+    SlamNow();
+    bDone = true;
+    Lamp->SetIntensity(130.f);
+    NextThump = ArchNow(this) + FMath::FRandRange(3.f, 9.f);
     Settle();
 }
 

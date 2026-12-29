@@ -112,8 +112,13 @@ private:
     bool bTold = false;
     /** The mesh is Tools/farm_props.py's. It's in his fist, and the fist's in the model. */
     void GiveCleaver();
+    /** Whichever way it's going, the edge goes first: it turns in his fist. */
+    void LeadEdge(float Dt);
     UPROPERTY(Transient)
     TObjectPtr<class UStaticMeshComponent> Cleaver;
+    FQuat AsHeld = FQuat::Identity;
+    FVector WasTip = FVector::ZeroVector;
+    float Rolled = 0.f;
 };
 
 /** One of the flock. Every bone's placed each frame (FAHChoirBody). */

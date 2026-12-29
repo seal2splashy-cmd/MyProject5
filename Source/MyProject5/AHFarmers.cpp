@@ -479,6 +479,7 @@ void AAHRedcap::Tick(float DeltaTime)
 {
     if (!IsDead()) SetTestMode(IsHarmless(), Wet < 0.22f && State != EAIState::Attack);
     Super::Tick(DeltaTime);
+    LeadEdge(DeltaTime);
     AMyFPSPawn* Prey = You();
     if (IsDead() || BodyState != EAHBodyState::Animated || IsFrozen())
     {

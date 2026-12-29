@@ -61,6 +61,9 @@ public:
     bool IsCardFull() const { return bCard && bPunched[0] && bPunched[1] && bPunched[2]; }
     /** "bath, bed" */
     FString StillToDo() const;
+    /** For coming back to (AHMemory.h). */
+    void Keep(TMap<FName, int32>& Out) const;
+    void Back(const TMap<FName, int32>& In);
     bool HasEaten() const { return bAte; }
     void Ate() { bAte = true; }
 

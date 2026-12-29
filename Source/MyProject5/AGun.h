@@ -65,6 +65,9 @@ public:
     bool CanAddSpareMag() const { return SpareMags.Num() < MaxSpareMags; }
     /** A magazine found in the world goes in the pouch. False if the pouch is full. */
     bool AddSpareMag(int32 Rounds);
+    /** What's in it, and on you for it. */
+    void Count(int32& InMag, bool& bRound, TArray<int32>& Spare) const { InMag = AmmoInMag; bRound = bRoundChambered; Spare = SpareMags; }
+    void Refill(int32 InMag, bool bRound, const TArray<int32>& Spare);
 
     /** World time of the last trigger pull (shot or dry fire). Used for the trigger-finger squeeze. */
     float GetLastFireTime() const { return LastFireTime; }

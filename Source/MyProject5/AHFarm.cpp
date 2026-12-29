@@ -6,6 +6,7 @@
 #include "AHFxComponent.h"
 #include "AHLift.h"
 #include "AHLimbs.h"
+#include "AHMemory.h"
 #include "BodycamTorchComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -186,6 +187,27 @@ void AAHFarm::Throw(int32 Index)
         for (TActorIterator<AAHStarved> It(GetWorld()); It; ++It) It->Invite((HallMin[Index] + HallMax[Index]) * 0.5f + FVector(0.f, 0.f, 90.f));
     }
     AEnemy::SendWakeEvent(this, FName(*FString::Printf(TEXT("Dark_%s"), HallLetters[Index])));
+    if (!Hall.bOn) UAHMemory::Mark(this);
+}
+
+void AAHFarm::Keep(TMap<FName, int32>& Out) const
+{
+    for (int32 i = 0; i < Halls.Num(); ++i) Out.Add(FName(TEXT("Dark"), i + 1), Halls[i].bOn ? 0 : 1);
+}
+
+void AAHFarm::Back(const TMap<FName, int32>& In)
+{
+    for (int32 i = 0; i < Halls.Num(); ++i)
+    {
+        if (!In.FindRef(FName(TEXT("Dark"), i + 1))) continue;
+        Halls[i].bOn = Halls[i].bMoving = false;
+        for (FLamp& One : Halls[i].Lamps)
+        {
+            One.Level = 0.f;
+            One.Set.Set(0.f);
+        }
+        AEnemy::SendWakeEvent(this, FName(*FString::Printf(TEXT("Dark_%s"), HallLetters[i])));
+    }
 }
 
 void AAHFarm::Tick(float DeltaTime)

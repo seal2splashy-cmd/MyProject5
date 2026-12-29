@@ -5,6 +5,7 @@
 // It goes up. The next floor has one you arrive in (Arrive) and one that wants a full card (NeedsCard, AHQuarters.h) and turns the lights out as it comes.
 //
 // The lift's origin is on the floor in the middle of its doorway. The doors span local X, the lobby is on the -Y side, the car on the +Y side.
+// What's on you comes with you (AHMemory.h).
 // The box's origin is the middle of its back, facing local -Y. Meshes: Tools/hospital_props_two.py (lift, liftleaf, liftcar, fusebox, fuseswitch).
 
 #pragma once
@@ -103,6 +104,10 @@ public:
     virtual void Tick(float DeltaTime) override;
     virtual FString GetPrompt(const AMyFPSPawn* User) const override;
     virtual void Interact(AMyFPSPawn* User) override;
+
+    /** For coming back to (AHMemory.h). */
+    void Keep(TMap<FName, int32>& Out) const { Out.Add(TEXT("FusesIn"), In); }
+    void Back(const TMap<FName, int32>& Was);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift")
     TObjectPtr<AAHLift> Lift;

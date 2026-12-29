@@ -55,6 +55,10 @@ public:
 
 	/** Nothing to hold: bare hands until something is picked up. */
 	void OnlyFists();
+	/** Another one to go round (key 2), and it's in your hand. */
+	void Take(TSubclassOf<AMeleeWeapon> Kind);
+	const TArray<TSubclassOf<AMeleeWeapon>>& GetWeapons() const { return WeaponClasses; }
+	void SetWeapons(const TArray<TSubclassOf<AMeleeWeapon>>& Kinds);
 	bool IsMeleeActive() const { return bMeleeActive; }
 
 	UFUNCTION(BlueprintPure, Category = "Melee")

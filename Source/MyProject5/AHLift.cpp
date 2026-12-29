@@ -6,6 +6,7 @@
 #include "AHFarm.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "AHMemory.h"
 #include "AHQuarters.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
@@ -83,8 +84,11 @@ void AAHLift::BeginPlay()
 {
     Super::BeginPlay();
     CarLumens = CarLight->Intensity;
-    Go(bArrive ? EState::Arriving : EState::Dead);
-    if (bArrive)
+    // (died, and back further on: it came and went a while ago)
+    const UAHMemory* Memory = UAHMemory::Get(this);
+    const bool bJustNow = bArrive && !(Memory && Memory->HasMark(this));
+    Go(bJustNow ? EState::Arriving : EState::Dead);
+    if (bJustNow)
     {
         if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); PC && PC->PlayerCameraManager)
         {
@@ -328,6 +332,7 @@ void AAHLift::Tick(float DeltaTime)
             Go(EState::Gone);
             if (!NextLevel.IsNone() && FPackageName::DoesPackageExist(NextLevel.ToString()))
             {
+                if (UAHMemory* Memory = UAHMemory::Get(this)) Memory->Leave(You);
                 UGameplayStatics::OpenLevel(this, NextLevel);
                 break;
             }
@@ -402,6 +407,14 @@ void AAHFuseBox::Place()
     Handle->SetRelativeLocationAndRotation(FVector(0.f, -8.f, -15.f), FRotator(0.f, 0.f, FMath::Lerp(-38.f, 38.f, Thrown)));
 }
 
+void AAHFuseBox::Back(const TMap<FName, int32>& Was)
+{
+    In = FMath::Clamp(Was.FindRef(TEXT("FusesIn")), 0, 2);
+    Push = 0.f;
+    if (In == 2) Lamp->SetLightColor(FLinearColor(1.f, 0.55f, 0.08f));
+    Place();
+}
+
 FString AAHFuseBox::GetPrompt(const AMyFPSPawn* User) const
 {
     if (bOn)
@@ -446,6 +459,7 @@ void AAHFuseBox::Interact(AMyFPSPawn* User)
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Pickup_Mag"), 1), At, 0.9f, 0.75f, 900.f);
         AEnemy::ReportNoise(this, At, 260.f, User);
         if (In == 2) Lamp->SetLightColor(FLinearColor(1.f, 0.55f, 0.08f));
+        UAHMemory::Mark(User);
     }
     else
     {

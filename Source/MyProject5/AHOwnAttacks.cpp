@@ -102,6 +102,24 @@ void AAHRedcap::GiveCleaver()
     // as the Warden's baton: where his fist is, standing the way he was made
     static const FTransform InFist(FRotationMatrix::MakeFromXZ(FVector(-0.8951, 0.4421, -0.0575), FVector(0.3332, 0.8769, 0.3463)).ToQuat(), FVector(-41.51, 10.94, 71.1));
     if (Blade) Cleaver = HumanBody->PutInHand(Blade, false, 24.f, &InFist);
+    if (Cleaver) AsHeld = Cleaver->GetRelativeRotation().Quaternion();
+}
+
+void AAHRedcap::LeadEdge(float Dt)
+{
+    if (!Cleaver || Dt < UE_KINDA_SMALL_NUMBER) return;
+    const FTransform Now = Cleaver->GetComponentTransform();
+    const FVector Tip = Now.TransformPosition(FVector(17.f, 0.f, 0.f)), Handle = Now.GetUnitAxis(EAxis::X), Edge = -Now.GetUnitAxis(EAxis::Y);
+    const FVector Going = FVector::VectorPlaneProject((Tip - WasTip) / Dt - GetVelocity(), Handle);
+    WasTip = Tip;
+    float Want = 0.f;
+    if (IsHittingOut())
+    {
+        Want = Rolled;
+        if (Going.SizeSquared() > FMath::Square(220.)) Want = FMath::Clamp(Rolled + static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Edge, Going) | Handle, Edge | Going))), -130.f, 130.f);
+    }
+    Rolled = FMath::FInterpTo(Rolled, Want, Dt, IsHittingOut() ? 16.f : 5.f);
+    Cleaver->SetRelativeRotation(AsHeld * FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Rolled)));
 }
 
 // ------------------------------------------------------------------ Rawhead: the hook goes round, and so does whatever's on it. Or he does

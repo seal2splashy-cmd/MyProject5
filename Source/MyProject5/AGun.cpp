@@ -276,6 +276,14 @@ bool AGun::AddSpareMag(int32 Rounds)
     return true;
 }
 
+void AGun::Refill(int32 InMag, bool bRound, const TArray<int32>& Spare)
+{
+    AmmoInMag = FMath::Clamp(InMag, 0, MagSize);
+    bRoundChambered = bRound;
+    SpareMags = Spare;
+    if (SpareMags.Num() > MaxSpareMags) SpareMags.SetNum(MaxSpareMags);
+}
+
 void AGun::SetHandling(float InAimAlpha, float InMove01, bool bInAir, float InFatigue01, bool bInCrouched)
 {
     AimAlpha = FMath::Clamp(InAimAlpha, 0.f, 1.f);

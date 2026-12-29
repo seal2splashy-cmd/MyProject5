@@ -2,6 +2,7 @@
 
 #include "AHQuarters.h"
 #include "AEnemy.h"
+#include "AHMemory.h"
 #include "AHTenants.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -295,6 +296,21 @@ void AAHRoutine::TakeCard()
     {
         Player->Suggest(TEXT("Bath, dinner, bed. The lift wants all three"), 7.f);
     }
+    UAHMemory::Mark(this);
+}
+
+void AAHRoutine::Keep(TMap<FName, int32>& Out) const
+{
+    Out.Add(TEXT("Card"), bCard ? 1 : 0);
+    Out.Add(TEXT("Ate"), bAte ? 1 : 0);
+    for (int32 i = 0; i < 3; ++i) Out.Add(FName(TEXT("Punch"), i + 1), bPunched[i] ? 1 : 0);
+}
+
+void AAHRoutine::Back(const TMap<FName, int32>& In)
+{
+    bCard = In.FindRef(TEXT("Card")) != 0;
+    bAte = In.FindRef(TEXT("Ate")) != 0;
+    for (int32 i = 0; i < 3; ++i) bPunched[i] = In.FindRef(FName(TEXT("Punch"), i + 1)) != 0;
 }
 
 void AAHRoutine::Punch(EAHPunch Which)
@@ -309,6 +325,7 @@ void AAHRoutine::Punch(EAHPunch Which)
     {
         Player->Suggest(IsCardFull() ? FString(TEXT("That's all of them. Departures, at the east end")) : TEXT("Still to do: ") + StillToDo(), 6.f);
     }
+    UAHMemory::Mark(this);
 }
 
 FString AAHRoutine::StillToDo() const

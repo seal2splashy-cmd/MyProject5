@@ -1,7 +1,7 @@
 // AHPickup.h
 // Things to scavenge, picked up with F: a loaded 9 mm magazine, a bandage (heals slowly - you
-// can't patch yourself up instantly), or a torch battery. Built from engine shapes so it works
-// without imported assets. Docs/DOORS_PICKUPS.md
+// can't patch yourself up instantly), a torch battery, food, or something to hit with. Built from engine
+// shapes so it works without imported assets. Docs/DOORS_PICKUPS.md
 
 #pragma once
 
@@ -24,7 +24,12 @@ enum class EAHPickupType : uint8
     BloodBag,       // food, of a kind: growing an arm back takes a lot out of you
     Tin,
     Organ,          // in a steel dish, for somebody who never came
-    Fuse            // the lift wants two (AHLift.h)
+    Fuse,           // the lift wants two (AHLift.h)
+    Pipe,           // things to hit with. You keep them (AHMemory.h)
+    Crowbar,
+    Machete,
+    FireAxe,
+    Gun             // with Rounds in it
 };
 
 UCLASS()
@@ -66,6 +71,8 @@ protected:
 
 private:
     float GetFood() const;
+    bool IsWeapon() const { return Type >= EAHPickupType::Pipe; }
+    void LayDown();
     bool IsFood() const { return Type == EAHPickupType::BloodBag || Type == EAHPickupType::Tin || Type == EAHPickupType::Organ; }
     void BuildLook();
 
@@ -77,6 +84,10 @@ private:
 
     UPROPERTY(VisibleAnywhere)
     UStaticMeshComponent* Detail;
+
+    /** The gun's in three pieces. */
+    UPROPERTY(VisibleAnywhere)
+    UStaticMeshComponent* Third;
 
     UPROPERTY(VisibleAnywhere)
     USpotLightComponent* Beam;

@@ -77,6 +77,8 @@ private:
     void DrawWall(float Alpha, float Reach);
     /** What to press, bottom centre. */
     void DrawHint(const FString& Line, float Alpha = 0.95f);
+    /** Top right, one heartbeat: that's as far as you've got, and dying brings you back to it (AHMemory.h). */
+    void DrawBeat();
     void DrawEyelids(float Open);
     void DrawDeathScreen(float TimeSinceDeath);
     void DrawBodycamOverlay();

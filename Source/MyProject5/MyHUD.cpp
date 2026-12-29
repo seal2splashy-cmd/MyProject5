@@ -1,6 +1,7 @@
 #include "MyHUD.h"
 #include "AHArmForm.h"
 #include "AHChoir.h"
+#include "AHMemory.h"
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
 #include "AHOpening.h"
@@ -143,6 +144,7 @@ void AMyHUD::DrawHUD()
     const AMyFPSPawn* ViewPawn = PC ? Cast<AMyFPSPawn>(PC->GetPawn()) : nullptr;
     if (ViewPawn && !ViewPawn->IsDead())
     {
+        DrawBeat();
         const FString Prompt = ViewPawn->GetInteractPrompt();
         if (!Prompt.IsEmpty())
         {
@@ -502,6 +504,33 @@ void AMyHUD::DrawHeld(const AMyFPSPawn* Pawn)
     const float Right = Canvas->SizeX - 60.f * S;
     AHType::Draw(Canvas, Name, Right, Canvas->SizeY - 112.f * S, 40.f, AHType::EFace::SemiBold, AHType::Bone.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
     AHType::Draw(Canvas, Note, Right, Canvas->SizeY - 64.f * S, 26.f, AHType::EFace::Italic, AHType::Dim.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);
+}
+
+void AMyHUD::DrawBeat()
+{
+    const UAHMemory* Memory = UAHMemory::Get(this);
+    const float Age = Memory ? Memory->GetMarkAge(GetWorld()) : 1000.f;
+    if (Age > 3.2f) return;
+    const float S = AHType::Scale(Canvas), Wide = 210.f * S, High = 48.f * S, X = Canvas->SizeX - 60.f * S - Wide, Y = 96.f * S;
+    const float Pen = FMath::Clamp(Age / 1.15f, 0.f, 1.f), Fade = FMath::Clamp((3.2f - Age) / 1.3f, 0.f, 1.f);
+    // P, Q, R, S, T
+    const auto Trace = [](float T)
+    {
+        const auto Bump = [T](float At, float Width) { return FMath::Exp(-FMath::Square((T - At) / Width)); };
+        return 0.12f * Bump(0.22f, 0.035f) - 0.13f * Bump(0.352f, 0.011f) + Bump(0.385f, 0.013f) - 0.30f * Bump(0.421f, 0.012f) + 0.24f * Bump(0.62f, 0.05f);
+    };
+    constexpr int32 Bits = 110;
+    for (int32 i = 0; i < Bits; ++i)
+    {
+        const float A = static_cast<float>(i) / Bits, B = FMath::Min(static_cast<float>(i + 1) / Bits, Pen);
+        if (A >= Pen) break;
+        const float Fresh = FMath::Clamp(1.f - (Pen - A) / 0.2f, 0.f, 1.f) * (Pen < 1.f ? 1.f : FMath::Clamp(1.f - (Age - 1.15f) / 0.3f, 0.f, 1.f));
+        FCanvasLineItem Line(FVector2D(X + Wide * A, Y - High * Trace(A)), FVector2D(X + Wide * B, Y - High * Trace(B)));
+        Line.SetColor(FMath::Lerp(FLinearColor(0.42f, 0.022f, 0.016f), FLinearColor(1.f, 0.42f, 0.30f), Fresh).CopyWithNewOpacity(0.92f * Fade));
+        Line.LineThickness = 2.6f * S;
+        Line.BlendMode = SE_BLEND_Translucent;
+        Canvas->DrawItem(Line);
+    }
 }
 
 void AMyHUD::DrawHint(const FString& Line, float Alpha)

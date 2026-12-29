@@ -1,6 +1,7 @@
 // AHOpening.cpp
 
 #include "AHOpening.h"
+#include "AHMemory.h"
 #include "AHSelfBody.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
@@ -291,6 +292,17 @@ void AAHOpening::Tick(float DeltaTime)
     {
         if (AMyFPSPawn* Player = Cast<AMyFPSPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
         {
+            if (const UAHMemory* Memory = UAHMemory::Get(this); Memory && Memory->HasMark(this))
+            {
+                // you've done this bit
+                for (TActorIterator<AActor> It(GetWorld()); It; ++It) if (It->ActorHasTag(TagLamp)) Lamp.Add(*It);
+                bLampDead = true;
+                Body->SetVisibility(false);
+                EyesOpen = 1.f;
+                Part = EPart::Done;
+                UpdateLamp(0.f);
+                return;
+            }
             Begin(Player);
         }
         return;

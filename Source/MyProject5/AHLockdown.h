@@ -87,6 +87,9 @@ public:
     /** Four digits. True if they're right. */
     bool TryCode(const int32 (&Set)[4]);
     FString StillWants() const;
+    /** For coming back to (AHMemory.h). */
+    void Keep(TMap<FName, int32>& Out) const;
+    void Back(const TMap<FName, int32>& In);
 
     // ---- the four minutes
     void Begin();
@@ -326,6 +329,7 @@ public:
     virtual void Tick(float DeltaTime) override;
     virtual FString GetPrompt(const AMyFPSPawn* User) const override;
     virtual void Interact(AMyFPSPawn* User) override;
+    void WasThrown() { bOn = true; }
 
 private:
     bool IsSpitting() const;
@@ -353,6 +357,8 @@ public:
     virtual void Interact(AMyFPSPawn* User) override;
     void Ring();
     bool IsRinging() const { return Ringing > 0.f; }
+    /** That one's been and gone. */
+    void HasRung();
 
     /** 0: the shutter. 1: the lamp. 2: the switch. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Phone")
@@ -389,6 +395,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wire")
     FString Room;
     bool IsCut() const { return bCut; }
+    void WasCut();
 
 private:
     UPROPERTY(VisibleAnywhere, Category = "Wire")

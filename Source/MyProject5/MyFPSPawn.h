@@ -104,6 +104,17 @@ public:
     /** Bare hands and nothing else, until a gun is found (GiveGun). */
     void StartUnarmed();
     void GiveGun() { bHasGun = true; }
+    /** One you found: it's in your hands, with that much in it. False if you've got one. */
+    bool TakeGun(int32 Rounds);
+    bool HasGun() const { return bHasGun; }
+    /** Something to hit with. False if you've got one. */
+    bool TakeWeapon(TSubclassOf<class AMeleeWeapon> Kind);
+    bool HasWeapon(TSubclassOf<class AMeleeWeapon> Kind) const;
+    /** What's on you, for taking up the lift and for coming back to (AHMemory.h). */
+    void Pack(struct FAHKit& Kit) const;
+    void Unpack(const FAHKit& Kit);
+    /** There, on your feet, looking that way. */
+    void StandAt(const FVector& Feet, float Yaw);
     float GetStandingEyeHeight() const { return StandingHalfHeight + 60.f; }
     FVector GetFeetLocation() const;
 

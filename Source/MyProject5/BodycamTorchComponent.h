@@ -36,6 +36,7 @@ public:
     bool  CanAddBattery() const { return bUseBattery && Battery < 0.97f; }
     /** Swap in a found battery (adds Amount of a full charge). False if it's already full. */
     bool  AddBattery(float Amount);
+    void  SetBattery(float Level) { Battery = FMath::Clamp(Level, 0.f, 1.f); }
 
     virtual void BeginPlay() override;
     virtual void TickComponent(float DeltaTime, ELevelTick TickType,

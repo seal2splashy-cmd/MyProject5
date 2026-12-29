@@ -4,6 +4,8 @@
 #include "AEnemy.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "AHMemory.h"
+#include "MeleeWeaponTypes.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 #include "Components/SceneComponent.h"
@@ -16,6 +18,36 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+    struct FAHTool { const TCHAR* Mesh; const TCHAR* Take; const TCHAR* Again; };
+    const FAHTool HandTools[] = {
+        { TEXT("/Game/AnomalyHunter/Weapons/Melee/SM_AH_Pipe"), TEXT("Take the pipe"), TEXT("A length of pipe (you've got one)") },
+        { TEXT("/Game/AnomalyHunter/Weapons/Melee/SM_AH_Crowbar"), TEXT("Take the crowbar"), TEXT("A crowbar (you've got one)") },
+        { TEXT("/Game/AnomalyHunter/Weapons/Melee/SM_AH_Machete"), TEXT("Take the machete"), TEXT("A machete (you've got one)") },
+        { TEXT("/Game/AnomalyHunter/Weapons/Melee/SM_AH_FireAxe"), TEXT("Take the axe"), TEXT("A fire axe (you've got one)") },
+        { TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Frame"), TEXT("Take the gun"), TEXT("Another one. Mag pouch full") } };
+
+    const FAHTool& ToolOf(EAHPickupType Type) { return HandTools[FMath::Clamp(static_cast<int32>(Type) - static_cast<int32>(EAHPickupType::Pipe), 0, 4)]; }
+
+    TSubclassOf<AMeleeWeapon> KindOf(EAHPickupType Type)
+    {
+        switch (Type)
+        {
+        case EAHPickupType::Pipe:    return AMeleePipe::StaticClass();
+        case EAHPickupType::Crowbar: return AMeleeCrowbar::StaticClass();
+        case EAHPickupType::Machete: return AMeleeMachete::StaticClass();
+        case EAHPickupType::FireAxe: return AMeleeFireAxe::StaticClass();
+        default:                     return nullptr;
+        }
+    }
+
+    UStaticMesh* PickupMesh(const FString& Package)
+    {
+        return FPackageName::DoesPackageExist(Package) ? LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package))) : nullptr;
+    }
+}
 
 AAHPickup::AAHPickup()
 {
@@ -34,8 +66,10 @@ AAHPickup::AAHPickup()
     Body->SetupAttachment(Root);
     Detail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Detail"));
     Detail->SetupAttachment(Root);
+    Third = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Third"));
+    Third->SetupAttachment(Root);
 
-    for (UStaticMeshComponent* Part : { Body, Detail })
+    for (UStaticMeshComponent* Part : { Body, Detail, Third })
     {
         // Doesn't get in your way, but the interaction trace (Visibility) finds it
         Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -79,8 +113,46 @@ void AAHPickup::OnConstruction(const FTransform& Transform)
     BuildLook();
 }
 
+void AAHPickup::LayDown()
+{
+    // They're modelled the way they're held: the grip at the origin, along +X, the edge upwards. Down here it's on its side, with its middle where this is
+    UStaticMesh* Parts[3] = { PickupMesh(ToolOf(Type).Mesh), nullptr, nullptr };
+    if (Type == EAHPickupType::Gun)
+    {
+        Parts[1] = PickupMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Slide"));
+        Parts[2] = PickupMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Mag"));
+    }
+    FTransform Way(FRotator(0.f, 0.f, 90.f));
+    FBox All(ForceInit);
+    for (UStaticMesh* Mesh : Parts) if (Mesh) All += Mesh->GetBoundingBox().TransformBy(Way);
+    if (!All.IsValid)
+    {
+        // no models: a bar
+        Body->SetStaticMesh(CylinderMesh);
+        Body->SetRelativeTransform(FTransform(FRotator(90.f, 0.f, 0.f), FVector(0.f, 0.f, 1.8f), FVector(0.034f, 0.034f, Type == EAHPickupType::Gun ? 0.19f : 0.72f)));
+        Detail->SetStaticMesh(nullptr);
+        Third->SetStaticMesh(nullptr);
+        return;
+    }
+    Way.SetTranslation(-FVector(All.GetCenter().X, All.GetCenter().Y, All.Min.Z));
+    UStaticMeshComponent* const Where[3] = { Body, Detail, Third };
+    for (int32 i = 0; i < 3; ++i)
+    {
+        Where[i]->SetStaticMesh(Parts[i]);
+        Where[i]->EmptyOverrideMaterials();
+        Where[i]->SetRelativeTransform(Way);
+    }
+}
+
 void AAHPickup::BuildLook()
 {
+    Third->SetStaticMesh(nullptr);
+    if (IsWeapon())
+    {
+        Beam->SetVisibility(false);
+        LayDown();
+        return;
+    }
     // The real thing (Tools/build_pickups_blender.py), if it's been imported
     static const TCHAR* const Real[] = { TEXT("Magazine"), TEXT("Bandage"), TEXT("Battery"), TEXT("Torch"), TEXT("BloodBag"), TEXT("Tin"), TEXT("Organ"), TEXT("Fuse") };
     const FString Package = FString(TEXT("/Game/AnomalyHunter/Hospital/Meshes/SM_AH_PU_")) + Real[FMath::Clamp(static_cast<int32>(Type), 0, 7)];
@@ -208,6 +280,11 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
         return User && User->GetHunger01() > 0.97f ? TEXT("Tinned meat (you're full)") : TEXT("Eat");
     case EAHPickupType::Organ:
         return User && User->GetHunger01() > 0.97f ? TEXT("Somebody's kidney (you're full)") : TEXT("Eat it");
+    case EAHPickupType::Gun:
+        if (User && User->HasGun()) return User->CanTakeMagazine() ? TEXT("Another one. Take the magazine") : ToolOf(Type).Again;
+        return ToolOf(Type).Take;
+    default:
+        return User && User->HasWeapon(KindOf(Type)) ? ToolOf(Type).Again : ToolOf(Type).Take;
     }
     return FString();
 }
@@ -228,6 +305,11 @@ void AAHPickup::Interact(AMyFPSPawn* User)
     case EAHPickupType::Battery:  bUsed = User->TakeBattery(BatteryAmount); break;
     case EAHPickupType::Torch:    User->GiveTorch(); bUsed = true; break;
     case EAHPickupType::Fuse:     User->TakeFuse(); bUsed = true; break;
+    case EAHPickupType::Gun:      bUsed = User->TakeGun(Rounds); Sound = TEXT("SW_Pickup_Mag"); break;
+    case EAHPickupType::Pipe:
+    case EAHPickupType::Crowbar:
+    case EAHPickupType::Machete:
+    case EAHPickupType::FireAxe:  bUsed = User->TakeWeapon(KindOf(Type)); break;
     default: bUsed = User->GetHunger01() <= 0.97f; break;
     }
     if (bUsed && IsFood())
@@ -255,5 +337,6 @@ void AAHPickup::Interact(AMyFPSPawn* User)
 
     AHRealism::PlayAt(this, AHRealism::RandomVariant(Sound, 1), GetActorLocation(), 0.8f, FMath::FRandRange(0.95f, 1.05f), 1200.f);
     AEnemy::ReportNoise(this, GetActorLocation(), 200.f, User);   // rummaging is quiet but not silent
+    if (IsWeapon() || Type == EAHPickupType::Fuse || Type == EAHPickupType::Torch) UAHMemory::Mark(User);
     Destroy();
 }

@@ -42,6 +42,22 @@ void UMeleeCombatComponent::OnlyFists()
 	EquipWeapon(WeaponClasses[0]);
 }
 
+void UMeleeCombatComponent::Take(TSubclassOf<AMeleeWeapon> Kind)
+{
+	if (!Kind) return;
+	WeaponIndex = WeaponClasses.Find(Kind);
+	if (WeaponIndex == INDEX_NONE) WeaponIndex = WeaponClasses.Insert(Kind, 0);
+	EquipWeapon(WeaponClasses[WeaponIndex]);
+}
+
+void UMeleeCombatComponent::SetWeapons(const TArray<TSubclassOf<AMeleeWeapon>>& Kinds)
+{
+	if (Kinds.Num() == 0) return;
+	WeaponClasses = Kinds;
+	WeaponIndex = 0;
+	EquipWeapon(WeaponClasses[0]);
+}
+
 void UMeleeCombatComponent::CycleWeapon()
 {
 	if (WeaponClasses.Num() == 0) return;

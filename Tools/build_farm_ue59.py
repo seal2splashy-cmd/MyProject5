@@ -469,6 +469,8 @@ def level():
         for k, (t, x, y, z, yaw) in enumerate(Y.PICKUPS):
             a = spawn(c, world(x, y, z + .002), "Pickup_%02d" % k, yaw=yaw, group="Game")
             a.set_editor_property("type", getattr(X.AHPickupType, t))
+            if t == "GUN":
+                a.set_editor_property("rounds", 8)
             again(a, world(x, y, z + .002))
     spawn(X.PlayerStart, world(*Y.START, 1.0), "PlayerStart", group="Game")
 

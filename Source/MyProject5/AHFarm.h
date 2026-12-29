@@ -45,6 +45,9 @@ public:
     /** Off, or back on. */
     UFUNCTION(BlueprintCallable, Category = "Farm")
     void Throw(int32 Hall);
+    /** For coming back to (AHMemory.h). */
+    void Keep(TMap<FName, int32>& Out) const;
+    void Back(const TMap<FName, int32>& In);
 
     /** The halls' corners (world, cm): A, B, C, D. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Farm")

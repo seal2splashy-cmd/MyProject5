@@ -6,6 +6,8 @@
 #include "AHFxComponent.h"
 #include "AHLast.h"
 #include "AHLimbs.h"
+#include "AHMemory.h"
+#include "AHMissionProgress.h"
 #include "AI/NavigationSystemBase.h"
 #include "BodycamLensComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -232,6 +234,46 @@ void AAHLockdown::GivePower()
     bPower = true;
     PowerUp = 0.01f;
     Tannoy(TEXT("SW_L_Say_Power"), TEXT("\"Power to the lock. Thank you, whoever that was.\""), 5.f);
+    UAHMemory::Mark(this);
+}
+
+void AAHLockdown::Keep(TMap<FName, int32>& Out) const
+{
+    Out.Add(TEXT("Power"), bPower ? 1 : 0);
+    Out.Add(TEXT("Code"), bCode ? 1 : 0);
+    Out.Add(TEXT("Order"), bOrder ? 1 : 0);
+    Out.Add(TEXT("Wedges"), Wedges);
+    Out.Add(TEXT("Planks"), Planks);
+    Out.Add(TEXT("Poisoned"), bPoisoned ? 1 : 0);
+    for (int32 i = 0; i < 4; ++i) Out.Add(FName(TEXT("Digit"), i + 1), Code[i]);
+    for (int32 i = 0; i < 3; ++i) Out.Add(FName(TEXT("Plate"), i + 1), Plates[i]);
+    for (TActorIterator<AAHWireBox> It(GetWorld()); It; ++It) if (It->IsCut()) Out.Add(FName(*(TEXT("Cut_") + It->Room)), 1);
+    for (TActorIterator<AAHPhone> It(GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("Rung"))) Out.Add(FName(TEXT("Call"), It->Call + 1), 1);
+}
+
+void AAHLockdown::Back(const TMap<FName, int32>& In)
+{
+    bPower = In.FindRef(TEXT("Power")) != 0;
+    bCode = In.FindRef(TEXT("Code")) != 0;
+    bOrder = In.FindRef(TEXT("Order")) != 0;
+    Wedges = In.FindRef(TEXT("Wedges"));
+    Planks = In.FindRef(TEXT("Planks"));
+    bPoisoned = In.FindRef(TEXT("Poisoned")) != 0;
+    for (int32 i = 0; i < 4; ++i) if (const int32* D = In.Find(FName(TEXT("Digit"), i + 1))) Code[i] = *D;
+    for (int32 i = 0; i < 3; ++i) Plates[i] = In.FindRef(FName(TEXT("Plate"), i + 1));
+    if (bPower)
+    {
+        PowerUp = 1.f;
+        Power.Set(1.f);
+        for (TActorIterator<AAHPowerSwitch> It(GetWorld()); It; ++It) It->WasThrown();
+    }
+    for (TActorIterator<AAHWireBox> It(GetWorld()); It; ++It)
+    {
+        if (!In.Contains(FName(*(TEXT("Cut_") + It->Room)))) continue;
+        Cut.Add(It->Room);
+        It->WasCut();
+    }
+    for (TActorIterator<AAHPhone> It(GetWorld()); It; ++It) if (In.Contains(FName(TEXT("Call"), It->Call + 1))) It->HasRung();
 }
 
 void AAHLockdown::GiveOrder()
@@ -239,6 +281,7 @@ void AAHLockdown::GiveOrder()
     if (bOrder) return;
     bOrder = true;
     Tannoy(TEXT("SW_L_Say_Order"), TEXT("\"Order received. Two keys. Two people.\""), 5.f);
+    UAHMemory::Mark(this);
 }
 
 bool AAHLockdown::TryCode(const int32 (&Set)[4])
@@ -252,6 +295,7 @@ bool AAHLockdown::TryCode(const int32 (&Set)[4])
         bCode = true;
         LockPlay(this, TEXT("SW_Terminal_Accept"), 1, WayOut + FVector(-120.f, 0.f, 150.f), 1.f, 0.7f, 3000.f);
         Say(bPower && bOrder ? FString(TEXT("That's everything. Put something in the doorways first")) : StillWants(), 5.f);
+        UAHMemory::Mark(this);
     }
     return true;
 }
@@ -468,8 +512,12 @@ void AAHLockdown::Tick(float DeltaTime)
             NextLine = T + 4.6f;
             return;
         }
+        // that's the end of it. From the beginning, then: the table, and the lamp
         NextLine = T + 1.e6f;
-        UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+        if (UAHMemory* Memory = UAHMemory::Get(this)) Memory->Forget();
+        if (UAHMissionProgress* Title = UGameplayStatics::GetGameInstance(this)->GetSubsystem<UAHMissionProgress>()) Title->SetTitleShown(false);
+        static const TCHAR* const First = TEXT("/Game/Maps/AH_Hospital_F1");
+        UGameplayStatics::OpenLevel(this, FPackageName::DoesPackageExist(First) ? FName(First) : FName(*UGameplayStatics::GetCurrentLevelName(this)));
         return;
     }
     if (PowerUp > 0.f && PowerUp < 1.f)
@@ -1230,6 +1278,12 @@ void AAHPhone::Ring()
     Arm();
 }
 
+void AAHPhone::HasRung()
+{
+    Tags.AddUnique(TEXT("Rung"));
+    bRung = bArmed = bFell = true;
+}
+
 /** It's going to happen whether you pick up or not. */
 void AAHPhone::Arm()
 {
@@ -1360,6 +1414,12 @@ void AAHWireBox::OnConstruction(const FTransform& Transform)
 }
 
 FString AAHWireBox::GetPrompt(const AMyFPSPawn* User) const { return bCut ? FString() : FString(TEXT("Pull the wire out. He won't hear you in here")); }
+
+void AAHWireBox::WasCut()
+{
+    bCut = true;
+    Lamp->SetVisibility(false);
+}
 
 void AAHWireBox::Interact(AMyFPSPawn* User)
 {

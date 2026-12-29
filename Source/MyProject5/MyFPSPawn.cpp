@@ -1,6 +1,7 @@
 #include "MyFPSPawn.h"
 #include "AHLockdown.h"
 #include "AHGaitData.h"
+#include "AHMemory.h"
 #include "AHPlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/CapsuleComponent.h"
@@ -189,6 +190,8 @@ void AMyFPSPawn::BeginPlay()
     {
         HeartbeatComponent = UGameplayStatics::SpawnSound2D(this, Heart, 0.01f, 1.f, 0.f, nullptr, false, false);
     }
+    // died and come back, or come up from the floor below
+    if (UAHMemory* Memory = UAHMemory::Get(this)) Memory->Wake(this);
 }
 
 FRotator AMyFPSPawn::GetEyeRotation() const
@@ -1725,11 +1728,9 @@ void AMyFPSPawn::SetSceneView(const FVector& Eyes, const FRotator& View, float F
     Lens.DepthOfFieldFstop = 1.2f;
 }
 
-void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
+void AMyFPSPawn::StandAt(const FVector& Feet, float Yaw)
 {
-    SetSceneView(Feet + FVector(0.f, 0.f, GetStandingEyeHeight()), FRotator(0.f, Yaw, 0.f));
-    bInScene = false;
-    ScenePrompt.Reset();
+    SetActorLocationAndRotation(Feet + FVector(0.f, 0.f, CapsuleComponent->GetScaledCapsuleHalfHeight() + 1.f), FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     Velocity = FVector::ZeroVector;
     PlanarVelocity = FVector::ZeroVector;
     FallTopZ = GetActorLocation().Z;            // getting up off a table isn't a fall
@@ -1740,6 +1741,14 @@ void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
     {
         C->SetControlRotation(SmoothedCameraRotation);
     }
+}
+
+void AMyFPSPawn::EndScene(const FVector& Feet, float Yaw)
+{
+    SetSceneView(Feet + FVector(0.f, 0.f, GetStandingEyeHeight()), FRotator(0.f, Yaw, 0.f));
+    bInScene = false;
+    ScenePrompt.Reset();
+    StandAt(Feet, Yaw);
     if (OperatorArms) OperatorArms->SetVisibility(true, true);
     if (bHasGun)
     {
@@ -1767,8 +1776,73 @@ void AMyFPSPawn::StartUnarmed()
     }
     bHasGun = false;
     bIsAiming = false;
-    if (CurrentGun) CurrentGun->SetGunHidden(true);
+    if (CurrentGun)
+    {
+        CurrentGun->SetGunHidden(true);
+        CurrentGun->Refill(0, false, {});
+    }
     if (Melee) Melee->OnlyFists();
+}
+
+bool AMyFPSPawn::TakeGun(int32 Rounds)
+{
+    if (bHasGun) return TakeMagazine(Rounds);
+    bHasGun = true;
+    if (CurrentGun) CurrentGun->Refill(FMath::Max(0, Rounds - 1), Rounds > 0, {});
+    EquipGun();
+    return true;
+}
+
+bool AMyFPSPawn::HasWeapon(TSubclassOf<AMeleeWeapon> Kind) const
+{
+    return Melee && Melee->GetWeapons().Contains(Kind);
+}
+
+bool AMyFPSPawn::TakeWeapon(TSubclassOf<AMeleeWeapon> Kind)
+{
+    if (!Kind || !Melee || HasWeapon(Kind)) return false;
+    bIsAiming = false;
+    if (CurrentGun) CurrentGun->SetGunHidden(true);
+    Melee->Take(Kind);
+    Melee->SetMeleeActive(true);
+    return true;
+}
+
+void AMyFPSPawn::Pack(FAHKit& Kit) const
+{
+    Kit.bGun = bHasGun;
+    Kit.bTorch = bHasTorch;
+    Kit.Health = FMath::Min(MaxHealth, CurrentHealth + PendingHeal);
+    Kit.Food = Food;
+    Kit.Fuses = Fuses;
+    Kit.Battery = Torch ? Torch->GetBattery01() : 1.f;
+    if (CurrentGun) CurrentGun->Count(Kit.InGun, Kit.bRound, Kit.Mags);
+    if (Melee) Kit.Weapons = Melee->GetWeapons();
+}
+
+void AMyFPSPawn::Unpack(const FAHKit& Kit)
+{
+    CurrentHealth = FMath::Clamp(Kit.Health, 1.f, MaxHealth);
+    PendingHeal = 0.f;
+    Food = Kit.Food;
+    Fuses = Kit.Fuses;
+    bHasTorch = Kit.bTorch;
+    if (Torch)
+    {
+        Torch->SetVisibility(bHasTorch);
+        Torch->SetBattery(Kit.Battery);
+        Torch->SetTorchOn(bHasTorch && Kit.Battery > 0.05f, false);
+    }
+    if (Melee && Kit.Weapons.Num()) Melee->SetWeapons(Kit.Weapons);
+    bHasGun = Kit.bGun;
+    bIsAiming = false;
+    if (CurrentGun)
+    {
+        CurrentGun->Refill(Kit.InGun, Kit.bRound, Kit.Mags);
+        CurrentGun->SetGunHidden(true);
+    }
+    if (bHasGun) EquipGun();
+    else if (Melee) Melee->SetMeleeActive(true);
 }
 
 FVector AMyFPSPawn::GetFeetLocation() const
