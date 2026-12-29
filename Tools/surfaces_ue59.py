@@ -17,7 +17,7 @@ eal, mel = X.EditorAssetLibrary, X.MaterialEditingLibrary
 PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
 SRC = os.path.join(PROJECT, "Assets", "Textures", "Surfaces")
 DST = "/Game/AnomalyHunter/Surfaces"
-SCANS = "/Game/DerelictCorridor/Assets/Fab/Megascans/Surfaces/"
+SCANS = os.path.join(PROJECT, "Saved", "dev", "scans")                     # T_X_*: some of the Derelict Corridor sample's own, packed like ours. Not in the repo; without them it's the drawn ones
 ST = X.MaterialSamplerType
 
 
@@ -37,9 +37,9 @@ HIDE = of(PLAIN, set="Hide", size=.3, tint=1., scratch=.4)
 WOOD = of(PLAIN, set="Wood", tint=1., chips=.022, under=(.26, .175, .100), urough=.80, scratch=.8)
 TIMBER = of(PLAIN, set="Wood", tint=1.2, relief=2.2, scratch=.3)
 GLAZED = of(PLAIN, set="Glaze", size=.8, tint=.7, relief=.7, scratch=.25, under=(.19, .165, .125), hands=.35)
-CONCRETE = of(PLAIN, set="Concrete", size=1.5, tint=1., scratch=.2)
-PLASTER = of(PLAIN, set="Concrete", size=1.5, tint=.45, relief=.55, chips=.06, under=(.27, .245, .20), urough=.93, scratch=.2, hands=.6)
-PAPER = of(PLASTER, relief=.35, chips=.05, under=(.30, .265, .205), hands=.7)
+CONCRETE = of(PLAIN, set="X_WallFresh", size=2., tint=1., scratch=.2)
+PLASTER = of(PLAIN, set="X_Plaster09", size=2.2, tint=.9, relief=1.1, chips=.025, under=(.27, .245, .20), urough=.93, scratch=.2, hands=.6)
+PAPER = of(PLASTER, set="X_Plaster13", tint=.35, relief=.5, chips=.05, under=(.30, .265, .205), hands=.7)
 BLOCK = of(PLAIN, set="Block", size=2.4, tint=.0, chips=.055, under=(.21, .20, .175), urough=.95, scratch=.25, hands=.8)
 LOOSE = of(PLAIN, tint=.2, relief=.3, scratch=0)
 FLESH = of(PLAIN, set="Hide", size=.22, tint=.5, relief=.8, scratch=0)
@@ -53,24 +53,26 @@ SURF = {
     "h_plaster": PLASTER, "h_floor": of(GLAZED, relief=1., wet=.42, hands=0),
     # the quarters
     "q_carpet": of(CLOTH, relief=.4, tint=.4, wet=.18), "q_paper_a": PAPER, "q_paper_b": PAPER, "q_wood": of(WOOD, chips=.012, hands=.5, relief=.5, tint=.35), "q_lino": of(PLASTIC, wet=.38, scratch=1.), "q_pooltile": GLAZED, "q_poolfloor": of(GLAZED, wet=.55, hands=0),
-    "q_kitchentile": GLAZED, "q_paving": of(CONCRETE, tint=.4, relief=.6, wet=.46), "q_brick": of(CONCRETE, tint=.35, relief=.5, size=.9, hands=.4), "q_ceiling": of(LOOSE, relief=.2), "q_turf": LOOSE, "q_velvet": of(CLOTH, relief=.5), "q_concrete": CONCRETE, "q_plaster": PLASTER,
+    "q_kitchentile": GLAZED, "q_paving": of(CONCRETE, set="X_FloorDirty", size=1.7, tint=.5, relief=.5, wet=.46), "q_brick": of(CONCRETE, tint=.35, relief=.5, size=.9, hands=.4), "q_ceiling": of(LOOSE, relief=.2), "q_turf": LOOSE, "q_velvet": of(CLOTH, relief=.5), "q_concrete": CONCRETE, "q_plaster": of(PLASTER, set="X_Plaster06", size=2.6, tint=.8),
     "q_green": METAL, "q_boards": TIMBER, "q_black": PLASTIC, "q_coping": of(CONCRETE, tint=.5, relief=.7), "q_trim": WOOD, "q_orange": PLASTIC, "q_cream": of(METAL, chips=.03), "q_brown": of(WOOD, tint=.8), "q_quilt": CLOTH, "q_iron": of(METAL, set="Rust", tint=.3, relief=.8), "q_leaf": of(PLASTIC, scratch=0),
-    "q_wax": of(PLASTIC, scratch=.2), "q_white": PLASTER,
+    "q_wax": of(PLASTIC, scratch=.2), "q_white": of(PLASTER, set="X_Plaster13", size=2.4, chips=.05),
     # the farm
     "f_panel": of(PLASTIC, chips=.012, under=(.10, .045, .022), hands=.6), "f_resin": of(PLASTIC, wet=.60, scratch=1., relief=.4), "f_white": GLAZED, "f_grate": of(STEEL, relief=.5), "f_soil": of(LOOSE, wet=.35), "f_skin": of(FLESH, tint=.3), "f_flesh": of(FLESH, tint=.3, relief=.4), "f_muslin": of(CLOTH, size=.12, tint=.5),
     "f_hazard": of(METAL, chips=.10), "f_burlap": of(CLOTH, tint=.2, relief=.3), "f_plastic": PLASTIC, "f_strip": of(PLASTIC, scratch=.9), "f_dead": FLESH, "f_bone": of(CONCRETE, size=.6, relief=.5, tint=.5), "f_gut": FLESH, "f_frost": of(CONCRETE, size=.4, tint=.3), "f_smoked": of(FLESH, relief=1.4),
     "f_hair": of(CLOTH, relief=.6), "f_rot": of(FLESH, relief=1.3),
     # the archive
-    "a_shutter": of(CONCRETE, tint=.4, relief=.35, hands=.6), "a_terrazzo": of(PLASTIC, wet=.44, scratch=1., relief=.3), "a_tile": GLAZED, "a_tread": of(STEEL, relief=.4), "a_bark": LOOSE, "a_litter": of(LOOSE, wet=.30), "a_road": of(LOOSE, wet=.62), "a_verge": LOOSE, "a_vault": of(METAL, chips=.06), "a_leather": HIDE,
+    "a_shutter": of(CONCRETE, tint=.4, relief=.35, hands=.6), "a_terrazzo": of(PLASTIC, wet=.44, scratch=1., relief=.3), "a_tile": GLAZED, "a_tread": of(STEEL, relief=.4), "a_bark": LOOSE, "a_litter": of(LOOSE, wet=.30), "a_road": of(LOOSE, set="X_FloorDirty", size=2.1, tint=.4, relief=.5, wet=.62), "a_verge": LOOSE, "a_vault": of(METAL, chips=.06), "a_leather": HIDE,
     "a_stone": of(CONCRETE, relief=1.6, size=1.1), "a_foam": of(CONCRETE, size=.4, tint=.4), "a_dead": of(CLOTH, relief=.4), "a_grass": LOOSE, "a_rag": of(CLOTH, size=.30, relief=1.4),
     # lockdown
-    "l_slab": of(CONCRETE, tint=.8, wet=.56, scratch=.4), "l_block": BLOCK, "l_olive": of(BLOCK, chips=.075, under=(.24, .235, .20)), "l_slatsteel": of(METAL, chips=.025, relief=.5), "l_lawn": LOOSE, "l_foam": of(LOOSE, relief=.2), "l_ply": of(TIMBER, relief=1.2), "l_pine": TIMBER, "l_night": CLOTH, "l_girder": of(METAL, chips=.16, set="Rust", tint=.5),
+    "l_slab": of(CONCRETE, set="X_Floor16", size=3.1, tint=1.1, relief=1.6, wet=.56, scratch=.5), "l_block": BLOCK, "l_olive": of(BLOCK, chips=.075, under=(.24, .235, .20)), "l_slatsteel": of(METAL, chips=.025, relief=.5), "l_lawn": LOOSE, "l_foam": of(LOOSE, relief=.2), "l_ply": of(TIMBER, relief=1.2), "l_pine": TIMBER, "l_night": CLOTH, "l_girder": of(METAL, chips=.10, set="X_Corroded27", size=1.3, tint=.7),
     "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.4, chips=.30, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
     "l_horn": METAL, "l_cone": of(CLOTH, tint=.6), "l_zip": of(HIDE, relief=.6), "l_check": CLOTH, "l_cake": of(CONCRETE, size=.3, tint=.7), "l_paint_sky": PLASTIC, "l_paint_grass": PLASTIC, "l_doorgreen": of(WOOD, chips=.05),
 }
 # no pattern of its own any more: what it's made of has the joints in it. The colour's the old one's, on the wall
 REPAINT = {"l_block": (.275, .264, .196), "l_olive": (.0512, .0651, .0315)}
-MEAN = {"Block": (.193, .183, .161), "Glaze": (.80, .80, .80), "Paint": (.80, .80, .80), "Rust": (.103, .041, .017), "Concrete": (.213, .203, .182), "Cloth": (.634, .634, .634), "Wood": (.697, .645, .581), "Hide": (.757, .757, .757)}
+MEAN = {"Block": (.193, .183, .161), "Glaze": (.80, .80, .80), "Paint": (.80, .80, .80), "Rust": (.103, .041, .017), "Concrete": (.213, .203, .182), "Cloth": (.634, .634, .634), "Wood": (.697, .645, .581), "Hide": (.757, .757, .757),
+        "X_Plaster09": (.371, .325, .267), "X_Plaster06": (.353, .253, .170), "X_Plaster13": (.382, .325, .209), "X_Floor16": (.163, .131, .103), "X_FloorDirty": (.264, .215, .175), "X_Corroded27": (.070, .057, .045), "X_LinoTorn": (.243, .218, .196), "X_WallFresh": (.291, .285, .266)}
+DRAWN = {"X_Corroded27": "Rust", "X_LinoTorn": "Glaze"}                    # what to have instead of a scan that isn't there (or else: Concrete)
 
 
 # ------------------------------------------------------------------------------------------------ the pictures
@@ -79,10 +81,10 @@ def textures():
         eal.make_directory(DST + "/Textures")
     TC = X.TextureCompressionSettings
     T = []
-    for f in sorted(os.listdir(SRC)):
+    for d, f in [(d, f) for d in (SRC, SCANS) if os.path.isdir(d) for f in sorted(os.listdir(d))]:
         if f.endswith(".png"):
             t = X.AssetImportTask()
-            for k, v in (("filename", os.path.join(SRC, f)), ("destination_path", DST + "/Textures"), ("destination_name", f[:-4]), ("automated", True), ("replace_existing", True), ("save", False)):
+            for k, v in (("filename", os.path.join(d, f)), ("destination_path", DST + "/Textures"), ("destination_name", f[:-4]), ("automated", True), ("replace_existing", True), ("save", False)):
                 t.set_editor_property(k, v)
             T.append(t)
     X.AssetToolsHelpers.get_asset_tools().import_asset_tasks(T)
@@ -111,7 +113,15 @@ def textures():
     log("%d pictures; %d patterns the right size" % (len(T), n))
 
 
-def pic(n): return eal.load_asset(DST + "/Textures/" + n)
+def pic(n): return eal.load_asset(DST + "/Textures/" + n) if eal.does_asset_exist(DST + "/Textures/" + n) else None
+
+
+def files(k):
+    """the two pictures of what it's made of, and its average colour"""
+    if k.startswith("X_") and not (pic("T_%s_C" % k) and pic("T_%s_R" % k)):
+        k = DRAWN.get(k, "Concrete")
+    n = "T_%s" % k if k.startswith("X_") else "T_S_" + k
+    return pic(n + "_C"), pic(n + "_R"), MEAN[k]
 
 
 # ------------------------------------------------------------------------------------------------ the masters
@@ -234,10 +244,11 @@ def dress(mi, name, texs):
     for n, v in (("SetSize", k["size"]), ("Tint", k["tint"]), ("Relief", k["relief"]), ("Gloss", k["gloss"]), ("Chips", k["chips"]), ("UnderRough", k["urough"]), ("UnderMetal", k["umetal"]), ("Scratch", k["scratch"]), ("Wet", k["wet"]), ("Hands", k["hands"]), ("Deep", k["deep"])):
         num(n, v)
     vec("Under", k["under"])
-    vec("SetMean", MEAN[k["set"]])
+    sc, sr, mean = files(k["set"])
+    vec("SetMean", mean)
     if s in REPAINT:
         vec("Colour", REPAINT[s])
-    for n, t in (("SetColour", pic("T_S_%s_C" % k["set"])), ("SetRelief", pic("T_S_%s_R" % k["set"]))):
+    for n, t in (("SetColour", sc), ("SetRelief", sr)):
         if t:
             mel.set_material_instance_texture_parameter_value(mi, n, t)
     p = (texs or {}).get("Pattern")
