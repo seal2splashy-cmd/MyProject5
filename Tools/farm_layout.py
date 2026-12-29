@@ -49,7 +49,7 @@ def _in_the_way(n, x, y, z):
     for jx, jy, yaw in NITRO:                                        # nor in front of a nozzle
         t = math.radians(yaw + 90); f = (x - jx) * math.cos(t) + (y - jy) * math.sin(t); s = abs((y - jy) * math.cos(t) - (x - jx) * math.sin(t))
         if -.6 < f < 3. and s < 1.1: return True
-    if any(abs(x - bx) < 2. and abs(y - by) < .9 for bx, by, _ in BURNERS): return True
+    if any(abs(x - bx) < 2.1 and abs(y - by) < 2. for bx, by, _ in BURNERS): return True
     for d in P.DOORS:
         x0, y0, x1, y1 = P.hole(d); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; hx, hy = ((x1 - x0) / 2 + .6, 1.4) if y0 == y1 else (1.4, (y1 - y0) / 2 + .6)
         if abs(x - cx) < hx and abs(y - cy) < hy: return True

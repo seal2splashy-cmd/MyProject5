@@ -144,16 +144,15 @@ def flame():
     g = here(G, "M_AH_F_Flame")
     for k, v in (("blend_mode", X.BlendMode.BLEND_ADDITIVE), ("shading_model", X.MaterialShadingModel.MSM_UNLIT), ("two_sided", True)):
         put(g.m, k, v)
-    wp, op, t = g.e("WorldPosition"), g.e("ObjectPositionWS"), g.e("Time")
-    def licks(k, s):
-        uv = g.code("return float3((P.x + P.y * .7) * %f, (P.z * .45 - T * %f) * %f, 0.);" % (k, s, k), dict(P=wp, T=t), 3)
-        return (g.sample(g.mask(uv, "rg"), noise, ST.SAMPLERTYPE_LINEAR_COLOR), "RGBA")
-    f = g.e("Fresnel", exponent=1.6, base_reflect_fraction=0.)
-    k = g.code("""float v = saturate((P.z - O.z) / (R * 1.6) + .5);
-float n = A.r * .6 + B.a * .6; float edge = pow(saturate(1. - F), 1.4);
-float a = saturate(edge * smoothstep(v * .95, v * .95 + .35, n + .22) * (1. - v) * 1.7);
-float3 c = lerp(float3(.10, .25, 1.), float3(1., .36, .06), smoothstep(.04, .22, v)); c = lerp(c, float3(1., .75, .35), a * a);
-return c * a * 260.;""", dict(P=wp, O=op, R=g.e("ObjectRadius"), A=licks(.021, 150.), B=licks(.047, 210.), F=f), 3)
+    wp, op, t, uv, level = g.e("WorldPosition"), g.e("ObjectPositionWS"), g.e("Time"), g.e("TextureCoordinate"), g.num("Level", 1.)
+    HEAD = "float s = frac(dot(O.xy, float2(.0137, .0091))); float v = saturate((P.z - O.z) / 170. + .5) / max(L, .05);"
+    def licks(kx, ky, sp):
+        return (g.sample(g.mask(g.code(HEAD + "return float3(U.x * %f + s * 7.3, v * %f - T * %f + s * 3.1, 0.);" % (kx, ky, sp), dict(P=wp, O=op, T=t, U=uv, L=level), 3), "rg"), noise, ST.SAMPLERTYPE_LINEAR_COLOR), "RGBA")
+    k = g.code(HEAD + """float n1 = A.a - .5, n2 = B.r - .5; float x = (U.x - .5) * 2. + n1 * 1.1 * v;
+float body = saturate(1. - abs(x) / lerp(.62, .10, pow(saturate(v), .7)));
+float a = smoothstep(.12, .75, body * (1.2 - v) + n2 * (.35 + .9 * v)) * saturate(v * 9.) * saturate((1. - v) * 2.5);
+float3 c = lerp(float3(1., .16, .02), float3(1., .58, .18), a * a); c = lerp(float3(.06, .16, 1.) * .5, c, smoothstep(.02, .17, v));
+return c * a * Bright;""", dict(P=wp, O=op, U=uv, L=level, A=licks(.35, .30, .62), B=licks(.8, .55, 1.15), Bright=g.num("Bright", 16.)), 3)
     g.out(k, "EMISSIVE_COLOR")
     return g.done()
 
@@ -169,7 +168,7 @@ def cold():
         return (g.sample(g.mask(uv, "rg"), noise, ST.SAMPLERTYPE_LINEAR_COLOR), "RGBA")
     f = g.e("Fresnel", exponent=1.2, base_reflect_fraction=0.)
     a = g.code("""float d = length(P - O.xyz) / Long; float n = A.a * .6 + B.r * .6;
-return saturate(pow(saturate(1. - F), 1.3) * smoothstep(0., .05, d) * pow(saturate(1. - d), .8) * smoothstep(.12, .75, n + .35 * (1. - d)) * .85) * Level;""", dict(P=wp, O=noz, Long=g.num("Long", 430.), Level=g.num("Level", 0.), A=blow(1.3, 1.9), B=blow(2.9, 3.1), F=f), 1)
+return saturate(pow(saturate(1. - F), 2.4) * smoothstep(0., .05, d) * pow(saturate(1. - d), 1.1) * smoothstep(-.05, .8, n + .35 * (1. - d)) * .8) * Level;""", dict(P=wp, O=noz, Long=g.num("Long", 430.), Level=g.num("Level", 0.), A=blow(1.3, 1.9), B=blow(2.9, 3.1), F=f), 1)
     g.out(g.code("return float3(.86, .92, 1.);", {}, 3), "BASE_COLOR")
     g.out(g.code("return float3(.55, .75, 1.) * .9;", {}, 3), "EMISSIVE_COLOR")
     fade = g.e("DepthFade", fade_distance_default=40.)

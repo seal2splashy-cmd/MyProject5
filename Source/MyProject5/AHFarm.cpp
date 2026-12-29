@@ -13,6 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/DamageType.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -733,7 +734,7 @@ void AAHJet::OnConstruction(const FTransform& Transform)
     Super::OnConstruction(Transform);
     if (UStaticMesh* Mesh = FarmAsset<UStaticMesh>(TEXT("Meshes/"), IsFire() ? TEXT("SM_AH_F_Burner") : TEXT("SM_AH_F_NitroHead"))) Pipe->SetStaticMesh(Mesh);
     UMaterialInterface* Look = FarmAsset<UMaterialInterface>(TEXT("Materials/"), IsFire() ? TEXT("M_AH_F_Flame") : TEXT("M_AH_F_Cold"));
-    UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+    UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, IsFire() ? TEXT("/Engine/BasicShapes/Plane.Plane") : TEXT("/Engine/BasicShapes/Cone.Cone"));
     for (int32 i = 0; i < Flames.Num(); ++i)
     {
         UStaticMeshComponent* F = Flames[i];
@@ -742,9 +743,16 @@ void AAHJet::OnConstruction(const FTransform& Transform)
             F->SetStaticMesh(nullptr);
             continue;
         }
-        F->SetStaticMesh(Cone);
+        F->SetStaticMesh(Shape);
         F->SetMaterial(0, Look);
-        if (IsFire()) continue;
+        if (IsFire())
+        {
+            // a card each: they turn to face whoever's looking
+            F->SetRelativeLocation(FVector(-126.f + 42.f * static_cast<float>(i), 0.f, 92.f));
+            F->SetRelativeRotation(FRotationMatrix::MakeFromZY(FVector(0.f, -1.f, 0.f), FVector::UpVector).Rotator());
+            F->SetRelativeScale3D(FVector(0.95f, 1.7f, 1.f));
+            continue;
+        }
         // three plumes, one in another, each with its point in the nozzle
         const float Long = 430.f - 70.f * static_cast<float>(i), Wide = 1.f - 0.3f * static_cast<float>(i);
         F->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0.f, 1.f, 0.f)).Rotator());
@@ -756,7 +764,7 @@ void AAHJet::OnConstruction(const FTransform& Transform)
 void AAHJet::BeginPlay()
 {
     Super::BeginPlay();
-    for (int32 i = 0; i < 3 && !IsFire(); ++i)
+    for (int32 i = 0; i < (IsFire() ? Flames.Num() : 3); ++i)
     {
         if (!Flames[i]->GetStaticMesh()) continue;
         UMaterialInstanceDynamic* Look = Flames[i]->CreateDynamicMaterialInstance(0);
@@ -815,12 +823,13 @@ void AAHJet::Tick(float DeltaTime)
 
     if (IsFire())
     {
+        const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
+        const FVector Eye = Camera ? Camera->GetCameraLocation() : GetActorLocation() + Facing() * 300.f;
         for (int32 i = 0; i < Flames.Num(); ++i)
         {
-            const float High = Level * (0.75f + 0.5f * FMath::PerlinNoise1D(T * 4.3f + static_cast<float>(i) * 7.7f));
             Flames[i]->SetVisibility(Level > 0.02f);
-            Flames[i]->SetRelativeScale3D(FVector(0.52f, 0.34f, 1.35f * High + 0.02f));
-            Flames[i]->SetRelativeLocation(FVector(-126.f + 42.f * static_cast<float>(i), 0.f, 10.f + 67.f * High));
+            const FVector To = Eye - Flames[i]->GetComponentLocation();
+            if (To.SizeSquared2D() > 25.) Flames[i]->SetWorldRotation(FRotationMatrix::MakeFromZY(To.GetSafeNormal2D(), FVector::UpVector).Rotator());
         }
         Glow->SetVisibility(Level > 0.02f);
         Glow->SetIntensity(2600.f * Level * (0.9f + 0.25f * FMath::PerlinNoise1D(T * 7.f)));
