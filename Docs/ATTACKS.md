@@ -42,6 +42,18 @@ Then, for as long as it's coming, your hands are up in front of your face, on th
 An arm that's been hit enough goes dead for a while and hangs there. The left: no reloading, no catching hold of anybody, one hand on the gun. The right: the
 gun droops and wanders, and whatever you're swinging has half of what it had.
 
+## The end of you
+
+`AHDying.h`. Nothing's animated: it's a weight on two hinges. Your knees give (`Kneeling`), and then the rest of you goes over sideways like a pole, slowly and then not slowly, so your
+head is the last thing down and the quickest. It looks round before it falls and picks whichever way there's room for, facing whatever did it if it can: you see its feet. With a wall in
+the way you go down the wall and end up sat against it.
+
+Whatever you were holding is let go of and lands where it lands (`AAHDropped`). Your hands are `UOperatorArmsComponent::HandsToFloor`: the one you're lying on stretched out with its palm up,
+the other one down in front of it. They jump a few times. The lids shut once as you land and once slowly after that, your eyes go from whoever it was to your own hand, the colour and
+the sound go, and then the lids shut and stay shut (`EyesShutAfter`). A click, F or Space after a second and a half gets on with it.
+
+Then you're back at the last thing you got done, and your eyes open (`AHMemory.h`, Docs/FLOORS.md).
+
 ## Who moves how
 
 `FAHManners` in `AHMoves.cpp`: how it waits, how it gets about (slow to fast), how it comes for you, and the blows it knows. `AEnemy::MovesLike`

@@ -80,7 +80,7 @@ private:
     /** Top right, one heartbeat: that's as far as you've got, and dying brings you back to it (AHMemory.h). */
     void DrawBeat();
     void DrawEyelids(float Open);
-    void DrawDeathScreen(float TimeSinceDeath);
+    void DrawDeathScreen(const class AMyFPSPawn* You);
     void DrawBodycamOverlay();
     void DrawMission();
     void DrawMenu(AAHPlayerController* PC);

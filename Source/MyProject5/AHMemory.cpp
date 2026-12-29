@@ -143,6 +143,7 @@ void UAHMemory::Wake(AMyFPSPawn* You)
     {
         if (AMyFPSPawn* It = Who.Get()) Restore(It);
     }));
+    if (HasMark(You)) You->Waken();
 }
 
 void UAHMemory::Restore(AMyFPSPawn* You)

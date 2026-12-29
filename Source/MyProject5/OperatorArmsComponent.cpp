@@ -2,6 +2,7 @@
 
 #include "OperatorArmsComponent.h"
 #include "AHArmsSkin.h"
+#include "AHDying.h"
 #include "AHLimbs.h"
 #include "AHGaitData.h"
 
@@ -1909,6 +1910,59 @@ void UOperatorArmsComponent::HandsToChoir(FHandTarget* Targets, int32* Sources) 
 	}
 }
 
+void UOperatorArmsComponent::HandsToFloor(FHandTarget* Targets, int32* Sources) const
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	const USceneComponent* Eye = GetAttachParent();
+	const UAHDyingComponent* End = Pawn ? Pawn->GetDying() : nullptr;
+	float Down = 1.f, Over = 0.f, High = 0.f, Since = 0.f;
+	if (!End || !Eye || !bFullBody || !End->GetFall(Down, Over, High, Since))
+	{
+		return;
+	}
+	const FVector Up = Eye->GetComponentQuat().UnrotateVector(FVector::UpVector);      // which way's up, from in here
+	const float There = FMath::SmoothStep(0.25f, 0.95f, Over);
+	// it isn't finished with you all at once
+	float Jerk = 0.f;
+	for (const float At : { 0.55f, 0.82f, 1.55f, 2.35f })
+	{
+		if (Since > At) Jerk = FMath::Max(Jerk, FMath::Exp(-8.f * (Since - At)) * (1.f - 0.30f * At));
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		// (a stump, or whatever's grown there, goes the same way)
+		const float Side = i == 1 ? -1.f : 1.f;      // left is -Y
+		const bool bUnder = Side * Down > 0.f;
+		FHandTarget& T = Targets[i];
+		T = FHandTarget();
+		Sources[i] = 9;
+		// hanging, on the way
+		const FVector Loose(24.f, Side * 15.f, -30.f), LoosePalm(0.f, -Side, 0.f), LooseFwd(0.42f, 0.f, -0.90f);
+		// on the floor. Where that is depends on how far over you are. What's held (the middle of a fist) is above a palm that's up, and under one that's down
+		FVector Flat = bUnder ? FVector(38.f, 0.f, -2.f) : FVector(30.f, 0.f, -13.f);
+		const FVector Palm = bUnder ? Up : -Up;
+		if (FMath::Abs(Up.Y) > 0.25)
+		{
+			Flat.Y = FMath::Clamp((-(High - (bUnder ? 5.2f : 1.8f)) - Flat.X * Up.X - Flat.Z * Up.Z) / Up.Y, -34., 34.);
+		}
+		else
+		{
+			Flat = Loose;
+		}
+		T.Grip = FMath::Lerp(Loose, Flat, There) + Up * (0.9f * Jerk);
+		const FVector P = FMath::Lerp(LoosePalm, Palm, There).GetSafeNormal(UE_SMALL_NUMBER, Palm);
+		T.FwdHint = FMath::Lerp(LooseFwd, bUnder ? FVector(0.88f, 0.f, 0.40f) : FVector(0.66f, 0.f, 0.60f), There);
+		T.FwdHint = (T.FwdHint - P * FVector::DotProduct(T.FwdHint, P)).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		T.Axis = (FVector::CrossProduct(T.FwdHint, P) * (i == 1 ? 1.f : -1.f)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		T.ElbowDir = FMath::Lerp(FVector(-0.35f, Side * 0.35f, -0.85f), (bUnder ? -Up * 0.45 : Up * 0.30) + FVector(-0.35f, 0.f, -0.75f), There).GetSafeNormal();
+		T.bRelaxed = true;
+		// a hand with nobody in it closes a little by itself
+		T.Openness = FMath::Lerp(1.25f, bUnder ? 1.35f : 0.65f, There) + 0.55f * Jerk;
+		T.Curl = 0.45f + 0.35f * Jerk;
+		T.IndexCurl = 0.34f + 0.45f * Jerk;
+	}
+}
+
 // ------------------------------------------------------------------ tick
 
 void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -1991,6 +2045,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	HandsToMouth(Targets, Sources);
 	HandsToChoir(Targets, Sources);
 	HandToLure(Targets, Sources);
+	HandsToFloor(Targets, Sources);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)

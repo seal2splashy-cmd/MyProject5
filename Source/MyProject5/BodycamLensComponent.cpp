@@ -285,6 +285,21 @@ void UBodycamLensComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     {
         ApplyAimDepthOfField(Camera->PostProcessSettings, DeltaTime);
     }
+    if (LastFocus > 0.f)
+    {
+        FPostProcessSettings& S = Camera->PostProcessSettings;
+        S.bOverride_DepthOfFieldEnabled = true;
+        S.DepthOfFieldEnabled = true;
+        S.bOverride_DepthOfFieldFocalDistance = true;
+        S.DepthOfFieldFocalDistance = LastFocus;
+        S.bOverride_DepthOfFieldFstop = true;
+        S.DepthOfFieldFstop = 1.2f;
+        S.bOverride_DepthOfFieldSensorWidth = true;
+        S.DepthOfFieldSensorWidth = 62.f;
+        if (!S.bOverride_ColorSaturation) S.ColorSaturation = FVector4(1., 1., 1., 1.);
+        S.bOverride_ColorSaturation = true;
+        S.ColorSaturation.W = LastColour;
+    }
 }
 
 // ------------------------------------------------------------------ post-process

@@ -70,6 +70,8 @@ public:
 
     /** A glitch burst right now (a hit, a grab, a scream). Strong ones can drop frames (bodycam look only). */
     void ForceGlitch(float Strength01, bool bAllowFrameDrop = true);
+    /** The last things you see: sharp this far off (cm), with this much colour left in them (AHDying.h). */
+    void SetLast(float FocusCm, float Colour01) { LastFocus = FocusCm; LastColour = Colour01; }
 
     /** The recorder is dropping frames: the picture is frozen (the HUD freezes its timestamp too). */
     bool IsFrameHeld() const { return HoldTimeLeft > 0.f; }
@@ -307,6 +309,7 @@ private:
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;
+    float LastFocus = 0.f, LastColour = 1.f;
 
     // rolling shutter (signed, smoothed turn rates in deg/s)
     FRotator LastCameraRot = FRotator::ZeroRotator;

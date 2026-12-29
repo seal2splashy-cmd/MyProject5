@@ -1,6 +1,7 @@
 #include "MyFPSPawn.h"
 #include "AHLockdown.h"
 #include "AHGaitData.h"
+#include "AHDying.h"
 #include "AHMemory.h"
 #include "AHPlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -17,6 +18,7 @@
 #include "AHChoir.h"
 #include "AHDoor.h"
 #include "AHLeftover.h"
+#include "AHLift.h"
 #include "AHPickup.h"
 #include "AHStampComponent.h"
 #include "GrappleComponent.h"
@@ -100,6 +102,7 @@ AMyFPSPawn::AMyFPSPawn()
     Stamp = CreateDefaultSubobject<UAHStampComponent>(TEXT("Stamp"));
     ArmForm = CreateDefaultSubobject<UAHArmFormComponent>(TEXT("ArmForm"));
     Limbs = CreateDefaultSubobject<UAHLimbsComponent>(TEXT("Limbs"));
+    Dying = CreateDefaultSubobject<UAHDyingComponent>(TEXT("Dying"));
     Wounds = CreateDefaultSubobject<UAHWoundsComponent>(TEXT("Wounds"));
     Wounds->CloseSeconds = 32.f;
     Limbs->RegrowDelay = 6.f;
@@ -512,11 +515,24 @@ void AMyFPSPawn::UpdateFocus()
             Focused = BestPoint;
         }
     }
+
+    // In the lift there's only one thing to press, wherever you happen to be looking
+    if (!Focused.IsValid())
+    {
+        for (TActorIterator<AAHLift> It(GetWorld()); It; ++It)
+        {
+            if (It->IsWaitingFor(this))
+            {
+                Focused = *It;
+                break;
+            }
+        }
+    }
 }
 
 void AMyFPSPawn::Interact()
 {
-    if (bIsDead)
+    if (SkipDying())
     {
         return;
     }
@@ -864,6 +880,7 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 
     if (CurrentHealth <= 0.f)
     {
+        KilledBy = DamageCauser;
         OnDeath();
     }
 
@@ -879,16 +896,62 @@ void AMyFPSPawn::OnDeath()
 
     bIsRunning = false;
     bIsAiming = false;
+    bGrabbed = false;
+    bInScene = false;
     if (Grapple) Grapple->LetGo();
     if (Melee) Melee->StopGuard();
-    if (OperatorArms) OperatorArms->SetVisibility(false);
+    if (Lure.IsValid()) DropLure(false);
+    DropFromChoir();
 
-    // HUD reads bIsDead to draw the death screen; we reload the level after a delay
-    GetWorldTimerManager().SetTimer(TimerHandle_Respawn, this, &AMyFPSPawn::Respawn, RespawnDelay, false);
+    // whatever was in your hand is on its own now
+    const FVector Eyes = CameraComponent->GetComponentLocation(), Ahead = CameraComponent->GetForwardVector().GetSafeNormal2D(), Right = FVector::CrossProduct(FVector::UpVector, Ahead);
+    const FVector Speed = PlanarVelocity * 0.6 + Ahead * FMath::FRandRange(50.f, 110.f) + Right * FMath::FRandRange(-60.f, 60.f) + FVector(0.f, 0.f, FMath::FRandRange(20.f, 70.f));
+    const FVector Spin(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-320.f, 320.f), FMath::FRandRange(-260.f, 260.f));
+    if (IsMeleeEquipped())
+    {
+        if (AMeleeWeapon* Held = Melee->GetWeapon(); Held && !Held->IsUnarmed())
+        {
+            AAHDropped::Let(Held, Eyes, Speed, Spin, 1.9f);
+            Held->SetActorHiddenInGame(true);
+        }
+    }
+    else if (CurrentGun && bHasGun)
+    {
+        AAHDropped::Let(CurrentGun, Eyes, Speed, Spin, 0.95f);
+        CurrentGun->SetGunHidden(true);
+    }
+    CapsuleComponent->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);        // they can stand where you're lying
+    if (OperatorArms && !OperatorArms->HasWholeBody()) OperatorArms->SetVisibility(false);
+    SetHandsAtRealDepth(true);
+    Dying->Begin(KilledBy.Get(), static_cast<float>(Velocity.Z));
+
+    // It says when it's over (Tick), and then the level starts again from the last thing you got done. This is for if it never does
+    GetWorldTimerManager().SetTimer(TimerHandle_Respawn, this, &AMyFPSPawn::Respawn, Dying->IsGoing() ? 14.f : RespawnDelay, false);
+}
+
+bool AMyFPSPawn::SkipDying()
+{
+    if (!bIsDead) return false;
+    if (Dying->IsGoing() && Dying->CanSkip()) Respawn();
+    return true;
+}
+
+void AMyFPSPawn::Waken()
+{
+    WokeAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+}
+
+float AMyFPSPawn::GetWaking() const
+{
+    // open, half shut again, open
+    const float T = static_cast<float>(GetWorld()->GetTimeSeconds()) - WokeAt;
+    return T > 2.f ? 1.f : FMath::SmoothStep(0.1f, 0.75f, T) * (1.f - 0.6f * FMath::Exp(-FMath::Square((T - 1.05f) / 0.16f)));
 }
 
 void AMyFPSPawn::Respawn()
 {
+    if (bRespawning) return;
+    bRespawning = true;
     // Reloading the level also fires EndPlay on smart enemies, which saves the Q-table
     UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
 }
@@ -1176,7 +1239,16 @@ void AMyFPSPawn::SpendStamina(float Amount)
 
 void AMyFPSPawn::SetHandsAtRealDepth(bool bReal)
 {
-    bHandsReal = bReal;      // eased in Tick: switching it in one frame made the light on the arms jump
+    bHandsReal = bReal;      // eased: switching it in one frame made the light on the arms jump
+}
+
+void AMyFPSPawn::EaseHandsDepth(float DeltaTime)
+{
+    if (const float WantReal = bHandsReal ? 1.f : 0.f; HandsReal != WantReal && bFirstPersonRendering)
+    {
+        HandsReal = FMath::FInterpConstantTo(HandsReal, WantReal, DeltaTime, 4.f);
+        CameraComponent->SetFirstPersonScale(FMath::Lerp(FMath::Clamp(FirstPersonScale, 0.1f, 1.f), 1.f, FMath::SmoothStep(0.f, 1.f, HandsReal)));
+    }
 }
 
 void AMyFPSPawn::OnGrabbedEnemy()
@@ -2200,6 +2272,15 @@ void AMyFPSPawn::Tick(float DeltaTime)
         UpdateBreathing(DeltaTime);
         return;
     }
+    if (bIsDead && Dying->IsGoing())
+    {
+        // and here it's your head that has you
+        EaseHandsDepth(DeltaTime);
+        UpdateFear(DeltaTime);
+        UpdateBreathing(DeltaTime);
+        if (Dying->Drive(DeltaTime)) Respawn();
+        return;
+    }
 
     if (const float Auto = CVarTestMove.GetValueOnGameThread(); Auto != 0.f && !bIsDead)
     {
@@ -2302,11 +2383,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     BobAmount = FMath::FInterpTo(BobAmount, bRealGait ? 0.f : WantBob, DeltaTime, 6.f);
     UpdateGait(PlanarSpeed, bStepping, DeltaTime);
 
-    if (const float WantReal = bHandsReal ? 1.f : 0.f; HandsReal != WantReal && bFirstPersonRendering)
-    {
-        HandsReal = FMath::FInterpConstantTo(HandsReal, WantReal, DeltaTime, 4.f);
-        CameraComponent->SetFirstPersonScale(FMath::Lerp(FMath::Clamp(FirstPersonScale, 0.1f, 1.f), 1.f, FMath::SmoothStep(0.f, 1.f, HandsReal)));
-    }
+    EaseHandsDepth(DeltaTime);
 
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
@@ -2731,7 +2808,7 @@ void AMyFPSPawn::TiltRightReleased() { bTiltRightHeld = false; }
 
 void AMyFPSPawn::StartJump()
 {
-    if (bInScene || bClambering) return;
+    if (SkipDying() || bInScene || bClambering) return;
     {
         // Something in front of you that you could get up on, or over: do that instead
         const FVector Way = GetActorForwardVector() * MovementInput.X + GetActorRightVector() * MovementInput.Y;
@@ -2886,7 +2963,7 @@ void AMyFPSPawn::OnFirePressed()
     LastFireFrame = GFrameCounter;
 
     bMouseL = true;
-    if (bIsDead) return;
+    if (SkipDying()) return;
     if (const AAHPlayerController* Menu = Cast<AAHPlayerController>(GetController()); Menu && Menu->WasClickForMenu())
     {
         return;

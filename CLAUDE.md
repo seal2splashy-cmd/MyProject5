@@ -17,6 +17,9 @@
   that works while paused, applies UAHSettingsSave (sensitivity, invert Y, FOV, volume, brightness, bodycam effects,
   motion blur) to the pawn / lens / audio device (Docs/MENUS_PACKAGING.md). `ah.SkipTitle 1`
 - UAHSettingsSave - USaveGame slot AHSettings
+- UAHMemory (AHMemory) - GameInstance subsystem: Mark() at anything worth remembering, dying wakes you there (who's dead, what's taken, unlocked doors, the floor's own Keep/Back), and what's on you
+  goes up in the lift (FAHKit, AMyFPSPawn::Pack/Unpack). `ah.Mark`, `ah.Kit`. Docs/FLOORS.md
+- UAHDyingComponent + AAHDropped (AHDying) - the pawn's death: knees, over sideways, eyes shutting; the held thing falls. Runs the camera instead of AMyFPSPawn::Tick. Docs/ATTACKS.md
 - UAHAmbienceComponent - on the pawn: fear-driven drone, distant positional building sounds, stingers on first sight of
   AH_Stinger-tagged things (Docs/HORROR_SYSTEMS.md)
 - AGun - pistol: real mags + chamber, tactical/empty reloads, spread cone, stacking upward recoil, ADS pose,
@@ -68,7 +71,7 @@
   Built by Tools/lockdown_*.py + build_lockdown_ue59.py; Docs/LOCKDOWN.md (all the `ah.Lockdown` words are there)
 - AHLast - AAHWarden (ASmartEnemy, plates that build up, own wardens.json), AAHOmen, AAHAnnouncer, AAHZero, AAHBehind (AAHBeast), AAHGaze + AAHLooker, AAHVisitor.
   Rigs: Tools/lockdown_people, imported by Tools/lockdown_people_ue59.py (models not in the repo)
-- AAHLift + AAHFuseBox (AHLift) - the way off the first floor: two fuses (AHPickup Fuse) -> switch -> it comes in 38 s, loudly -> get in, press the button -> fade, level restarts
+- AAHLift + AAHFuseBox (AHLift) - the way off the first floor: two fuses (AHPickup Fuse) -> switch -> it comes in 38 s, loudly -> get in, press the button -> the next floor (NextLevel). The other floors' lifts want a card / the power / the register
 - UAHArmFormComponent (AHArmForm) - what your left arm grows back as (EAHArmForm: Normal, Long, Spike, Club): unlocked + last thing eaten (EAHMeat, AEnemy::GetMeat).
   Long: UOperatorArmsComponent::Lengthen. Spike/Club: UAHLimbsComponent::PlaceTool puts SM_AH_Arm_* on the stump (mirrors too), V = Strike(), damage goes through a hidden
   AMeleeBoneArm. Meshes: Tools/build_arm_forms.py -> build_arm_forms_blender.py -> Assets/ArmForms -> body_parts_ue59.py forms. Test: ah.Arm, ah.Eat, ah.UnlockArm

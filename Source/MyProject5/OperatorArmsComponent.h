@@ -58,6 +58,8 @@ public:
 	void SetSources(AGun* InGun, UMeleeCombatComponent* InMelee);
 
 	bool IsOperatorReady() const { return bReady; }
+	/** A whole body, not a pair of gloves: it can do more than hold things. */
+	bool HasWholeBody() const { return bReady && bFullBody; }
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -806,6 +808,8 @@ private:
 	void HandsToFace(FHandTarget* Targets, int32* Sources) const;
 	/** Fistfuls of the Choir, or one of its heads between them. */
 	void HandsToChoir(FHandTarget* Targets, int32* Sources) const;
+	/** Neither of them's holding anything any more (AHDying.h): one's under you, stretched out, palm up; the other comes down in front of it. */
+	void HandsToFloor(FHandTarget* Targets, int32* Sources) const;
 	/** The left one, round the handle of whatever it's carrying (AHArchive.h). */
 	void HandToLure(FHandTarget* Targets, int32* Sources) const;
 

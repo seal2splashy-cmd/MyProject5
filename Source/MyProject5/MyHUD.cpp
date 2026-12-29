@@ -1,6 +1,7 @@
 #include "MyHUD.h"
 #include "AHArmForm.h"
 #include "AHChoir.h"
+#include "AHDying.h"
 #include "AHMemory.h"
 #include "GrappleComponent.h"
 #include "MyFPSPawn.h"
@@ -62,7 +63,7 @@ void AMyHUD::DrawHUD()
         {
             if (FPSPawn->IsDead())
             {
-                DrawDeathScreen(GetWorld()->GetTimeSeconds() - FPSPawn->GetDeathTime());
+                DrawDeathScreen(FPSPawn);
                 return;
             }
 
@@ -91,6 +92,8 @@ void AMyHUD::DrawHUD()
                 }
                 return;
             }
+
+            if (const float Awake = FPSPawn->GetWaking(); Awake < 0.999f) DrawEyelids(Awake);
 
             // No crosshair with melee - you aim with your body, like real life
             bDrawCrosshair = !FPSPawn->IsMeleeEquipped();
@@ -589,16 +592,19 @@ void AMyHUD::DrawEyelids(float Open)
     }
 }
 
-void AMyHUD::DrawDeathScreen(float TimeSinceDeath)
+void AMyHUD::DrawDeathScreen(const AMyFPSPawn* You)
 {
-    // Fade to near-black over ~1.5 s
-    const float Alpha = FMath::Clamp(TimeSinceDeath / 1.5f, 0.f, 0.9f);
-    DrawRect(FLinearColor(0.f, 0.f, 0.f, Alpha), 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
+    // your own eyes shut on it (AHDying.h). If you never got as far as falling over, it just goes dark
+    const UAHDyingComponent* End = You->GetDying();
+    const bool bGoing = End && End->IsGoing();
+    const float Since = bGoing ? End->GetSinceShut() + 0.2f : static_cast<float>(GetWorld()->GetTimeSeconds()) - You->GetDeathTime() - 0.6f;
+    if (bGoing) DrawEyelids(End->GetEyes());
+    else DrawRect(FLinearColor(0.f, 0.f, 0.f, FMath::Clamp((Since + 0.6f) / 1.5f, 0.f, 0.9f)), 0.f, 0.f, Canvas->SizeX, Canvas->SizeY);
 
-    if (TimeSinceDeath > 0.6f)
+    if (Since > 0.f)
     {
         const float S = AHType::Scale(Canvas);
-        const float In = FMath::SmoothStep(0.6f, 2.2f, TimeSinceDeath);
+        const float In = FMath::SmoothStep(0.f, bGoing ? 0.8f : 1.6f, Since);
         AHType::Draw(Canvas, TEXT("You stopped healing"), Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f - 50.f * S, 76.f, AHType::EFace::SemiBold,
             FLinearColor(0.50f, 0.035f, 0.025f, In), AHType::EAlign::Middle);
     }

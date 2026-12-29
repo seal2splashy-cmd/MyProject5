@@ -64,6 +64,12 @@ public:
     float GetMaxStamina() const { return MaxStamina; }
     bool  IsDead() const        { return bIsDead; }
     float GetDeathTime() const  { return DeathTime; }
+    /** How you go down, and what you see of it (AHDying.h). */
+    class UAHDyingComponent* GetDying() const { return Dying; }
+    /** You've just come round: your eyes open. */
+    void Waken();
+    /** 1: they're open. */
+    float GetWaking() const;
     bool  IsMeleeEquipped() const;
     FString GetMeleeWeaponName() const;
 
@@ -297,6 +303,9 @@ private:
     // Health / death
     void OnDeath();
     void Respawn();
+    /** You've seen enough of that. True if there was anything to get on with. */
+    bool SkipDying();
+    void EaseHandsDepth(float DeltaTime);
 
     UPROPERTY(EditAnywhere, Category = "Health")
     float MaxHealth = 100.f;
@@ -317,6 +326,11 @@ private:
 
     bool  bIsDead = false;
     float DeathTime = -1.f;
+    float WokeAt = -100.f;
+    bool bRespawning = false;
+    TWeakObjectPtr<AActor> KilledBy;
+    UPROPERTY(VisibleAnywhere, Category = "Health")
+    class UAHDyingComponent* Dying;
     FTimerHandle TimerHandle_Respawn;
 
     // First-person arms.
