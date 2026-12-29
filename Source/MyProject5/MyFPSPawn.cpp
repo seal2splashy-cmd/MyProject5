@@ -817,7 +817,7 @@ void AMyFPSPawn::UpdateArmsAnimation()
 float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
     AController* EventInstigator, AActor* DamageCauser)
 {
-    if (bIsDead) return 0.f;   // no further damage once dead
+    if (bIsDead || !CanBeDamaged()) return 0.f;   // no further damage once dead, or with God on
     const AEnemy* Attacker = Cast<AEnemy>(DamageCauser);
     const bool bPretend = Attacker && Attacker->IsHarmless();   // test arena: you feel the hit, it costs nothing
 

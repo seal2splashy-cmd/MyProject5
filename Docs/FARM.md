@@ -38,7 +38,7 @@ You step over anything up to 55 cm (sacks, straw, troughs), walk up onto anythin
 `ah.WalkTest` checks all of it by walking it (`slomo 4` first), and writes what it couldn't get past in the log as `[walk]`. The nav mesh has 5 cm squares (`Tools/navmesh_ue59.py`), or nobody gets through a single door.
 
 ## For testing
-`ah.Farm A` (B, C, D, all, jets) throws a breaker. `ah.Farmer tree`, `ah.Farmer tree 200`, `ah.Farmer panic`, `ah.Farmer grow`. `ah.GoTo x y yaw z` (cm; the plan's metres are x100, y x-100).
+`ah.Farm A` (B, C, D, all, jets) throws a breaker. `ah.Farmer tree`, `ah.Farmer tree 200`, `ah.Farmer panic`, `ah.Farmer grow`. `ah.GoTo x y yaw z` (the plan's metres).
 
 ## Building it
 `Tools/farm_plan.py` (rooms) -> `farm_rooms.py`, `farm_props.py`, `farm_growths.py` -> `build_farm_blender.py` -> `Assets/Farm`. `generate_farm_textures.py` -> `Assets/Textures/Farm`.
