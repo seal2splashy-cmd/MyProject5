@@ -44,6 +44,8 @@ private:
     int32 Now = -1, Leg = 0, Bad = 0, Done = 0;
     float Age = 0.f, Stuck = 0.f, Highest = 0.f, StartZ = 0.f;
     FVector Last = FVector::ZeroVector;
+    /** The last place it got to by a route: somewhere that's joined to everywhere else. */
+    FVector Home = FVector::ZeroVector;
     bool bClimbed = false, bBegun = false;
     float Waited = 0.f;
     UPROPERTY()

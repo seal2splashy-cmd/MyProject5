@@ -161,13 +161,30 @@ void AAHWalkTest::Start()
     Route = { T.From, T.To };
     if (T.Kind == 1)
     {
-        const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), T.From, T.To);
-        if (!Path || !Path->IsValid() || Path->IsPartial() || Path->PathPoints.Num() < 2)
+        // "there" is anywhere you could reach it from. The nearest bit of nav mesh to a thing's as likely as not the top of the cupboard it's in
+        const auto Plan = [this](const FVector& A, const FVector& B)
+        {
+            const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), A, B);
+            if (!Path || !Path->IsValid() || Path->IsPartial() || Path->PathPoints.Num() < 2) return false;
+            Route = Path->PathPoints;
+            return true;
+        };
+        bool bFound = false;
+        for (const FVector& A : { Home, T.From })
+        {
+            if (bFound || A.IsZero()) continue;
+            bFound = Plan(A, T.To);
+            for (int32 k = 0; !bFound && k < 36; ++k)
+            {
+                FVector B;
+                bFound = OnFloor(T.To + FRotator(0.f, 30.f * static_cast<float>(k % 12), 0.f).Vector() * (60.f + 45.f * static_cast<float>(k / 12)), B, 30.f) && Plan(A, B);
+            }
+        }
+        if (!bFound)
         {
             Finish(TEXT("no way there"), true);
             return;
         }
-        Route = Path->PathPoints;
     }
     const float Half = You->FindComponentByClass<UCapsuleComponent>()->GetScaledCapsuleHalfHeight();
     if (T.Kind != 1 || FVector::Dist2D(You->GetActorLocation(), Route[0]) > 12.)
@@ -208,6 +225,7 @@ void AAHWalkTest::Finish(const TCHAR* How, bool bBad)
         const FTry& T = Tries[Now];
         ++Done;
         if (bBad) ++Bad;
+        else if (T.Kind == 1 && Route.Num() > 0) Home = Route.Last();
         if (bBad || T.Kind == 2)
         {
             UE_LOG(LogTemp, Display, TEXT("[walk] %s %s: %s, %.1f s, at %.2f %.2f, up %.0f%s%s"), bBad ? TEXT("BAD ") : TEXT("ok  "), *T.What, How, Age,

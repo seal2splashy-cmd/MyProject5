@@ -41,7 +41,7 @@ def rebuild(then=None, say=X.log):
             p = a.get_editor_property("nav_mesh_resolution_params")
             for k in range(len(p)):
                 q = p[k]
-                q.import_text("(CellSize=5.200000,CellHeight=6.000000,AgentMaxStepHeight=45.000000)")
+                q.import_text("(CellSize=5.200000,CellHeight=6.000000,AgentMaxStepHeight=33.000000)")      # over what's come down, but not onto a chair and off it onto the table
                 p[k] = q
             a.set_editor_property("nav_mesh_resolution_params", p)
             say("nav mesh squares: %s" % [q.export_text() for q in a.get_editor_property("nav_mesh_resolution_params")])
