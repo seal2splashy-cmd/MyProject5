@@ -123,7 +123,6 @@ void AAHWalkTest::Collect()
         UStaticMesh* Shape = C ? C->GetStaticMesh() : nullptr;
         if (!Shape || C->GetCollisionEnabled() == ECollisionEnabled::NoCollision) continue;
         const FBox Box = C->Bounds.GetBox();
-        FVector Floor;
         if (Had.FindRef(Shape) >= 2 || Box.GetSize().Z > 130. || Box.GetSize().Z < 6. || Box.GetSize().GetMax() > 500.) continue;
         const FVector Mid(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
         for (int32 k = 0; k < 8; ++k)
