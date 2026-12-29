@@ -131,10 +131,12 @@ public:
     FName MovesLike = TEXT("Husk");
     const FAHManners* GetManners() const;
     int32 GetOwnSeed() const { return OwnSeed; }
-    EAHBlow GetBlow() const { return Blow.What ? Blow.Stage : EAHBlow::None; }
-    bool IsInBlow() const { return Blow.What != nullptr; }
+    EAHBlow GetBlow() const { return Hitting.What ? Hitting.Stage : EAHBlow::None; }
+    bool IsInBlow() const { return Hitting.What != nullptr; }
     /** Off balance, after one: it can't do anything about you, and it hurts more. */
     bool IsOpen() const { return GetBlow() == EAHBlow::Open; }
+    /** Do that, now (testing). */
+    void Try(const FAHSwing& Swing);
     /** What it's doing, for whoever has to draw it: which go this is, which way round, and how far into the move it should be (seconds). Null: nothing. */
     const FAHSwing* GetSwing(int32& OutSerial, bool& bOutMirror, float& OutSeconds) const;
     /** Where the hands are going, once it's made its mind up (world). 0..1: how sure. */
@@ -284,7 +286,7 @@ protected:
         /** Where each part and the end of whatever's in it was. */
         FVector Was[5][2];
         int32 Serial = 0;
-    } Blow;
+    } Hitting;
     void StartBlow(const FAHSwing& Swing);
     void TickBlow(float DeltaTime);
     void EndBlow(float Rest);

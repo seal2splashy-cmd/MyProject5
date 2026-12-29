@@ -21,6 +21,8 @@
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "ReferenceSkeleton.h"
 
+static TAutoConsoleVariable<int32> CVarDebugGait(TEXT("ah.DebugGait"), 0, TEXT("1 = say how everybody's walking, once a second."), ECVF_Cheat);
+
 UAHMetaHumanBodyComponent::UAHMetaHumanBodyComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -369,6 +371,17 @@ void UAHMetaHumanBodyComponent::PlayGait(UGauntAnimInstance* Anim, const AEnemy*
 	bGaitHunts = bHunts;
 	const float Rate = FMath::Clamp(Means / (Which[Best].Move.CmS * Tall), 0.5f, 1.85f);
 	PlayGait(Anim, Which[Best], Rate * Backs, bNew ? 0.26f : 0.2f);
+	if (CVarDebugGait.GetValueOnGameThread() > 0)
+	{
+		SlidAlong += Anim->GetDragging() * Dt;
+		if ((SaidGait -= Dt) < 0.f)
+		{
+			SaidGait = 1.f;
+			UE_LOG(LogTemp, Log, TEXT("[gait] %s %s at %.0f cm/s (means %.0f, one is %.0f): x%.2f, feet slid %.0f cm in a second"), *GetNameSafe(GetOwner()),
+				Which[Best].Move.Motion ? *Which[Best].Move.Motion->Name.ToString() : *GetNameSafe(Which[Best].Move.Clip), SmoothedSpeed, Means, Which[Best].Move.CmS * Tall, Rate * Backs, SlidAlong);
+			SlidAlong = 0.f;
+		}
+	}
 }
 
 void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, const AEnemy* Enemy, UGauntAnimInstance* Anim)
@@ -384,7 +397,7 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	const bool bUp = Enemy->GetBodyState() == EAHBodyState::Animated && !Enemy->IsLying();
 
 	// ---- your eye
-	FVector To;
+	FVector To = FVector::ZeroVector;
 	const bool bWants = bUp && !Enemy->IsStaggered() && Ways->Watch > 0.f && Enemy->GetGaze(To);
 	if (bWants) LookingAt = LookShare < 0.03f ? To : FMath::VInterpTo(LookingAt, To, Dt, 9.f);
 	LookShare = FMath::FInterpTo(LookShare, bWants ? Ways->Watch : 0.f, Dt, bWants ? 4.f : 2.f);
@@ -474,7 +487,7 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	Feel.Breath = Ways->Breath * FMath::Sin(BreathAt) * (Enemy->IsOnToYou() ? 1.35f : 1.f);
 
 	// ---- and where its hands are going
-	FVector Aim;
+	FVector Aim = FVector::ZeroVector;
 	uint8 With = 0;
 	const float Sure = Enemy->GetAim(Aim, With);
 	if (Sure > 0.01f)

@@ -261,7 +261,7 @@ void AEnemy::ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool
     {
         Stagger *= 0.5f;
     }
-    if (Blow.What && Blow.Stage != EAHBlow::Open && Stagger < 0.4f)
+    if (Hitting.What && Hitting.Stage != EAHBlow::Open && Stagger < 0.4f)
     {
         return;                                  // it's already coming. That won't stop it
     }

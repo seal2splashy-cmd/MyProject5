@@ -58,6 +58,57 @@ namespace AHBlowsLocal
 }
 using namespace AHBlowsLocal;
 
+// ------------------------------------------------------------------ for trying them out
+
+static FAutoConsoleCommandWithWorldAndArgs CmdFight(TEXT("ah.Fight"), TEXT("Puts somebody in front of you: a class without the A (Enemy, SmartEnemy, AHWarden, AHStarved, AHResident1...), how many, how far (m), 1 = it can't hurt you"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        const APawn* You = UGameplayStatics::GetPlayerPawn(World, 0);
+        if (!You || Args.Num() == 0) return;
+        FString Name = Args[0];
+        int32 Which = INDEX_NONE;
+        if (Name.StartsWith(TEXT("AHResident")) && Name.Len() > 10)
+        {
+            Which = FCString::Atoi(*Name.Mid(10));
+            Name = TEXT("AHResident");
+        }
+        UClass* Class = FindFirstObject<UClass>(*Name, EFindFirstObjectOptions::NativeFirst);
+        if (!Class || !Class->IsChildOf(AEnemy::StaticClass()))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("[fight] nobody called %s"), *Name);
+            return;
+        }
+        const int32 Count = Args.Num() > 1 ? FMath::Clamp(FCString::Atoi(*Args[1]), 1, 8) : 1;
+        const float Far = Args.Num() > 2 ? FCString::Atof(*Args[2]) * 100.f : 500.f;
+        const FVector Fwd = FRotator(0.f, You->GetViewRotation().Yaw, 0.f).Vector(), Right = FVector::CrossProduct(FVector::UpVector, Fwd);
+        for (int32 i = 0; i < Count; ++i)
+        {
+            const FTransform At((-Fwd).Rotation(), You->GetActorLocation() + Fwd * Far + Right * (110.f * (static_cast<float>(i) - 0.5f * static_cast<float>(Count - 1))) + FVector(0.f, 0.f, 12.f));
+            AEnemy* It = World->SpawnActorDeferred<AEnemy>(Class, At, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+            if (!It) continue;
+            if (Which != INDEX_NONE)
+            {
+                if (FEnumProperty* Who = FindFProperty<FEnumProperty>(Class, TEXT("Who"))) Who->GetUnderlyingProperty()->SetIntPropertyValue(Who->ContainerPtrToValuePtr<void>(It), static_cast<int64>(Which));
+            }
+            It->FinishSpawning(At);
+            It->SetTestMode(Args.Num() > 3 && Args[3] == TEXT("1"), false);
+            if (!It->GetController()) It->SpawnDefaultController();
+        }
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs CmdBlow(TEXT("ah.Blow"), TEXT("The nearest one that isn't busy does that, now (AHMoves.cpp: Overhead, Swipe, Lunge, Baton...)"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        const APawn* You = UGameplayStatics::GetPlayerPawn(World, 0);
+        const FAHSwing* Swing = Args.Num() ? AHMoves::Swing(FName(*Args[0])) : nullptr;
+        AEnemy* Best = nullptr;
+        for (TActorIterator<AEnemy> It(World); It; ++It)
+        {
+            if (!It->IsDead() && !It->IsInBlow() && You && (!Best || FVector::DistSquared(It->GetActorLocation(), You->GetActorLocation()) < FVector::DistSquared(Best->GetActorLocation(), You->GetActorLocation()))) Best = *It;
+        }
+        if (Best && Swing) Best->Try(*Swing);
+    }));
+
 // ------------------------------------------------------------------ what it could do
 
 const FAHManners* AEnemy::GetManners() const
@@ -69,47 +120,47 @@ const FAHManners* AEnemy::GetManners() const
 
 const FAHSwing* AEnemy::GetSwing(int32& OutSerial, bool& bOutMirror, float& OutSeconds) const
 {
-    OutSerial = Blow.Serial;
-    bOutMirror = Blow.bMirror;
+    OutSerial = Hitting.Serial;
+    bOutMirror = Hitting.bMirror;
     OutSeconds = 0.f;
-    if (!Blow.What || !Blow.What->Move) return nullptr;
-    const FAHSwing& S = *Blow.What;
-    switch (Blow.Stage)
+    if (!Hitting.What || !Hitting.What->Move) return nullptr;
+    const FAHSwing& S = *Hitting.What;
+    switch (Hitting.Stage)
     {
     case EAHBlow::Tell:
     {
         // back quickly, and then it hangs there. That's the bit you're meant to see
-        const float U = FMath::Clamp(Blow.In / FMath::Max(Blow.Tell, 0.05f), 0.f, 1.f);
+        const float U = FMath::Clamp(Hitting.In / FMath::Max(Hitting.Tell, 0.05f), 0.f, 1.f);
         OutSeconds = FMath::Lerp(S.From, S.Go, 1.f - FMath::Pow(1.f - U, 2.3f));
         break;
     }
     case EAHBlow::Strike:
-        OutSeconds = FMath::Lerp(S.Go, S.There, FMath::Pow(FMath::Clamp(Blow.In / FMath::Max(S.Fast, 0.03f), 0.f, 1.f), 1.25f));
+        OutSeconds = FMath::Lerp(S.Go, S.There, FMath::Pow(FMath::Clamp(Hitting.In / FMath::Max(S.Fast, 0.03f), 0.f, 1.f), 1.25f));
         break;
     default:
     {
-        const float U = FMath::Clamp(Blow.In / FMath::Max(Blow.Open, 0.05f), 0.f, 1.f);
+        const float U = FMath::Clamp(Hitting.In / FMath::Max(Hitting.Open, 0.05f), 0.f, 1.f);
         OutSeconds = FMath::Lerp(S.There, S.Done, 1.f - FMath::Pow(1.f - U, 1.5f));
         break;
     }
     }
-    return Blow.What;
+    return Hitting.What;
 }
 
 float AEnemy::GetAim(FVector& OutAt, uint8& OutWith) const
 {
-    if (!Blow.What || !Blow.bLocked || Blow.What->With == 0) return 0.f;
-    OutAt = Blow.Aim;
-    OutWith = Blow.bMirror ? OtherHand(Blow.What->With) : Blow.What->With;
-    if (Blow.Stage == EAHBlow::Strike) return FMath::SmoothStep(0.15f, 1.f, Blow.In / FMath::Max(Blow.What->Fast, 0.03f));
-    if (Blow.Stage == EAHBlow::Open) return FMath::Clamp(1.f - Blow.In / 0.16f, 0.f, 1.f);
+    if (!Hitting.What || !Hitting.bLocked || Hitting.What->With == 0) return 0.f;
+    OutAt = Hitting.Aim;
+    OutWith = Hitting.bMirror ? OtherHand(Hitting.What->With) : Hitting.What->With;
+    if (Hitting.Stage == EAHBlow::Strike) return FMath::SmoothStep(0.15f, 1.f, Hitting.In / FMath::Max(Hitting.What->Fast, 0.03f));
+    if (Hitting.Stage == EAHBlow::Open) return FMath::Clamp(1.f - Hitting.In / 0.16f, 0.f, 1.f);
     return 0.f;
 }
 
 bool AEnemy::IsArmComing(bool bLeft) const
 {
-    if (!Blow.What || Blow.Stage == EAHBlow::Open || (Blow.Stage == EAHBlow::Tell && Blow.Tell - Blow.In > 0.5f)) return false;
-    const uint8 With = Blow.bMirror ? OtherHand(Blow.What->With) : Blow.What->With;
+    if (!Hitting.What || Hitting.Stage == EAHBlow::Open || (Hitting.Stage == EAHBlow::Tell && Hitting.Tell - Hitting.In > 0.5f)) return false;
+    const uint8 With = Hitting.bMirror ? OtherHand(Hitting.What->With) : Hitting.What->With;
     return (With & (bLeft ? EAHPart::HandL : EAHPart::HandR)) != 0;
 }
 
@@ -153,25 +204,36 @@ bool AEnemy::MayStart() const
     int32 Busy = 0;
     for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
     {
-        if (*It == this || !It->Blow.What || !PlayerPawn || FVector::DistSquared(It->GetActorLocation(), PlayerPawn->GetActorLocation()) > FMath::Square(750.)) continue;
-        if (It->Blow.Stage == EAHBlow::Tell && It->Blow.In < 0.38f) return false;       // not in step
-        if (It->Blow.Stage != EAHBlow::Open) ++Busy;
+        if (*It == this || !It->Hitting.What || !PlayerPawn || FVector::DistSquared(It->GetActorLocation(), PlayerPawn->GetActorLocation()) > FMath::Square(750.)) continue;
+        if (It->Hitting.Stage == EAHBlow::Tell && It->Hitting.In < 0.38f) return false;       // not in step
+        if (It->Hitting.Stage != EAHBlow::Open) ++Busy;
     }
     return Busy < BlowsAtOnce;
+}
+
+void AEnemy::Try(const FAHSwing& Swing)
+{
+    if (!PlayerPawn) PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+    if (bDead || BodyState != EAHBodyState::Animated || !PlayerPawn) return;
+    Awareness = 1.f;
+    LastSeenPlayerLocation = PlayerPawn->GetActorLocation();
+    LastSeenTime = static_cast<float>(GetWorld()->GetTimeSeconds());
+    SwitchState(EAIState::Attack);
+    StartBlow(Swing);
 }
 
 // ------------------------------------------------------------------ doing it
 
 void AEnemy::StartBlow(const FAHSwing& Swing)
 {
-    const int32 Serial = Blow.Serial + 1;
-    Blow = FBlow();
-    Blow.Serial = Serial;
-    Blow.What = &Swing;
-    Blow.Stage = EAHBlow::Tell;
+    const int32 Serial = Hitting.Serial + 1;
+    Hitting = FBlow();
+    Hitting.Serial = Serial;
+    Hitting.What = &Swing;
+    Hitting.Stage = EAHBlow::Tell;
     // it isn't a machine: a bit quicker, a bit slower, and now and then it hangs on to it to see what you'll do
-    Blow.Tell = FMath::Max(0.5f, Swing.Tell * FMath::FRandRange(0.94f, 1.12f)) + (FMath::FRand() < 0.18f ? FMath::FRandRange(0.18f, 0.5f) : 0.f);
-    Blow.Open = Swing.Open * FMath::FRandRange(0.9f, 1.15f);
+    Hitting.Tell = FMath::Max(0.5f, Swing.Tell * FMath::FRandRange(0.94f, 1.12f)) + (FMath::FRand() < 0.18f ? FMath::FRandRange(0.18f, 0.5f) : 0.f);
+    Hitting.Open = Swing.Open * FMath::FRandRange(0.9f, 1.15f);
     // which hand? Whichever's left
     const uint8 Arms = Swing.With & EAHPart::Hands;
     const bool bOneHand = Arms == EAHPart::HandL || Arms == EAHPart::HandR || (Swing.With & EAHPart::Hands) == 0;
@@ -179,10 +241,10 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
     if (bMove && bOneHand)
     {
         const FAHManners* Ways = GetManners();
-        Blow.bMirror = Ways && Ways->bEitherWay && FMath::RandBool();
-        const int32 Uses = (Arms == EAHPart::HandL) != Blow.bMirror ? 0 : 1;
+        Hitting.bMirror = Ways && Ways->bEitherWay && FMath::RandBool();
+        const int32 Uses = (Arms == EAHPart::HandL) != Hitting.bMirror ? 0 : 1;
         const bool bGone = Uses == 0 ? bArmBroken[0] || HasLost(EAHLimb::UpperArmL) || HasLost(EAHLimb::ForearmL) : bArmBroken[1] || HasLost(EAHLimb::UpperArmR) || HasLost(EAHLimb::ForearmR);
-        if (Arms != 0 && bGone) Blow.bMirror = !Blow.bMirror;
+        if (Arms != 0 && bGone) Hitting.bMirror = !Hitting.bMirror;
     }
     LastAttackTime = static_cast<float>(GetWorld()->GetTimeSeconds());
     LastSwing = Swing.Name;
@@ -196,8 +258,8 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
 
 void AEnemy::EndBlow(float Rest)
 {
-    Blow.What = nullptr;
-    Blow.Stage = EAHBlow::None;
+    Hitting.What = nullptr;
+    Hitting.Stage = EAHBlow::None;
     RestUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + Rest;
     NextSwing = nullptr;
     if (USkeletalMeshComponent* Skel = GetMesh(); Skel && HumanBody && HumanBody->IsApplied())
@@ -208,7 +270,7 @@ void AEnemy::EndBlow(float Rest)
 
 void AEnemy::CancelBlow(float Rest)
 {
-    if (Blow.What) EndBlow(Rest);
+    if (Hitting.What) EndBlow(Rest);
 }
 
 float AEnemy::GetStaggerLeft() const
@@ -246,34 +308,34 @@ void AEnemy::OnStrike(const FAHSwing& Swing)
 
 void AEnemy::LockOn()
 {
-    const FAHSwing& S = *Blow.What;
-    Blow.bLocked = true;
+    const FAHSwing& S = *Hitting.What;
+    Hitting.bLocked = true;
     const FVector Me = GetActorLocation();
     FVector To = PlayerPawn ? PlayerPawn->GetActorLocation() - Me : GetActorForwardVector() * 100.f;
     To.Z = 0.f;
     const float Dist = static_cast<float>(To.Size());
-    Blow.Way = Dist > 1.f ? To / Dist : GetActorForwardVector();
-    Blow.Rush = FMath::Clamp(Dist - S.Reach * Big(), 0.f, S.Lunge * Big()) / FMath::Max(S.Fast + StepsEarly, 0.05f);
+    Hitting.Way = Dist > 1.f ? To / Dist : GetActorForwardVector();
+    Hitting.Rush = FMath::Clamp(Dist - S.Reach * Big(), 0.f, S.Lunge * Big()) / FMath::Max(S.Fast + StepsEarly, 0.05f);
     if (const AMyFPSPawn* Player = Cast<AMyFPSPawn>(PlayerPawn))
     {
         const FVector Feet = Player->GetFeetLocation(), Eye = Player->GetPawnViewLocation();
         static const float High[4] = { 0.93f, 0.74f, 0.58f, 0.27f };
-        Blow.Aim = FMath::Lerp(Feet, Eye, High[FMath::Clamp(S.Aims, 0, 3)]) + Blow.Way * 8.f;
+        Hitting.Aim = FMath::Lerp(Feet, Eye, High[FMath::Clamp(S.Aims, 0, 3)]) + Hitting.Way * 8.f;
     }
     else
     {
-        Blow.Aim = Me + Blow.Way * Dist;
+        Hitting.Aim = Me + Hitting.Way * Dist;
     }
     if (S.Leaps > 0.f)
     {
         const float InAir = 2.f * S.Leaps / 980.f;
-        LaunchCharacter(Blow.Way * (FMath::Clamp(Dist - S.Reach * Big(), 40.f, S.Lunge * Big()) / InAir) + FVector(0.f, 0.f, S.Leaps), true, true);
+        LaunchCharacter(Hitting.Way * (FMath::Clamp(Dist - S.Reach * Big(), 40.f, S.Lunge * Big()) / InAir) + FVector(0.f, 0.f, S.Leaps), true, true);
     }
 }
 
 void AEnemy::TickBlow(float DeltaTime)
 {
-    const FAHSwing& S = *Blow.What;
+    const FAHSwing& S = *Hitting.What;
     AMyFPSPawn* Player = Cast<AMyFPSPawn>(PlayerPawn);
     UCharacterMovementComponent* Move = GetCharacterMovement();
     if (!Player || Player->IsDead() || !Move)
@@ -286,72 +348,72 @@ void AEnemy::TickBlow(float DeltaTime)
         bSidling = false;
         Move->bOrientRotationToMovement = bOriented;
     }
-    Blow.In += DeltaTime;
+    Hitting.In += DeltaTime;
     const float Dist = static_cast<float>(FVector::Dist2D(GetActorLocation(), Player->GetActorLocation()));
     const bool bAirborne = Move->IsFalling();
 
-    if (Blow.Stage == EAHBlow::Tell)
+    if (Hitting.Stage == EAHBlow::Tell)
     {
-        if (!Blow.bLocked)
+        if (!Hitting.bLocked)
         {
             // it turns with you, up to a point, and comes on a bit
             FaceAt(Player->GetActorLocation(), 235.f, DeltaTime);
-            const float Want = (S.Reach + S.Lunge * 0.55f) * Big(), Left = 1.f - Blow.In / FMath::Max(Blow.Tell, 0.1f);
+            const float Want = (S.Reach + S.Lunge * 0.55f) * Big(), Left = 1.f - Hitting.In / FMath::Max(Hitting.Tell, 0.1f);
             const float Speed = FMath::Clamp((Dist - Want) * 3.f, 0.f, 150.f * FMath::Clamp(Left * 1.6f, 0.f, 1.f));
             const FVector Fwd = GetActorForwardVector();
             Move->Velocity = FMath::VInterpTo(Move->Velocity, Fwd * Speed, DeltaTime, 7.f);
-            if (Blow.In >= Blow.Tell - StepsEarly) LockOn();
+            if (Hitting.In >= Hitting.Tell - StepsEarly) LockOn();
         }
-        if (Blow.bLocked && S.Leaps <= 0.f)
+        if (Hitting.bLocked && S.Leaps <= 0.f)
         {
-            Move->Velocity = FVector(Blow.Way.X * Blow.Rush, Blow.Way.Y * Blow.Rush, Move->Velocity.Z);
+            Move->Velocity = FVector(Hitting.Way.X * Hitting.Rush, Hitting.Way.Y * Hitting.Rush, Move->Velocity.Z);
         }
-        if (Blow.In >= Blow.Tell)
+        if (Hitting.In >= Hitting.Tell)
         {
-            Blow.Stage = EAHBlow::Strike;
-            Blow.In = 0.f;
-            Blow.bWas = false;
+            Hitting.Stage = EAHBlow::Strike;
+            Hitting.In = 0.f;
+            Hitting.bWas = false;
             OnStrike(S);
         }
         return;
     }
 
     FVector At;
-    if (Blow.Stage == EAHBlow::Strike)
+    if (Hitting.Stage == EAHBlow::Strike)
     {
-        if (S.Leaps <= 0.f && !Blow.bMet)
+        if (S.Leaps <= 0.f && !Hitting.bMet)
         {
-            Move->Velocity = FVector(Blow.Way.X * Blow.Rush, Blow.Way.Y * Blow.Rush, Move->Velocity.Z);
+            Move->Velocity = FVector(Hitting.Way.X * Hitting.Rush, Hitting.Way.Y * Hitting.Rush, Move->Velocity.Z);
         }
-        if (!Blow.bMet && SweepBlow(Player, DeltaTime, At))
+        if (!Hitting.bMet && SweepBlow(Player, DeltaTime, At))
         {
             Land(Player, At);
-            if (!Blow.What) return;
+            if (!Hitting.What) return;
         }
         // something in the air comes down when it comes down
-        if (Blow.In >= S.Fast && !(S.Leaps > 0.f && bAirborne && Blow.In < S.Fast + 0.5f))
+        if (Hitting.In >= S.Fast && !(S.Leaps > 0.f && bAirborne && Hitting.In < S.Fast + 0.5f))
         {
-            Blow.Stage = EAHBlow::Open;
-            Blow.In = 0.f;
+            Hitting.Stage = EAHBlow::Open;
+            Hitting.In = 0.f;
         }
         return;
     }
 
     // ---- open: whatever it was doing, it's done it, and it can't do anything else yet
     Move->Velocity = FMath::VInterpTo(Move->Velocity, FVector(0.f, 0.f, Move->Velocity.Z), DeltaTime, 7.f);
-    if (!Blow.bMet && Blow.In < 0.07f && SweepBlow(Player, DeltaTime, At))
+    if (!Hitting.bMet && Hitting.In < 0.07f && SweepBlow(Player, DeltaTime, At))
     {
         Land(Player, At);
-        if (!Blow.What) return;
+        if (!Hitting.What) return;
     }
-    if (!Blow.bMet && Blow.In >= 0.07f)
+    if (!Hitting.bMet && Hitting.In >= 0.07f)
     {
-        Blow.bMet = true;
+        Hitting.bMet = true;
         if (CVarDebugBlows.GetValueOnGameThread() > 0) UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s missed at %.0f"), *GetName(), S.Name, Dist);
         OnMiss(S);
-        if (!Blow.What) return;
+        if (!Hitting.What) return;
     }
-    if (Blow.In >= Blow.Open)
+    if (Hitting.In >= Hitting.Open)
     {
         EndBlow(AttackCooldown * FMath::FRandRange(0.2f, 0.75f));
     }
@@ -359,7 +421,7 @@ void AEnemy::TickBlow(float DeltaTime)
 
 bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
 {
-    const FAHSwing& S = *Blow.What;
+    const FAHSwing& S = *Hitting.What;
     const FVector Feet = Player->GetFeetLocation() + FVector(0.f, 0.f, 22.f), Top = Player->GetPawnViewLocation() + FVector(0.f, 0.f, 5.f);
     const USkeletalMeshComponent* Skel = GetMesh();
     const FVector Chest = GetActorLocation() + FVector(0.f, 0.f, 35.f);
@@ -368,7 +430,7 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
     if (S.With == 0 || !Skel || !HumanBody || !HumanBody->IsApplied())
     {
         // nobody knows where its hands are: close enough, and in front of it, at the moment it gets there
-        if (Blow.In < S.Fast) return false;
+        if (Hitting.In < S.Fast) return false;
         FVector To = Player->GetActorLocation() - GetActorLocation();
         const float High = static_cast<float>(FMath::Abs(To.Z));
         To.Z = 0.f;
@@ -377,7 +439,7 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
     }
     else
     {
-        const uint8 With = Blow.bMirror ? OtherHand(S.With) : S.With;
+        const uint8 With = Hitting.bMirror ? OtherHand(S.With) : S.With;
         const FVector Ahead = GetVelocity() * DeltaTime;        // the bones are a frame behind the rest of it
         const float Close = YourRadius + S.Size * FMath::Min(Big(), 1.25f);
         for (int32 p = 0; p < 5 && !bTouched; ++p)
@@ -387,7 +449,7 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
             // knuckles, not wrists; and whatever's in them
             const FVector Out = (A - Ahead - Skel->GetSocketLocation(PartBefore[p])).GetSafeNormal();
             const FVector B = A + Out * ((p < 2 ? 9.f : p == 2 ? 6.f : 12.f) + S.Longer) * Big();
-            const FVector A0 = Blow.bWas ? Blow.Was[p][0] : A, B0 = Blow.bWas ? Blow.Was[p][1] : B;
+            const FVector A0 = Hitting.bWas ? Hitting.Was[p][0] : A, B0 = Hitting.bWas ? Hitting.Was[p][1] : B;
             const int32 Steps = FMath::Clamp(FMath::CeilToInt32(FMath::Max(FVector::Dist(A0, A), FVector::Dist(B0, B)) / 9.), 1, 8);
             for (int32 k = 1; k <= Steps; ++k)
             {
@@ -403,10 +465,10 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
                 }
             }
             if (CVarDebugBlows.GetValueOnGameThread() > 0) DrawDebugLine(GetWorld(), A, B, bTouched ? FColor::Red : FColor::Yellow, false, 1.2f, 0, 1.5f);
-            Blow.Was[p][0] = A;
-            Blow.Was[p][1] = B;
+            Hitting.Was[p][0] = A;
+            Hitting.Was[p][1] = B;
         }
-        Blow.bWas = true;
+        Hitting.bWas = true;
     }
     if (!bTouched) return false;
 
@@ -420,9 +482,9 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
     SeePastCapsules(GetWorld(), Params);
     if (GetWorld()->LineTraceSingleByChannel(Hit, Chest, OutAt, ECC_Visibility, Params) && !Cast<AEnemy>(Hit.GetActor()))
     {
-        if (!Blow.bWall)
+        if (!Hitting.bWall)
         {
-            Blow.bWall = true;
+            Hitting.bWall = true;
             const AHRealism::FSurfaceInfo& Info = AHRealism::Info(AHRealism::SurfaceFromHit(Hit));
             AHRealism::PlayAt(this, AHRealism::RandomVariant(Info.ImpactSound, Info.ImpactVariants), Hit.ImpactPoint, 1.f, FMath::FRandRange(0.8f, 0.95f), 2600.f);
         }
@@ -433,12 +495,12 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
 
 void AEnemy::Land(AMyFPSPawn* Player, const FVector& At)
 {
-    const FAHSwing& S = *Blow.What;
-    Blow.bMet = true;
+    const FAHSwing& S = *Hitting.What;
+    Hitting.bMet = true;
     const EAHMet Met = Player->Meet(this, At, AttackDamage * S.Hurts, S.bThrough);
     if (CVarDebugBlows.GetValueOnGameThread() > 0)
     {
-        UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s got there after %.2f s of warning and %.2f more: %s"), *GetName(), S.Name, Blow.Tell, Blow.In,
+        UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s got there after %.2f s of warning and %.2f more: %s"), *GetName(), S.Name, Hitting.Tell, Hitting.In,
             Met == EAHMet::No ? TEXT("hit") : Met == EAHMet::Blocked ? TEXT("blocked") : Met == EAHMet::Parried ? TEXT("turned away") : Met == EAHMet::Caught ? TEXT("caught") : TEXT("through your guard"));
     }
     if (Met == EAHMet::Caught)
@@ -448,7 +510,7 @@ void AEnemy::Land(AMyFPSPawn* Player, const FVector& At)
     }
     if (Met == EAHMet::Parried)
     {
-        Stagger(0.95f, -Blow.Way * 190.f);
+        Stagger(0.95f, -Hitting.Way * 190.f);
         return;
     }
     bBlowHurt = Met != EAHMet::Blocked;
@@ -456,11 +518,11 @@ void AEnemy::Land(AMyFPSPawn* Player, const FVector& At)
     const FVector Body = Player->GetFeetLocation(), Eye = Player->GetPawnViewLocation();
     const float Up = FMath::Clamp(static_cast<float>((At.Z - Body.Z) / FMath::Max(Eye.Z - Body.Z, 1.)), 0.f, 1.f);
     const int32 Zone = Up > 0.84f ? 0 : Up > 0.64f ? 1 : Up > 0.44f ? 2 : 3;
-    Player->FeelBlow(Blow.Way, At, FMath::Clamp(AttackDamage * BlowShare / 25.f, 0.1f, 1.3f), Zone);
+    Player->FeelBlow(Hitting.Way, At, FMath::Clamp(AttackDamage * BlowShare / 25.f, 0.1f, 1.3f), Zone);
     PerformAttack();
     BlowShare = 1.f;
-    if (!Blow.What) return;                  // that took it somewhere else
-    Player->AddBodyPush(Blow.Way * S.Push * (bBlowHurt ? 1.f : 0.55f));
+    if (!Hitting.What) return;                  // that took it somewhere else
+    Player->AddBodyPush(Hitting.Way * S.Push * (bBlowHurt ? 1.f : 0.55f));
     if (bBlowHurt)
     {
         AHRealism::PlayFlesh(this, AHRealism::EFlesh::Hit, At, FMath::Clamp(0.5f + 0.3f * S.Hurts, 0.5f, 1.f), 1800.f);
@@ -481,7 +543,7 @@ void AEnemy::OnLand(const FAHSwing& Swing, AMyFPSPawn* Player, const FVector& At
         break;
     case EAHDoes::Hold:
         Player->Grab(this, Swing.Grip);
-        Blow.Open = FMath::Max(Blow.Open, Swing.Grip);
+        Hitting.Open = FMath::Max(Hitting.Open, Swing.Grip);
         break;
     case EAHDoes::Bite:
         Player->Grab(this, 0.55f);

@@ -145,6 +145,7 @@ private:
 	bool bFlip = false;
 	float Own = 1.f, OwnLeg = 84.f, SmoothPace = 1.f, Hips = 0.f, Backs = 1.f, LookShare = 0.f, BreathAt = 0.f, Sagged = 0.f, SagSpeed = 0.f, FeltHit = -1000.f;
 	int32 SeenBlow = 0;
+	float SlidAlong = 0.f, SaidGait = 0.f;
 	FVector LookingAt = FVector::ZeroVector;
 	/** Four springs: back, head, and an arm each (component space, axis times degrees). */
 	FVector Sprung[4], SprungSpeed[4];

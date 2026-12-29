@@ -172,7 +172,7 @@ void AEnemy::Tick(float DeltaTime)
             * (1.f - 0.65f * FMath::Min(1.f, Cold)) * (bLegBroken[0] ? BrokenLegSpeedScale : 1.f) * (bLegBroken[1] ? BrokenLegSpeedScale : 1.f);
     }
 
-    if (Blow.What)
+    if (Hitting.What)
     {
         TickBlow(DeltaTime);        // halfway through hitting you: everything else can wait
         Awareness = 1.f;
