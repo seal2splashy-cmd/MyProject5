@@ -3,6 +3,7 @@
 #include "AHArchive.h"
 #include "AEnemy.h"
 #include "AHFxComponent.h"
+#include "AI/NavigationSystemBase.h"
 #include "AHKept.h"
 #include "AHLimbs.h"
 #include "Components/BoxComponent.h"
@@ -422,7 +423,7 @@ void AAHVault::Tick(float DeltaTime)
         }
         if (Goal <= 0.f && Alpha < 0.42f)
         {
-            if (It && !It->IsDead() && !IsDone() && InDoorway(It, 165.f, 125.f) && !It->IsFrozen() && It->GetBodyState() == EAHBodyState::Animated)
+            if (It && Whose != EAHOwner::Fetch && !It->IsDead() && !IsDone() && InDoorway(It, 165.f, 125.f) && !It->IsFrozen() && It->GetBodyState() == EAHBodyState::Animated)
             {
                 // it's not going to stand there and be shut in half
                 Goal = 1.f;
@@ -466,7 +467,8 @@ void AAHVault::Tick(float DeltaTime)
     {
         return;
     }
-    if (!bDone && It && Holds(It->GetActorLocation()) && !(You && Holds(You->GetActorLocation())))
+    const AAHFetch* Double = Cast<AAHFetch>(It);
+    if (!bDone && It && !(Double && !Double->IsUp()) && Holds(It->GetActorLocation()) && !(You && Holds(You->GetActorLocation())))
     {
         bDone = true;
         Settle();
@@ -518,7 +520,7 @@ FString AAHVaultLever::GetPrompt(const AMyFPSPawn* User) const
 {
     if (!Vault) return FString();
     if (Vault->IsDone()) return FString::Printf(TEXT("Vault %d. Leave it shut"), Vault->Number);
-    return FString::Printf(Vault->IsWantedShut() ? TEXT("Open vault %d") : TEXT("Shut vault %d"), Vault->Number);
+    return FString::Printf(TEXT("%s vault %d"), Vault->IsWantedShut() ? TEXT("Open") : TEXT("Shut"), Vault->Number);
 }
 
 void AAHVaultLever::Interact(AMyFPSPawn* User)
@@ -619,7 +621,7 @@ void AAHLure::Interact(AMyFPSPawn* User)
     if (!User || !User->TakeLure(this)) return;
     bHeld = true;
     Holder = User;
-    Tags.Remove(TEXT("OnShelf"));
+    Tags.Remove(FName(TEXT("OnShelf")));
     if (Kind == EAHLureKind::Lantern && !bLit) bLit = true;        // there's a striker on the side
     SetLoose(false);
     Was = GetActorLocation();
