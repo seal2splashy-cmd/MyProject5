@@ -12,7 +12,7 @@ LOOKS = dict(
     a_dead=(None, 1, (.185, .098, .040), 0, .9, .2, 0, 0, 0, F2, .3), a_grass=(None, 1, (.125, .120, .055), 0, .85, .2, 0, 0, 0, F2, .3), a_rag=(None, 1, (.20, .155, .105), 0, .95, 1., .6, .3, 0, F1, .5))
 # texture, glow (nits), how much of it's paint, rough, tint
 PICTURES = dict(a_digits=("Digits", 0, .8, .4, (1, 1, 1)), a_cards=("Cards", 0, .8, .8, (1, 1, 1)), a_board=("Board", 0, .8, .35, (1, 1, 1)), a_labels=("Labels", 0, .8, .8, (1, 1, 1)), a_files=("Files", 0, .75, .7, (1, 1, 1)), a_signs=("Signs", 0, .8, .4, (1, 1, 1)), a_dial=("Dial", 1.2, .8, .2, (1, .96, .86)),
-                a_window=("Window", 11., .6, .8, (1, .92, .80)), a_sky_lane=("Cloth_Lane", 1.6, .9, .95, (1, 1, 1)), a_sky_wood=("Cloth_Wood", 2.2, .9, .95, (1, 1, 1)), a_port=(None, 26., .4, .3, (1, .10, .04)), a_bulb=(None, 900., .4, .4, (1, .80, .55)), a_lampon=(None, 12., .5, .3, (.35, 1, .45)), a_shade=(None, 26., .5, .25, (.10, .62, .28)),
+                a_window=("Window", 11., .6, .8, (1, .92, .80)), a_sky_lane=("Cloth_Lane", 1.6, .9, .95, (1, .86, .60)), a_sky_wood=("Cloth_Wood", 2.2, .9, .95, (1, .90, .72)), a_port=(None, 26., .4, .3, (1, .10, .04)), a_bulb=(None, 900., .4, .4, (1, .80, .55)), a_lampon=(None, 12., .5, .3, (.35, 1, .45)), a_shade=(None, 26., .5, .25, (.10, .62, .28)),
                 a_moon=(None, 70., .5, .8, (.72, .84, 1)), a_ember=(None, 90., .2, .8, (1, .22, .03)), a_flame=(None, 900., 0, .5, (1, .52, .16)))
 TWO_SIDED = ("a_dead", "a_grass", "a_rag", "a_sky_lane", "a_sky_wood")
 NOT_NANITE = ("Lantern",)
@@ -172,8 +172,8 @@ def lights():
         elif n == "BigLamp" and tag: o.append(("spot", x, y, z - 2.9, 34000., 3500, 24., tag, dict(cone=58., aim=(x + .01, y, 0.))))
         elif n == "ReadingTable": o += [("point", x + q, y, 1.12, 620., 2700, 6.5, "Always" if (q > 0) == (y > 50) else "Bad_Desk%d" % int(y), dict(r=4.)) for q in (-.8, .8)]
         elif n == "Window": c, q = math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)); o.append(("rect", x + .22 * c, y + .22 * q, 1.55, 900., 3300, 9., "Always", dict(w=.9, h=1.2, aim=(x + 3 * c, y + 3 * q, .9))))
-    o += [("spot", 38.4, 56.9, 5.15, 30000., (.52, .68, 1.), 30., "Always", dict(cone=74., aim=(32.5, 51.5, 0.)))]
-    o += [("spot", x, y, 8.3, 21000., (.62, .86, .80), 20., t, dict(cone=40., aim=(x + 1.2, y - 1.6, 0.))) for x, y, t in ((66., 56., "Always"), (76.4, 50.6, "Always"), (70.6, 47.4, "Bad_Wood"), (79.0, 59.6, "Always"))]
+    o += [("spot", 38.4, 56.9, 5.15, 30000., (.78, .86, 1.), 30., "Always", dict(cone=74., aim=(32.5, 51.5, 0.)))]
+    o += [("spot", x, y, 8.3, 21000., (.84, .98, .86), 20., t, dict(cone=40., aim=(x + 1.2, y - 1.6, 0.))) for x, y, t in ((66., 56., "Always"), (76.4, 50.6, "Always"), (70.6, 47.4, "Bad_Wood"), (79.0, 59.6, "Always"))]
     o += [("point", 44.95, 46.6, .55, 1400., 1850, 10., "Always", dict(r=14., flicker=1)), ("point", 48.6, 47.2, 2.3, 900., 2700, 10., "Bad_Farm", dict(r=4.)), ("point", 54.2, 60.6, 2.4, 700., 2700, 9., "Always", dict(r=4.)), ("point", 59.4, 62.9, .85, 380., 2500, 7., "Always", dict(r=6.)), ("point", 47.6, 54.0, 2.3, 420., 2700, 8., "Bad_Parlour", dict(r=4.))]
     o += [("spot", 32., 22., 2.5, 6500., 5200, 11., "Always", dict(cone=48., aim=(32.01, 22., 0.))), ("spot", 63., 20.4, 7.4, 14000., 4600, 14., "Always", dict(cone=34., aim=(63.01, 20.4, 0.))), ("point", 91., 19.95, 2.4, 60., 3200, 5., "Always", dict(r=6.))] + [("point", x, y, 5.6, 700., 4100, 13., "Always", dict(r=20.)) for x, y in ((57.4, 25.4), (68.6, 15.4))]
     o += [("point", 24. + x, 30.5 if s else 41.5, 3.72, 190., 2800, 6.5, "Always", dict(r=5.)) for s, xs in ((True, (3., 15., 27., 36., 48.)), (False, (6., 18., 24., 42., 57.))) for x in xs]          # bulkheads, under the gantries

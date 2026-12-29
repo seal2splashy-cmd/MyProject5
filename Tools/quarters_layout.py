@@ -108,17 +108,17 @@ def lights():
     for n, x, y, z, yaw, tag in props():
         f = (math.cos(math.radians(yaw + 90)), math.sin(math.radians(yaw + 90)))
         if tag in (None, "Dead"): continue
-        if n == "h:ceilinglight": big = z > 3.9; o.append(("rect", x, y, z - .08, 2700. if big else 1350., 5200, 13. if big else 9.5, tag, dict(w=1.1, h=.5)))
-        elif n == "Sconce": o.append(("point", x + f[0] * .12, y + f[1] * .12, z + .10, 230., 2600, 6.5, tag, dict(r=4.)))
-        elif n == "Pendant": o.append(("spot", x, y, z - 1.0, 2600., 2800, 8., tag, dict(cone=64., aim=(x, y, 0))))
-        elif n == "Bedside": c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); o.append(("point", x - .08 * c - .2 * s, y - .08 * s + .2 * c, .84, 190., 2500, 6., tag, dict(r=6.)))
-        elif n == "DressingTable": o.append(("rect", x + f[0] * .14, y + f[1] * .14, 1.4, 380., 2700, 8., tag, dict(w=1.1, h=.8, aim=(x + f[0], y + f[1], 1.2))))
+        if n == "h:ceilinglight": big = z > 3.9; o.append(("rect", x, y, z - .08, 4000. if big else 2300., 5200, 13. if big else 9.5, tag, dict(w=1.1, h=.5)))
+        elif n == "Sconce": o.append(("point", x + f[0] * .12, y + f[1] * .12, z + .10, 460., 2700, 7.5, tag, dict(r=4.)))
+        elif n == "Pendant": o.append(("spot", x, y, z - 1.0, 3800., 2900, 8.5, tag, dict(cone=64., aim=(x, y, 0))))
+        elif n == "Bedside": c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); o.append(("point", x - .08 * c - .2 * s, y - .08 * s + .2 * c, .84, 340., 2600, 6.5, tag, dict(r=6.)))
+        elif n == "DressingTable": o.append(("rect", x + f[0] * .14, y + f[1] * .14, 1.4, 700., 2700, 9., tag, dict(w=1.1, h=.8, aim=(x + f[0], y + f[1], 1.2))))
     o += [("rect", x, 16., 4.9, 2900., 5600, 15., t, dict(w=.4, h=5.)) for x, t in ((10., "Day"), (18., "Day"), (26., "Bad_Pool"))]
     o += [("rect", 9.2, y, -1.5, 620., (.25, .85, .75), 13., "Day", dict(w=.8, h=.4, aim=(20., y, -1.7))) for y in (13., 19.)]
     o += [("spot", 74., 62.6, 4.05, 7000., (1., .35, .22), 18., "Day", dict(cone=26., aim=(74., 55., 3.9))), ("spot", 66., 48., 4.1, 7000., (.95, .62, .36), 20., "Day", dict(cone=40., aim=(75., 56., 0.))), ("spot", 82., 48., 4.1, 4500., (.55, .60, 1.), 20., "Day", dict(cone=36., aim=(72., 57., 0.)))]
-    o += [("rect", x, 55., 4.4, 1300., 2900, 14., "Day", dict(w=1.6, h=1.6)) for x in (69., 79.)]
+    o += [("rect", x, 55., 4.4, 3000., 2900, 15., "Day", dict(w=1.6, h=1.6)) for x in (69., 79.)]
     o += [("spot", 71.4, 27., 3.5, 5200., (.80, .92, 1.), 22., "Day", dict(cone=13., aim=(54.1, 27., 2.15)))]          # the projector's running. There's no film in it
-    o += [("rect", 55.4, 27., 2.4, 420., 6800, 14., "Day", dict(w=6., h=2.6, aim=(66., 27., 1.)))]
+    o += [("rect", 55.4, 27., 2.4, 1200., 6800, 16., "Day", dict(w=6., h=2.6, aim=(66., 27., 1.)))]
     o += [("rect", 71.35, 27.4, 1.32, 42., (.25, 1., .62), 5., "Always", dict(w=.5, h=.36, aim=(69., 27.4, 1.2)))]
     o += [("point", x, y, .55, l, 1850, 7., "Always", dict(r=9., flicker=1)) for x, y, l in ((83.7, 14.3, 260.), (83.7, 15.9, 260.), (75.4, 15., 90.), (77.3, 8.75, 170.), (80.2, 8.85, 170.), (77.0, 21.15, 170.), (80.4, 21.25, 170.))]
     o += [("rect", 57.0 - .9, 14., 1.9, 26., (.45, .62, 1.), 6., "Always", dict(w=.5, h=.4, aim=(60., 14., 1.)))]
