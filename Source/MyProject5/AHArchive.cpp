@@ -389,7 +389,7 @@ void AAHVault::Settle()
 
 bool AAHVault::Holds(const FVector& Where) const
 {
-    return Where.X > RoomMin.X && Where.X < RoomMax.X && Where.Y > RoomMin.Y && Where.Y < RoomMax.Y && Where.Z < RoomMax.Z + 100.f;
+    return Where.X > RoomMin.X && Where.X < RoomMax.X && Where.Y > RoomMin.Y && Where.Y < RoomMax.Y && Where.Z > RoomMin.Z - 50.f && Where.Z < RoomMax.Z + 100.f;
 }
 
 void AAHVault::Throw()
