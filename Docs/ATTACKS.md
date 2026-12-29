@@ -1,6 +1,6 @@
 # How things hit you
 
-Code: `AEnemyBlows.cpp` (doing it), `AHMoves.cpp` (who does what, one line each), `MyFPSPawnHurt.cpp` (your end of it),
+Code: `AEnemyBlows.cpp` (doing it), `AHMoves.cpp` (who does what, one line each), `AHOwnAttacks.cpp` (what only one of them does), `MyFPSPawnHurt.cpp` (your end of it),
 `AHMetaHumanBodyComponent.cpp` (what it looks like), `AHMotion.cpp` + `Tools/mocap/make_moves.py` (the movements).
 
 Every blow is four things:
@@ -19,6 +19,28 @@ stamina), guard at the last moment (nothing gets through, and it staggers), or c
 - A guard doesn't cover your legs, your sides or your back. Some things go straight through one (`bThrough`).
 - Get between it and another of them and it can hit the wrong one.
 - `ah.DebugBlows 1` draws what's coming and says what became of it.
+
+## What only one of them does
+
+| who | what | what helps |
+|---|---|---|
+| **The Starved** | Goes down on its hands, sniffs, then leaps with everything it's got and hangs on by its teeth | Step aside while it's sniffing: it lands on its face |
+| **The Redcap** | Your legs first, then the cleaver, because now it can reach | Don't be on the floor |
+| **Rawhead** | A hook that pulls you in, and something waiting when you get there | If it misses, it takes him round with it. Go for his back |
+| **The Bloom** | Comes down on you like a tree would. You hear the leaves go first | It's a long time getting back up |
+| **The Lodger** | Your throat, and back to his with you | V, or hurt him before the wardrobe shuts |
+| **The Caller** | Breathes in through that thing on the front of it, every time, just before | Listen |
+| **Wardens** | One goes round the back and holds you, the other one hits you. By himself he only hits you | Keep them both in front |
+| **Lookers** | Over your head, all of them, at the same nothing. They never look at you | They're as easy to walk round as they look |
+| **Visitors** | A hand, held out | Don't take it |
+
+## Your end of it
+
+`MyFPSPawnHurt.cpp`. It goes through you in the order it does in life: your head first, your shoulders 45 ms later, your arms at 85, your legs at 150.
+Then, for as long as it's coming, your hands are up in front of your face, on the side it came from (`UOperatorArmsComponent::HandsToFace`).
+
+An arm that's been hit enough goes dead for a while and hangs there. The left: no reloading, no catching hold of anybody, one hand on the gun. The right: the
+gun droops and wanders, and whatever you're swinging has half of what it had.
 
 ## Who moves how
 

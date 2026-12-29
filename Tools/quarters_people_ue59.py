@@ -31,7 +31,7 @@ def picture(name, kind):
     a = bodies.mask(DST, name[2:-4]) if kind == "orm" else None
     if a:
         return a
-    f = next((os.path.join(SRC, name + e) for e in (".png", ".jpg") if os.path.exists(os.path.join(SRC, name + e))), None)
+    f = next((os.path.join(d, name + e) for d, e in ((bodies.SRC, ".jpg"), (SRC, ".png"), (SRC, ".jpg")) if os.path.exists(os.path.join(d, name + e))), None)
     if f:
         t = u.AssetImportTask()
         for k, v in (("filename", f), ("destination_path", DST), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):

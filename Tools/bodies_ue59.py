@@ -1,7 +1,7 @@
 """
 bodies_ue59.py - what everybody who isn't you is made of, with your nose against it. Inside the Unreal Editor 5.9.
     py ".../bodies_ue59.py"           the close-up pictures, everybody's masks (Saved/dev/bodies, out of models that aren't in the repo), then the looks
-    py ".../bodies_ue59.py" looks     only the looks
+    py ".../bodies_ue59.py" looks     only the looks              <name ...>   only their pictures
 
 One master for all of them, instead of one a floor. Where it's skin: pores, grease, and light that goes in and comes out somewhere else, redder. Where it's cloth: a weave, and no shine.
 Creases are dark because dirt stays in them. Tools/bodies/masks.py works out which is which (T_*_orm: red creases, green rough, blue skin).
@@ -129,6 +129,25 @@ def dress(mi, who):
     mel.set_material_instance_scalar_parameter_value(mi, "Masks", 1. if n and eal.get_metadata_tag(n, "AH_Masks") == "yes" else 0.)          # 0: the picture it came with. Blue's empty in it, and red's white
 
 
+def cleaned(where, who):
+    """without its scales, if Tools/bodies/descale.py has been at it"""
+    n = 0
+    for k, comp in (("bc", TC.TC_BC7), ("n", TC.TC_NORMALMAP)):
+        f, p = os.path.join(SRC, "T_%s_%s.jpg" % (who, k)), "%s/T_%s_%s" % (where, who, k)
+        if not os.path.exists(f) or not eal.does_asset_exist(p):
+            continue
+        stamp = "%d %d" % (os.path.getsize(f), int(os.path.getmtime(f)))
+        if eal.get_metadata_tag(u.load_asset(p), "AH_Cleaned") == stamp:
+            continue
+        a = bring(f, "T_%s_%s" % (who, k), where, k == "bc", comp, **({"flip_green_channel": True} if k == "n" else {}))
+        eal.set_metadata_tag(a, "AH_Cleaned", stamp)
+        eal.save_loaded_asset(a)
+        del a
+        u.SystemLibrary.collect_garbage()
+        n += 1
+    return n
+
+
 def mask(where, who):
     """T_<who>_orm, with what's skin in it"""
     f = os.path.join(SRC, "T_%s_orm.jpg" % who)
@@ -149,14 +168,18 @@ def mask(where, who):
 
 def masks():
     """everybody's, one at a time"""
-    n = 0
+    n = c = 0
+    only = [w for w in WHO if w in sys.argv]
     for f in FLOOR:
         where = "/Game/AnomalyHunter/Characters/" + f
-        for w in WHO:
-            if eal.does_asset_exist("%s/T_%s_orm" % (where, w)) and mask(where, w):
+        for w in only or WHO:
+            if not eal.does_asset_exist("%s/T_%s_orm" % (where, w)):
+                continue
+            c += cleaned(where, w)
+            if mask(where, w):
                 n += 1
                 u.SystemLibrary.collect_garbage()
-    log("%d masks" % n)
+    log("%d masks, %d pictures without scales" % (n, c))
 
 
 def everybody():
