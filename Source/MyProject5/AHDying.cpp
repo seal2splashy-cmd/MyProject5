@@ -11,6 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 
@@ -376,6 +377,15 @@ bool UAHDyingComponent::Drive(float DeltaTime)
         Since += Dt;
         Roll = FMath::FInterpTo(Roll, Side * RollEnd, Dt, 5.f);
         Pitch = FMath::FInterpTo(Pitch, bSat ? -4.f : 7.f, Dt, 4.f);
+        {
+            const float When[5] = { 0.30f, 1.02f, 1.92f, 3.05f, ShutAfter + 0.45f };
+            if (Beats < 5 && Since > When[Beats])
+            {
+                // it doesn't know yet
+                if (USoundBase* Heart = AHRealism::GeneratedSound(TEXT("SW_F_Heart_02"))) UGameplayStatics::PlaySound2D(this, Heart, 0.95f - 0.13f * static_cast<float>(Beats), 0.92f - 0.045f * static_cast<float>(Beats));
+                ++Beats;
+            }
+        }
         break;
     default:
         break;

@@ -2278,6 +2278,9 @@ void AMyFPSPawn::Tick(float DeltaTime)
         EaseHandsDepth(DeltaTime);
         UpdateFear(DeltaTime);
         UpdateBreathing(DeltaTime);
+        const float Still = Dying->GetStill();          // (the heart does its own, after that)
+        if (HeartbeatComponent) HeartbeatComponent->SetVolumeMultiplier(FMath::Max(0.001f, HeartbeatVolume * FMath::SmoothStep(0.15f, 0.7f, Fear) * Still));
+        if (BreathComponent) BreathComponent->SetVolumeMultiplier(FMath::Max(0.001f, BreathVolume * BreathLevel * Still));
         if (Dying->Drive(DeltaTime)) Respawn();
         return;
     }

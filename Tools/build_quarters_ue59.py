@@ -17,6 +17,7 @@ PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.join(PROJECT, "Tools")
 sys.path.insert(0, os.path.join(PROJECT, "Tools"))
 sys.path.insert(0, HERE)
+import leaves_ue59
 import loose_ue59
 import quarters_plan as P
 import quarters_rooms_heights as RH
@@ -138,6 +139,7 @@ def meshes(only=()):
             short = n[8:]
             ns = m.get_editor_property("nanite_settings")
             put(ns, "enabled", short not in Y.NOT_NANITE)
+            leaves_ue59.keep(ns, n)
             m.set_editor_property("nanite_settings", ns)
             b = m.get_editor_property("body_setup")
             if b:
