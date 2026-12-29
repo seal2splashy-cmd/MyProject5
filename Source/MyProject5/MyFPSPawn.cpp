@@ -1,4 +1,5 @@
 #include "MyFPSPawn.h"
+#include "AHLockdown.h"
 #include "AHGaitData.h"
 #include "AHPlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -20,6 +21,7 @@
 #include "GrappleComponent.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
+#include "AHLockdown.h"
 #include "AHMetaHumanSetup.h"
 #include "AHWounds.h"
 #include "AHArmsSkin.h"
@@ -570,6 +572,7 @@ void AMyFPSPawn::EatFrom(AEnemy* Body)
 {
     NextBite = GetWorld()->GetTimeSeconds() + 0.9f;
     ++Body->Eaten;
+    if (UAHStory* Story = UAHStory::Get(this)) ++Story->Eaten;
     Eat(16.f);
     if (ArmForm) ArmForm->Swallow(Body->GetMeat());
     // down to it, and your head pulls back with something in your teeth
@@ -1218,6 +1221,7 @@ bool AMyFPSPawn::LoseArm(const FVector& Leaving, AActor* By)
     }
     Limbs->Lose(EAHLimb::ForearmL);
     if (ArmForm) ArmForm->Lost();
+    if (UAHStory* Story = UAHStory::Get(this)) ++Story->Arms;          // they add up (AHLockdown.h)
     if (Melee) Melee->SetOffhandBusy(true, nullptr);
     if (UAHFxComponent* Fx = AHLimbs::Fx(this))
     {

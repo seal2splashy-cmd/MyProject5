@@ -107,19 +107,19 @@ void AAHBeast::BeginPlay()
         Destroy();
         return;
     }
-    Front = Body.I(TEXT("front"));
-    Back = Body.I(TEXT("back"));
+    Front = Body.I(FrontBone);
+    Back = Body.I(BackBone);
     Neck = Body.I(TEXT("neck"));
     Head = Body.I(TEXT("head"));
     JawBone = Body.I(TEXT("jaw"));
     for (int32 i = 0; i < 3; ++i) Tail[i] = Body.I(FString::Printf(TEXT("tail_%d"), i + 1));
-    for (int32 i = 1; i <= 4; ++i)
+    for (int32 i = 1; i <= LegCount; ++i)
     {
         FAHChoirLeg L;
-        L.A = Body.I(FString::Printf(TEXT("leg_%d_1"), i));
-        L.B = Body.I(FString::Printf(TEXT("leg_%d_2"), i));
-        L.C = Body.I(FString::Printf(TEXT("leg_%d_3"), i));
-        if (L.A == INDEX_NONE || L.B == INDEX_NONE || L.C == INDEX_NONE)
+        L.A = Body.I(LegBone(i, 1));
+        L.B = Body.I(LegBone(i, 2));
+        L.C = Body.I(LegBone(i, 3));
+        if (L.A == INDEX_NONE || L.B == INDEX_NONE || L.C == INDEX_NONE || Front == INDEX_NONE || Back == INDEX_NONE)
         {
             bReady = false;
             Destroy();
@@ -195,17 +195,17 @@ void AAHBeast::Walk(float Dt, const FTransform& T, const FVector& Vel)
     const FVector Way = V > 6.f ? Vel.GetSafeNormal2D() : FVector::ZeroVector;
     // walking it's one foot at a time; running, two, and they go a long way
     const float Fast = FMath::GetMappedRangeValueClamped(FVector2f(60.f, 560.f), FVector2f(0.f, 1.f), V);
-    const float Seconds = FMath::Lerp(0.42f, 0.17f, Fast), Slack = LegLong * FMath::Lerp(0.15f, 0.50f, Fast);
-    const int32 AtOnce = Fast > 0.3f ? 2 : 1;
+    const float Long = LegLong * Grown, Seconds = FMath::Lerp(0.42f, 0.17f, Fast) * StepScale, Slack = Long * FMath::Lerp(0.15f, 0.50f, Fast);
+    const int32 AtOnce = FeetUp > 0 ? FeetUp : Fast > 0.3f ? 2 : 1;
     int32 Moving = 0, Next = INDEX_NONE;
     float Worst = 0.f;
     for (int32 i = 0; i < Legs.Num(); ++i)
     {
         FAHChoirLeg& One = Legs[i];
         const FVector HomeW = T.TransformPosition(One.Home);
-        if (One.At.IsZero() || FVector::Dist2D(One.At, HomeW) > LegLong * 2.2f)
+        if (One.At.IsZero() || FVector::Dist2D(One.At, HomeW) > Long * 2.2f)
         {
-            One.At = One.From = One.To = FVector(HomeW.X, HomeW.Y, FloorAt(FVector(HomeW.X, HomeW.Y, FloorZ + 90.f)) + One.Home.Z);
+            One.At = One.From = One.To = FVector(HomeW.X, HomeW.Y, FloorAt(FVector(HomeW.X, HomeW.Y, FloorZ + 90.f)) + One.Home.Z * Grown);
             One.Phase = 1.f;
         }
         if (One.Phase < 1.f)
@@ -222,7 +222,7 @@ void AAHBeast::Walk(float Dt, const FTransform& T, const FVector& Vel)
             continue;
         }
         const float Off = static_cast<float>(FVector::Dist2D(One.At, HomeW));
-        if (Off > (V > 6.f ? Slack : LegLong * 0.08f) && Off > Worst)
+        if (Off > (V > 6.f ? Slack : Long * 0.08f) && Off > Worst)
         {
             Worst = Off;
             Next = i;
@@ -234,12 +234,12 @@ void AAHBeast::Walk(float Dt, const FTransform& T, const FVector& Vel)
     }
     FAHChoirLeg& One = Legs[Next];
     FVector To = T.TransformPosition(One.Home) + Vel * Seconds + Way * Slack * 0.85f;
-    To.Z = FloorAt(FVector(To.X, To.Y, FloorZ + 90.f)) + One.Home.Z;
+    To.Z = FloorAt(FVector(To.X, To.Y, FloorZ + 90.f)) + One.Home.Z * Grown;
     One.From = One.At;
     One.To = To;
     One.Phase = 0.f;
     One.Seconds = Seconds;
-    One.Lift = LegLong * FMath::Lerp(0.10f, 0.27f, Fast);
+    One.Lift = StepHigh * Long * FMath::Lerp(0.10f, 0.27f, Fast);
 }
 
 void AAHBeast::PlaceLegs(const FTransform& T)
@@ -269,44 +269,11 @@ void AAHBeast::PlaceLegs(const FTransform& T)
     }
 }
 
-void AAHBeast::Animate(float Dt)
+void AAHBeast::Pose(float Dt, const FTransform& W, float V)
 {
-    const FVector Me = GetActorLocation(), Vel(GetVelocity().X, GetVelocity().Y, 0.f);
-    const float V = static_cast<float>(Vel.Size());
-    Lag = FMath::VInterpTo(Lag, Vel, Dt, 4.f);
-    const float Off = FMath::FindDeltaAngleDegrees(FacingYaw, static_cast<float>(GetActorRotation().Yaw));
-    FacingYaw += Off * FMath::Min(1.f, Dt * 7.f);
-    Turn = FMath::FInterpTo(Turn, FMath::Clamp(Off, -34.f, 34.f), Dt, 4.f);
-    Flinch = FMath::FInterpTo(Flinch, 0.f, Dt, 2.6f);
-    float Sum = 0.f;
-    int32 N = 0;
-    for (const FAHChoirLeg& One : Legs)
-    {
-        if (One.At.IsZero()) continue;
-        Sum += static_cast<float>((One.Phase < 1.f ? One.To.Z : One.At.Z) - One.Home.Z);
-        ++N;
-    }
-    FloorZ = FMath::FInterpTo(FloorZ, N ? Sum / static_cast<float>(N) : static_cast<float>(Me.Z) - HalfTall, Dt, 8.f);
-
-    ENeck = FMath::FInterpTo(ENeck, NeckDown, Dt, 3.6f);
-    EHead = FMath::FInterpTo(EHead, HeadDown, Dt, 4.5f);
-    ELook = FMath::FInterpTo(ELook, Look, Dt, 3.2f);
-    EJaw = FMath::FInterpTo(EJaw, Jaw, Dt, 9.f);
-    EBow = FMath::FInterpTo(EBow, Bow, Dt, 3.f);
-    ELow = FMath::FInterpTo(ELow, Low, Dt, 2.4f);
-    ETail = FMath::FInterpTo(ETail, TailUp, Dt, 2.5f);
-
-    // the mesh looks along +Y
-    const FQuat Faces = FRotator(0.f, FacingYaw - 90.f, 0.f).Quaternion();
-    const FTransform W(Faces, FVector(Me.X, Me.Y, FloorZ));
-    Hide->SetWorldTransform(W);
-    if (Fall < 0.3f) Walk(Dt, W, Vel);
-
-    const FVector LV = Faces.UnrotateVector(Lag);
+    const FVector LV = W.GetRotation().UnrotateVector(Lag);
     const float Run = FMath::GetMappedRangeValueClamped(FVector2f(180.f, 560.f), FVector2f(0.f, 1.f), V);
-    const float Rate = FMath::Lerp(1.9f, 6.5f, FMath::Clamp(Pant, 0.f, 1.f)), Breath = FMath::Sin(Clock * Rate + Seed), Alive = 1.f - KeptEase(0.3f, 1.f, Fall), Bound = Clock * 10.5f;
-    Body.Begin();
-    const float Down = KeptEase(0.f, 1.f, Fall);
+    const float Rate = FMath::Lerp(1.9f, 6.5f, FMath::Clamp(Pant, 0.f, 1.f)), Breath = FMath::Sin(Clock * Rate + Seed), Alive = 1.f - KeptEase(0.3f, 1.f, Fall), Down = KeptEase(0.f, 1.f, Fall), Bound = Clock * 10.5f;
     // running, the back opens and shuts; walking, it only sways
     const float Gather = Run * FMath::Sin(Bound);
     Body.Turn(0, KeptTurn(FVector::YAxisVector, 84.f * Side * Down + 1.1f * FMath::Sin(Clock * (2.f + V * 0.02f) + Seed)) * KeptTurn(FVector::XAxisVector, FMath::Clamp(static_cast<float>(LV.Y) * -0.008f, -6.f, 6.f) + 4.5f * Run * FMath::Sin(Bound + 0.9f) - 0.10f * EBow));
@@ -321,6 +288,44 @@ void AAHBeast::Animate(float Dt)
     {
         Body.Turn(Tail[i], KeptTurn(FVector::ZAxisVector, TailWag * FMath::Sin(Clock * 6.f - i * 0.8f) + 5.f * Alive * KeptDrift(Clock * 0.9f - i * 0.5f, Seed + 7.f) - 0.35f * Turn) * KeptTurn(FVector::XAxisVector, -ETail * (i == 0 ? 0.6f : 0.35f) - 8.f * Run));
     }
+}
+
+void AAHBeast::Animate(float Dt)
+{
+    const FVector Me = GetActorLocation(), Vel(GetVelocity().X, GetVelocity().Y, 0.f);
+    const float V = static_cast<float>(Vel.Size());
+    Lag = FMath::VInterpTo(Lag, Vel, Dt, 4.f);
+    const float Off = FMath::FindDeltaAngleDegrees(FacingYaw, static_cast<float>(GetActorRotation().Yaw));
+    FacingYaw += Off * FMath::Min(1.f, Dt * 7.f);
+    Turn = FMath::FInterpTo(Turn, FMath::Clamp(Off, -34.f, 34.f), Dt, 4.f);
+    Flinch = FMath::FInterpTo(Flinch, 0.f, Dt, 2.6f);
+    float Sum = 0.f;
+    int32 N = 0;
+    for (const FAHChoirLeg& One : Legs)
+    {
+        if (One.At.IsZero()) continue;
+        Sum += static_cast<float>((One.Phase < 1.f ? One.To.Z : One.At.Z) - One.Home.Z * Grown);
+        ++N;
+    }
+    FloorZ = FMath::FInterpTo(FloorZ, N ? Sum / static_cast<float>(N) : static_cast<float>(Me.Z) - HalfTall, Dt, 8.f);
+
+    ENeck = FMath::FInterpTo(ENeck, NeckDown, Dt, 3.6f);
+    EHead = FMath::FInterpTo(EHead, HeadDown, Dt, 4.5f);
+    ELook = FMath::FInterpTo(ELook, Look, Dt, 3.2f);
+    EJaw = FMath::FInterpTo(EJaw, Jaw, Dt, 9.f);
+    EBow = FMath::FInterpTo(EBow, Bow, Dt, 3.f);
+    ELow = FMath::FInterpTo(ELow, Low, Dt, 2.4f);
+    ETail = FMath::FInterpTo(ETail, TailUp, Dt, 2.5f);
+
+    // the mesh looks along +Y
+    const FQuat Faces = FRotator(0.f, FacingYaw - 90.f, 0.f).Quaternion();
+    const FTransform W(Faces, FVector(Me.X, Me.Y, FloorZ), FVector(Grown));
+    Hide->SetWorldTransform(W);
+    if (Fall < 0.3f) Walk(Dt, W, Vel);
+
+    Body.Begin();
+    const float Down = KeptEase(0.f, 1.f, Fall);
+    Pose(Dt, W, V);
     Body.Solve();
     if (Down < 0.4f)
     {

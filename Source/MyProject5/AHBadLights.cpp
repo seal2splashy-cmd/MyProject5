@@ -81,11 +81,20 @@ void AAHBadLights::BeginPlay()
             {
                 Index = Bad.AddDefaulted();
                 Bad[Index].Seed = 37.7f * Index + 3.f;
+                Bad[Index].Name = Tag.ToString();
                 Sets.Add(Tag, Index);
             }
             Bad[Index].Set.Add(*It);
             Bad[Index].Where = It->GetActorLocation();
         }
+    }
+}
+
+void AAHBadLights::Hold(const FString& Prefix, bool bOff)
+{
+    for (FBad& One : Bad)
+    {
+        if (One.Name.StartsWith(Prefix)) One.bHeld = bOff;
     }
 }
 
@@ -103,6 +112,7 @@ void AAHBadLights::Tick(float DeltaTime)
             const float Fast = FMath::PerlinNoise1D(Time * 9.f + One.Seed * 2.f);
             Want = Fast > 0.12f ? 1.15f : (Fast > -0.1f ? 0.28f : 0.02f);
         }
+        if (One.bHeld) Want = 0.f;
         One.Level = FMath::FInterpTo(One.Level, Want, DeltaTime, Want < One.Level ? 45.f : 22.f);
         One.Set.Set(One.Level);
 

@@ -4,6 +4,7 @@
 #include "AEnemy.h"
 #include "AHFarm.h"
 #include "AHKept.h"
+#include "AHLockdown.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
 #include "AHWounds.h"
@@ -569,6 +570,7 @@ void AEnemy::ReportNoise(const UObject* WorldContext, const FVector& Location, f
 
     Range = AAHCrops::Overheard(World, Location, Range);         // the ears pass it on (AHFarm.h)
     Range = AAHHush::Overheard(World, Location, Range, NoiseMaker);      // and the Hush doesn't (AHKept.h)
+    AAHLockdown::Overheard(World, Location, Range, NoiseMaker);          // and he's on the end of every speaker (AHLockdown.h)
     for (TActorIterator<AEnemy> It(World); It; ++It)
     {
         AEnemy* Enemy = *It;

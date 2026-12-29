@@ -31,6 +31,9 @@ protected:
     virtual void OnDamaged(float Amount) override;
     virtual void OnDeath() override;
 
+    /** Where what it's learned is kept. */
+    virtual FString GetQTablePath() const;
+
     // ---- Q-learning hyperparameters ----
     UPROPERTY(EditAnywhere, Category = "SmartEnemy|Learning")
     float Alpha = 0.10f;
@@ -78,7 +81,6 @@ private:
     void MakeDecision();
     void ExecuteAction(ESmartAction Action, float DeltaTime);
     float ComputeAndResetReward();
-    FString GetQTablePath() const;
 
     FQLearningAgent QLAgent;
     FPlayerTracker  Tracker;

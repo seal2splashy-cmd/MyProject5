@@ -320,6 +320,20 @@ def make(B):
     @prop
     def key(): p = Prop("Key", 54); p.cyl((0, 0, 0), (0, .05, 0), .005, "brass", 12); p.tube([(.028 * math.cos(a), .075, .028 * math.sin(a)) for a in lin(0, 2 * pi * 11 / 12, 12)], .005, "brass", 8, 0, True); p.box((0, .06, 0), (.012, .03, .012), "brass", .002); p.box((.0, .075, -.10), (.05, .004, .12), "red", .002); return p.done(.3, 0)
     @prop
+    def codepad():
+        """a post with four windows on a slope: the digits are the game's. 1.22 to the middle of them"""
+        p = Prop("CodePad", 56); p.box((0, -.10, .52), (.30, .16, 1.04), "l_drab", .012); p.box((0, 0, 1.22), (.74, .22, .40), "l_yellow", .016); p.box((0, .112, 1.22), (.66, .010, .30), "l_black", .004)
+        for k in range(4): x = .21 - .14 * k; [p.box((x + s * .058, .120, 1.22), (.008, .012, .22), "brass", .002) for s in (-1, 1)]; [p.box((x, .120, 1.22 + s * .108), (.124, .012, .008), "brass", .002) for s in (-1, 1)]; p.cyl((x, .118, 1.06), (x, .145, 1.06), .020, "l_black", 20, bev=.004)
+        p.box((0, .118, 1.385), (.30, .006, .045), "red", .002); p.tube([(0, -.1, .1), (0, -.3, .03), (.3, -.7, .015)], .02, "steel", 10, .1); return p.done(.9, .7)
+    @prop
+    def wedge():
+        """a doorstop. Origin's the middle of it"""
+        p = Prop("Wedge", 57); b = bmesh.new(); Q = [(-.07, -.02), (.07, -.02), (.07, .022), (-.07, -.012)]; A = [[b.verts.new((x, y, z)) for x, z in Q] for y in (-.022, .022)]; [b.faces.new((A[0][i], A[0][(i + 1) % 4], A[1][(i + 1) % 4], A[1][i])) for i in range(4)]; b.faces.new(A[0][::-1]); b.faces.new(A[1]); bmesh.ops.recalc_face_normals(b, faces=b.faces); p._take(b, "l_pine", smooth=False); return p.done(1., 0)
+    @prop
+    def doorbolt():
+        """a big brass one. Origin's the middle of it, on the door, facing +y"""
+        p = Prop("DoorBolt", 58); p.box((0, .006, 0), (.20, .012, .07), "brass", .004); p.cyl((-.13, .022, 0), (.10, .022, 0), .010, "brass", 14); [p.box((x, .022, 0), (.02, .032, .034), "brass", .004) for x in (-.07, 0, .07)]; p.cyl((.03, .022, 0), (.03, .058, 0), .007, "brass", 12); p.lathe([(0, .018), (.010, .014), (.012, .004), (.006, 0)], "brass", TR(.03, .058, 0) @ RX(-pi / 2), 16); return p.done(.7, .1)
+    @prop
     def leverhead(): p = Prop("LeverHead", 55); p.cyl((0, 0, 0), (0, 0, .17), .009, "chrome", 12); p.lathe([(0, .055), (.018, .05), (.026, .025), (.02, .0), (.009, -.004)], "red", TR(0, 0, .165), 22); return p.done(.3, .1)
 
     # ------------------------------------------------------------------ quarantine

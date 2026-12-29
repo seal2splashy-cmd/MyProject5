@@ -34,6 +34,9 @@ public:
     AAHBadLights();
     virtual void Tick(float DeltaTime) override;
 
+    /** Off altogether, whichever of them start with this (and back on). */
+    void Hold(const FString& Prefix, bool bOff);
+
     /** Share of the time a light is properly on. */
     UPROPERTY(EditAnywhere, Category = "Lights", meta = (ClampMin = 0, ClampMax = 1))
     float Health = 0.72f;
@@ -42,7 +45,7 @@ protected:
     virtual void BeginPlay() override;
 
 private:
-    struct FBad { FAHLightSet Set; FVector Where = FVector::ZeroVector; float Seed = 0.f; float Level = 1.f; float Sound = 0.f; bool bWasOn = true; };
+    struct FBad { FAHLightSet Set; FVector Where = FVector::ZeroVector; float Seed = 0.f; float Level = 1.f; float Sound = 0.f; bool bWasOn = true; FString Name; bool bHeld = false; };
     TArray<FBad> Bad;
     float Time = 0.f;
 };

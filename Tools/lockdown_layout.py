@@ -80,7 +80,7 @@ def props():
     # ---- the turbine hall
     a("Turbine", 74., 9.7); a("Turbine", 74., 15.9); w("SwitchGear", "turbine", "e", 12.8); [a("Truss_16", x, 14., 8.98, 90) for x in (64.4, 68.4, 72.4, 76.4, 80.4)]; a("Nest", 72.4, 13.0, 8.98 - .0 - 1.10, 0); [a("RoofLight", *q) for q in ((66.4, 10.4, 8.99), (74.4, 17.4, 8.99), (78.4, 10.4, 8.99))]; [a("a:BigLamp", x, y, 8.9, 0, t) for x, y, t in ((66.6, 19.2, "Bad_Turb"), (74.4, 12.8, "Power"), (81.8, 18.8, "Always"), (66.6, 8.4, "Power"), (81.8, 8.2, "Power"))]; w("Sign_11", "turbine", "w", 15.4, 2.4); w("Sign_11", "turbine", "n", 69.4, 2.6); [w("h:speaker", "turbine", "s", x, 4.2) for x in (74.,)]; [w("q:Lockers", "turbine", "w", y) for y in (17.4, 18.7)]; a("a:Case_Long", 70.8, 20.8, 0, 88); a("a:Bucket", 79.6, 12.8, 0, 0); a("a:Ladder", 62.12, 9.4, 0, -90); a("BodyBag_Open", 75.0, 12.7, 0, 20); a("q:WorkTable", 65.0, 7.0, 0, 2)
     # ---- the lock
-    a("BigFrame", 99.94, 34., 0, 90); a("Tunnel", 100.06, 34., 0, 90); a("CargoShaft", P.CARGO, 22.); [a("Rails", 73.4 + 4 * k, 34., 0, -90) for k in range(7) if 73.4 + 4 * k < 97]; [a("a:BigLamp", x, y, 11.15, 0, t) for x, y, t in ((78., 28., "Always"), (78., 40., "Bad_Lock"), (87., 34., "Always"), (94., 27.4, "Always"), (94., 40.6, "Always"))]
+    a("CodePad", 98.7, 29.6, 0, 90); a("BigFrame", 99.94, 34., 0, 90); a("Tunnel", 100.06, 34., 0, 90); a("CargoShaft", P.CARGO, 22.); [a("Rails", 73.4 + 4 * k, 34., 0, -90) for k in range(7) if 73.4 + 4 * k < 97]; [a("a:BigLamp", x, y, 11.15, 0, t) for x, y, t in ((78., 28., "Always"), (78., 40., "Bad_Lock"), (87., 34., "Always"), (94., 27.4, "Always"), (94., 40.6, "Always"))]
     [a("SandNest", *q) for q in ((93.8, 30.0, 0, 100), (93.8, 38.0, 0, 80))]; [a("SandWall", *q) for q in ((86.0, 30.2, 0, 92), (85.8, 38.2, 0, 86), (90.6, 41.6, 0, 6))]; [a("Jersey", *q) for q in ((80.0, 31.6, 0, 88), (80.4, 36.6, 0, 94), (83.0, 26.0, 0, 30), (76.6, 38.4, 0, 60))]; [a("a:Case_Big", *q) for q in ((97.4, 27.6, 0, 8), (97.6, 41.2, 0, 92), (83.6, 43.8, 0, 10))]; [a("a:Case_Small", *q) for q in ((95.8, 27.2, 0, 20), (96.0, 41.0, 0, -8), (96.0, 41.0, .75, 12), (85.4, 43.8, 0, 40))]; [a("a:Case_Long", *q) for q in ((74.0, 42.6, 0, 4), (87.8, 24.0, 0, 88))]
     [a("Flood", *q) for q in ((96.6, 30.2, 0, 60), (96.6, 37.8, 0, 120), (74.2, 24.0, 0, -50))]; [a("Ammo", *q) for q in ((95.0, 31.4, 0, 90), (95.0, 36.4, 0, 80), (88.4, 30.4, 0, 10))]; a("Ammo_Open", 95.1, 30.6, 0, 100); w("Sign_12", "lock", "w", 38.4, 2.8); w("Sign_12", "lock", "n", 87., 2.6); w("Sign_13", "lock", "n", 80., 2.62); w("Sign_14", "lock", "n", 94., 2.62); w("Sign_11", "lock", "s", 78., 2.62); w("Sign_0", "lock", "e", 27.2, 3.0); w("h:speaker", "lock", "w", 42.6, 4.4); [w("Beacon", "lock", s, q, z, 0, 0, "Alarm") for s, q, z in (("e", 29.0, 5.2), ("e", 39.0, 5.2), ("s", 87.8, 5.0), ("s", 96.2, 5.0), ("n", 76., 4.4), ("w", 30.6, 4.6))]; a("BodyBag", 82.2, 41.6, 0, 70); a("a:Crane", 0, 0, -50) if False else None; w("Orders_1", "lock", "s", 85.4, 1.6); a("WireCoil", 82.4, 33.0, 0, 90); a("WireCoil", 82.3, 34.9, 0, 88); a("WireCoil", 82.5, 31.2, 0, 96)
     # ---- the gallery
@@ -133,4 +133,32 @@ def doors():
         if d[2] > 1.85: continue
         x0, y0, x1, y1 = P.hole(d); o.append((d[0], d[1], (x0 + x1) / 2, (y0 + y1) / 2, 0 if y0 == y1 else 90, d[2], P.door_height(d), d[2] > 1, "sky" if d[0] == "garden" else None))
     return o + [("porch", "nowhere", 94., 55.5, 0, .98, 2.08, False, "house")]
+
+# ---- what works. x, y, z, yaw
+ROOM_BOXES = [r for r in R_ if R_[r][5]]
+DIALS = [(98.7 - .135, 29.6 + .21 - .14 * k, 1.22) for k in range(4)]
+KEYS = [(56.2, 38.062 + .10, 1.31, 0), (44.2, 51.938 - .10, 1.31, 180)]
+POWER = (83.938 - .64, 12.8, 1.11, 90)                                                # the blades' hinge, on the switchgear's slate
+CALLS = [(0, 36.3, 44.28, .997, 180, "Bay_C"), (1, 33.3, 45.72, .997, 0, "StripLamp"), (2, 32.4, 44.28, .997, 180, None)]      # which call, where the phone is, and what's going to do it
+LAMP_TRAP = 50.6
+WIRES = [("road", "s", 42.9), ("exchange", "s", 33.0), ("barracks", "n", 37.8), ("numbers", "s", 50.6), ("turbine", "w", 11.0), ("quarantine", "n", 65.9)]
+# levers on the desk, along its own x; it's turned 90, so along the plan's y
+DESK = (46.6, 45.)
+SWITCHES = [("Shutter", "West", -1.8), ("Shutter", "Bay_B", -.9), ("Shutter", "Bay_C", 0.), ("Shutter", "Bay_D", .9), ("Shutter", "East", 1.8), ("Lights", None, -1.35), ("Rain", None, -.45), ("Guns", None, .45)]
+SHUTTER_SAID = dict(West="the garden end", Bay_B="by Control", Bay_C="by the armoury", Bay_D="by quarantine", East="the lock")
+BOARDS = [("gallery", "lock", "n"), ("porch", "lock", "n"), ("turbine", "lock", "s")]
+TIMBER = (62.4, 26., 1.0, -90)
+SENTRIES = [(94.0, 30.4, 180), (94.0, 37.6, 180)]
+THINGS = [("WEDGE", 70.3, 22.3, 1.02, 40), ("WEDGE", 35.2, 21.6, .80, 10), ("SYRINGE", 68.4, 50.5, .93, 20), ("SYRINGE", 61.2, 52.8, .93, 80), ("BOLT", 94.40, 55.47, 1.18, 180), ("ORDERS", 98.6, 52.55, .82, 0), ("THE_LOCK", 53.0, 38.16, 1.6, 0), ("THE_LOCK", 85.4, 22.16, 1.6, 0), ("THE_LOCK", 46.75, 21.72, .80, 90), ("CALLS", 37.2, 38.16, 1.6, 0), ("ROTA", 33.8, 29.84, 1.6, 180), ("ORDERS", 33.3, 29.84, 1.6, 180), ("HOLD_SHUT", 98.5, 39.5, .95, 0)]
+# who
+WARDENS = [(36.0, 25.6, 90, [(36, 25), (36, 32.4), (47, 33.6), (59, 34.6), (69, 34.), (59, 33.4), (45, 34.8), (31, 34)]), (38.2, 20.4, 90, [(38, 20.4), (36, 27), (36, 33.6), (30.5, 33), (36, 33), (49, 34.4)]), (66.0, 33.4, 180, [(66, 33.4), (58, 32.8), (58, 27), (58, 33), (67, 32.6), (67, 26)]), (52.6, 47.0, 200, [(52, 46), (50.5, 41), (50, 35), (43.6, 34.4), (50, 35), (54.6, 49)]), (86., 32., 180, [(86, 32), (76, 34), (79, 41), (90, 42), (96, 34), (89, 26)])]
+PERCHES = [(68.4, 11.8, 7.93), (72.4, 17.6, 7.93), (76.4, 12.6, 7.93), (80.4, 18.0, 7.93), (72.4, 13.0, 7.98), (81.3, 28.4, 11.2), (86.0, 34.0, 11.2), (90.7, 40.0, 11.2), (90.7, 30.0, 11.2), (76.7, 38.6, 11.2), (35.0, 34.0, 5.05), (52.0, 34.0, 5.05), (67.6, 34.0, 5.05), (57.4, 34.0, 5.05)]
+ANNOUNCER, ZERO = (35.4, 58.2, -90), (64.2, 48.0, -90)
+_L = random.Random(12)
+LOOKERS = [(80. + 4.6 * math.cos(q) + _L.uniform(-.7, .7), 53. + 4.0 * math.sin(q) + _L.uniform(-.7, .7), k % 3) for k, q in enumerate((.2, 1.1, 1.9, 2.9, 3.7, 4.5, 5.4))]
+GAZE = (74.6, 48.4, 85.4, 57.6)
+VISITORS = [(93.55, 56.55, True), (94.65, 56.75, False)]
+WAYS_IN = [(74.0, 34.), (70.0, 33.), (36., 24.), (50., 34.), (78., 20.)]
+PICKUPS = [("MAGAZINE", 60.7, 25.4, .902, 20), ("MAGAZINE", 60.7, 24.6, .902, 80), ("MAGAZINE", 56.4, 26.6, .33, 0), ("MAGAZINE", 95.0, 36.4, .33, 10), ("MAGAZINE", 40.4, 21.8, .902, 40), ("MAGAZINE", 70.5, 34.4, .33, 0), ("BANDAGE", 69.0, 43.0, 0, 0), ("BANDAGE", 52.3, 42.4, .77, 30), ("BANDAGE", 34.6, 22.4, .77, 0), ("BANDAGE", 97.0, 49.7, .47, 0), ("BANDAGE", 65.0, 7.1, .902, 0), ("BATTERY", 40.2, 49.4, .77, 0), ("BATTERY", 46.0, 27.2, .77, 60), ("BLOOD_BAG", 61.2, 52.4, .93, 0), ("BLOOD_BAG", 70.4, 54.2, 0, 0), ("TIN", 13.2, 33.8, .20, 0), ("TIN", 12.6, 33.3, .20, 40), ("TIN", 34.4, 21.0, .77, 0), ("ORGAN", 68.6, 50.2, .93, 40), ("BLOOD_BAG", 88.2, 43.9, 0, 0), ("BANDAGE", 87.6, 26.4, 0, 0), ("MAGAZINE", 82.6, 42.6, 0, 0)]
+START = (-1.0, 34.)
 if __name__ == "__main__": q = props(); print(len(q), "pieces", len(lights()), "lights", len(doors()), "doors")

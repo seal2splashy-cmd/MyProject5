@@ -61,6 +61,27 @@ protected:
     float Fall = 0.f;
     void LookAt(const FVector& World);
 
+    // ---- for things with some other number of legs (AHLast.h)
+    int32 LegCount = 4;
+    FString FrontBone = TEXT("front"), BackBone = TEXT("back");
+    /** How big it is, against how it was made. */
+    float Grown = 1.f;
+    /** Steps: how long they take, against a dog's; how many feet can be off the floor at once (0: as a dog). */
+    float StepScale = 1.f, StepHigh = 1.f;
+    int32 FeetUp = 0;
+    /** Hip, knee, ankle (1 to 3) of each leg, from 1. */
+    virtual FString LegBone(int32 Leg, int32 Part) const { return FString::Printf(TEXT("leg_%d_%d"), Leg, Part); }
+    /** Everything but the legs, in the mesh's own space. */
+    virtual void Pose(float Dt, const FTransform& W, float V);
+    virtual void Animate(float Dt);
+    void Walk(float Dt, const FTransform& T, const FVector& Vel);
+    void PlaceLegs(const FTransform& T);
+    TArray<FAHChoirLeg> Legs;
+    int32 Front = INDEX_NONE, Back = INDEX_NONE, Neck = INDEX_NONE, Head = INDEX_NONE, JawBone = INDEX_NONE, Tail[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+    float LegLong = 100.f, FacingYaw = 0.f, FloorZ = 0.f, Turn = 0.f, Side = 1.f;
+    float ENeck = 0.f, EHead = 0.f, ELook = 0.f, EJaw = 0.f, EBow = 0.f, ELow = 0.f, ETail = 0.f;
+    FVector Lag = FVector::ZeroVector;
+
     UPROPERTY(VisibleAnywhere, Category = "Beast")
     TObjectPtr<UPoseableMeshComponent> Hide;
     /** What a shot or a blow lands on: chest, haunches, head. */
@@ -69,13 +90,7 @@ protected:
     FAHChoirBody Body;
     bool bReady = false, bDown = false;
     float Clock = 0.f, Seed = 0.f;
-
-private:
-    void Animate(float Dt);
-    void Walk(float Dt, const FTransform& T, const FVector& Vel);
-    void PlaceLegs(const FTransform& T);
-    TArray<FAHChoirLeg> Legs;
-    int32 Front = 0, Back = 0, Neck = 0, Head = 0, JawBone = INDEX_NONE, Tail[3] = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+};
     float LegLong = 100.f, FacingYaw = 0.f, FloorZ = 0.f, Turn = 0.f, Side = 1.f;
     float ENeck = 0.f, EHead = 0.f, ELook = 0.f, EJaw = 0.f, EBow = 0.f, ELow = 0.f, ETail = 0.f;
     FVector Lag = FVector::ZeroVector;
