@@ -1777,8 +1777,8 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 void UOperatorArmsComponent::HandsToFace(FHandTarget* Targets, int32* Sources) const
 {
 	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
-	float From = 0.f;
-	if (!Pawn || !bFullBody || !Pawn->IsShielding(From))
+	float Coming = 0.f;
+	if (!Pawn || !bFullBody || !Pawn->IsShielding(Coming))
 	{
 		return;
 	}
@@ -1795,7 +1795,7 @@ void UOperatorArmsComponent::HandsToFace(FHandTarget* Targets, int32* Sources) c
 			continue;
 		}
 		const float Side = i == 1 ? -1.f : 1.f;
-		const float Near = 0.5f + 0.5f * FMath::Clamp(From * Side * 1.4f, -1.f, 1.f);      // 1: it's coming from this side, so this one's higher and further out
+		const float Near = 0.5f + 0.5f * FMath::Clamp(Coming * Side * 1.4f, -1.f, 1.f);      // 1: it's coming from this side, so this one's higher and further out
 		const float Shake = 0.35f * FMath::Sin(Now * (31.f + 4.f * i));
 		FHandTarget& T = Targets[i];
 		T = FHandTarget();
