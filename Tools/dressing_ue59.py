@@ -256,7 +256,28 @@ def dress(floor, L=None):
             put(c, "affect_distance_field_lighting", False)
             put(c, "can_character_step_up_on", X.CanBeCharacterBase.ECB_NO)
             t += 1
+    unalike()
     log("%s: %d decals, %d things" % (floor, n, t))
+
+
+def unalike():
+    """where there are three of something or more, they haven't all bled in the same place: how much of what's painted on it each one's been spared (surfaces_ue59.py's Spared). The doors see to it themselves"""
+    of = {}
+    for a in X.get_editor_subsystem(X.EditorActorSubsystem).get_all_level_actors():
+        if isinstance(a, X.StaticMeshActor) and TAG not in [str(t) for t in a.get_editor_property("tags")]:
+            m = a.static_mesh_component.static_mesh
+            if m:
+                of.setdefault(m.get_path_name(), []).append(a)
+    n = 0
+    for p, A in of.items():
+        if len(A) < 3:
+            continue
+        for a in A:
+            v = a.get_actor_location()
+            dice = int(hashlib.md5(("%s %.0f %.0f %.0f" % (p, v.x, v.y, v.z)).encode()).hexdigest()[:6], 16) / 16777216.
+            a.static_mesh_component.set_default_custom_primitive_data_float(0, .85 if dice < .45 else .4 if dice < .72 else 0.)
+            n += 1
+    log("%d things that aren't quite like the others" % n)
 
 
 MAPS = dict(hospital="AH_Hospital_F1", quarters="AH_Quarters", farm="AH_Farm", archive="AH_Archive", lockdown="AH_Lockdown")

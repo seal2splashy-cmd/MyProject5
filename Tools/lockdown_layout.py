@@ -35,7 +35,7 @@ MAN_Z = (1.62, 1.42, 1.05, .32)
 ROAD_LAMPS = ((31.6, "Bad_Road1"), (37.6, "Always"), (45.4, None), (50.6, "Always"), (57.8, None), (64.6, "Bad_Road2"), (69.2, "Always"))
 TUBE = (.80, 1., .86)
 # what colour the bulbs are, room by room (kelvin, or a colour), and how strong next to the usual
-BULBS = dict(exchange=(3700, 1.15), control=(4200, .85), quarantine=(5600, 1.1), barracks=(3500, 1.2), numbers=(3000, 1.), armoury=(4100, 1.2), stores=(3600, 1.2), porch=(2900, .8), back_s=((.80, 1., .86), 1.1))
+BULBS = dict(exchange=(3700, 1.15), control=(4200, .85), quarantine=(5600, 1.1), barracks=(3500, 1.2), numbers=(3000, 1.), armoury=(4100, 1.2), stores=(3600, 1.2), porch=(3000, 1.5), back_s=((.80, 1., .86), 1.1))
 PHONES = [(32.4, 1), (36.3, 1), (39.9, 0)]                                             # the three that ring: x along the island, on its south side? 
 
 def props():
@@ -113,7 +113,7 @@ def lights():
         elif n in ("Batten", "Batten_One"): o.append(("rect", x, y, z - .52, 9000. if n == "Batten" else 4200., 5200, 17., tag, dict(w=1.5, h=.2)))
         elif n == "StripLamp" and tag: o.append(("rect", x, y, z - 1.56, 9000. if tag == "Always" else 5600., TUBE, 14., tag, dict(w=1.9, h=.24)))
         elif n == "a:BigLamp" and tag: o.append(("spot", x, y, z - 2.9, 26000., 3500, 22., tag, dict(cone=62., aim=(x + .01, y, 0.))))
-        elif n == "a:Bulkhead": o.append(("point", x + .42 * c, y + .42 * q, z - .12, 260., 2900, 8., tag or "Always", dict(r=5.)))
+        elif n == "a:Bulkhead": o.append(("point", x + .42 * c, y + .42 * q, z - .12, 950., 2900, 11., tag or "Always", dict(r=5.)))
         elif n == "Beacon": o.append(("point", x + .34 * c, y + .34 * q, z, 900., (1., .06, .03), 11., "Alarm", dict(r=5.)))
         elif n == "Flood": o.append(("spot", x + .22 * c, y + .22 * q, 3.08, 15000., 5600, 20., "Always", dict(cone=38., aim=(x + 9 * c, y + 9 * q, .6))))
         elif n == "RoofLight": o.append(("spot", x, y, z - .12, 13000., (.60, .74, 1.), 22., "Always", dict(cone=40., aim=(x + 1.0, y + .6, 0.))))

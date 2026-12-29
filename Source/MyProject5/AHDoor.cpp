@@ -279,6 +279,14 @@ void AAHDoor::Layout()
     SkinRight->SetStaticMesh(bDoubleDoor ? Better : nullptr);
     if (Better)
     {
+        // No two of them have been through the same: how much of the blood that's painted on it each leaf's been spared (Tools/surfaces_ue59.py)
+        FRandomStream Luck(static_cast<int32>(GetTypeHash(FIntVector(GetActorLocation() * 0.1))));
+        Luck.FRand();
+        for (UStaticMeshComponent* Skin : { SkinLeft, SkinRight })
+        {
+            const float Dice = Luck.FRand();
+            Skin->SetDefaultCustomPrimitiveDataFloat(0, Dice < 0.5f ? 0.85f : Dice < 0.78f ? 0.4f : 0.f);
+        }
         const FBox B = Better->GetBoundingBox();
         const FVector Fit(LeafWidth / FMath::Max(1., B.Max.X), 1.f, LeafHeight / FMath::Max(1., B.Max.Z));
         SkinLeft->SetRelativeTransform(FTransform(FRotator(0.f, 90.f, 0.f), FVector(0.f, 1.f, 0.5f), Fit));

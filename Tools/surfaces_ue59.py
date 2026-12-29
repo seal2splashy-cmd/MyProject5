@@ -140,7 +140,8 @@ dirt += (1. - Op) * Grime * .95 * smoothstep(.08, .62, med * .65 + cloud * .35);
 float hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);
 dirt += Hands * hand * smoothstep(.42, .92, med * .55 + S1.r * .45) * (.45 + .55 * f) * .9;                                   // and where hands go
 float rust = smoothstep(.42, .82, VC.g + (med - .5) * .34 + (fine - .5) * .22) * RustOn;                                      // a stain first, and then what made it
-float blood = smoothstep(.40, .92, VC.b * .88 + (med - .5) * .52 + (fine - .5) * .62 + (runs - .5) * .30) * step(.02, VC.b);          // wiped, not poured: it's thin nearly everywhere
+float bled = VC.b * (1. - saturate(Spared));                                                                                  // no two of the same thing have been through the same
+float blood = smoothstep(.40, .92, bled * .88 + (med - .5) * .52 + (fine - .5) * .62 + (runs - .5) * .30) * step(.02, bled);          // wiped, not poured: it's thin nearly everywhere
 return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.80, 1.12, cloud));
 """
 WEAR = """
@@ -214,7 +215,7 @@ def master(H, pattern=False):
         colour, P = g.vec("Colour", (.5, .5, .5)), {}
         op = g.code("return S.a;", dict(S=(sr, "RGBA")), 1)
     vc, wet, chips = g.e("VertexColor"), g.num("Wet", 0), g.num("Chips", 0)
-    M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), S0=S[0], S1=S[1], S2=S[2]), 4)
+    M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), Spared=g.e("ScalarParameter", parameter_name="Spared", default_value=0., use_custom_primitive_data=True, primitive_data_index=0), S0=S[0], S1=S[1], S2=S[2]), 4)
     K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=S[0], S1=S[1]), 4)
     scratch = g.num("Scratch", 0)
     lost = "float lost = smoothstep(.80, .92, Pr.b);" if pattern else "float lost = 0.;"                                      # a tile that isn't there any more
