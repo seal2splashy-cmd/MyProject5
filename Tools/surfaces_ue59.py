@@ -1,0 +1,270 @@
+"""
+surfaces_ue59.py - what things are made of, up close. The floors' own scripts use it by themselves (build_hospital_ue59.py makes the masters with it, and every look goes through dress()). Or, inside the Unreal Editor 5.9:
+    py ".../surfaces_ue59.py"                      the pictures, the masters, and what every floor's made of
+    py ".../surfaces_ue59.py" textures | looks
+
+Everything has: what it's made of (Assets/Textures/Surfaces/T_S_*, drawn by Tools/surfaces/bake_surfaces.py, or a scan out of the Derelict Corridor sample if it's in the project), a relief that goes with
+its pattern if it's got one (T_R_*, Tools/surfaces/relief.py), paint that's come off where it would (T_S_Chip), and dirt in the cracks, at hand height and along the skirting. Floors can be wet.
+"""
+import importlib
+import os
+import sys
+
+import unreal
+
+X = unreal
+eal, mel = X.EditorAssetLibrary, X.MaterialEditingLibrary
+PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
+SRC = os.path.join(PROJECT, "Assets", "Textures", "Surfaces")
+DST = "/Game/AnomalyHunter/Surfaces"
+SCANS = "/Game/DerelictCorridor/Assets/Fab/Megascans/Surfaces/"
+ST = X.MaterialSamplerType
+
+
+def log(m): X.log("[surfaces] " + m)
+
+
+# ------------------------------------------------------------------------------------------------ what's what
+# set: T_S_<set>, or a scan's folder. size: metres to one of it. tint: how much of its own colour comes through the look's. relief: how deep. gloss: how much of its own roughness.
+# chips: how much paint's gone (.05 = a twentieth, more where it's knocked). under: what's beneath it (linear). urough, umetal: and how that shines. scratch, wet, hands: 0..1. deep: the pattern's own relief.
+def of(base, **k): d = dict(base); d.update(k); return d
+PLAIN = dict(set="Paint", size=1., tint=.7, relief=1., gloss=.8, chips=0, under=(.10, .045, .022), urough=.86, umetal=0, scratch=.35, wet=0, hands=0, deep=1.)
+METAL = of(PLAIN, chips=.045, scratch=.8, size=.8)                                      # painted, and rust under it
+STEEL = of(PLAIN, tint=.4, relief=.6, scratch=1., gloss=.9, size=.7)
+PLASTIC = of(PLAIN, tint=.4, relief=.45, scratch=.7, size=.6)
+CLOTH = of(PLAIN, set="Cloth", size=.24, tint=1., scratch=0)
+HIDE = of(PLAIN, set="Hide", size=.3, tint=1., scratch=.4)
+WOOD = of(PLAIN, set="Wood", tint=1., chips=.022, under=(.26, .175, .100), urough=.80, scratch=.8)
+TIMBER = of(PLAIN, set="Wood", tint=1.2, relief=2.2, scratch=.3)
+GLAZED = of(PLAIN, set="Glaze", size=.8, tint=.7, relief=.7, scratch=.25, under=(.19, .165, .125), hands=.35)
+CONCRETE = of(PLAIN, set="Concrete", size=1.5, tint=1., scratch=.2)
+PLASTER = of(PLAIN, set="Concrete", size=1.5, tint=.45, relief=.55, chips=.06, under=(.27, .245, .20), urough=.93, scratch=.2, hands=.6)
+PAPER = of(PLASTER, relief=.35, chips=.05, under=(.30, .265, .205), hands=.7)
+BLOCK = of(PLAIN, set="Block", size=2.4, tint=.0, chips=.055, under=(.21, .20, .175), urough=.95, scratch=.25, hands=.8)
+LOOSE = of(PLAIN, tint=.2, relief=.3, scratch=0)
+FLESH = of(PLAIN, set="Hide", size=.22, tint=.5, relief=.8, scratch=0)
+RUST = of(PLAIN, set="Rust", tint=1., relief=1.2, scratch=.2, gloss=1.)
+
+SURF = {
+    # the hospital
+    "h_steel": STEEL, "h_chrome": of(STEEL, relief=.35), "h_enamel": of(METAL, set="Glaze", size=.8, chips=.035, under=(.045, .030, .024)), "h_vinyl": HIDE, "h_cloth": CLOTH, "h_rubber": of(HIDE, relief=.5), "h_plastic": PLASTIC, "h_dark": PLASTIC,
+    "h_foam": of(CONCRETE, size=.4, relief=1.4, tint=.8), "h_leather": HIDE, "h_red": METAL, "h_yellow": METAL, "h_purple": METAL, "h_meat": of(FLESH, tint=1.), "h_bagblood": of(PLASTIC, scratch=.2), "h_paper": of(PLAIN, tint=.6, relief=.6, scratch=0),
+    "h_gauze": of(CLOTH, size=.10), "h_brass": of(STEEL, scratch=.8), "h_tinplate": STEEL, "h_silver": of(STEEL, tint=0, relief=.05, gloss=.2, scratch=.3), "h_bulb": of(PLASTIC, relief=.1, scratch=0), "h_tile": GLAZED, "h_grout": of(CONCRETE, size=.5),
+    "h_plaster": PLASTER, "h_floor": of(GLAZED, relief=1., wet=.42, hands=0),
+    # the quarters
+    "q_carpet": of(CLOTH, relief=.4, tint=.4, wet=.18), "q_paper_a": PAPER, "q_paper_b": PAPER, "q_wood": of(WOOD, chips=.012, hands=.5, relief=.5, tint=.35), "q_lino": of(PLASTIC, wet=.38, scratch=1.), "q_pooltile": GLAZED, "q_poolfloor": of(GLAZED, wet=.55, hands=0),
+    "q_kitchentile": GLAZED, "q_paving": of(CONCRETE, tint=.4, relief=.6, wet=.46), "q_brick": of(CONCRETE, tint=.35, relief=.5, size=.9, hands=.4), "q_ceiling": of(LOOSE, relief=.2), "q_turf": LOOSE, "q_velvet": of(CLOTH, relief=.5), "q_concrete": CONCRETE, "q_plaster": PLASTER,
+    "q_green": METAL, "q_boards": TIMBER, "q_black": PLASTIC, "q_coping": of(CONCRETE, tint=.5, relief=.7), "q_trim": WOOD, "q_orange": PLASTIC, "q_cream": of(METAL, chips=.03), "q_brown": of(WOOD, tint=.8), "q_quilt": CLOTH, "q_iron": of(METAL, set="Rust", tint=.3, relief=.8), "q_leaf": of(PLASTIC, scratch=0),
+    "q_wax": of(PLASTIC, scratch=.2), "q_white": PLASTER,
+    # the farm
+    "f_panel": of(PLASTIC, chips=.012, under=(.10, .045, .022), hands=.6), "f_resin": of(PLASTIC, wet=.60, scratch=1., relief=.4), "f_white": GLAZED, "f_grate": of(STEEL, relief=.5), "f_soil": of(LOOSE, wet=.35), "f_skin": of(FLESH, tint=.3), "f_flesh": of(FLESH, tint=.3, relief=.4), "f_muslin": of(CLOTH, size=.12, tint=.5),
+    "f_hazard": of(METAL, chips=.10), "f_burlap": of(CLOTH, tint=.2, relief=.3), "f_plastic": PLASTIC, "f_strip": of(PLASTIC, scratch=.9), "f_dead": FLESH, "f_bone": of(CONCRETE, size=.6, relief=.5, tint=.5), "f_gut": FLESH, "f_frost": of(CONCRETE, size=.4, tint=.3), "f_smoked": of(FLESH, relief=1.4),
+    "f_hair": of(CLOTH, relief=.6), "f_rot": of(FLESH, relief=1.3),
+    # the archive
+    "a_shutter": of(CONCRETE, tint=.4, relief=.35, hands=.6), "a_terrazzo": of(PLASTIC, wet=.44, scratch=1., relief=.3), "a_tile": GLAZED, "a_tread": of(STEEL, relief=.4), "a_bark": LOOSE, "a_litter": of(LOOSE, wet=.30), "a_road": of(LOOSE, wet=.62), "a_verge": LOOSE, "a_vault": of(METAL, chips=.06), "a_leather": HIDE,
+    "a_stone": of(CONCRETE, relief=1.6, size=1.1), "a_foam": of(CONCRETE, size=.4, tint=.4), "a_dead": of(CLOTH, relief=.4), "a_grass": LOOSE, "a_rag": of(CLOTH, size=.30, relief=1.4),
+    # lockdown
+    "l_slab": of(CONCRETE, tint=.8, wet=.56, scratch=.4), "l_block": BLOCK, "l_olive": of(BLOCK, chips=.075, under=(.24, .235, .20)), "l_slatsteel": of(METAL, chips=.025, relief=.5), "l_lawn": LOOSE, "l_foam": of(LOOSE, relief=.2), "l_ply": of(TIMBER, relief=1.2), "l_pine": TIMBER, "l_night": CLOTH, "l_girder": of(METAL, chips=.16, set="Rust", tint=.5),
+    "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.4, chips=.30, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
+    "l_horn": METAL, "l_cone": of(CLOTH, tint=.6), "l_zip": of(HIDE, relief=.6), "l_check": CLOTH, "l_cake": of(CONCRETE, size=.3, tint=.7), "l_paint_sky": PLASTIC, "l_paint_grass": PLASTIC, "l_doorgreen": of(WOOD, chips=.05),
+}
+# no pattern of its own any more: what it's made of has the joints in it. The colour's the old one's, on the wall
+REPAINT = {"l_block": (.275, .264, .196), "l_olive": (.0512, .0651, .0315)}
+MEAN = {"Block": (.193, .183, .161), "Glaze": (.80, .80, .80), "Paint": (.80, .80, .80), "Rust": (.103, .041, .017), "Concrete": (.213, .203, .182), "Cloth": (.634, .634, .634), "Wood": (.697, .645, .581), "Hide": (.757, .757, .757)}
+
+
+# ------------------------------------------------------------------------------------------------ the pictures
+def textures():
+    if not eal.does_directory_exist(DST + "/Textures"):
+        eal.make_directory(DST + "/Textures")
+    TC = X.TextureCompressionSettings
+    T = []
+    for f in sorted(os.listdir(SRC)):
+        if f.endswith(".png"):
+            t = X.AssetImportTask()
+            for k, v in (("filename", os.path.join(SRC, f)), ("destination_path", DST + "/Textures"), ("destination_name", f[:-4]), ("automated", True), ("replace_existing", True), ("save", False)):
+                t.set_editor_property(k, v)
+            T.append(t)
+    X.AssetToolsHelpers.get_asset_tools().import_asset_tasks(T)
+    for t in T:
+        n = str(t.get_editor_property("destination_name"))
+        a = eal.load_asset(DST + "/Textures/" + n)
+        if not a:
+            X.log_error("[surfaces] no " + n)
+            continue
+        for k, v in (("virtual_texture_streaming", False), ("srgb", n.endswith("_C")), ("compression_settings", TC.TC_BC7)):
+            a.set_editor_property(k, v)
+        eal.save_loaded_asset(a)
+    # everybody else's patterns: a size that can have smaller copies of itself, or they crawl with every step you take
+    n = 0
+    for w in ("Quarters/Textures/T_AH_Q_", "Farm/Textures/T_AH_F_", "Archive/Textures/T_AH_A_", "Lockdown/Textures/T_AH_L_"):
+        folder = "/Game/AnomalyHunter/" + w.rsplit("/", 1)[0]
+        for p in eal.list_assets(folder, False) if eal.does_directory_exist(folder) else []:
+            a = eal.load_asset(p)
+            if isinstance(a, X.Texture2D) and eal.does_asset_exist(DST + "/Textures/T_R_" + str(a.get_name()).split("_", 3)[-1]):
+                try:
+                    a.set_editor_property("power_of_two_mode", X.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO)
+                    eal.save_loaded_asset(a)
+                    n += 1
+                except Exception as e:
+                    X.log_warning("[surfaces] %s: %s" % (a.get_name(), e))
+    log("%d pictures; %d patterns the right size" % (len(T), n))
+
+
+def pic(n): return eal.load_asset(DST + "/Textures/" + n)
+
+
+# ------------------------------------------------------------------------------------------------ the masters
+MASKS = """
+// VC: r dirt, g rust, b blood as painted per vertex. The noise breaks their edges up; S*: grime noise at three sizes. L: where on the thing, from its own floor up (cm)
+float cloud = S0.r, runs = S1.b, med = S1.a, fine = S2.g, up = step(-3., L.z);
+float f = smoothstep(.15, .85, fine);
+runs = lerp(runs, med * .9 + .05, Flat);                          // nothing runs down a floor
+float run = smoothstep(.48, 1.02, runs) * smoothstep(.22, .90, cloud); run *= lerp(.75, 1.15, f);
+float dirt = run * 1.25 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
+dirt += LowDirt * up * saturate((55. - L.z) / 55.) * (.35 + .65 * f) * smoothstep(.1, .6, med + .25);
+dirt += (1. - Op) * Grime * .95 * smoothstep(.08, .62, med * .65 + cloud * .35);                                              // it stays in the cracks
+float hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);
+dirt += Hands * hand * smoothstep(.42, .92, med * .55 + S1.r * .45) * (.45 + .55 * f) * .9;                                   // and where hands go
+float rust = smoothstep(.46, .74, VC.g + (med - .5) * .36) * RustOn;
+float blood = smoothstep(.34, .50, VC.b + (lerp(med, fine, .4) - .5) * .34);
+return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud));
+"""
+WEAR = """
+// x: the paint's gone. y: the edge of what's left. z: water. w: damp
+float up = step(-3., L.z), low = saturate(1. - L.z / 42.) * up * (1. - Flat), hand = smoothstep(62., 96., L.z) * smoothstep(152., 118., L.z) * up * (1. - Flat);
+float w = Chips * lerp(.25, 2.0, smoothstep(.28, .82, S0.r)) * (1. + 1.7 * low + .5 * hand);
+w = saturate(w + VC.g * .35 * saturate(Chips * 20.)); float on = step(.0008, w);
+float gone = smoothstep(w + .008, w - .008, Ch.r) * on, edge = exp(-pow((Ch.r - w) / .017, 2.)) * on;
+float lies = S0.r * .58 + S1.r * .34 + (1. - Op) * .20, t = lerp(1.02, .48, Wet), wets = Flat * step(.001, Wet);
+return float4(gone, edge, smoothstep(t, t + .045, lies) * wets, smoothstep(t - .17, t + .03, lies) * wets);
+"""
+
+
+def master(H, pattern=False):
+    """pattern: with a picture for its colour (Pattern, every Size metres): the quarters' wallpaper and carpets. H: build_hospital_ue59.py's own things"""
+    g = H["G"]("M_AH_HospitalPattern" if pattern else "M_AH_Hospital")
+    H["put"](g.m, "used_with_nanite", True)
+    noise = H["tex"]("T_AH_GrimeNoise")
+    LIN, COL = ST.SAMPLERTYPE_LINEAR_COLOR, ST.SAMPLERTYPE_COLOR
+    wp = g.e("WorldPosition")
+    here = g.e("TransformPosition", transform_source_type=X.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD, transform_type=X.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    g.l(wp, here, "")
+    # which way the surface faces decides which two world axes it's read along: runs always go down
+    n = g.e("Abs")
+    g.l(g.e("VertexNormalWS"), n, "")
+    nx, ny, nz = g.mask(n, "r"), g.mask(n, "g"), g.mask(n, "b")
+    def step(a, b):
+        o = g.e("Saturate")
+        g.l(g.mul(g.op("Subtract", a, b), 1000.), o, "")
+        return o
+    side, flat = step(nx, ny), step(nz, g.e("Constant", r=.72))
+    m = g.mul(wp, .01)
+    def pair(a, b): return g.op("AppendVector", g.mask(m, a), g.mask(m, b))
+    uv = g.lerp(g.lerp(pair("r", "b"), pair("g", "b"), side), pair("r", "g"), flat)
+    S = [(g.sample(g.mul(uv, k), noise, LIN), "RGBA") for k in (.17, .43, 1.9)]
+    # its own picture and what goes with it; what it's made of; the paint
+    tc = g.e("TextureCoordinate")
+    def over(size):
+        o = g.op("Divide", tc, size)
+        return o
+    sets = over(g.num("SetSize", 1))
+    sc, sr = g.sample(sets, pic("T_S_Paint_C"), COL, "SetColour"), g.sample(sets, pic("T_S_Paint_R"), LIN, "SetRelief")
+    ch = (g.sample(over(g.num("ChipSize", 2)), pic("T_S_Chip"), LIN, "Chip"), "RGBA")
+    if pattern:
+        ps = over(g.num("Size", 1))
+        pat, pr = g.sample(ps, H["tex"](None), COL, "Pattern"), g.sample(ps, pic("T_R_Wood"), LIN, "PatternRelief")
+        colour = g.op("Multiply", (pat, "RGB"), g.mask(g.vec("Colour", (.6, .6, .6)), "rgb"))
+        P = dict(Pr=(pr, "RGBA"), Deep=g.num("Deep", 1))
+        op = g.code("return S.a * P.a;", dict(S=(sr, "RGBA"), P=(pr, "RGBA")), 1)
+    else:
+        colour, P = g.vec("Colour", (.5, .5, .5)), {}
+        op = g.code("return S.a;", dict(S=(sr, "RGBA")), 1)
+    vc, wet, chips = g.e("VertexColor"), g.num("Wet", 0), g.num("Chips", 0)
+    M = g.code(MASKS, dict(Flat=flat, VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), S0=S[0], S1=S[1], S2=S[2]), 4)
+    K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=S[0], S1=S[1]), 4)
+    scratch = g.num("Scratch", 0)
+    lost = "float lost = smoothstep(.80, .92, Pr.b);" if pattern else "float lost = 0.;"                                      # a tile that isn't there any more
+    base = g.code("""%s float gone = max(K.x, lost);
+float3 set = Sc / max(Mean.rgb, .001);
+float3 c = lerp(Colour.rgb * lerp(1., set, Tint), Under.rgb * lerp(1., set, .8) * lerp(.72, 1.22, S2.g), gone) * M.a;
+c = lerp(c, c * .42, (1. - Op) * .85);
+c = lerp(c, c * 1.55 + .010, saturate(Ch.a * Scratch * .55 + K.y * .30) * (1. - gone));                                       // scratches, and the lip of what paint's left
+c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
+c = lerp(c, lerp(float3(.055, .021, .010), float3(.19, .080, .031), S2.g * S1.a * 1.6), M.g);
+c = lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);
+return c * lerp(1., .50, max(K.w * .85, K.z));""" % lost, dict(K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.10, .045, .022)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
+                                                           S1=S[1], S2=S[2], **({"Pr": P["Pr"]} if pattern else {})), 3)
+    rough = g.code("""%s float gone = max(K.x, lost), own = lerp(1., Sr.b * 2., Gloss);
+float r = lerp(Rough * lerp(.85, 1.3, S1.a) * own%s, URough * lerp(1., own, .5), gone);
+r = lerp(r, r + .20, Ch.a * Scratch); r = lerp(r, .84, M.r); r = lerp(r, .93, M.g); r = lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b);
+return saturate(lerp(lerp(r, .30, K.w * .80), .035, K.z));""" % (lost, " * lerp(1., Pr.b * 2., .9)" if pattern else ""), dict(K=K, M=M, Rough=g.num("Rough", .5), URough=g.num("UnderRough", .86), Sr=(sr, "RGBA"), Gloss=g.num("Gloss", .8), Ch=ch, Scratch=scratch, S1=S[1],
+                                                                                                                           **({"Pr": P["Pr"]} if pattern else {})), 1)
+    metal = g.code("return lerp(Metal, UMetal, K.x) * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b) * (1. - K.z);", dict(K=K, M=M, Metal=g.num("Metal", 0), UMetal=g.num("UnderMetal", 0)), 1)
+    nrm = g.code("""float2 n = (Sr.rg * 2. - 1.) * Relief%s + (Ch.gb * 2. - 1.) * K.y * .62;
+n *= (1. - .97 * K.z) * (1. - .35 * K.w) * (1. - .45 * M.r); float s = dot(n, n); n *= s > .90 ? sqrt(.90 / s) : 1.; return float3(n, sqrt(1. - min(s, .90)));""" % (" + (Pr.rg * 2. - 1.) * Deep" if pattern else ""), dict(K=K, M=M, Sr=(sr, "RGBA"), Relief=g.num("Relief", 1), Ch=ch, **P), 3)
+    ao = g.code("return lerp(1., Op, .8) * lerp(1., 1., K.z);", dict(Op=op, K=K), 1)
+    g.num("Pits", .3)
+    for a, p in ((base, "BASE_COLOR"), (rough, "ROUGHNESS"), (metal, "METALLIC"), (nrm, "NORMAL"), (ao, "AMBIENT_OCCLUSION")):
+        g.out(a, p)
+    return g.done()
+
+
+# ------------------------------------------------------------------------------------------------ and who wears what
+def slot(name):
+    """MI_AH_Hosp_tile -> h_tile, MI_AH_l_block -> l_block"""
+    return "h_" + name[11:] if name.startswith("MI_AH_Hosp_") else name[6:] if name.startswith("MI_AH_") else ""
+
+
+def parent(name, was):
+    """some don't need their old picture any more"""
+    if slot(name) in REPAINT and was and str(was.get_name()) == "M_AH_HospitalPattern":
+        return eal.load_asset("/Game/AnomalyHunter/Hospital/Materials/M_AH_Hospital")
+    return was
+
+
+def dress(mi, name, texs):
+    """what that look's made of, as well as what it's told already"""
+    s = slot(name)
+    k = SURF.get(s)
+    if not k:
+        return
+    num = lambda n, v: mel.set_material_instance_scalar_parameter_value(mi, n, float(v))
+    vec = lambda n, v: mel.set_material_instance_vector_parameter_value(mi, n, X.LinearColor(v[0], v[1], v[2], 1))
+    for n, v in (("SetSize", k["size"]), ("Tint", k["tint"]), ("Relief", k["relief"]), ("Gloss", k["gloss"]), ("Chips", k["chips"]), ("UnderRough", k["urough"]), ("UnderMetal", k["umetal"]), ("Scratch", k["scratch"]), ("Wet", k["wet"]), ("Hands", k["hands"]), ("Deep", k["deep"])):
+        num(n, v)
+    vec("Under", k["under"])
+    vec("SetMean", MEAN[k["set"]])
+    if s in REPAINT:
+        vec("Colour", REPAINT[s])
+    for n, t in (("SetColour", pic("T_S_%s_C" % k["set"])), ("SetRelief", pic("T_S_%s_R" % k["set"]))):
+        if t:
+            mel.set_material_instance_texture_parameter_value(mi, n, t)
+    p = (texs or {}).get("Pattern")
+    if p:
+        r = pic("T_R_" + str(p.get_name()).split("_", 3)[-1])
+        if r:
+            mel.set_material_instance_texture_parameter_value(mi, "PatternRelief", r)
+        else:
+            num("Deep", 0)
+            X.log_warning("[surfaces] nothing to feel on %s" % p.get_name())
+
+
+def everybody():
+    """every floor that's been built, again"""
+    import runpy
+    was = list(sys.argv)
+    for f, need in (("build_hospital_ue59", "Hospital"), ("build_quarters_ue59", "Quarters"), ("build_farm_ue59", "Farm"), ("build_archive_ue59", "Archive"), ("build_lockdown_ue59", "Lockdown")):
+        if eal.does_directory_exist("/Game/AnomalyHunter/%s/Materials" % need):
+            sys.argv = ["x", "looks"]
+            runpy.run_path(os.path.join(PROJECT, "Tools", f + ".py"), run_name="x")
+    sys.argv = was
+
+
+if __name__ in ("__main__", "x"):
+    a = sys.argv[1:]
+    if not a or "textures" in a:
+        textures()
+    if not a or "looks" in a:
+        everybody()
+    log("finished")

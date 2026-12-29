@@ -19,7 +19,9 @@ import unreal
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 sys.path.insert(0, os.path.join(PROJECT, "Tools"))
 import hospital_layout as Y
+import surfaces_ue59 as SF
 importlib.reload(Y)
+importlib.reload(SF)
 
 SRC = os.path.join(PROJECT, "Assets", "Hospital")
 TEX = os.path.join(PROJECT, "Assets", "Textures")
@@ -189,64 +191,11 @@ class G:
         return s.m
 
 
-MASKS = """
-// VC: r dirt, g rust, b blood as painted per vertex. The noise breaks their edges up; S*: grime noise at three sizes
-float cloud = S0.r, runs = S1.b, med = S1.a, fine = S2.g;
-float f = smoothstep(.15, .85, fine);
-runs = lerp(runs, med * .9 + .05, Flat);                          // nothing runs down a floor
-float run = smoothstep(.48, 1.02, runs) * smoothstep(.22, .90, cloud); run *= lerp(.75, 1.15, f);
-float dirt = run * 1.25 * Runs + smoothstep(.18, 1.05, VC.r + (med - .5) * .50) * Grime * (.6 + .5 * f);
-dirt += LowDirt * saturate((55. - WP.z) / 55.) * (.35 + .65 * f) * smoothstep(.1, .6, med + .25);
-float rust = smoothstep(.46, .74, VC.g + (med - .5) * .36) * RustOn;
-float blood = smoothstep(.34, .50, VC.b + (lerp(med, fine, .4) - .5) * .34);
-return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud));
-"""
-
-
 def master(pattern=False):
-    """pattern: with a picture for its colour (Pattern, every Size metres): the quarters' wallpaper and carpets"""
-    g = G("M_AH_HospitalPattern" if pattern else "M_AH_Hospital")
-    put(g.m, "used_with_nanite", True)
-    noise = tex("T_AH_GrimeNoise")
-    wp = g.e("WorldPosition")
-    # which way the surface faces decides which two world axes it's read along: runs always go down
-    n = g.e("Abs")
-    g.l(g.e("VertexNormalWS"), n, "")
-    nx, ny, nz = g.mask(n, "r"), g.mask(n, "g"), g.mask(n, "b")
-    def step(a, b):
-        o = g.e("Saturate")
-        g.l(g.mul(g.op("Subtract", a, b), 1000.), o, "")
-        return o
-    side = step(nx, ny)
-    flat = step(nz, g.e("Constant", r=.72))
-    m = g.mul(wp, .01)
-    def pair(a, b): return g.op("AppendVector", g.mask(m, a), g.mask(m, b))
-    uv = g.lerp(g.lerp(pair("r", "b"), pair("g", "b"), side), pair("r", "g"), flat)
-    S = [g.sample(g.mul(uv, k), noise, ST.SAMPLERTYPE_LINEAR_COLOR) for k in (.17, .43, 1.9)]
-    ins = dict(Flat=flat, VC=g.e("VertexColor"), WP=wp, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0))
-    for k, s in enumerate(S):
-        ins["S%d" % k] = (s, "RGBA")
-    M = g.code(MASKS, ins, 4)
-    rgb = lambda s: (s, "RGB")
-    if pattern:
-        size = g.e("Divide", const_a=1.)
-        g.l(g.num("Size", 1), size, "B")
-        pat = g.sample(g.op("Multiply", g.e("TextureCoordinate"), size), tex(None), ST.SAMPLERTYPE_COLOR, "Pattern")
-        colour = g.op("Multiply", (pat, "RGB"), g.mask(g.vec("Colour", (.6, .6, .6)), "rgb"))
-    else:
-        colour = g.vec("Colour", (.5, .5, .5))
-    base = g.code("""float3 c = Colour.rgb * M.a;
-c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
-c = lerp(c, lerp(float3(.055, .021, .010), float3(.19, .080, .031), S2.g * S1.a * 1.6), M.g);
-return lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);""", dict(M=M, Colour=colour, Film=g.vec("Film", (.085, .07, .048)), S1=(S[1], "RGBA"), S2=(S[2], "RGBA")), 3)
-    rough = g.code("float r = lerp(Rough * lerp(.85, 1.3, S1.a), .84, M.r); r = lerp(r, .93, M.g); return saturate(lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b));", dict(M=M, Rough=g.num("Rough", .5), S1=(S[1], "RGBA")), 1)
-    metal = g.code("return Metal * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b);", dict(M=M, Metal=g.num("Metal", 0)), 1)
-    tc = g.e("TextureCoordinate", u_tiling=2.3, v_tiling=2.3)
-    pit = g.sample(tc, tex("T_AH_Pitted_N"), ST.SAMPLERTYPE_NORMAL)
-    nrm = g.code("float k = saturate(Pits + .35 * M.g + .15 * M.r); return normalize(float3(N.xy * k, N.z));", dict(N=(pit, "RGB"), Pits=g.num("Pits", .3), M=M), 3)
-    for a, p in ((base, "BASE_COLOR"), (rough, "ROUGHNESS"), (metal, "METALLIC"), (nrm, "NORMAL")):
-        g.out(a, p)
-    return g.done()
+    """pattern: with a picture for its colour (Pattern, every Size metres). What it's made of, what's come off it and what's stuck to it: surfaces_ue59.py"""
+    if not SF.pic("T_S_Chip"):
+        SF.textures()
+    return SF.master(globals(), pattern)
 
 
 def picture_master():
@@ -314,13 +263,14 @@ def instance(name, parent, nums=None, vecs=None, texs=None):
     mi = eal.load_asset(p) if eal.does_asset_exist(p) else None
     if not isinstance(mi, X.MaterialInstanceConstant):
         mi = tools.create_asset(name, DST + "/Materials", X.MaterialInstanceConstant, X.MaterialInstanceConstantFactoryNew())
-    mel.set_material_instance_parent(mi, parent)
+    mel.set_material_instance_parent(mi, SF.parent(name, parent))
     for k, v in (nums or {}).items():
         mel.set_material_instance_scalar_parameter_value(mi, k, float(v))
     for k, v in (vecs or {}).items():
         mel.set_material_instance_vector_parameter_value(mi, k, X.LinearColor(v[0], v[1], v[2], 1))
     for k, v in (texs or {}).items():
         mel.set_material_instance_texture_parameter_value(mi, k, v)
+    SF.dress(mi, name, texs)
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
     return mi
