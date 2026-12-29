@@ -802,6 +802,8 @@ private:
 	void DriveFreeHand(FHandTarget& T, int32& InOutSource, float Dt);
 	/** Fingers hooked in the corners of your own mouth, pulling (AMyFPSPawn::OfferMouth). */
 	void HandsToMouth(FHandTarget* Targets, int32* Sources) const;
+	/** Something's coming at your face: whatever isn't holding anything goes up in front of it, by itself. */
+	void HandsToFace(FHandTarget* Targets, int32* Sources) const;
 	/** Fistfuls of the Choir, or one of its heads between them. */
 	void HandsToChoir(FHandTarget* Targets, int32* Sources) const;
 	/** The left one, round the handle of whatever it's carrying (AHArchive.h). */

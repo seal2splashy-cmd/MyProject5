@@ -644,7 +644,8 @@ void AMeleeWeapon::EnterPhase(ESwing To)
 
 void AMeleeWeapon::Drive(const FTransform& CamXf, float H, const FVector& Target, const FVector& RelVel, FDrive& Out)
 {
-	const float Arm = (bOffhandBusy && bTwoHanded && !IsUnarmed()) ? OneHandedStrength : 1.f;
+	const AMyFPSPawn* Whose = GetPawnOwner();
+	const float Arm = ((bOffhandBusy && bTwoHanded && !IsUnarmed()) ? OneHandedStrength : 1.f) * (Whose ? 1.f - 0.5f * Whose->GetArmLimp(false) : 1.f);
 	const float Light = FMath::Pow(1.8f / FMath::Max(MassKg, 0.2f), 0.28f);      // light things answer quicker
 	Out.PosRate = FMath::Sqrt(Stiffness * Arm / FMath::Max(MassKg, 0.1f));
 	Out.PosDamp = DampingRatio;

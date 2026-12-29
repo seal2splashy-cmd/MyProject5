@@ -1,6 +1,7 @@
 #include "BodycamTorchComponent.h"
 #include "AEnemy.h"
 #include "CollisionQueryParams.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
@@ -78,6 +79,22 @@ void UBodycamTorchComponent::BeginPlay()
         FirstPersonSpill->bUseIESBrightness = false;
         FirstPersonSpill->SetLightingChannels(false, true, false);
         FirstPersonSpill->RegisterComponent();
+
+        // eyes get used to the dark: a couple of metres of it, no more, and it throws no shadows
+        DarkEyes = NewObject<UPointLightComponent>(Owner, TEXT("DarkEyes"));
+        DarkEyes->SetupAttachment(GetAttachParent());
+        DarkEyes->SetMobility(EComponentMobility::Movable);
+        DarkEyes->SetIntensityUnits(ELightUnits::Candelas);
+        DarkEyes->SetIntensity(0.f);
+        DarkEyes->SetLightColor(FLinearColor(0.72f, 0.86f, 1.f));
+        DarkEyes->SetAttenuationRadius(620.f);
+        DarkEyes->SetSourceRadius(25.f);
+        DarkEyes->SetCastShadows(false);
+        DarkEyes->SetSpecularScale(0.f);
+        DarkEyes->SetVolumetricScatteringIntensity(0.f);
+        DarkEyes->SetIndirectLightingIntensity(0.f);
+        DarkEyes->SetLightingChannels(true, true, false);
+        DarkEyes->RegisterComponent();
     }
     UpdateAim(0.f, /*bSnap*/ true);
     SetTorchOn(bStartOn, /*bPlayClick*/ false);
@@ -261,12 +278,23 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     // twelve thousand candelas two metres from somebody's face is a white hole in the picture. You'd squint; this does it for you
     if (bTorchOn && GetWorld())
     {
-        FHitResult Hit;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(TorchNear), false, GetOwner());
         AEnemy::SeePastCapsules(GetWorld(), Params);
         const FVector From = GetComponentLocation();
-        const float Far = GetWorld()->LineTraceSingleByChannel(Hit, From, From + GetForwardVector() * 450.f, ECC_Visibility, Params) ? Hit.Distance : 450.f;
-        NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 430.f, 1.35f), 0.11f, 1.f), DeltaTime, 7.f);
+        // the middle of the beam, and round it: somebody's face doesn't have to be dead centre to go white. The edges are dimmer to begin with
+        float Far = 450.f;
+        for (int32 i = 0; i < 9; ++i)
+        {
+            const float Off = i == 0 ? 0.f : i < 5 ? 6.f : 13.f, Round = 90.f * i + (i < 5 ? 0.f : 45.f);
+            const FVector Way = AimRotation.RotateVector(FRotator(Off * FMath::Sin(FMath::DegreesToRadians(Round)), Off * FMath::Cos(FMath::DegreesToRadians(Round)), 0.f).Vector());
+            FHitResult Hit;
+            if (GetWorld()->LineTraceSingleByChannel(Hit, From, From + Way * 450.f, ECC_Visibility, Params))
+            {
+                Far = FMath::Min(Far, Hit.Distance * (i == 0 ? 1.f : i < 5 ? 1.15f : 1.7f));
+            }
+        }
+        // no more light on it close to than there'd be at three and a half metres, near enough
+        NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 350.f, 1.8f), 0.012f, 1.f), DeltaTime, Far < 200.f ? 12.f : 6.f);
     }
     const float Brightness = ComputeBrightness(DeltaTime) * NearDim;
     SetIntensity(Brightness);
@@ -274,6 +302,14 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     {
         FirstPersonSpill->SetIntensity(Brightness * FirstPersonSpillScale);
         FirstPersonSpill->SetVisibility(IsVisible() && Brightness > 1.f);
+    }
+
+    if (DarkEyes)
+    {
+        // slow to come, quick to go: that's the way round it is with eyes
+        const float Want = bTorchOn ? 0.35f : 1.f;
+        DarkSeen = FMath::FInterpTo(DarkSeen, Want, DeltaTime, Want > DarkSeen ? 0.35f : 6.f);
+        DarkEyes->SetIntensity(DarkEyesCandelas * DarkSeen);
     }
 
     // Fully off: hide it so it costs nothing (no shadow pass).

@@ -137,8 +137,9 @@ class Floor:
             # ---- cables: along the wall, over the doors
             if much["cables"] and side in ("sn" if w >= d else "we"):
                 z = min(h - .42, 2.86 if h > 3.6 else 2.56 if h > 2.9 else 2.18); n5 = int((L - .3) / 5.12); a = (L - n5 * 5.12) / 2 + 2.56
-                for k in range(n5):
-                    if R.random() < .86: s.thing(R.choice(("wire_thin", "wire_med", "wire_one", "wire_thin", "wire_thin_loose" if h > 3.2 and not door(a, 2.4) else "wire_med")), at(a, z), "wall", n)
+                usual = R.choice(("wire_thin", "wire_med", "wire_thin"))
+                for k in range(n5):                                         # one run of them, that somebody's cut into here and there
+                    if R.random() < .95: s.thing(R.choice((usual, usual, usual, "wire_one", "wire_thin_loose" if h > 3.2 and not door(a, 2.4) else usual)), at(a, z), "wall", n)
                     a += 5.12
         # ---- the floor itself
         area = w * d; flat = lambda: (math.cos(R.uniform(0, 6.28)), math.sin(R.uniform(0, 6.28)), 0); spot = lambda e=.5: (x0 + R.uniform(e, w - e), y0 + R.uniform(e, d - e), 0.)

@@ -959,6 +959,17 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 		PrevCamQuat = CamQuat;
 		bHasPrevCam = true;
 
+		// hit: the shoulders go after the head (x: away from you, y: to your right)
+		if (AMyFPSPawn* Me = Cast<AMyFPSPawn>(GetOwner()))
+		{
+			const FVector Shove = Me->TakeShoulderShove();
+			if (!Shove.IsNearlyZero())
+			{
+				LagPosVel += FVector(Shove.X * 260., Shove.Y * 300., -70. * Shove.Size());
+				LagRotVel += FVector(Shove.X * -420., Shove.Y * 560., Shove.Y * 420.);
+			}
+		}
+
 		// Spring-damper towards the trailing target (sub-stepped so it's stable at low fps)
 		const float W = 2.f * UE_PI * BodySpringHz;
 		const float K = W * W;
@@ -1109,6 +1120,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 		OutTargets[Side].GripRadius = 0.f;
 		OutSources[Side] = 0;
 	}
+	const FHandTarget Hanging = OutTargets[1];
 
 	const UMeleeCombatComponent* MeleeComp = Melee.Get();
 	const AMeleeWeapon* Weapon = (MeleeComp && MeleeComp->IsMeleeActive()) ? MeleeComp->GetWeapon() : nullptr;
@@ -1284,6 +1296,11 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					T.bElbowSearch = true;
 					T.ThumbAim = ToCamDir(GunRot.RotateVector((bFire ? FireThumbAim : SupportThumbAim).GetSafeNormal()));
 				}
+			}
+			if (const AMyFPSPawn* Me = Cast<AMyFPSPawn>(GetOwner()); Me && bFullBody && Me->IsArmDead(true) && !G->IsReloading())
+			{
+				OutTargets[1] = Hanging;        // that one's let go of it
+				OutSources[1] = 0;
 			}
 		}
 	}
@@ -1512,7 +1529,8 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	const float Speed = Pawn->GetPlanarSpeed();
 	const float Walk = FMath::Clamp(Speed / 130.f, 0.f, 1.f);
 	const float Run = FMath::SmoothStep(340.f, 600.f, Speed);
-	const bool bReadyWanted = bGuard || bThreat || Now - LastSwingTime < 2.5f;
+	const bool bGone = Pawn->IsArmDead(true);                  // it's dead: it just hangs there
+	const bool bReadyWanted = !bGone && (bGuard || bThreat || Now - LastSwingTime < 2.5f);
 	FreeReady = FMath::FInterpTo(FreeReady, bReadyWanted ? 1.f - 0.75f * Run : 0.f, Dt, bReadyWanted ? 5.f : 1.6f);
 	FreeReady = FMath::Max(FreeReady, 0.82f * LongerNow);
 
@@ -1572,7 +1590,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	if (bBraceOnWalls)
 	{
 		const float Tired = 1.f - Pawn->GetStamina() / FMath::Max(Pawn->GetMaxStamina(), 1.f);
-		const bool bMayBrace = !bGuard && !bThreat && Now - LastSwingTime > 1.5f && Speed < 330.f && Pawn->IsOnGround()
+		const bool bMayBrace = !bGone && !bGuard && !bThreat && Now - LastSwingTime > 1.5f && Speed < 330.f && Pawn->IsOnGround()
 			&& (Speed > 40.f || Tired > 0.55f || Pawn->IsCrouched());
 		// where along this wall could the palm go, 'Ahead' cm in front of the shoulder?
 		auto FindWall = [&](float Ahead, FVector& OutAt, FVector& OutNormal) -> bool
@@ -1756,6 +1774,47 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 	}
 }
 
+void UOperatorArmsComponent::HandsToFace(FHandTarget* Targets, int32* Sources) const
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	float From = 0.f;
+	if (!Pawn || !bFullBody || !Pawn->IsShielding(From))
+	{
+		return;
+	}
+	const UMeleeCombatComponent* MeleeComp = Melee.Get();
+	const AMeleeWeapon* Held = MeleeComp && MeleeComp->IsMeleeActive() ? MeleeComp->GetWeapon() : nullptr;
+	const AGun* G = Gun.Get();
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	for (int32 i = 0; i < 2; ++i)
+	{
+		// what's in that hand stays in it. The one that's only helping comes off
+		const bool bFull = i == 0 ? !(Held && Held->IsUnarmed()) : Sources[1] >= 3 || (Sources[1] == 1 && !(Held && Held->IsUnarmed())) || (!Held && G && G->IsReloading());
+		if (bFull || !Pawn->ArmWorks(i == 1))
+		{
+			continue;
+		}
+		const float Side = i == 1 ? -1.f : 1.f;
+		const float Near = 0.5f + 0.5f * FMath::Clamp(From * Side * 1.4f, -1.f, 1.f);      // 1: it's coming from this side, so this one's higher and further out
+		const float Shake = 0.35f * FMath::Sin(Now * (31.f + 4.f * i));
+		FHandTarget& T = Targets[i];
+		T = FHandTarget();
+		Sources[i] = 8;
+		T.Grip = FVector(24.f - 3.f * Near, Side * (8.5f + 4.f * Near) + Shake, -9.f + 7.f * Near + Shake);
+		// fingers up and in, spread, and the palm at whatever it is
+		T.FwdHint = FVector(0.16f, -Side * 0.40f, 0.90f).GetSafeNormal();
+		FVector Palm(0.95f, Side * 0.22f, 0.05f);
+		Palm = (Palm - T.FwdHint * FVector::DotProduct(Palm, T.FwdHint)).GetSafeNormal();
+		const FVector Thumb = FVector::CrossProduct(T.FwdHint, Palm) * (i == 1 ? 1.f : -1.f);
+		T.Axis = (Thumb - T.FwdHint * FVector::DotProduct(Thumb, T.FwdHint)).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		T.ElbowDir = FVector(0.15f, Side * 0.60f, -0.78f).GetSafeNormal();
+		T.bRelaxed = true;
+		T.Openness = 0.35f;
+		T.Curl = 0.22f;
+		T.IndexCurl = 0.16f;
+	}
+}
+
 void UOperatorArmsComponent::HandsToMouth(FHandTarget* Targets, int32* Sources) const
 {
 	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
@@ -1928,6 +1987,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	GatherTargets(Targets, Sources);
 	DriveFreeHand(Targets[1], Sources[1], Dt);
 	FitMeleeHands(Targets, Sources, Dt);
+	HandsToFace(Targets, Sources);
 	HandsToMouth(Targets, Sources);
 	HandsToChoir(Targets, Sources);
 	HandToLure(Targets, Sources);
@@ -3317,7 +3377,7 @@ void UOperatorArmsComponent::EaseHand(int32 SideIdx, FQuat& Q, FVector& P, bool 
 	const FVector StepR = AHEase::RotVec(Q * E.RawQ.Inverse());
 	// besides the changes we know about: a step too big for one frame's movement (a held thing gets more room, the
 	// hand has to stay on it through a kick)
-	const float Room = FMath::Max(Dt * 60.f, 1.f) * (Source[SideIdx] == 1 ? 6.f : (Source[SideIdx] > 0 ? 2.5f : 1.f));   // a strike moves 15 cm a frame
+	const float Room = FMath::Max(Dt * 60.f, 1.f) * (Source[SideIdx] == 1 ? 6.f : Source[SideIdx] == 8 ? 5.f : (Source[SideIdx] > 0 ? 2.5f : 1.f));   // a strike moves 15 cm a frame
 	const bool bStep = StepP.Size() > 2.5f * Room + 2.f * E.RawV.Size() * Dt
 		|| StepR.Size() > FMath::DegreesToRadians(10.f) * Room + 2.f * E.RawW.Size() * Dt;
 	if (bChanged || bStep)
@@ -3368,7 +3428,7 @@ FVector UOperatorArmsComponent::GlideElbow(int32 SideIdx, const FVector& WantedP
 	float Left = static_cast<float>(FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(Now, Want), ArmDir), FVector::DotProduct(Now, Want)));
 	float Turned = 0.f;
 	float& Vel = ElbowSideVel[SideIdx];
-	const float W = 2.f * UE_PI * FMath::Clamp(ElbowGlideHz * (Source[SideIdx] == 1 ? 3.f : 1.f), 0.5f, 20.f);   // it has to keep up with a blow
+	const float W = 2.f * UE_PI * FMath::Clamp(ElbowGlideHz * (Source[SideIdx] == 1 || Source[SideIdx] == 8 ? 3.f : 1.f), 0.5f, 20.f);   // it has to keep up with a blow
 	const float Dt = FMath::Clamp(LastDt, 0.f, 0.1f);
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.006f), 1, 16);
 	const float H = Dt / static_cast<float>(Steps);

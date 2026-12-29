@@ -67,7 +67,7 @@ SURF = {
     "a_stone": of(CONCRETE, relief=1.6, size=1.1), "a_foam": of(CONCRETE, size=.4, tint=.4), "a_dead": of(CLOTH, relief=.4), "a_grass": LOOSE, "a_rag": of(CLOTH, size=.30, relief=1.4),
     # lockdown
     "l_slab": of(CONCRETE, set="X_Floor16", size=3.1, tint=1.1, relief=1.6, wet=.56, scratch=.5), "l_block": BLOCK, "l_olive": of(BLOCK, chips=.075, under=(.24, .235, .20)), "l_slatsteel": of(METAL, chips=.025, relief=.5), "l_lawn": LOOSE, "l_foam": of(LOOSE, relief=.2), "l_ply": of(TIMBER, relief=1.2), "l_pine": TIMBER, "l_night": CLOTH, "l_girder": of(METAL, chips=.10, set="X_Corroded27", size=1.3, tint=.7),
-    "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.5, chips=.52, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
+    "l_blade": of(PLASTIC, scratch=0), "l_leaf": of(PLASTIC, scratch=0), "l_yellow": of(METAL, chips=.09), "l_yellowpaint": of(CONCRETE, tint=.5, chips=.52, under=(.20, .19, .165), urough=.8), "l_whitepaint": of(CONCRETE, tint=.5, chips=.46, under=(.20, .19, .165), urough=.8), "l_drab": of(METAL, chips=.07, under=(.13, .125, .115)), "l_turbine": METAL, "l_doorsteel": of(METAL, chips=.07), "l_black": PLASTIC, "l_slate": of(CONCRETE, tint=.4, relief=.4),
     "l_horn": METAL, "l_cone": of(CLOTH, tint=.6), "l_zip": of(HIDE, relief=.6), "l_check": CLOTH, "l_cake": of(CONCRETE, size=.3, tint=.7), "l_paint_sky": PLASTIC, "l_paint_grass": PLASTIC, "l_doorgreen": of(WOOD, chips=.05),
 }
 # no pattern of its own any more: what it's made of has the joints in it. The colour's the old one's, on the wall
@@ -138,7 +138,7 @@ dirt += LowDirt * up * saturate((55. - L.z) / 55.) * (.35 + .65 * f) * smoothste
 dirt += (1. - Op) * Grime * .95 * smoothstep(.08, .62, med * .65 + cloud * .35);                                              // it stays in the cracks
 float hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);
 dirt += Hands * hand * smoothstep(.42, .92, med * .55 + S1.r * .45) * (.45 + .55 * f) * .9;                                   // and where hands go
-float rust = smoothstep(.46, .74, VC.g + (med - .5) * .36) * RustOn;
+float rust = smoothstep(.42, .82, VC.g + (med - .5) * .34 + (fine - .5) * .22) * RustOn;                                      // a stain first, and then what made it
 float blood = smoothstep(.34, .50, VC.b + (lerp(med, fine, .4) - .5) * .34);
 return float4(.90 * (1. - exp(-1.35 * dirt)), rust, blood, lerp(.76, 1.14, cloud));
 """
@@ -222,7 +222,7 @@ float3 c = lerp(Colour.rgb * lerp(1., set, Tint), Under.rgb * lerp(1., set, .8) 
 c = lerp(c, c * .42, (1. - Op) * .85);
 c = lerp(c, c * 1.55 + .010, saturate(Ch.a * Scratch * .55 + K.y * .30) * (1. - gone));                                       // scratches, and the lip of what paint's left
 c = lerp(c, Film.rgb * lerp(.7, 1.25, S2.g), M.r);
-c = lerp(c, lerp(float3(.055, .021, .010), float3(.19, .080, .031), S2.g * S1.a * 1.6), M.g);
+c = lerp(c, lerp(lerp(c, float3(.25, .105, .040), .62), lerp(float3(.050, .021, .011), float3(.19, .080, .031), S2.g * S1.a * 1.6), smoothstep(.30, .88, M.g)), smoothstep(0., .40, M.g));
 c = lerp(c, lerp(float3(.0085, .0028, .0020), float3(.028, .0080, .0045), smoothstep(.45, .95, S1.a)), M.b);
 return c * lerp(1., .50, max(K.w * .85, K.z));""" % lost, dict(K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.10, .045, .022)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
                                                            S1=S[1], S2=S[2], **({"Pr": P["Pr"]} if pattern else {})), 3)

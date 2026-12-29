@@ -118,6 +118,13 @@ public:
     UPROPERTY(Transient)
     TObjectPtr<USpotLightComponent> FirstPersonSpill;
 
+    /** What you can make out with no light at all, once your eyes have got used to it: just the shapes next to you (candelas). 0: nothing. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "20"))
+    float DarkEyesCandelas = 1.6f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UPointLightComponent> DarkEyes;
+
 private:
     void ApplyBeamProfile();
     void UpdateAim(float DeltaTime, bool bSnap);
@@ -130,6 +137,7 @@ private:
     float StutterTimer = 0.f;     // >0 while a low-battery dropout is happening
     float StutterLevel = 1.f;
     FQuat AimRotation = FQuat::Identity;
+    float DarkSeen = 0.3f;        // how used to it they are
     float NearDim = 1.f;          // turned down against something close, as an eye (or a camera) would
     float IntensityScale = 1.f;   // NoProfileIntensityScale when the IES profile is missing
 };

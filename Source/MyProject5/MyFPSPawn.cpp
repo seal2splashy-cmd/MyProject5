@@ -2884,7 +2884,7 @@ void AMyFPSPawn::OnFireReleased()
 
 void AMyFPSPawn::OnReloadPressed()
 {
-    if ((Grapple && Grapple->IsBusy()) || !HasArm(true)) return;   // no hand free for the magazine
+    if ((Grapple && Grapple->IsBusy()) || !ArmWorks(true)) return;   // no hand free for the magazine
     if (!bIsDead && !IsMeleeEquipped() && CurrentGun) CurrentGun->StartReload();
 }
 
@@ -3064,7 +3064,7 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     // Physiological tremor: always there, tiny, 8-12 Hz; tiredness and fear make it bigger
     TremorTime += DeltaTime;
     {
-        const float Hands = (Grapple && Grapple->IsBusy()) || !HasArm(true) ? OneHandedWobble : 1.f;
+        const float Hands = ((Grapple && Grapple->IsBusy()) || !HasArm(true) ? OneHandedWobble : FMath::Lerp(1.f, OneHandedWobble, GetArmLimp(true))) * (1.f + 0.9f * GetArmLimp(false));
         const float Amp = TremorDegrees * Hands * (1.f + 2.f * Fatigue + 3.f * Fear) * FMath::Lerp(1.f, 0.7f, AimAlpha);
         // the slow part: a wander at 1-4 Hz (three octaves), bigger side to side
         const float Slow = WanderDegrees * Hands * (1.f + 1.5f * Fatigue + 1.5f * Fear);
@@ -3080,6 +3080,12 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     }
 
     SwayTargetRot  = DesiredRot * AimScale;
+    if (const float Limp = GetArmLimp(false); Limp > 0.01f)
+    {
+        SwayTargetRot.Pitch -= 13.f * Limp;         // it's all it can do to hold on to it
+        SwayTargetRot.Roll += 7.f * Limp;
+        SwayTargetLoc.Z -= 4.5f * Limp;
+    }
 
     // The gun is a mass on a spring (the arms): it follows the targets with inertia and a little overshoot,
     // and takes kicks from footsteps/landings. Sub-stepped so it's stable at any frame rate.

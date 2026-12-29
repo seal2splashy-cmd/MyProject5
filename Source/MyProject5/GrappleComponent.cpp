@@ -106,7 +106,7 @@ bool UGrappleComponent::FindGrab(FGrab& Out) const
 	{
 		return false;
 	}
-	if (const AMyFPSPawn* Me = GetPawn(); Me && !Me->HasArm(true))
+	if (const AMyFPSPawn* Me = GetPawn(); Me && !Me->ArmWorks(true))
 	{
 		return false;       // with what?
 	}
@@ -281,7 +281,7 @@ AAHDoor* UGrappleComponent::GetDoorToJam() const
 bool UGrappleComponent::Take(AAHTornLimb* Limb)
 {
 	const AMyFPSPawn* Pawn = GetPawn();
-	if (Phase != EPhase::Idle || !Limb || !Pawn || !Pawn->HasArm(true))
+	if (Phase != EPhase::Idle || !Limb || !Pawn || !Pawn->ArmWorks(true))
 	{
 		return false;
 	}

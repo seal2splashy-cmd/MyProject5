@@ -184,6 +184,17 @@ public:
     EAHMet Meet(AEnemy* From, const FVector& At, float Weight, bool bThrough);
     /** Which way it was going, and where it got you: 0 your head, 1 your chest, 2 your gut, 3 your legs. */
     void FeelBlow(const FVector& Way, const FVector& At, float Strength, int32 Zone);
+    /** Your hands, up in front of your face before you've thought about it. False: they aren't. From: which side it's coming from (-1 left, 1 right). */
+    bool IsShielding(float& From) const;
+    /** Hit it often enough and it goes dead: it hangs there for a couple of seconds. */
+    void HurtArm(bool bLeft, float Strength);
+    bool IsArmDead(bool bLeft) const;
+    /** It's there, and it does what it's told. */
+    bool ArmWorks(bool bLeft) const { return HasArm(bLeft) && !IsArmDead(bLeft); }
+    /** 1: it's hanging. Eases back. */
+    float GetArmLimp(bool bLeft) const { return ArmLimp[bLeft ? 1 : 0]; }
+    /** Your shoulders go after your head does. Whoever draws them takes it, once. */
+    FVector TakeShoulderShove() { const FVector Shove = ShoulderShove; ShoulderShove = FVector::ZeroVector; return Shove; }
     /** Your legs have gone from under you. */
     void Trip(float Seconds);
     /** There goes your breath. */
@@ -946,7 +957,12 @@ private:
     /** Where a blow's sent your head: yaw, pitch, roll (degrees), and forward, right, up (cm). */
     FVector HurtRot = FVector::ZeroVector, HurtRotVel = FVector::ZeroVector, HurtLoc = FVector::ZeroVector, HurtLocVel = FVector::ZeroVector;
     float TripUntil = -1.f, WindUntil = -1.f, WriggleWas = 0.f;
-    bool bWrestling = false, bToldGuard = false, bToldWriggle = false;
+    bool bWrestling = false, bToldGuard = false, bToldWriggle = false, bToldDead[2] = {};
+    /** It doesn't all get there at once: your head first, your shoulders 45 ms later, then your arms, and your legs last. */
+    struct FHurtStep { float At = 0.f; int32 What = 0; FVector Way = FVector::ZeroVector; float Strength = 0.f; };
+    TArray<FHurtStep, TInlineAllocator<8>> HurtSteps;
+    FVector ShoulderShove = FVector::ZeroVector;
+    float ShieldFrom = -1.f, ShieldUntil = -1.f, ShieldSide = 0.f, ArmHurt[2] = {}, ArmDeadUntil[2] = { -1.f, -1.f }, ArmLimp[2] = {};       // arms: right, left
     void Wriggle(float Way);
     void TickHurt(float DeltaTime);
     float HeadMotion = 1.f;                        // the player's own setting

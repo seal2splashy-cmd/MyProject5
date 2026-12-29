@@ -21,7 +21,7 @@ namespace AHMovesLocal
         //    name                    what it plays            in    go    there done   tell  fast  open  with          near  far  reach lunge hurts aims
         {   FAHSwing& S = Add(TEXT("Overhead"), TEXT("*Attack"),       0.35f, 1.20f, 1.47f, 2.70f, 0.85f, 0.20f, 1.05f, Hands,        50.f, 240.f, 72.f, 110.f, 1.45f, 0); S.Push = 340.f; S.Size = 12.f; }
         {   FAHSwing& S = Add(TEXT("Punch"),    TEXT("*Punch"),        0.04f, 0.46f, 0.65f, 1.02f, 0.52f, 0.14f, 0.60f, Hands,         0.f, 185.f, 66.f,  60.f, 1.05f, 0); S.Push = 240.f; }
-        {   FAHSwing& S = Add(TEXT("Headbutt"), TEXT("*Headbutt"),     0.45f, 1.00f, 1.23f, 2.10f, 0.60f, 0.16f, 0.95f, Head,          0.f, 165.f, 60.f,  85.f, 1.25f, 0); S.Push = 300.f; S.Size = 15.f; }
+        {   FAHSwing& S = Add(TEXT("Headbutt"), TEXT("*Headbutt"),     0.45f, 1.00f, 1.23f, 2.10f, 0.60f, 0.16f, 0.95f, Head,          0.f, 165.f, 60.f,  85.f, 1.25f, 0); S.Push = 300.f; S.Size = 18.f; }
         {   FAHSwing& S = Add(TEXT("Swipe"),    TEXT("Hit_Swipe"),     0.12f, 0.66f, 0.98f, 1.80f, 0.58f, 0.20f, 0.80f, HandL,        40.f, 260.f, 82.f, 130.f, 1.20f, 0); S.Push = 300.f; }
         {   FAHSwing& S = Add(TEXT("Snatch"),   TEXT("Hit_Snatch"),    0.00f, 0.29f, 0.42f, 0.90f, 0.46f, 0.11f, 0.45f, HandL,         0.f, 175.f, 72.f,  60.f, 0.75f, 1); S.Push = 120.f; }
         {   FAHSwing& S = Add(TEXT("Straight"), TEXT("Hit_Straight"),  0.05f, 0.40f, 0.63f, 1.35f, 0.52f, 0.15f, 0.62f, HandR,         0.f, 205.f, 88.f,  75.f, 1.05f, 1); S.Push = 330.f; }

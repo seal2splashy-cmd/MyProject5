@@ -73,6 +73,22 @@ void AMyFPSPawn::FeelBlow(const FVector& Way, const FVector& At, float Strength,
     const float S = FMath::Clamp(Strength, 0.1f, 1.4f), Back = static_cast<float>(-W.X), Right = static_cast<float>(W.Y);
     const auto Any = [](float Most) { return FMath::FRandRange(-Most, Most); };
     HurtLocVel += W * (Zone == 0 ? 120.f : 85.f) * S;
+    // and everything else, when it gets there
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    HurtSteps.Add({ Now + 0.045f, 0, W, S });
+    HurtSteps.Add({ Now + 0.085f, 1, W, S });
+    HurtSteps.Add({ Now + 0.150f, 2, Way.GetSafeNormal2D(), S });
+    if ((Zone == 0 && S > 0.22f) || (Zone == 1 && S > 0.6f))
+    {
+        ShieldFrom = Now + 0.10f;       // that's about as quick as anybody's hands are
+        ShieldUntil = FMath::Max(ShieldUntil, ShieldFrom + 0.32f + 0.45f * S);
+        ShieldSide = -Right;            // it's coming from where it was going away from
+    }
+    if (Zone == 1 || Zone == 2)
+    {
+        const FVector Off = FRotator(0.f, GetControlRotation().Yaw, 0.f).UnrotateVector(At - GetActorLocation());
+        if (FMath::Abs(Off.Y) > 13.) HurtArm(Off.Y < 0., S);        // there was an arm in the way
+    }
     switch (Zone)
     {
     case 0:         // your head goes where it's sent
@@ -90,6 +106,34 @@ void AMyFPSPawn::FeelBlow(const FVector& Way, const FVector& At, float Strength,
         HurtRotVel += FVector(Any(30.f), -90.f, (Right >= 0.f ? -170.f : 170.f)) * S;
         BodyDipVel -= 70.f * S;
         break;
+    }
+}
+
+bool AMyFPSPawn::IsShielding(float& From) const
+{
+    const float Now = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds()) : 0.f;
+    From = ShieldSide;
+    return Now >= ShieldFrom && Now < ShieldUntil && !bIsDead && !bGrabbed && !bInScene;
+}
+
+bool AMyFPSPawn::IsArmDead(bool bLeft) const
+{
+    return GetWorld() && GetWorld()->GetTimeSeconds() < ArmDeadUntil[bLeft ? 1 : 0];
+}
+
+void AMyFPSPawn::HurtArm(bool bLeft, float Strength)
+{
+    const int32 i = bLeft ? 1 : 0;
+    if (bIsDead || !HasArm(bLeft)) return;
+    ArmHurt[i] = FMath::Min(ArmHurt[i] + 0.15f + 0.45f * Strength, 1.2f);
+    if (ArmHurt[i] < 0.6f || IsArmDead(bLeft)) return;
+    ArmDeadUntil[i] = static_cast<float>(GetWorld()->GetTimeSeconds()) + 1.3f + 1.7f * ArmHurt[i];
+    ArmHurt[i] = 0.25f;
+    if (bLeft && Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(true, nullptr);
+    if (!bToldDead[i])
+    {
+        bToldDead[i] = true;
+        Suggest(bLeft ? TEXT("Your left arm's gone dead. Give it a second") : TEXT("Your right arm's gone dead. Give it a second"), 3.f);
     }
 }
 
@@ -171,6 +215,36 @@ void AMyFPSPawn::TickHurt(float DeltaTime)
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
     if (Now < TripUntil) Hobble(0.3f);
     if (Now < WindUntil) Hobble(0.62f);
+    for (int32 i = HurtSteps.Num() - 1; i >= 0; --i)
+    {
+        if (Now < HurtSteps[i].At) continue;
+        const FHurtStep Q = HurtSteps[i];
+        HurtSteps.RemoveAtSwap(i);
+        if (Q.What == 0) ShoulderShove += Q.Way * Q.Strength;
+        else if (Q.What == 1)
+        {
+            // whatever's in your hands goes where your shoulders went, and drops
+            const float X = static_cast<float>(Q.Way.X), Y = static_cast<float>(Q.Way.Y);
+            SwayLocVel += FVector(75.f * X, 95.f * Y, -55.f) * Q.Strength;
+            SwayRotVel += FVector(-85.f - 40.f * X + FMath::FRandRange(-20.f, 20.f), 95.f * Y, 120.f * Y + FMath::FRandRange(-25.f, 25.f)) * Q.Strength;
+        }
+        else
+        {
+            AddBodyPush(Q.Way * (55.f * Q.Strength));       // a step, to stay up
+            BodyDipVel -= 55.f * Q.Strength;
+        }
+    }
+    for (int32 i = 0; i < 2; ++i)
+    {
+        const bool bDead = Now < ArmDeadUntil[i];
+        ArmHurt[i] = FMath::Max(0.f, ArmHurt[i] - DeltaTime / 14.f);
+        ArmLimp[i] = FMath::FInterpTo(ArmLimp[i], bDead ? 1.f : 0.f, DeltaTime, bDead ? 12.f : 3.f);
+        if (!bDead && ArmDeadUntil[i] > 0.f)
+        {
+            ArmDeadUntil[i] = -1.f;
+            if (i == 1 && HasArm(true) && Melee && !(Grapple && Grapple->IsBusy())) Melee->SetOffhandBusy(false, nullptr);
+        }
+    }
     // necks are quick, and not very stiff
     constexpr float Hz = 2.5f, Damping = 0.42f, K = 2.f * UE_PI * Hz;
     const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);

@@ -254,7 +254,7 @@ def make(B):
                     if fr(c.x * 1.1, c.y * 1.1, 2) + .5 * noise.noise(V(c.x * 9, c.y * 9, 1)) < .34: q.faces.new((G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]))
             bmesh.ops.delete(q, geom=[v for v in q.verts if not v.link_faces], context="VERTS"); p._take(q, s, smooth=False)
         for y in (1.0, 7.0): bar(.3, y - .05, w - .3, y + .05)
-        for k in range(14): bar(1 + 3.1 * k, 3.95, 2.6 + 3.1 * k, 4.05, "q_white")
+        for k in range(14): bar(1 + 3.1 * k, 3.95, 2.6 + 3.1 * k, 4.05, "l_whitepaint")
         for n_, x in P.SHUTTERS[1:4]: [bar(x - 28 + s * .75 - .08, .6, x - 28 + s * .75 + .08, 7.4) for s in (-1, 1)]
         return p.done(.4, 0)
     def flood(name, on):
