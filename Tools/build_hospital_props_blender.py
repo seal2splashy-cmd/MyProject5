@@ -9,6 +9,7 @@ Metres here, centimetres in Unreal. The origin is on the floor under the middle 
 import bpy, bmesh, math, os, sys, random
 import numpy as np
 from mathutils import Vector, Matrix, noise
+from mathutils.geometry import convex_hull_2d
 from mathutils.bvhtree import BVHTree
 pi = math.pi
 def lin(a, b, n): return [a + (b - a) * k / (n - 1) for k in range(n)]      # plain floats: numpy ones turn a Vector into an array
@@ -461,9 +462,10 @@ def debris(name, seed):
     """what came down with the ceiling: broken 15 mm panel, a bent T-bar, crumbs, curls of paint, dust. About 1.3 m across"""
     p = Prop(name, seed); r = p.rng
     def shard(cx, cy, z, size, tilt):
-        n = r.randint(5, 7); A = sorted(r.uniform(0, 2 * pi) for _ in range(n)); P = [(size * r.uniform(.6, 1) * math.cos(a), size * r.uniform(.6, 1) * math.sin(a)) for a in A]; b = bmesh.new(); lo = [b.verts.new((x, y, 0)) for x, y in P]; hi = [b.verts.new((x + r.uniform(-.004, .004), y + r.uniform(-.004, .004), .015)) for x, y in P]; b.faces.new(hi); b.faces.new(lo[::-1])
+        n = r.randint(5, 7); A = sorted(r.uniform(0, 2 * pi) for _ in range(n)); P = [(size * r.uniform(.6, 1) * math.cos(a), size * r.uniform(.6, 1) * math.sin(a)) for a in A]; J = [(r.uniform(-.004, .004), r.uniform(-.004, .004)) for _ in P]; O = range(n) if max(b - a for a, b in zip(A, A[1:] + [A[0] + 2 * pi])) < pi else convex_hull_2d(P); n = len(O)  # (all to one side, it would cross itself)
+        b = bmesh.new(); lo = [b.verts.new((*P[i], 0)) for i in O]; hi = [b.verts.new((P[i][0] + J[i][0], P[i][1] + J[i][1], .015)) for i in O]; b.faces.new(hi); b.faces.new(lo[::-1])
         for k in range(n): b.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k]))
-        bmesh.ops.bevel(b, geom=b.edges[:], offset=.0018, segments=1, affect="EDGES"); p._take(b, "plaster", Matrix.Translation((cx, cy, z)) @ Matrix.Rotation(r.uniform(0, 6), 4, "Z") @ Matrix.Rotation(tilt, 4, "X"))
+        bmesh.ops.recalc_face_normals(b, faces=b.faces[:]); bmesh.ops.bevel(b, geom=b.edges[:], offset=.0018, segments=1, affect="EDGES"); p._take(b, "plaster", Matrix.Translation((cx, cy, z)) @ Matrix.Rotation(r.uniform(0, 6), 4, "Z") @ Matrix.Rotation(tilt, 4, "X"))
     h = lambda x, y: .075 * math.exp(-(x * x + y * y) / .09)
     def dust(u, v): a, q = u * 2 * pi, v * (.62 + .16 * noise.noise(Vector((math.cos(u * 2 * pi) * 2, math.sin(u * 2 * pi) * 2, seed)))); x, y = q * math.cos(a), q * math.sin(a); return (x, y, max(.0006, h(x, y) * .8 + .010 * (1 - v) * (1 + noise.fractal(Vector((x * 14, y * 14, seed)), 1, 2, 4)) - .0002))
     p.sheet(dust, 72, 26, "plaster", .0004)

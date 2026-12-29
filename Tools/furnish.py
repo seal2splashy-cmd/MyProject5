@@ -73,7 +73,7 @@ def archive(a, w, r):
 def lockdown(a, w, r):
     chair = lambda x, y, yaw: a("h:chair_down" if r.random() < .12 else "h:chair", x, y, 0, yaw + r.uniform(-16, 16))
     # the porch: somebody's front hall, and it's laid for company
-    a("q:CanteenTable_Laid", 91.4, 50.3, 0, 92); a("q:Candles", 91.4, 50.3, .78, 20); [chair(x, y, q) for x, y, q in ((90.1, 49.7, -90), (90.1, 51.0, -84), (92.7, 49.6, 90), (92.7, 50.9, 96))]
+    a("q:CanteenTable_Laid", 91.4, 50.3, 0, 92); a("q:Candles", 91.4, 50.84, .75, 92); [chair(x, y, q) for x, y, q in ((90.1, 49.7, -90), (90.1, 51.0, -84), (92.7, 49.6, 90), (92.7, 50.9, 96))]
     w("q:Wardrobe_Ajar", "porch", "w", 51.3); w("CoatHooks", "porch", "s", 90.7); a("h:chair", 92.4, 54.5, 0, 24); w("Frame_A", "porch", "e", 47.6)
 
 
@@ -118,6 +118,12 @@ def _meet(A, B):
     return best
 
 
+def _on(x, y, P):
+    """is it standing on this one"""
+    s = [(P[(i + 1) % 4][0] - P[i][0]) * (y - P[i][1]) - (P[(i + 1) % 4][1] - P[i][1]) * (x - P[i][0]) for i in range(4)]
+    return min(s) >= 0 or max(s) <= 0
+
+
 def check(floor, out=None):
     from PIL import Image, ImageDraw
     S, M = _sizes(); Y = importlib.import_module(floor + "_layout"); P = Y.P; new = more(floor); bad = 0
@@ -131,7 +137,7 @@ def check(floor, out=None):
         if q[0].startswith(THROUGH) and q[0] != "h:speaker": continue
         for p, c in B + N[:i]:
             d = _meet(b[0], c[0])
-            if d > .06 and min(b[2], c[2]) - max(b[1], c[1]) > .05 and not (q[3] > .1 and math.hypot(q[1] - p[1], q[2] - p[2]) < .2): print("  %s at %.1f %.1f is %.0f cm into %s at %.1f %.1f" % (q[0], q[1], q[2], d * 100, p[0], p[1], p[2])); bad += 1
+            if d > .06 and min(b[2], c[2]) - max(b[1], c[1]) > .05 and not (q[3] > .1 and _on(q[1], q[2], c[0])): print("  %s at %.1f %.1f is %.0f cm into %s at %.1f %.1f" % (q[0], q[1], q[2], d * 100, p[0], p[1], p[2])); bad += 1
     # every way in still leads to every other way in
     import collections
     import numpy as np
