@@ -1,5 +1,6 @@
 """
 dressing_ue59.py - run INSIDE the Unreal Editor 5.9, after a floor's map has been built:
+    py "C:/UE5Projects/MyProject5/Tools/dressing_ue59.py" prime                         the first time, on its own: gets the scans ready
     py "C:/UE5Projects/MyProject5/Tools/dressing_ue59.py" lockdown [archive ...]      (nothing: every floor there is)
 Leaks, dirt, patches, oil, rubble and cables, where dressing.py says. They're the Derelict Corridor sample's scans, and the Megascans that were added on top: none of those are in the repo, and whatever isn't there is left out.
 Only replaces its own actors.
@@ -74,8 +75,8 @@ def master(T, deep):
     if eal.does_asset_exist(DST + "/" + name):
         return eal.load_asset(DST + "/" + name)
     m = tools.create_asset(name, DST, X.Material, X.MaterialFactoryNew())
+    put(m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT)                      # this first, or it complains
     put(m, "material_domain", X.MaterialDomain.MD_DEFERRED_DECAL)
-    put(m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT)
     E = [0]
     def e(cls, **kw):
         E[0] += 1
@@ -165,6 +166,32 @@ def looks():
     return o
 
 
+# ------------------------------------------------------------------------------------------------ the scans
+def scans(k, say=False):
+    """the meshes one kind can be. One at a time, and finished before the next: some of them are a million triangles, and getting two ready at once is more memory than there is"""
+    o = []
+    for p in THINGS[k][0]:
+        if eal.does_asset_exist(p):
+            if say:
+                log("getting %s ready" % p.rsplit("/", 1)[-1])
+            m = eal.load_asset(p)
+            if m:
+                n = m.get_num_triangles(0)
+                if say:
+                    log("   %d triangles" % n)
+                o.append(m)
+    return o
+
+
+def prime():
+    """all of them, once, before a map's open. After this they're quick"""
+    n = 0
+    for k in THINGS:
+        n += len(scans(k, True))
+        X.SystemLibrary.collect_garbage()
+    log("%d scans ready" % n)
+
+
 # ------------------------------------------------------------------------------------------------ putting it there
 def dress(floor, L=None):
     """into whatever map's open"""
@@ -202,7 +229,7 @@ def dress(floor, L=None):
         for k, p, how, turn, size in F.things:
             task.enter_progress_frame(1)
             if k not in M:
-                M[k] = [q for q in (eal.load_asset(m) if eal.does_asset_exist(m) else None for m in THINGS[k][0]) if q]
+                M[k] = scans(k)
                 if not M[k]:
                     err("no mesh for " + k)
             if not M[k]:
@@ -246,5 +273,8 @@ def run(names=()):
 
 
 if __name__ in ("__main__", "x"):
-    run(sys.argv[1:])
+    if sys.argv[1:] == ["prime"]:
+        prime()
+    else:
+        run(sys.argv[1:])
     log("finished")

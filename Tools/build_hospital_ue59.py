@@ -579,6 +579,11 @@ def level():
 
     nav = spawn(X.NavMeshBoundsVolume, world(19.4, 7., 1.5), "NavMeshBounds", group="Game")
     nav.set_actor_scale3d(X.Vector(21., 10., 2.5))
+    try:                                                                            # what time's done to it. The scans it's made of may not be here
+        import dressing_ue59
+        importlib.reload(dressing_ue59).dress("hospital")
+    except Exception as e:
+        err("not dressed: %s" % e)
     X.SystemLibrary.execute_console_command(X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(), "RebuildNavigation")
     les.save_current_level()
     # the nav mesh is worked out in the background: save it when it's had time

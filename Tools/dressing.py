@@ -19,14 +19,15 @@ SIZE = dict(leak_wide=(2.2, 2.2), leak_thick=(1.0, 2.0), leak_dry=(1.0, 2.0), le
 WALLS = dict(block=(("leak_wide", "leak_wide", "leak_streaks", "leak_thick", "leak_wedge", "leak_dry"), 5., ("plaster", "plaster", "chase"), 13., (1, 1, 1)), concrete=(("leak_wide", "leak_spread", "leak_wedge", "leak_thick", "leak_wide"), 5.5, ("plaster", "chase"), 18., (1, 1, 1)),
              tile=(("leak_tiles", "leak_dry", "leak_streaks"), 5.5, (), 0., (1, 1, 1)), plaster=(("leak_wide", "leak_spread", "leak_streaks"), 5.5, ("plaster",), 8., (1.15, .95, .72)), paper=(("leak_wide", "leak_wide", "leak_spread"), 6., ("plaster",), 9., (1.35, .98, .60)),
              steel=(("leak_rust", "leak_rust", "leak_streaks"), 4., (), 0., (1, 1, 1)), wood=(("leak_streaks",), 12., (), 0., (1, 1, 1)), none=((), 0., (), 0., (1, 1, 1)))
-OF = dict(l_block="block", l_olive="block", l_slatsteel="steel", a_shutter="concrete", q_concrete="concrete", a_tile="tile", q_kitchentile="tile", q_pooltile="tile", f_white="tile", f_panel="steel", steel="steel", q_plaster="plaster", q_green="plaster", q_white="plaster", q_paper_a="paper", q_paper_b="paper", q_brick="block", q_wood="wood", l_ply="wood", f_hazard="steel")
+OF = dict(h_tile="tile", h_plaster="plaster", l_block="block", l_olive="block", l_slatsteel="steel", a_shutter="concrete", q_concrete="concrete", a_tile="tile", q_kitchentile="tile", q_pooltile="tile", f_white="tile", f_panel="steel", steel="steel", q_plaster="plaster", q_green="plaster", q_white="plaster", q_paper_a="paper", q_paper_b="paper", q_brick="block", q_wood="wood", l_ply="wood", f_hazard="steel")
 SOFT = ("q_carpet", "l_lawn", "q_wood", "q_boards")
 # things on a wall that weep: name, how far under its middle it starts, what comes out, how often
-WEEP = (("h:speaker", .16, ("leak_point", "leak_rust"), .8), ("Beacon", .12, ("leak_rust", "leak_point"), .8), ("Bulkhead", .16, ("leak_rust", "leak_point"), .8), ("a:Bulkhead", .16, ("leak_rust", "leak_point"), .8), ("Sign_", .15, ("leak_rust",), .5), ("HornWall", 1.9, ("leak_streaks", "leak_rust"), .8), ("Fan", .5, ("leak_thick", "leak_dry"), .9), ("Rail", .1, ("leak_rust",), .8),
+WEEP = (("lightbox", .28, ("leak_point",), .6), ("services", .3, ("leak_rust", "leak_point"), .8), ("mirror", .42, ("leak_point",), .5), ("strip", .1, ("leak_rust",), .6), ("h:speaker", .16, ("leak_point", "leak_rust"), .8), ("Beacon", .12, ("leak_rust", "leak_point"), .8), ("Bulkhead", .16, ("leak_rust", "leak_point"), .8), ("a:Bulkhead", .16, ("leak_rust", "leak_point"), .8), ("Sign_", .15, ("leak_rust",), .5), ("HornWall", 1.9, ("leak_streaks", "leak_rust"), .8), ("Fan", .5, ("leak_thick", "leak_dry"), .9), ("Rail", .1, ("leak_rust",), .8),
         ("KeyBox", .3, ("leak_rust",), .5), ("h:lightbox", .3, ("leak_point",), .5), ("Shut_", 2.2, (), 0.))
 # how much of everything: a floor's own, and the rooms that are different
 NONE = dict(leaks=0, off=0, dirt=0, rubble=0, mud=0, oil=0, bits=0, cables=0, grates=0)
 MUCH = dict(
+    hospital=(dict(leaks=1.2, off=.8, dirt=1.1, rubble=.22, mud=.5, oil=0, bits=.07, cables=0, grates=0), {}),
     lockdown=(dict(leaks=1., off=1., dirt=1., rubble=.35, mud=.6, oil=0, bits=.10, cables=0, grates=0), dict(garden=NONE, numbers=NONE, backstage=dict(leaks=0, off=0, rubble=.05, mud=.3, cables=1), road=dict(oil=1.2, grates=9., rubble=.55, mud=1., cables=1), lock=dict(oil=1.4, grates=11., rubble=.5, mud=1.), turbine=dict(oil=2.2, rubble=.5, mud=1.), shaft=dict(leaks=0, off=0, rubble=.4),
               loft=dict(leaks=.5, cables=1, rubble=.1), back_s=dict(cables=1, rubble=.4), barracks=dict(cables=1), armoury=dict(oil=.5), stores=dict(oil=.8, cables=1), gallery=dict(leaks=.5, off=.4, dirt=.4, rubble=.1, mud=.2, bits=0), porch=dict(leaks=.4, off=.4, dirt=.5, rubble=.05, mud=0, bits=0))),
     quarters=(dict(leaks=.8, off=.8, dirt=.7, rubble=.10, mud=.4, oil=0, bits=.12, cables=0, grates=0), dict(promenade=dict(leaks=.3, off=.4, rubble=.06, bits=.2), arrival=dict(leaks=.5), departure=dict(leaks=.5), crawl_a=dict(rubble=.6, bits=0), crawl_b=dict(rubble=.6, bits=0), back=dict(rubble=.3, cables=1), goods=dict(rubble=.3, oil=.6, cables=1), plant=dict(rubble=.4, oil=2., cables=1), pool=dict(leaks=1.4, off=1.2), washrooms=dict(leaks=1.3), laundry=dict(leaks=1.2), kitchen=dict(leaks=1.2))),
@@ -36,7 +37,7 @@ MUCH = dict(
 MORE = dict(quarters=[("arrival", "w", 39., 41., 3.2), ("departure", "e", 39., 41., 3.2)], farm=[("arrival", "w", 36., 38., 3.2), ("depart", "e", 36., 38., 3.2)], archive=[("arrival", "w", 35., 37., 3.2), ("depart", "e", 35., 37., 3.2)], lockdown=[("garden", "w", 33., 35., 3.2), ("lock", "e", 30., 38., 9.), ("lock", "s", 89., 95., 5.2)])
 RUBBLE = ("crumbs_a", "crumbs_b", "crumbs_c", "crumbs_d", "crumbs_e", "crumbs_f")
 HEAPS = ("heap_a", "heap_b", "gravel")
-BITS = dict(lockdown=("news", "cup", "can", "card", "paper"), quarters=("news", "cup", "cup_b", "can", "paper", "card"), farm=("cup", "can", "card"), archive=("paper", "news", "card", "paper"))
+BITS = dict(hospital=("paper", "cup_b", "news", "cup"), lockdown=("news", "cup", "can", "card", "paper"), quarters=("news", "cup", "cup_b", "can", "paper", "card"), farm=("cup", "can", "card"), archive=("paper", "news", "card", "paper"))
 
 
 def styles(floor):
@@ -49,6 +50,9 @@ def styles(floor):
 
 
 class Floor:
+    inset = T
+    skip = ("Room", "Sky", "RoadPaint", "Lawn", "Grass")
+
     def __init__(s, floor, seed=1):
         s.name, s.P, s.Y = floor, importlib.import_module(floor + "_plan"), importlib.import_module(floor + "_layout")
         s.tall = getattr(s.P, "door_height", None) or importlib.import_module(floor + "_rooms_heights").door_height
@@ -73,8 +77,9 @@ class Floor:
         return H
 
     def room(s, r, x0, y0, w, d, h):
+        T = s.inset
         much = dict(NONE, **MUCH[s.name][0]); much.update(MUCH[s.name][1].get(r, {})); R = s.r; floor, low, rail, up, ceiling = s.style(r)[:5]; H = s.holes(r, x0, y0, w, d)
-        here = [q for q in s.all if x0 < q[1] < x0 + w and y0 < q[2] < y0 + d and not q[0].startswith(("Room", "Sky", "RoadPaint", "Lawn", "Grass"))]
+        here = [q for q in s.all if x0 < q[1] < x0 + w and y0 < q[2] < y0 + d and not q[0].startswith(s.skip)]
         low_things = [(q[1], q[2]) for q in here if q[3] < .9]
         def clear(x, y, gap): return all(math.hypot(x - a, y - b) > gap for a, b in low_things)
         for side, n in NORMAL.items():
@@ -102,7 +107,7 @@ class Floor:
             if gone and much["off"]:
                 a = often / much["off"] * R.uniform(.1, 1.)
                 while a < L - .4:
-                    k = R.choice(gone); W, Q = SIZE[k]; q = R.uniform(.6, 1.25); z = R.uniform(.45, min(2.1, h - .8)) if k == "plaster" else R.uniform(1.0, min(2.2, h - 1.1))
+                    k = R.choice(gone); W, Q = SIZE[k]; q = R.uniform(.6, 1.25) * (.6 if OF.get(low) == "tile" else 1.); z = R.uniform(rail + .25, h - .45) if OF.get(low) == "tile" else R.uniform(.45, min(2.1, h - .8)) if k == "plaster" else R.uniform(1.0, min(2.2, h - 1.1))
                     if not door(a, .5):
                         s.decal(k, at(a, z), n, R.choice((DOWN, UP, along, tuple(-c for c in along))) if k == "plaster" else DOWN, W * q, Q * q, R.uniform(.8, 1.))
                         if floor not in SOFT: s.decal("dust", at(a + R.uniform(-.2, .2), 0., .42), UP, n, 1.3 * q, 1.0 * q, R.uniform(.35, .8))
@@ -155,7 +160,40 @@ class Floor:
                     if R.random() < .75: a = (L - n5 * 5.12) / 2 + 2.56 + 5.12 * k; s.thing(R.choice(("cable_a", "cable_b", "cable_c", "cable_c")) if h > 3.6 else "cable_a", (x0 + a, y0 + off, z) if wide else (x0 + off, y0 + a, z), "over", 0. if wide else 90.)
 
 
-def floor(name): return Floor(name)
+class Hospital(Floor):
+    """the first one was put together out of two-metre pieces, so its rooms have to be asked for"""
+    inset = .022
+    skip = ("tiles", "plaster", "floor", "doorframe", "skirting", "ceiling", "door", "casing", "blast")
+
+    def __init__(s, seed=1):
+        s.name, s.Y = "hospital", importlib.import_module("hospital_layout")
+        s.r, s.decals, s.things = random.Random("hospital %d" % seed), [], []
+        got, room = [], s.Y.room
+        def spy(x0, y0, w, d, doors=(), *a, **k):
+            got.append((x0, y0, w, d, list(doors) + list(k.get("gaps", ())), k.get("seed", 0)))
+            return room(x0, y0, w, d, doors, *a, **k)
+        s.Y.room = spy
+        try:
+            s.all = [(q[0], q[1], q[2], q[3], q[4]) for q in s.Y.floor_one()]
+        finally:
+            s.Y.room = room
+        s.style = lambda r: ("h_floor", "h_tile", 2.1, "h_plaster", "h_ceiling", None, 0)
+        s.P = type("P", (), dict(ROOMS={}))
+        s.gaps = {}
+        for k, (x, y, w, d, doors, _) in enumerate(got):
+            r = "%02d" % k
+            s.P.ROOMS[r] = (x, y, w, d, 3.2)
+            H = s.gaps[r] = dict(s=[], n=[], w=[], e=[])
+            for side, i in doors:
+                a = 2. * i if side in "SE" else (w if side == "N" else d) - 2. * i - 2.
+                H[side.lower()].append((a, a + 2., 2.3))
+        for r, v in s.P.ROOMS.items():
+            s.room(r, *v)
+
+    def holes(s, r, *a): return s.gaps[r]
+
+
+def floor(name): return Hospital() if name == "hospital" else Floor(name)
 
 
 def draw(F, out):
