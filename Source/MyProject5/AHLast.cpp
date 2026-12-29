@@ -478,7 +478,11 @@ void AAHAnnouncer::HeardInRoom(const FVector& Where, const FString& Room, const 
     Heard = Where;
     HeardAt = Clock;
     if (const AAHLockdown* All = AAHLockdown::Get(this)) All->Tannoy(*(TEXT("SW_L_Say_In_") + Room), FString::Printf(TEXT("\"It's %s.\""), *Said), 4.f);
-    for (TActorIterator<AAHWarden> It(GetWorld()); It; ++It) It->Told(Where);
+    // the nearest pair go and see. Not everybody he's got
+    TArray<AAHWarden*> Near;
+    for (TActorIterator<AAHWarden> It(GetWorld()); It; ++It) if (!It->IsDead()) Near.Add(*It);
+    Near.Sort([&Where](const AAHWarden& A, const AAHWarden& B) { return FVector::DistSquared(A.GetActorLocation(), Where) < FVector::DistSquared(B.GetActorLocation(), Where); });
+    for (int32 i = 0; i < FMath::Min(2, Near.Num()); ++i) Near[i]->Told(Where);
 }
 
 void AAHAnnouncer::HearNoise(const FVector& Location, float Range, AActor* NoiseMaker)

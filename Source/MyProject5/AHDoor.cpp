@@ -317,7 +317,14 @@ void AAHDoor::ApplySwing()
 
     // Standing open square to the wall it'd catch everyone who comes through at a slant: they brush past it
     const bool bWant = OpenAlpha > 0.4f;
-    if (bWant != bLetsBy)
+    // shutting on somebody who's halfway through it: not solid again until they're out, or they're stuck in it
+    const auto Somebody = [this](const UStaticMeshComponent* Leaf)
+    {
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(DoorSomebody), false, this);
+        return GetWorld() && Leaf->IsVisible() && GetWorld()->OverlapAnyTestByObjectType(Leaf->GetComponentLocation(), Leaf->GetComponentQuat(), FCollisionObjectQueryParams(ECC_Pawn),
+            FCollisionShape::MakeBox(Leaf->GetComponentScale().GetAbs() * 50.f + FVector(1.f)), Params);
+    };
+    if (bWant != bLetsBy && (bWant || !(Somebody(LeafLeft) || (bDoubleDoor && Somebody(LeafRight)))))
     {
         bLetsBy = bWant;
         LeafLeft->SetCollisionResponseToChannel(ECC_Pawn, bWant && LeafAngle(false, 1.f) < 145.f ? ECR_Ignore : ECR_Block);
