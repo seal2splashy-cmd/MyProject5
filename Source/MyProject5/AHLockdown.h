@@ -160,7 +160,7 @@ private:
     int32 Code[4] = { 0, 0, 0, 0 };
     float Left = -1.f, Dark = 0.f, Rain = 0.f, NextNumber = 0.f, NextWave = 0.f, NextDrop = 0.f, NextTell = 0.f, NextTrip = 0.f, NextLine = 0.f, Lift = 0.f, NextBang = 0.f, PowerUp = 0.f;
     int32 Number = 0, Waves = 0, EndLine = 0;
-    bool bPower = false, bCode = false, bOrder = false, bGuns = false, bGreeted = false, bCargo = false, bBoss = false, bOver = false, bYours = false;
+    bool bPower = false, bCode = false, bOrder = false, bGuns = false, bGreeted = false, bCargo = false, bBoss = false, bOver = false, bWentOut = false, bYours = false;
 };
 
 /** Origin: the middle of the opening, on the floor. Local +X is into the lock. */

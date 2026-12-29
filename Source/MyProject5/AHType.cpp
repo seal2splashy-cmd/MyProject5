@@ -92,7 +92,8 @@ namespace AHType
         const FVector2D At = Item.Position;
         const float Far = FMath::Max(1.5f, Px * 0.045f * S);
         Item.SetColor(FLinearColor(0.f, 0.f, 0.f, Colour.A * 0.34f));
-        for (int32 k = 0; k < 8; ++k)
+        const bool bInk = Colour.GetLuminance() < 0.1f;      // dark lettering's for a bright page: no halo
+        for (int32 k = 0; k < 8 && !bInk; ++k)
         {
             const float Angle = k * PI / 4.f;
             Item.Position = At + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Far * (k & 1 ? 1.f : 1.7f);

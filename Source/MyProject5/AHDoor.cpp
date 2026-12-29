@@ -316,7 +316,7 @@ void AAHDoor::ApplySwing()
     HingeRight->SetRelativeLocationAndRotation(HingeAt(true, OpenAlpha), FRotator(0.f, -(LeafAngle(true, OpenAlpha) * SwingSign + RattleDeg + Give), 0.f));
 
     // Standing open square to the wall it'd catch everyone who comes through at a slant: they brush past it
-    const bool bWant = OpenAlpha > 0.4f;
+    const bool bWant = OpenAlpha > 0.4f || bGivesWay;
     // shutting on somebody who's halfway through it: not solid again until they're out, or they're stuck in it
     const auto Somebody = [this](const UStaticMeshComponent* Leaf)
     {
@@ -420,13 +420,29 @@ void AAHDoor::Tick(float DeltaTime)
 
     const bool bMoving = FMath::Abs(NextAlpha - OpenAlpha) > KINDA_SMALL_NUMBER;
     const bool bInitialSwingOpen = (TargetAlpha > 0.5f && OpenAlpha < 0.25f);
-    if (bMoving && !bInitialSwingOpen && IsPawnBlockingAngle(NextAlpha))
+    if (bMoving && !bInitialSwingOpen && !bGivesWay && IsPawnBlockingAngle(NextAlpha))
     {
         // Yield cleanly to any pawn in the swing arc instead of shoving them into a wall.
         Phys.AngularVel *= 0.2f;
+        HeldUp += TargetAlpha < 0.5f ? Dt : 0.f;
+        if (HeldUp > 0.35f && !bLocked)
+        {
+            // if it's one of them, half in and half out: it shoves the door open again, or it'd stand there all night
+            for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+            {
+                if (It->IsDead() || FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation()) > FMath::Square(170.) || FMath::Abs(It->GetActorLocation().Z - GetActorLocation().Z) > 220.) continue;
+                bGivesWay = true;
+                TargetAlpha = 1.f;
+                Phys.AutoCloseTimer = 3.f;
+                break;
+            }
+            HeldUp = 0.f;
+        }
     }
     else
     {
+        HeldUp = 0.f;
+        if (OpenAlpha > 0.85f) bGivesWay = false;
         OpenAlpha = NextAlpha;
         Phys.AngularVel = NextVel;
     }

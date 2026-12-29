@@ -75,7 +75,15 @@ void AMyHUD::DrawHUD()
                         DrawEyelids(Opening->GetEyesOpen());
                     }
                     const FString Line = Opening ? Opening->GetPrompt() : FPSPawn->GetScenePrompt();
-                    if (!Line.IsEmpty())
+                    float Age = 0.f;
+                    const int32 End = Opening ? 0 : FPSPawn->GetEnding(Age);
+                    if (End && !Line.IsEmpty())
+                    {
+                        const float In = FMath::Clamp(Age / 0.9f, 0.f, 1.f) * FMath::Clamp((4.6f - Age) / 0.7f, 0.f, 1.f);
+                        const FLinearColor Ink = End == 2 ? FLinearColor(0.045f, 0.028f, 0.020f) : AHType::Bone;
+                        AHType::Draw(Canvas, Line, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.47f, 46.f, AHType::EFace::Italic, Ink.CopyWithNewOpacity(In), AHType::EAlign::Middle);
+                    }
+                    else if (!Line.IsEmpty())
                     {
                         DrawHint(Line, 0.75f + 0.20f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 2.6f));
                     }

@@ -83,6 +83,10 @@ public:
     /** A line at the bottom of the screen while a scene has you. */
     void SetScenePrompt(const FString& Line) { ScenePrompt = Line; }
     const FString& GetScenePrompt() const { return ScenePrompt; }
+    /** One line of an ending, on its own in the middle of the screen. On white, or on black. */
+    void SetEndingLine(const FString& Line, bool bOnWhite) { ScenePrompt = Line; Ending = bOnWhite ? 2 : 1; EndingAt = GetWorld()->GetTimeSeconds(); }
+    /** 0: not an ending, 1: on black, 2: on white. */
+    int32 GetEnding(float& Age) const { Age = static_cast<float>(GetWorld()->GetTimeSeconds() - EndingAt); return Ending; }
     FVector2D TakeSceneLook() { const FVector2D Was = SceneLook; SceneLook = FVector2D::ZeroVector; return Was; }
     int32 TakeSceneClicks() { const int32 Was = SceneClicks; SceneClicks = 0; return Was; }
     /** Bare hands and nothing else, until a gun is found (GiveGun). */
@@ -838,6 +842,8 @@ private:
     double FallTopZ = 0.0;           // highest point since your feet left the floor: falls hurt by the drop, not by a number that ran away
     bool bInScene = false;
     FString ScenePrompt;
+    int32 Ending = 0;
+    double EndingAt = 0.;
     bool bHasGun = true;
     bool bHasTorch = true;
     FVector2D SceneLook = FVector2D::ZeroVector;

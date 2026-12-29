@@ -152,6 +152,9 @@ private:
     FVector HingeAt(bool bRight, float Alpha) const;
     float Opens[2][2] = { { 100.f, 100.f }, { 100.f, 100.f } };
     bool bLetsBy = false;
+    /** Somebody was in the way of it shutting, and they've pushed it open again. */
+    bool bGivesWay = false;
+    float HeldUp = 0.f;
     void ApplySwing();
     void DoorSound(const TCHAR* Prefix, int32 Variants, float Volume, float NoiseRange, AActor* NoiseMaker);
 

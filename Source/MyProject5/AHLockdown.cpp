@@ -425,6 +425,7 @@ void AAHLockdown::Finish(const TArray<FString>& Lines)
 void AAHLockdown::WalkOut()
 {
     if (bOver) return;
+    bWentOut = true;
     TArray<FString> L = { TEXT("It's morning. You'd forgotten it had a smell"), TEXT("There are houses. There's washing on a line. It's been there a while") };
     const UAHStory* Story = UAHStory::Get(this);
     if (Story && Story->Arms > 0) L.Add(FString::Printf(TEXT("You've left %d of your arms down there. Something's still wearing them"), Story->Arms));
@@ -461,7 +462,7 @@ void AAHLockdown::Tick(float DeltaTime)
             if (AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
             {
                 if (EndLine == 0) Pawn->BeginScene();
-                Pawn->SetScenePrompt(Ending[EndLine]);
+                Pawn->SetEndingLine(Ending[EndLine], bWentOut);
             }
             ++EndLine;
             NextLine = T + 4.6f;
