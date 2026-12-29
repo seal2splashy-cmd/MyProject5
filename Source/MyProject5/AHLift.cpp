@@ -146,6 +146,8 @@ bool AAHLift::IsInside(const AActor* Who) const
     return FMath::Abs(P.X) < 92.f && P.Y > 34.f && P.Y < 240.f;
 }
 
+bool AAHLift::IsWaitingFor(const AMyFPSPawn* User) const { return !bArrive && State == EState::Waiting && IsInside(User); }
+
 FString AAHLift::GetPrompt(const AMyFPSPawn* User) const
 {
     switch (State)

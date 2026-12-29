@@ -40,7 +40,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Lift")
     bool IsHere() const { return State >= EState::Opening; }
     /** You're in it, and it's only waiting to be told. */
-    bool IsWaitingFor(const AMyFPSPawn* User) const { return !bArrive && State == EState::Waiting && IsInside(User); }
+    bool IsWaitingFor(const AMyFPSPawn* User) const;
 
 protected:
     virtual void BeginPlay() override;
