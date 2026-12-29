@@ -152,7 +152,7 @@ const FAHSwing* AEnemy::GetSwing(int32& OutSerial, bool& bOutMirror, float& OutS
 
 float AEnemy::GetAim(FVector& OutAt, uint8& OutWith) const
 {
-    if (Bent > 0.5f && PlayerPawn)
+    if (BentOver > 0.5f && PlayerPawn)
     {
         // it wants to see whether you'll do anything
         OutAt = PlayerPawn->GetPawnViewLocation() + FVector(0.f, 0.f, 9.f);
@@ -849,7 +849,7 @@ void AEnemy::StandOver(float DeltaTime, AMyFPSPawn& You)
     StoodOver += DeltaTime;
     MoveTowards(Me, DeltaTime, 1.e6f, 0.f);
     FaceAt(Eye, 300.f, DeltaTime);
-    if (bBends && StoodOver > 0.1f) Bent = FMath::Min(1.f, Bent + DeltaTime / 1.05f);
+    if (bBends && StoodOver > 0.1f) BentOver = FMath::Min(1.f, BentOver + DeltaTime / 1.05f);
 }
 
 float AEnemy::SpeedFor(float SpeedScale) const

@@ -536,9 +536,9 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	Feel.Sag = FMath::Max(0.f, Sagged);
 
 	// ---- down on its haunches, for a look at you
-	if (Enemy->GetBent() > 0.01f)
+	if (Enemy->GetBentOver() > 0.01f)
 	{
-		const float Down = FMath::SmoothStep(0.f, 1.f, Enemy->GetBent());
+		const float Down = FMath::SmoothStep(0.f, 1.f, Enemy->GetBentOver());
 		Feel.Sag += 45.f * Down;
 		Feel.Lean.X += 27.f * Down;
 		Feel.Look = FMath::Max(Feel.Look, 0.95f * Down);

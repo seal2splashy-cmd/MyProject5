@@ -52,7 +52,7 @@ Whatever you were holding is let go of and lands where it lands (`AAHDropped`). 
 the other one down in front of it. They jump a few times. The lids shut once as you land and once slowly after that, your eyes go from whoever it was to your own hand, the colour and
 the sound go, and then the lids shut and stay shut (`EyesShutAfter`). A click, F or Space after a second and a half gets on with it.
 
-Whoever did it comes over (`AEnemy::StandOver`). It walks up to your face, gets down on its haunches (`GetBent`: hips down, back over, feet where they are) and puts a hand out to
+Whoever did it comes over (`AEnemy::StandOver`). It walks up to your face, gets down on its haunches (`GetBentOver`: hips down, back over, feet where they are) and puts a hand out to
 see whether you'll do anything. Your eyes stay on it instead of going to your hand, and stay open a bit longer (`EyesShutAfterThem`). The Starved doesn't put a hand out. The others
 stop where they are and watch. `bBends` is off for anything that couldn't get up again.
 

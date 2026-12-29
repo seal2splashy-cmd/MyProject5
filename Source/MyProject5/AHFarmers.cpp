@@ -369,7 +369,7 @@ void AAHStarved::PerformAttack()
 void AAHStarved::StandOver(float DeltaTime, AMyFPSPawn& Dead)
 {
     Super::StandOver(DeltaTime, Dead);
-    if (Bent < 0.7f || Clock() < NextBite)
+    if (BentOver < 0.7f || Clock() < NextBite)
     {
         return;
     }

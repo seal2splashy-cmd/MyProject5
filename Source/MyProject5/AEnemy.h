@@ -159,7 +159,7 @@ public:
     /** Where its face is, or whatever it's got there. */
     FVector GetFaceAt() const;
     /** You're dead, and it did it: how far down it's got, having a look at you (0..1). AHDying.h. */
-    float GetBent() const { return Bent; }
+    float GetBentOver() const { return BentOver; }
     /** The last thing that hit it: where, which way that was going, how hard. */
     EAHHitZone HurtZone = EAHHitZone::None;
     FVector HurtDir = FVector::ZeroVector;
@@ -356,7 +356,7 @@ protected:
     /** ...and gets down to do it. Off for anything that couldn't get up again. */
     UPROPERTY(EditAnywhere, Category = "Enemy|Attack")
     bool bBends = true;
-    float Bent = 0.f, StoodOver = 0.f;
+    float BentOver = 0.f, StoodOver = 0.f;
     /** How fast that is, on these legs. */
     float SpeedFor(float SpeedScale) const;
     bool bSidling = false, bOriented = true, bSideStill = false;
