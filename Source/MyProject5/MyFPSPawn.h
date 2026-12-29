@@ -150,6 +150,12 @@ public:
     void LostChoir() { bOnChoir = false; }
     /** Bare hands. With something in the right one, only the left's any use. */
     bool HasBothHands() const;
+    // ---- one thing in your left hand: a lantern, a bucket, a bell (AHArchive.h)
+    bool TakeLure(class AAHLure* It);
+    void DropLure(bool bThrow);
+    class AAHLure* GetLure() const { return Lure.Get(); }
+    /** Where that hand has to be. False if there's nothing in it. */
+    bool GetLureHand(FVector& Out) const;
     /** Where your hands are if they're on it, or on a bit of it (world). Kind: 0 skin, 1 a head. */
     bool GetChoirHands(FVector& L, FVector& R, int32& Kind) const;
     FString GetChoirPrompt() const;
@@ -393,6 +399,9 @@ private:
     bool TryChoir();
     void UpdateChoir(float DeltaTime);
     void DropFromChoir();
+    void UpdateLure();
+    bool bHeldALure = false;
+    TWeakObjectPtr<class AAHLure> Lure;
     TWeakObjectPtr<class AAHChoir> Choir;
     TWeakObjectPtr<class AAHChoirSkin> ChoirSheet;
     TWeakObjectPtr<class AAHChoirHead> ChoirHead;

@@ -1790,6 +1790,33 @@ void UOperatorArmsComponent::HandsToMouth(FHandTarget* Targets, int32* Sources) 
 	}
 }
 
+void UOperatorArmsComponent::HandToLure(FHandTarget* Targets, int32* Sources) const
+{
+	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
+	const USceneComponent* Eye = GetAttachParent();
+	FVector Where;
+	if (!Pawn || !Eye || !bFullBody || !Pawn->GetLureHand(Where))
+	{
+		return;
+	}
+	const FTransform EyeT = Eye->GetComponentTransform();
+	FHandTarget& T = Targets[1];
+	T = FHandTarget();
+	Sources[1] = 7;
+	T.Grip = EyeT.InverseTransformPosition(Where);
+	T.Grip = FVector(FMath::Clamp(T.Grip.X, 15.0, 60.0), FMath::Clamp(T.Grip.Y, -44.0, 20.0), FMath::Clamp(T.Grip.Z, -46.0, 24.0));
+	// a fist with a handle hanging through it: knuckles ahead, palm in and down
+	const FVector Palm = FVector(0.10f, 0.80f, -0.58f).GetSafeNormal();
+	T.FwdHint = FVector(0.97f, -0.12f, 0.05f);
+	T.FwdHint = (T.FwdHint - Palm * FVector::DotProduct(T.FwdHint, Palm)).GetSafeNormal();
+	T.Axis = FVector::CrossProduct(T.FwdHint, Palm).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+	T.ElbowDir = FVector(-0.25f, -0.50f, -0.82f).GetSafeNormal();
+	T.bRelaxed = true;
+	T.Openness = 0.4f;
+	T.Curl = 0.95f;
+	T.IndexCurl = 0.95f;
+}
+
 void UOperatorArmsComponent::HandsToChoir(FHandTarget* Targets, int32* Sources) const
 {
 	const AMyFPSPawn* Pawn = Cast<AMyFPSPawn>(GetOwner());
@@ -1903,6 +1930,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FitMeleeHands(Targets, Sources, Dt);
 	HandsToMouth(Targets, Sources);
 	HandsToChoir(Targets, Sources);
+	HandToLure(Targets, Sources);
 
 	// Blend in camera space when a hand changes what it's holding; otherwise track exactly
 	for (int32 i = 0; i < 2; ++i)

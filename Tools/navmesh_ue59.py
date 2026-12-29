@@ -15,7 +15,7 @@ def shut(world, doors, far=(110., 80.)):
         q = q[-1] if isinstance(q, tuple) else q
         return q if q and (q - p).length() < 200. and q.length() > .01 else None
     for d in doors:
-        if d.get_editor_property("locked") or d.get_editor_property("height") < 150.:
+        if d.get_editor_property("locked") or d.get_editor_property("height") < 150. or d.actor_has_tag("Iron"):        # iron: they don't go through those (AHKept.h)
             continue
         m, f, ends = d.get_actor_location(), d.get_actor_forward_vector(), None
         for g in far:

@@ -134,6 +134,12 @@ void UAHArmFormComponent::Unlock(EAHArmForm New)
 
 void UAHArmFormComponent::Swallow(EAHMeat Meat)
 {
+    if (Meat == EAHMeat::Hush)
+    {
+        if (!bQuiet) Say(TEXT("It goes down without a sound. So will you, from now on."));
+        bQuiet = true;
+        return;
+    }
     const EAHArmForm Wants = AHArmForm::From(Meat);
     if (!IsUnlocked(Wants))
     {

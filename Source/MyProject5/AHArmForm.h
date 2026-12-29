@@ -37,12 +37,13 @@ enum class EAHMeat : uint8
     Leftover,
     Teke,
     Bloom,
+    Hush,           // not an arm: from then on you don't make much noise (AHKept.h)
 };
 
 namespace AHArmForm
 {
     inline bool IsBone(EAHArmForm F) { return F == EAHArmForm::Spike || F == EAHArmForm::Club; }
-    inline EAHArmForm From(EAHMeat Meat) { return static_cast<EAHArmForm>(Meat); }
+    inline EAHArmForm From(EAHMeat Meat) { return Meat == EAHMeat::Hush ? EAHArmForm::Normal : static_cast<EAHArmForm>(Meat); }
 }
 
 /** What the damage says did it: your own arm. Nothing to see, nothing to hold. */
@@ -74,6 +75,8 @@ public:
     /** You ate some of that. */
     UFUNCTION(BlueprintCallable, Category = "Arm")
     void Swallow(EAHMeat Meat);
+    /** You've eaten some of the Hush. */
+    bool IsQuiet() const { return bQuiet; }
 
     /** What it is now, or is turning into. */
     UFUNCTION(BlueprintPure, Category = "Arm")
@@ -114,6 +117,7 @@ public:
     FVector2D BlowStamina = FVector2D(9.f, 17.f);
 
 private:
+    bool bQuiet = false;
     struct FTimes { float Load, Out, Stay, Back; };
     FTimes Times() const { return Form == EAHArmForm::Club ? FTimes{ 0.24f, 0.13f, 0.10f, 0.42f } : FTimes{ 0.13f, 0.085f, 0.17f, 0.30f }; }
     AMyFPSPawn* GetPawn() const;

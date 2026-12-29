@@ -11,6 +11,7 @@
 #include "AEnemy.h"
 #include "AGun.h"
 #include "AHArmForm.h"
+#include "AHArchive.h"
 #include "AHChoir.h"
 #include "AHDoor.h"
 #include "AHLeftover.h"
@@ -516,6 +517,10 @@ void AMyFPSPawn::Interact()
     {
         Thing->Interact(this);
     }
+    else if (Lure.IsValid())
+    {
+        DropLure(false);
+    }
     else if (AEnemy* Body = FindCarcass())
     {
         EatFrom(Body);
@@ -584,6 +589,10 @@ void AMyFPSPawn::EatFrom(AEnemy* Body)
 FString AMyFPSPawn::GetInteractPrompt() const
 {
     const AAHInteractable* Thing = Focused.Get();
+    if (!Thing && Lure.IsValid())
+    {
+        return FString();
+    }
     if (!Thing && FindCarcass())
     {
         return TEXT("Eat some");
@@ -1164,6 +1173,11 @@ void AMyFPSPawn::OnGrabbedEnemy()
 
 void AMyFPSPawn::GrabPressed()
 {
+    if (Lure.IsValid())
+    {
+        DropLure(true);
+        return;
+    }
     if (ArmForm && ArmForm->HasBone())
     {
         ArmForm->Strike();          // no hand to grab with
@@ -1449,6 +1463,60 @@ bool AMyFPSPawn::GetChoirHands(FVector& L, FVector& R, int32& Kind) const
     L = Cam.TransformPosition(Kind == 1 ? FVector(38.f, -10.5f, -15.f) : FVector(47.f, -17.f, -27.f));
     R = Cam.TransformPosition(Kind == 1 ? FVector(38.f, 10.5f, -15.f) : FVector(47.f, 17.f, -27.f));
     return true;
+}
+
+bool AMyFPSPawn::TakeLure(AAHLure* It)
+{
+    if (!It || bIsDead || bGrabbed || bInScene || !HasArm(true) || (Grapple && Grapple->IsBusy()) || bOnChoir)
+    {
+        if (!bIsDead && !HasArm(true)) Suggest(TEXT("You'd need a hand for that"), 3.f);
+        return false;
+    }
+    if (Lure.IsValid()) DropLure(false);
+    const bool bFirst = !bHeldALure;
+    bHeldALure = true;
+    Lure = It;
+    if (Melee) Melee->SetOffhandBusy(true, It);
+    if (bFirst) Suggest(TEXT("F puts it down. V throws it"), 5.f);
+    return true;
+}
+
+void AMyFPSPawn::DropLure(bool bThrow)
+{
+    AAHLure* It = Lure.Get();
+    Lure.Reset();
+    if (Melee) Melee->SetOffhandBusy(false, nullptr);
+    if (!It) return;
+    const FVector Dir = GetEyeRotation().Vector();
+    It->LetGo(PlanarVelocity + (bThrow ? Dir * 760.f + FVector(0.f, 0.f, 190.f) : Dir * 40.f), this);
+    if (bThrow)
+    {
+        AddArmKick(FVector(60.f, 10.f, 20.f), FVector(-8.f, 6.f, 0.f));
+        AddBodyDip(-12.f);
+        AHRealism::PlayOwn(this, AHRealism::RandomVariant(TEXT("SW_Melee_Whoosh"), 3), GetPawnViewLocation(), 0.5f, 0.8f, 700.f);
+    }
+}
+
+bool AMyFPSPawn::GetLureHand(FVector& Out) const
+{
+    if (!Lure.IsValid() || !CameraComponent) return false;
+    // held out, and lower when you're not looking down
+    const FTransform Flat(FRotator(FMath::Clamp(GetEyeRotation().Pitch * 0.5, -30.0, 22.0), GetEyeRotation().Yaw, 0.0), CameraComponent->GetComponentLocation());
+    Out = Flat.TransformPosition(FVector(43.f, -23.f, -19.f + 1.2f * FMath::Sin(HeadBobTimer)));
+    return true;
+}
+
+void AMyFPSPawn::UpdateLure()
+{
+    AAHLure* It = Lure.Get();
+    if (!It) return;
+    FVector At;
+    if (bIsDead || bGrabbed || bInScene || !HasArm(true) || !GetLureHand(At))
+    {
+        DropLure(false);
+        return;
+    }
+    It->Hold(At, GetEyeRotation());
 }
 
 FString AMyFPSPawn::GetChoirPrompt() const
@@ -2064,6 +2132,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     }
     UpdateGrab(DeltaTime);
     UpdateChoir(DeltaTime);
+    UpdateLure();
 
     CurrentSpeed = FMath::FInterpTo(CurrentSpeed, DesiredSpeed, DeltaTime, SpeedInterp);
 

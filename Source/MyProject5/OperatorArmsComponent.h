@@ -804,6 +804,8 @@ private:
 	void HandsToMouth(FHandTarget* Targets, int32* Sources) const;
 	/** Fistfuls of the Choir, or one of its heads between them. */
 	void HandsToChoir(FHandTarget* Targets, int32* Sources) const;
+	/** The left one, round the handle of whatever it's carrying (AHArchive.h). */
+	void HandToLure(FHandTarget* Targets, int32* Sources) const;
 
 	FQuat MeshBasis = FQuat::Identity;   // mesh (fwd, right, up) -> component
 	FVector ShoulderMid = FVector::ZeroVector;

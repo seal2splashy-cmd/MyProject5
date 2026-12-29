@@ -28,12 +28,20 @@ ROOMS = collections.OrderedDict(
     back_n=(24, 64, 60, 2, 2.4, "", ""), back_s=(24, 12, 60, 2, 2.4, "", ""),
 )
 VAULTS = ("lane", "farmhouse", "wood", "theatre", "cage", "platform")
-# which two rooms, how wide the hole is (as farm_plan.py; 3 = a vault door), where along the shared wall
+# which two rooms, how wide the hole is (as farm_plan.py; 2.5 = a vault door, on the same 3 m as the shut ones), where along the shared wall
 DOORS = [("arrival", "register", 1.8, .5), ("register", "stack", 4, .5), ("register", "reading", 1.8, .5), ("register", "index", 1.8, .5), ("stack", "depart", 4, .5),
-         ("stack", "lane", 3, .5), ("stack", "farmhouse", 3, .5), ("stack", "wood", 3, .5), ("stack", "theatre", 3, .5), ("stack", "guards", 1.8, .5), ("stack", "cage", 3, .5), ("stack", "platform", 3, .5),
+         ("stack", "lane", 2.5, .52857), ("stack", "farmhouse", 2.5, .53704), ("stack", "wood", 2.5, .56977), ("stack", "theatre", 2.5, .46296), ("stack", "guards", 1.8, .60563), ("stack", "cage", 2.5, .63043), ("stack", "platform", 2.5, .45652),
          ("lane", "back_n", .9, .3), ("farmhouse", "back_n", .9, .7), ("wood", "back_n", .9, .6), ("theatre", "back_s", .9, .3), ("guards", "back_s", .9, .5), ("cage", "back_s", .9, .6),
          ("reading", "back_n", .9, .5), ("index", "back_s", .9, .5), ("feeding", "back_n", .9, .5), ("weighing", "back_s", .9, .5), ("depart", "feeding", 1.8, .5), ("depart", "weighing", 1.8, .5)]
-for _f in (_Q.shared, _Q.hole, _F.door_height, _F.check): exec(inspect.getsource(_f), globals())
+for _f in (_Q.shared, _Q.hole, _F.check): exec(inspect.getsource(_f), globals())
+SHUT = ("platform",)                       # nobody's found the way in yet: not built, and its door is one of the hundred
+BUILT = [r for r in ROOMS if r not in SHUT]
+OPEN = [d for d in DOORS if not set(d[:2]) & set(SHUT)]
+
+
+def door_height(d):
+    a, b, w, t = d
+    return 2.9 if w == 2.5 else 2.05 if w < 1 else 2.3 if w < 3 else 3.5
 
 
 def draw(out):
@@ -48,7 +56,7 @@ def draw(out):
             x = 25.5 + 3 * k
             if any(b == e == y and min(a, c) - .6 < x < max(a, c) + .6 for a, b, c, e in map(hole, DOORS)): continue
             D.ellipse([X(x) - 9, Y(y) - 9, X(x) + 9, Y(y) + 9], outline=(140, 138, 128), width=2)
-    for d in DOORS: a, b, c, e = hole(d); D.line([X(a), Y(b), X(c), Y(e)], fill=red if d[2] == 3 else (240, 206, 110), width=11 if d[2] == 3 else 8)
+    for d in DOORS: a, b, c, e = hole(d); D.line([X(a), Y(b), X(c), Y(e)], fill=red if d[2] == 2.5 else (240, 206, 110), width=11 if d[2] == 2.5 else 8)
     for r, (x, y, w, d, h, l, n) in ROOMS.items():
         def lines(s, f):
             o = [""]

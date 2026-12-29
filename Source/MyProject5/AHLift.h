@@ -64,6 +64,9 @@ protected:
     /** No fuses either: the grow lamps have all the power there is (AHFarm.h). */
     UPROPERTY(EditAnywhere, Category = "Lift")
     bool bNeedsPower = false;
+    /** It won't answer until three of them are home (AHArchive.h). */
+    UPROPERTY(EditAnywhere, Category = "Lift")
+    bool bNeedsRegister = false;
 
 private:
     enum class EState : uint8 { Dead, Coming, Arriving, Opening, Waiting, Closing, Down, Gone };

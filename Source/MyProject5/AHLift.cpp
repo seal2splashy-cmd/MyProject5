@@ -2,6 +2,7 @@
 
 #include "AHLift.h"
 #include "AEnemy.h"
+#include "AHArchive.h"
 #include "AHFarm.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
@@ -159,6 +160,12 @@ FString AAHLift::GetPrompt(const AMyFPSPawn* User) const
             const int32 Lit = Farm ? Farm->CountOn() : 0;
             return Lit ? FString::Printf(TEXT("No power. The lamps have it all: %d still lit"), Lit) : FString(TEXT("Call it"));
         }
+        if (bNeedsRegister)
+        {
+            const AAHArchive* All = AAHArchive::Get(this);
+            const int32 Short = All ? AAHArchive::Wanted - All->CountHome() : 0;
+            return Short > 0 ? FString::Printf(TEXT("It won't answer. %d still to go home"), Short) : FString(TEXT("Call it"));
+        }
         return TEXT("No power");
     case EState::Coming: return TEXT("It's coming");
     case EState::Waiting: return !bArrive && IsInside(User) ? FString(TEXT("Go up")) : FString();
@@ -181,6 +188,12 @@ void AAHLift::Interact(AMyFPSPawn* User)
         return;
     }
     if (const AAHFarm* Farm = bNeedsPower && State == EState::Dead ? AAHFarm::Get(this) : nullptr; Farm && Farm->CountOn() == 0)
+    {
+        AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Power_On"), 1), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1.f, 0.9f, 3500.f);
+        Call();
+        return;
+    }
+    if (const AAHArchive* All = bNeedsRegister && State == EState::Dead ? AAHArchive::Get(this) : nullptr; All && All->CanLeave())
     {
         AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Power_On"), 1), GetActorLocation() + FVector(0.f, 0.f, 120.f), 1.f, 0.9f, 3500.f);
         Call();
