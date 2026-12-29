@@ -6,7 +6,9 @@ surfaces_ue59.py - what things are made of, up close. The floors' own scripts us
 Everything has: what it's made of (Assets/Textures/Surfaces/T_S_*, drawn by Tools/surfaces/bake_surfaces.py, or a scan out of the Derelict Corridor sample if it's in the project), a relief that goes with
 its pattern if it's got one (T_R_*, Tools/surfaces/relief.py), paint that's come off where it would (T_S_Chip), and dirt in the cracks, at hand height and along the skirting. Floors can be wet.
 """
+import hashlib
 import importlib
+import inspect
 import os
 import sys
 
@@ -151,9 +153,28 @@ return float4(gone, edge, smoothstep(t, t + .045, lies) * wets, smoothstep(t - .
 """
 
 
+def called(pattern):
+    """a new name for every version, so nothing that's in use gets taken apart"""
+    return "M_AH_Surface%s_%s" % ("Pattern" if pattern else "", hashlib.md5((MASKS + WEAR + inspect.getsource(master)).encode()).hexdigest()[:6])
+
+
+READY = {}
+
+
+def get(H, pattern=False):
+    """the master, made if there isn't one yet"""
+    if pattern not in READY:
+        if not pic("T_S_Chip"):
+            textures()
+        READY[pattern] = master(H, pattern)
+    return READY[pattern]
+
+
 def master(H, pattern=False):
     """pattern: with a picture for its colour (Pattern, every Size metres): the quarters' wallpaper and carpets. H: build_hospital_ue59.py's own things"""
-    g = H["G"]("M_AH_HospitalPattern" if pattern else "M_AH_Hospital")
+    g = H["G"](called(pattern))
+    if g.same:
+        return g.m
     H["put"](g.m, "used_with_nanite", True)
     noise = H["tex"]("T_AH_GrimeNoise")
     LIN, COL = ST.SAMPLERTYPE_LINEAR_COLOR, ST.SAMPLERTYPE_COLOR
@@ -226,10 +247,10 @@ def slot(name):
     return "h_" + name[11:] if name.startswith("MI_AH_Hosp_") else name[6:] if name.startswith("MI_AH_") else ""
 
 
-def parent(name, was):
+def parent(H, name, was):
     """some don't need their old picture any more"""
-    if slot(name) in REPAINT and was and str(was.get_name()) == "M_AH_HospitalPattern":
-        return eal.load_asset("/Game/AnomalyHunter/Hospital/Materials/M_AH_Hospital")
+    if slot(name) in REPAINT and was and "SurfacePattern" in str(was.get_name()):
+        return get(H, False)
     return was
 
 

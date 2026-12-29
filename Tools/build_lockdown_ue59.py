@@ -47,7 +47,7 @@ def looks():
         if f.endswith(".png"):
             F["picture"](os.path.join(TEX, f), "T_AH_L_" + f[:-4])
     ftex = lambda n: eal.load_asset(DST + "/Textures/T_AH_L_" + n) if n else F["tex"](None)
-    pat, plain, pic = (eal.load_asset(HOSP + "/Materials/" + k) for k in ("M_AH_HospitalPattern", "M_AH_Hospital", "M_AH_HospitalPicture"))
+    pat, plain, pic = H["master"](True), H["master"](), eal.load_asset(HOSP + "/Materials/M_AH_HospitalPicture")
     def both(mi, k):
         if k in Y.TWO_SIDED:
             o = mi.get_editor_property("base_property_overrides")

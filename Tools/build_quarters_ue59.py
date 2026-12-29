@@ -75,6 +75,8 @@ def water():
         g = G("M_AH_Q_Water")
     finally:
         H["DST"] = HOSP
+    if g.same:
+        return g.m
     for k, v in (("blend_mode", X.BlendMode.BLEND_TRANSLUCENT), ("translucency_lighting_mode", X.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING), ("two_sided", True), ("screen_space_reflections", True)):
         put(g.m, k, v)
     wp = g.mul(g.e("WorldPosition"), .01)
@@ -94,7 +96,7 @@ def water():
 
 
 def looks():
-    pat, plain, pic = H["master"](True), eal.load_asset(HOSP + "/Materials/M_AH_Hospital"), eal.load_asset(HOSP + "/Materials/M_AH_HospitalPicture")
+    pat, plain, pic = H["master"](True), H["master"](), eal.load_asset(HOSP + "/Materials/M_AH_HospitalPicture")
     water()
     for k, (t, size, c, me, ro, gr, ru, lo, rs, fi, pi) in Y.LOOKS.items():
         n = dict(Metal=me, Rough=ro, Grime=gr, Runs=ru, LowDirt=lo, RustOn=rs, Pits=pi)

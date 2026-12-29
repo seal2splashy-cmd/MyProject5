@@ -195,7 +195,7 @@ def looks():
     for f in sorted(os.listdir(TEX)):
         if f.endswith(".png"):
             picture(os.path.join(TEX, f), "T_AH_F_" + f[:-4])
-    pat, plain, pic = (eal.load_asset(HOSP + "/Materials/" + k) for k in ("M_AH_HospitalPattern", "M_AH_Hospital", "M_AH_HospitalPicture"))
+    pat, plain, pic = H["master"](True), H["master"](), eal.load_asset(HOSP + "/Materials/M_AH_HospitalPicture")
     if not pat:
         err("run build_quarters_ue59.py first: there's no M_AH_HospitalPattern")
         return

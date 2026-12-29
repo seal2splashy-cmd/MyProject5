@@ -9,7 +9,9 @@ Imports Assets/Hospital (Tools/build_hospital_props_blender.py) and Assets/Textu
 /Game/AnomalyHunter/Hospital, makes the materials, and builds /Game/Maps/AH_Hospital_F1 from Tools/hospital_layout.py:
 the theatre you wake up in, the scrub room with the mirror, the ward. Safe to re-run: it only replaces its own actors.
 """
+import hashlib
 import importlib
+import inspect
 import math
 import os
 import sys
@@ -124,8 +126,17 @@ class G:
         d = DST if name == "M_AH_Mirror" else DST + "/Materials"
         s.path = d + "/" + name
         m = eal.load_asset(s.path) if eal.does_asset_exist(s.path) else None
+        # taking one apart while Unreal's still busy with it brings Unreal down, so only when it's really changed
+        s.made = hashlib.md5(inspect.getsource(sys._getframe(1).f_code).encode()).hexdigest()
+        s.same = False
         if isinstance(m, X.Material):
-            mel.delete_all_material_expressions(m)
+            was = str(eal.get_metadata_tag(m, "AH_Made") or "")
+            s.same = was in ("", s.made)
+            if was == "":
+                eal.set_metadata_tag(m, "AH_Made", s.made)
+                eal.save_loaded_asset(m)
+            if not s.same:
+                mel.delete_all_material_expressions(m)
         else:
             m = tools.create_asset(name, d, X.Material, X.MaterialFactoryNew())
         s.m, s.n = m, 0
@@ -187,19 +198,20 @@ class G:
     def done(s):
         mel.layout_material_expressions(s.m)
         mel.recompile_material(s.m)
+        eal.set_metadata_tag(s.m, "AH_Made", s.made)
         eal.save_loaded_asset(s.m)
         return s.m
 
 
 def master(pattern=False):
     """pattern: with a picture for its colour (Pattern, every Size metres). What it's made of, what's come off it and what's stuck to it: surfaces_ue59.py"""
-    if not SF.pic("T_S_Chip"):
-        SF.textures()
-    return SF.master(globals(), pattern)
+    return SF.get(globals(), pattern)
 
 
 def picture_master():
     g = G("M_AH_HospitalPicture")
+    if g.same:
+        return g.m
     put(g.m, "used_with_nanite", True)
     t = g.sample(None, tex(None), ST.SAMPLERTYPE_COLOR, "Picture")
     c = g.op("Multiply", (t, "RGB"), g.vec("Tint", (1, 1, 1)))
@@ -211,6 +223,8 @@ def picture_master():
 
 def glass():
     g = G("M_AH_HospitalGlass")
+    if g.same:
+        return g.m
     put(g.m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT, True)
     put(g.m, "translucency_lighting_mode", X.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     d = g.sample(g.e("TextureCoordinate", u_tiling=2.1, v_tiling=2.1), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
@@ -224,6 +238,8 @@ def glass():
 def mirror():
     """AAHMirror gives it the picture and where the glass is. Silver goes from the edges in."""
     g = G("M_AH_Mirror")
+    if g.same:
+        return g.m
     uv = g.code("float3 d = P - C.rgb; return float3(.5 + dot(d, R.rgb), .5 - dot(d, U.rgb), 0);", dict(P=g.e("WorldPosition"), C=g.vec("Centre", (0, 0, 0)), R=g.vec("Right", (.01, 0, 0)), U=g.vec("Up", (0, 0, .01))), 3)
     uv2 = g.mask(uv, "rg")
     d = g.sample(g.mul(uv2, 1.0), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
@@ -244,6 +260,8 @@ return float3(rot, dust * (1. - .8 * wiped), 0);""", dict(UV=uv, A=(d, "RGBA"), 
 
 def decal_master():
     g = G("M_AH_HospitalDecal")
+    if g.same:
+        return g.m
     put(g.m, "material_domain", X.MaterialDomain.MD_DEFERRED_DECAL, True)
     put(g.m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT, True)
     t = g.sample(None, tex("T_AH_Blood_Pool"), ST.SAMPLERTYPE_COLOR, "Picture")
@@ -263,7 +281,7 @@ def instance(name, parent, nums=None, vecs=None, texs=None):
     mi = eal.load_asset(p) if eal.does_asset_exist(p) else None
     if not isinstance(mi, X.MaterialInstanceConstant):
         mi = tools.create_asset(name, DST + "/Materials", X.MaterialInstanceConstant, X.MaterialInstanceConstantFactoryNew())
-    mel.set_material_instance_parent(mi, SF.parent(name, parent))
+    mel.set_material_instance_parent(mi, SF.parent(globals(), name, parent))
     for k, v in (nums or {}).items():
         mel.set_material_instance_scalar_parameter_value(mi, k, float(v))
     for k, v in (vecs or {}).items():
