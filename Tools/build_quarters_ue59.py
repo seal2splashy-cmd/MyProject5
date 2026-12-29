@@ -17,6 +17,7 @@ PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.join(PROJECT, "Tools")
 sys.path.insert(0, os.path.join(PROJECT, "Tools"))
 sys.path.insert(0, HERE)
+import loose_ue59
 import quarters_plan as P
 import quarters_rooms_heights as RH
 import quarters_layout as Y
@@ -215,6 +216,7 @@ def level():
                     c.set_material(i, look("q_cream"))
         if p.startswith(NO_COLLISION):
             c.set_collision_profile_name("NoCollision")
+        loose_ue59.loosen(c)
         n += 1
 
     # ---- light

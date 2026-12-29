@@ -18,6 +18,7 @@ PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.join(PROJECT, "Tools")
 sys.path.insert(0, os.path.join(PROJECT, "Tools"))
 sys.path.insert(0, HERE)
+import loose_ue59
 import farm_plan as P
 import farm_layout as Y
 for _m in (P, Y):
@@ -298,41 +299,6 @@ def mesh(n):
     return eal.load_asset(DST + "/Meshes/SM_AH_F_" + n)
 
 
-# light enough to walk into and push out of the way: how many hulls, kg, on wheels?
-LOOSE = {"h:chair": (6, 6., False), "h:chair_down": (6, 6., False), "q:Bin": (1, 9., False), "h:trolley": (5, 24., True), "h:trolley_empty": (5, 18., True), "h:wheelchair": (6, 19., True), "q:LaundryTrolley": (4, 26., True), "h:low_table": (5, 13., False)}
-
-
-def castors():
-    p = DST + "/Materials/PM_AH_Castors"
-    if eal.does_asset_exist(p):
-        return eal.load_asset(p)
-    m = X.AssetToolsHelpers.get_asset_tools().create_asset("PM_AH_Castors", DST + "/Materials", X.PhysicalMaterial, X.PhysicalMaterialFactoryNew())
-    put(m, "friction", .12)
-    put(m, "static_friction", .12, True)
-    put(m, "override_friction_combine_mode", True, True)
-    put(m, "friction_combine_mode", X.FrictionCombineMode.MIN, True)
-    eal.save_loaded_asset(m)
-    return m
-
-
-def loose_mesh(n):
-    """a copy of it that physics can throw about: the others' collision is every triangle, which can't move"""
-    p = "%s/Meshes/SM_AH_F_L_%s" % (DST, n[2:])
-    if eal.does_asset_exist(p):
-        return eal.load_asset(p)
-    m = eal.duplicate_asset(mesh(n).get_path_name().split(".")[0], p)
-    if not m:
-        err("couldn't copy " + n)
-        return None
-    sub = X.get_editor_subsystem(X.StaticMeshEditorSubsystem)
-    if not sub.set_convex_decomposition_collisions(m, LOOSE[n][0], 18, 100000):
-        err("no hulls for " + n)
-        sub.add_simple_collisions(m, X.ScriptingCollisionShapeType.BOX)
-    put(m.get_editor_property("body_setup"), "collision_trace_flag", X.CollisionTraceFlag.CTF_USE_DEFAULT, True)
-    eal.save_loaded_asset(m)
-    return m
-
-
 def join():
     """up from the quarters"""
     q = "/Game/Maps/AH_Quarters"
@@ -381,7 +347,7 @@ def level():
     cache, n = {}, 0
     for p, x, y, z, yaw, tag, scale in Y.props():
         if p not in cache:
-            cache[p] = loose_mesh(p) if p in LOOSE else mesh(p)
+            cache[p] = mesh(p)
             if not cache[p]:
                 err("no mesh for " + p)
         m = cache[p]
@@ -401,18 +367,7 @@ def level():
                     c.set_material(i, H["look"]("tube"))
         if p.startswith(NO_COLLISION):
             c.set_collision_profile_name("NoCollision")
-        if p in LOOSE:
-            _, kg, wheels = LOOSE[p]
-            c.set_mobility(X.ComponentMobility.MOVABLE)
-            c.set_collision_profile_name("BlockAllDynamic")
-            put(c, "can_ever_affect_navigation", False)
-            put(c, "component_tags", [X.Name("Loose")])
-            c.set_simulate_physics(True)
-            c.set_mass_override_in_kg("None", kg, True)
-            c.set_linear_damping(.9 if wheels else .5)
-            c.set_angular_damping(1.6)
-            if wheels:
-                c.set_phys_material_override(castors())
+        loose_ue59.loosen(c)
         n += 1
 
     # ---- light
