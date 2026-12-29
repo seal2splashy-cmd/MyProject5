@@ -112,13 +112,15 @@ void AAHRedcap::LeadEdge(float Dt)
     const FVector Tip = Now.TransformPosition(FVector(17.f, 0.f, 0.f)), Handle = Now.GetUnitAxis(EAxis::X), Edge = -Now.GetUnitAxis(EAxis::Y);
     const FVector Going = FVector::VectorPlaneProject((Tip - WasTip) / Dt - GetVelocity(), Handle);
     WasTip = Tip;
-    float Want = 0.f;
-    if (IsHittingOut())
+    // winding up, it's going the wrong way: the edge is for coming back down with. Afterwards it stays as it landed until he's got himself together
+    const EAHBlow Stage = GetBlow();
+    float Want = Stage == EAHBlow::None ? 0.f : Rolled;
+    if ((Stage == EAHBlow::Tell || Stage == EAHBlow::Strike) && Going.SizeSquared() > FMath::Square(160.))
     {
-        Want = Rolled;
-        if (Going.SizeSquared() > FMath::Square(220.)) Want = FMath::Clamp(Rolled + static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Edge, Going) | Handle, Edge | Going))), -130.f, 130.f);
+        const FVector Lead = Stage == EAHBlow::Tell ? -Going : Going;
+        Want = FMath::Clamp(Rolled + static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(FVector::CrossProduct(Edge, Lead) | Handle, Edge | Lead))), -150.f, 150.f);
     }
-    Rolled = FMath::FInterpTo(Rolled, Want, Dt, IsHittingOut() ? 16.f : 5.f);
+    Rolled = FMath::FInterpTo(Rolled, Want, Dt, Stage == EAHBlow::Strike ? 30.f : Stage == EAHBlow::Tell ? 9.f : 3.f);
     Cleaver->SetRelativeRotation(AsHeld * FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Rolled)));
 }
 

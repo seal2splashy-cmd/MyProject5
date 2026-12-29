@@ -30,7 +30,7 @@ WHO = dict(
     Res_Third_Hand=of(2.34), Res_Two_Sleepers=of(2.10), Res_Crooked_Arm=of(2.20), The_Lodger=of(2.46), The_Drowned=of(3.28, sweat=.9), Red_or_Blue=of(2.99, sweat=.8), A_Knocker=of(1.30, .9), Extra=of(1.94, sweat=.35),
     Starved=of(2.66, sweat=.7), Bloom=of(3.51, .8, .6, .6), Redcap=of(1.59, 1., .35, .8), Flock=of(2.01, 1., 0., 1.), Orchard=of(4.4, .8, 0., .5),
     Shuck=of(4.53, 0., 0.), Rawhead=of(3.19, .9, .3, .7), Caller=of(2.60, .55, 0., .25), Borrowed=of(1.87, sweat=.6), Hush=of(2.22, 1., 0., .7),
-    Warden=of(2.60, 1., .5, .6), Omen=of(3.77, 0., 0.), Announcer=of(2.64, 1., .8, .5), Zero=of(4.91, .9, .5, .9), Behind=of(5.2, 1., 0., .7), VisitorM=of(2.24, .9, 1., .15), VisitorW=of(1.70, .9, 1., .15), LookerM=of(2.42, .8, 1., .2), LookerW=of(2.66, .8, 1., .2), LookerE=of(3.2, .8, .6, .2))
+    Warden=of(2.60, 1., .5, .6), Omen=of(3.77, 0., 0.), Announcer=of(2.64, 1., .8, .5), Zero=of(4.91, .5, .5, .9), Behind=of(5.2, 1., 0., .7), VisitorM=of(2.24, .9, 1., .15), VisitorW=of(1.70, .9, 1., .15), LookerM=of(2.42, .8, 1., .2), LookerW=of(2.66, .8, 1., .2), LookerE=of(3.2, .8, .6, .2))
 FLOOR = dict(Quarters="quarters_people_ue59", Farm="farm_people_ue59", Archive="archive_people_ue59", Lockdown="lockdown_people_ue59")
 
 
