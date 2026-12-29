@@ -46,6 +46,7 @@ fruit; it feels every bite) · the Starved (turning; hunts by smell, stronger as
 
 ## 2. The archive: where they kept the anomalies
 A concrete hall with a hundred open vaults, and little worlds in them. **Rule:** every door has a card with what's in it and how it works. **Fight with:** each other.
+Plan, not agreed yet: `Docs/Preview/archive_plan.jpg` (`Tools/archive_plan.py`), about 4,800 m2. *Suggested* goal: four vaults stand open and empty, and the lift won't move until three of their owners are shut back in, each lured by its own rule.
 Black Shuck (hunts only what's lit) · Rawhead (follows blood) · the Caller (your own sounds) · the Fetch (you, a few seconds behind) · the Borrowed (wears a guard) · one in a cage: let it out or eat it.
 
 ## 1. Lockdown: where they sealed you in
