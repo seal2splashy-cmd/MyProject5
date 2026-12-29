@@ -84,7 +84,8 @@ def textures():
     TC = X.TextureCompressionSettings
     T = []
     for d, f in [(d, f) for d in (SRC, SCANS) if os.path.isdir(d) for f in sorted(os.listdir(d))]:
-        if f.endswith(".png"):
+        had = os.path.join(X.Paths.convert_relative_path_to_full(X.Paths.project_content_dir()), DST.replace("/Game/", "", 1), "Textures", f[:-4] + ".uasset")
+        if f.endswith(".png") and not (os.path.exists(had) and os.path.getmtime(had) > os.path.getmtime(os.path.join(d, f))):   # (unless it's in already: build_hospital_ue59.py's unchanged)
             t = X.AssetImportTask()
             for k, v in (("filename", os.path.join(d, f)), ("destination_path", DST + "/Textures"), ("destination_name", f[:-4]), ("automated", True), ("replace_existing", True), ("save", False)):
                 t.set_editor_property(k, v)

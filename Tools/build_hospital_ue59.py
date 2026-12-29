@@ -85,7 +85,15 @@ def folder(p):
         eal.make_directory(p)
 
 
+def unchanged(path, dest, name):
+    """it's in already, and the picture hasn't changed since. Importing over a picture while the graphics card's still copying it has crashed Unreal twice, and it's quicker"""
+    had = os.path.join(X.Paths.convert_relative_path_to_full(X.Paths.project_content_dir()), dest.replace("/Game/", "", 1), name + ".uasset")
+    return path.lower().endswith((".png", ".jpg")) and os.path.exists(had) and os.path.getmtime(had) > os.path.getmtime(path)
+
+
 def import_file(path, dest, name, options=None):
+    if unchanged(path, dest, name):
+        return
     t = X.AssetImportTask()
     for k, v in (("filename", path), ("destination_path", dest), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", True)):
         t.set_editor_property(k, v)
