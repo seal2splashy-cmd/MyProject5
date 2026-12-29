@@ -71,9 +71,9 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
     std::atomic<float> MotionShare{ 0.f }, Pace{ 1.f };
     struct FFoot
     {
-        FVector Held = FVector::ZeroVector, Last = FVector::ZeroVector, Off = FVector::ZeroVector;
+        FVector Held = FVector::ZeroVector, Last = FVector::ZeroVector, Off = FVector::ZeroVector, Shown = FVector::ZeroVector;
         float Lifted = 0.f;
-        bool bDown = false, bSeen = false;
+        bool bDown = false, bSeen = false, bWasLow = false;
     } Feet[2];
     std::atomic<int32> Steps[2] = { 0, 0 };
     std::atomic<float> Dragging{ 0.f };
@@ -453,16 +453,12 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         if (F.bSeen && FVector::DistSquared(At, F.Last) > FMath::Square(120.)) F = FFoot();      // it's been moved, not walked
         F.Last = At;
         F.bSeen = true;
-        // up, and down again: that's a step. Down, and still going: that's a shoe being dragged
+        // up, and down again: that's a step
         F.Lifted = FMath::Max(F.Lifted, High);
         if (High < 2.6f && F.Lifted > 4.5f)
         {
             F.Lifted = 0.f;
             Steps[s].fetch_add(1, std::memory_order_relaxed);
-        }
-        else if (High < 2.6f && Speed > 45. && Speed < 500.)
-        {
-            Drags = FMath::Max(Drags, static_cast<float>(Speed));
         }
         if (Feel.Plant <= 0.01f || Step > 0.12f)
         {
@@ -483,6 +479,16 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         }
         if (F.bDown) F.Off = FVector(F.Held.X - At.X, F.Held.Y - At.Y, 0.);
         else F.Off *= FMath::Exp(-14.f * Step);
+        // down, and still going: that's a shoe being dragged
+        const FVector Shown = At + F.Off * Feel.Plant;
+        const bool bLow = High < 2.6f;
+        if (bLow && F.bWasLow && Step > 1.e-4f)
+        {
+            const double Going = FVector::Dist2D(Shown, F.Shown) / Step;
+            if (Going > 3. && Going < 500.) Drags = FMath::Max(Drags, static_cast<float>(Going));
+        }
+        F.bWasLow = bLow;
+        F.Shown = Shown;
         if (F.Off.SizeSquared() > 0.05 || Feel.Sag > 0.05f)
         {
             const FVector To = Clip + ToWorld.InverseTransformVectorNoScale(F.Off) * Feel.Plant;

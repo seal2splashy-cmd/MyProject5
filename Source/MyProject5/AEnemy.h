@@ -134,6 +134,9 @@ public:
     int32 GetOwnSeed() const { return OwnSeed; }
     EAHBlow GetBlow() const { return Hitting.What ? Hitting.Stage : EAHBlow::None; }
     bool IsInBlow() const { return Hitting.What != nullptr; }
+    /** It's got a hand up, or it's on its way: there's something to get out of the way of. */
+    UFUNCTION(BlueprintPure, Category = "Enemy")
+    bool IsHittingOut() const { return Hitting.What != nullptr && Hitting.Stage != EAHBlow::Open; }
     /** Off balance, after one: it can't do anything about you, and it hurts more. */
     bool IsOpen() const { return GetBlow() == EAHBlow::Open; }
     /** Do that, now (testing). */
@@ -288,6 +291,9 @@ protected:
         bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false, bForced = false, bHolding = false;
         FVector Way = FVector::ForwardVector, Aim = FVector::ZeroVector;
         float Rush = 0.f;
+        /** For the log: how near it came, when, and where that was (its own space). */
+        float Nearest = 1.e4f, NearestIn = 0.f;
+        FVector NearestAt = FVector::ZeroVector;
         /** Where each part and the end of whatever's in it was. */
         FVector Was[5][2];
         int32 Serial = 0;
@@ -296,6 +302,11 @@ protected:
     void TickBlow(float DeltaTime);
     void EndBlow(float Rest);
     void LockOn();
+    /** Going where it's thrown itself: the floor doesn't slow it down until it's there. */
+    void Glide(bool bOn);
+    bool bGliding = false;
+    float GlideFriction = 0.f, GlideBraking = 950.f;
+    bool bGlideSeparate = false;
     /** Has any of it touched you? */
     bool SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt);
     void Land(AMyFPSPawn* Player, const FVector& At);

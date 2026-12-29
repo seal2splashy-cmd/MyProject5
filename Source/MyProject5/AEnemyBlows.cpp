@@ -257,7 +257,11 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
     const uint8 Arms = Swing.With & EAHPart::Hands;
     const bool bOneHand = Arms == EAHPart::HandL || Arms == EAHPart::HandR || (Swing.With & EAHPart::Hands) == 0;
     const bool bMove = Swing.Move && Swing.Move[0] != TEXT('*');
-    if (bMove && bOneHand)
+    if (bMove && Swing.bOther)
+    {
+        Hitting.bMirror = true;
+    }
+    else if (bMove && bOneHand)
     {
         const FAHManners* Ways = GetManners();
         Hitting.bMirror = Ways && Ways->bEitherWay && FMath::RandBool();
@@ -275,8 +279,31 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
     OnTell(Swing);
 }
 
+void AEnemy::Glide(bool bOn)
+{
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    if (bOn == bGliding || !Move) return;
+    bGliding = bOn;
+    if (bOn)
+    {
+        bGlideSeparate = Move->bUseSeparateBrakingFriction;
+        GlideFriction = Move->BrakingFriction;
+        GlideBraking = Move->BrakingDecelerationWalking;
+        Move->bUseSeparateBrakingFriction = true;
+        Move->BrakingFriction = 0.f;
+        Move->BrakingDecelerationWalking = 0.f;
+    }
+    else
+    {
+        Move->bUseSeparateBrakingFriction = bGlideSeparate;
+        Move->BrakingFriction = GlideFriction;
+        Move->BrakingDecelerationWalking = GlideBraking;
+    }
+}
+
 void AEnemy::EndBlow(float Rest)
 {
+    Glide(false);
     Hitting.What = nullptr;
     Hitting.Stage = EAHBlow::None;
     RestUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + Rest;
@@ -346,6 +373,7 @@ void AEnemy::LockOn()
     {
         Hitting.Aim = Me + Hitting.Way * Dist;
     }
+    Glide(S.Leaps <= 0.f);
     if (S.Leaps > 0.f)
     {
         const float InAir = 2.f * S.Leaps / 980.f;
@@ -405,6 +433,10 @@ void AEnemy::TickBlow(float DeltaTime)
         {
             Move->Velocity = FVector(Hitting.Way.X * Hitting.Rush, Hitting.Way.Y * Hitting.Rush, Move->Velocity.Z);
         }
+        else
+        {
+            Glide(false);
+        }
         if (!Hitting.bMet && SweepBlow(Player, DeltaTime, At))
         {
             Land(Player, At);
@@ -424,6 +456,7 @@ void AEnemy::TickBlow(float DeltaTime)
         {
             Hitting.Stage = EAHBlow::Open;
             Hitting.In = 0.f;
+            Glide(false);
         }
         return;
     }
@@ -454,7 +487,11 @@ void AEnemy::TickBlow(float DeltaTime)
     if (!Hitting.bMet && Hitting.In >= 0.07f)
     {
         Hitting.bMet = true;
-        if (CVarDebugBlows.GetValueOnGameThread() > 0) UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s missed at %.0f"), *GetName(), S.Name, Dist);
+        if (CVarDebugBlows.GetValueOnGameThread() > 0)
+        {
+            UE_LOG(LogTemp, Log, TEXT("[blow] %s: %s missed at %.0f. Nearest %.0f off, %.2f s in, %.0f in front of it, %.0f to its right, %.0f up%s"), *GetName(), S.Name, Dist,
+                Hitting.Nearest, Hitting.NearestIn, Hitting.NearestAt.X, Hitting.NearestAt.Y, Hitting.NearestAt.Z, Hitting.bWall ? TEXT(" (something in the way)") : TEXT(""));
+        }
         OnMiss(S);
         if (!Hitting.What) return;
     }
@@ -507,7 +544,14 @@ bool AEnemy::SweepBlow(AMyFPSPawn* Player, float DeltaTime, FVector& OutAt)
                     return false;
                 }
                 FMath::SegmentDistToSegmentSafe(a, b, Feet, Top, OnIt, OnYou);
-                if (FVector::Dist(OnIt, OnYou) < Close + PartSize[p])
+                const float Off = static_cast<float>(FVector::Dist(OnIt, OnYou)) - Close - PartSize[p];
+                if (Off < Hitting.Nearest)
+                {
+                    Hitting.Nearest = Off;
+                    Hitting.NearestIn = Hitting.In;
+                    Hitting.NearestAt = GetActorTransform().InverseTransformPositionNoScale(OnIt) + FVector(0.f, 0.f, 88.f);
+                }
+                if (Off < 0.f)
                 {
                     bTouched = true;
                     OutAt = OnYou + (OnIt - OnYou).GetClampedToMaxSize(YourRadius);

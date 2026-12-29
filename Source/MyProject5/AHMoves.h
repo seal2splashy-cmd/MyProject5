@@ -48,6 +48,8 @@ struct FAHSwing
     float Leaps = 0.f;
     /** A guard's no good against it. */
     bool bThrough = false;
+    /** Always the other way round: that arm's the one. */
+    bool bOther = false;
 };
 
 struct FAHManners

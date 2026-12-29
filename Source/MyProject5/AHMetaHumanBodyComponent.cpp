@@ -541,12 +541,14 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 		{
 			if (!(With & (1 << s))) continue;
 			Feel.Hand[s] = At + FVector(bBoth ? (s == 0 ? 11. : -11.) : 0., 0., 0.);
-			Feel.HandPull[s] = 0.62f * Sure;
+			Feel.HandPull[s] = FMath::Lerp(0.55f, 0.93f, Sure) * Sure;
 		}
 		if (With & EAHPart::Head)
 		{
 			Feel.LookAt = At;
 			Feel.Look = FMath::Max(Feel.Look, Sure);
+			// it isn't the neck that does it, it's the back
+			if (With == EAHPart::Head) Feel.Lean.X += 17.f * Sure;
 		}
 	}
 	Feel.Fist[0] = Fists[0];
