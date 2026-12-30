@@ -117,7 +117,7 @@ void UAHMicComponent::Tone()
     D.DynamicsProcessorType = ESubmixEffectDynamicsProcessorType::Compressor;
     D.PeakMode = ESubmixEffectDynamicsPeakMode::Peak;
     D.LookAheadMsec = 1.f;
-    D.AttackTimeMsec = 2.f;
+    D.AttackTimeMsec = 11.f;         // it's slower than a gunshot: the crack gets by, and then it shuts. Any quicker and every shot after the first drowns in the last one's echo
     D.ReleaseTimeMsec = GainRelease;
     D.ThresholdDb = GainThreshold;
     D.Ratio = FMath::Lerp(1.f, GainRatio, A);
@@ -200,7 +200,7 @@ bool UAHMicComponent::Shot(EAHGun Which, float Volume)
         // equal power: two halves are as loud as one whole
         if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
         {
-            Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, Tail * FMath::FRandRange(0.96f, 1.04f)));
+            Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * RoomVolume * Much, Tail * FMath::FRandRange(0.96f, 1.04f)));
         }
     }
     if (CVarShowShot.GetValueOnGameThread()) Say(*Room, Parts);
