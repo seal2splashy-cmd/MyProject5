@@ -11,8 +11,10 @@ def make(B):
     V = lambda *a: Vector(a); RZ = lambda a: Matrix.Rotation(a, 4, "Z"); RX = lambda a: Matrix.Rotation(a, 4, "X"); RY = lambda a: Matrix.Rotation(a, 4, "Y"); TR = lambda *a: Matrix.Translation(a); fr = lambda x, y, z, o=5: noise.fractal(V(x, y, z), 1, 2, o)
     class Prop(Base):
         def __init__(s, name, seed=0): super().__init__("SM_AH_A_" + name, seed); s.pics = []; s.own = {}
-        def picture(s, c, r, u, w, h, slot, rect=(0, 0, 1, 1), n=1):
-            c, r, u = Vector(c), Vector(r).normalized(), Vector(u).normalized(); b = bmesh.new(); G = [[b.verts.new(c + r * ((i / n - .5) * w) + u * ((j / n - .5) * h)) for j in range(n + 1)] for i in range(n + 1)]
+        def picture(s, c, r, u, w, h, slot, rect=(0, 0, 1, 1), n=1, round=False):
+            c, r, u = Vector(c), Vector(r).normalized(), Vector(u).normalized(); b = bmesh.new()
+            if round: b.faces.new([b.verts.new(c + r * (math.cos(k * pi / 32) * w / 2) + u * (math.sin(k * pi / 32) * h / 2)) for k in range(64)]); n = 0
+            G = [] if round else [[b.verts.new(c + r * ((i / n - .5) * w) + u * ((j / n - .5) * h)) for j in range(n + 1)] for i in range(n + 1)]
             for i in range(n):
                 for j in range(n): b.faces.new((G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]))
             s._take(b, slot, smooth=False); s.pics.append((c, r, u, w, h, B.SLOTS.index(slot), rect))
@@ -484,7 +486,7 @@ def make(B):
     @prop
     def scale():
         """a platform you stand on, 2 x 2 and .09 up, and a dial on a post at the back (-y). The needle's its own"""
-        p = Prop("Scale", 65); p.box((0, 0, .045), (2.0, 2.0, .09), "a_vault", .012); p.box((0, 0, .092), (1.86, 1.86, .006), "a_tread", 0); p.box((0, -1.16, .10), (.60, .36, .20), "a_vault", .014); p.box((0, -1.16, 1.0), (.22, .16, 1.70), "a_vault", .014); M = TR(0, -1.10, 2.10) @ RX(-pi / 2); p.lathe([(0, -.16), (.42, -.16), (.47, -.10), (.47, .02), (.45, .05), (.43, .05), (.43, .02), (0, .02)], "a_vault", M, 64); p.picture((0, -1.0785, 2.10), (-1, 0, 0), (0, 0, 1), .86, .86, "a_dial"); return p.done(.9, .8)
+        p = Prop("Scale", 65); p.box((0, 0, .045), (2.0, 2.0, .09), "a_vault", .012); p.box((0, 0, .092), (1.86, 1.86, .006), "a_tread", 0); p.box((0, -1.16, .10), (.60, .36, .20), "a_vault", .014); p.box((0, -1.16, 1.0), (.22, .16, 1.70), "a_vault", .014); M = TR(0, -1.10, 2.10) @ RX(-pi / 2); p.lathe([(0, -.16), (.42, -.16), (.47, -.10), (.47, .02), (.45, .05), (.43, .05), (.43, .02), (0, .02)], "a_vault", M, 64); p.picture((0, -1.0785, 2.10), (-1, 0, 0), (0, 0, 1), .86, .86, "a_dial", round=True); return p.done(.9, .8)
     @prop
     def needle(): p = Prop("Needle", 66); p.box((0, .004, .15), (.012, .004, .40), "red", .001); p.cyl((0, 0, 0), (0, .014, 0), .024, "brass", 20); return p.done(.2, 0)
 
