@@ -24,7 +24,7 @@ def ground(W, x, y, over):
 class Placer:
     """A floor that's only just been opened has nothing solid in it for a moment, so: open, wait, put, save, next."""
     def __init__(s):
-        s.todo = list(PUT.items()); s.wait = 0; s.level = None; s.cls = X.load_class(None, "/Script/MyProject5.AHPickup"); s.tick = X.register_slate_post_tick_callback(s.go)
+        s.todo = list(PUT.items()); s.over = False; s.wait = 0; s.level = None; s.cls = X.load_class(None, "/Script/MyProject5.AHPickup"); s.tick = X.register_slate_post_tick_callback(s.go)
 
     def go(s, dt):
         try:
@@ -36,9 +36,9 @@ class Placer:
                 if X.EditorAssetLibrary.does_asset_exist(path):
                     X.get_editor_subsystem(X.LevelEditorSubsystem).load_level(path); s.wait = 90; return
                 X.log_warning("[place] no " + s.level); s.level = None
-            X.unregister_slate_post_tick_callback(s.tick); X.log("[place] done")
+            X.unregister_slate_post_tick_callback(s.tick); s.over = True; X.log("[place] done")
         except Exception as e:
-            X.unregister_slate_post_tick_callback(s.tick); X.log_warning("[place] %s" % e); X.log("[place] done")
+            X.unregister_slate_post_tick_callback(s.tick); s.over = True; X.log_warning("[place] %s" % e); X.log("[place] done")
 
     def put(s):
         A = X.get_editor_subsystem(X.EditorActorSubsystem); W = X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(); level, s.level = s.level, None
