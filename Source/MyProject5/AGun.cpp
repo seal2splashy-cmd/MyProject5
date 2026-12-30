@@ -81,8 +81,8 @@ AGun::AGun()
     MuzzleLight->SetIntensityUnits(ELightUnits::Candelas);
     MuzzleLight->SetIntensity(0.f);
     MuzzleLight->SetLightColor(FLinearColor(1.f, 0.72f, 0.42f));
-    MuzzleLight->SetAttenuationRadius(1100.f);
-    MuzzleLight->SetCastShadows(true);     // the hands and the gun stand in its way
+    MuzzleLight->SetAttenuationRadius(900.f);
+    MuzzleLight->SetCastShadows(false);    // a hand's breadth from the skin a shadow map is all scales, and it's one frame: it's put out in front of him instead (Flame)
     MuzzleLight->SetSourceRadius(2.5f);
     MuzzleLight->SetVisibility(false);
     HandsFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("HandsFlash"));
@@ -303,6 +303,14 @@ void AGun::Flame()
     if (MuzzleLight)
     {
         MuzzleLight->SetVisibility(true);
+        // out where the gas is, or half way to whatever's in front of it
+        const FTransform& Gun = MeshComp->GetComponentTransform();
+        const FVector From = Gun.TransformPosition(MuzzleOffsetLocal), Way = Gun.TransformVectorNoScale(FVector::ForwardVector).GetSafeNormal();
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(FlashRoom), false, this);
+        if (const AActor* Holder = GetAttachParentActor()) Params.AddIgnoredActor(Holder);
+        FHitResult Near;
+        const float Out = GetWorld()->LineTraceSingleByChannel(Near, From, From + Way * 110.f, ECC_Visibility, Params) ? 0.5f * Near.Distance : 55.f;
+        MuzzleLight->SetWorldLocation(From + Way * FMath::Max(Out, 6.f));
         MuzzleFlashPeak = MuzzleFlashIntensity * (0.35f + 0.75f * Size) * FMath::Sqrt(Big);
         MuzzleLight->SetIntensity(MuzzleFlashPeak);
         HandsFlash->SetVisibility(true);

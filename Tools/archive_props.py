@@ -61,6 +61,27 @@ def make(B):
         for x in lin(-1.2, 1.2, 9): p.bolt((x, F_, H + .20), (0, 1, 0), .017)
         for z in (.55, 2.35): p.cyl((-1.42, .40, z - .20), (-1.42, .40, z + .20), .055, "steel", 22, bev=.008); p.box((-1.36, .345, z), (.18, .03, .34), "steel", .006)
         return p.done(1.1, .8)
+    def clawed(p, y, goes, r):
+        """nails, four at a time: in deep, skidding out as they give, metal turned up bright along both sides. (x, z, which way, how long, how hard)"""
+        cut, burr = bmesh.new(), bmesh.new()
+        for x, z, way, L, hard in goes:
+            bend = r.uniform(-.55, .55); reach = (.0, .018, .020, -.004)
+            for f in range(4):
+                if r.random() < .12: continue
+                n = 22; l = L * r.uniform(.6, 1.) * (1 - .14 * abs(f - 1.4)); w0 = .0021 * (.6 + .6 * hard) * r.uniform(.75, 1.3); ph = r.uniform(0, 6); a = way + (f - 1.5) * r.uniform(.015, .05)
+                P = V(x + (f - 1.5) * .0205 * math.sin(-way) - reach[f] * math.cos(way), 0, z + (f - 1.5) * .0205 * math.cos(way) - reach[f] * math.sin(way)); rows = []; gap = r.random() < .3 and r.randint(9, 15)
+                for q in range(n + 1):
+                    t = q / n; b = a + bend * t * t + .05 * math.sin(t * 9 + ph) + r.gauss(0, .035); P = P + V(math.cos(b), 0, math.sin(b)) * (l / n); N = V(-math.sin(b), 0, math.cos(b)); w = w0 * min(1, t * 9) ** .5 * (1 - t) ** .6 * (1 + .30 * math.sin(t * 31 + ph) + r.gauss(0, .12)) + .00025
+                    if gap and gap <= q <= gap + 1: w *= .12
+                    h = .0016 * hard * (1 - .7 * t) * r.uniform(.5, 1.4); rows.append((P, N, w, h))
+                for m, prof in ((cut, ((-1., .0004), (0, .0003), (1., .0004))), (burr, ((-1.9, .0002), (-1.25, 1), (-.9, .0005))), (burr, ((.9, .0005), (1.25, 1), (1.9, .0002)))):
+                    G = [[m.verts.new(P + N * (u * w) + V(0, y - (h if k == 1 else k), 0)) for u, k in prof] for P, N, w, h in rows]
+                    for A, B_ in zip(G[:-1], G[1:]):
+                        for c0 in range(2): m.faces.new((A[c0], A[c0 + 1], B_[c0 + 1], B_[c0]))
+        for m in (cut, burr):
+            bmesh.ops.recalc_face_normals(m, faces=m.faces[:]); m.normal_update()
+            if sum(fc.normal.y for fc in m.faces) > 0: bmesh.ops.reverse_faces(m, faces=m.faces[:])
+        p._take(cut, "dark"); p._take(burr, "chrome")
     @prop
     def vaultleaf():
         """hinge at the origin; shut it runs along +x; its outside looks along +y"""
@@ -72,7 +93,8 @@ def make(B):
         wheel(p, (c, T_ + .17, 1.16), .30, "steel", 5); p.cyl((c, T_, 1.16), (c, T_ + .06, 1.16), .12, "steel", 28, bev=.012); [p.box((c + s * .52, T_ + .05, 1.16), (.70, .035, .05), "chrome", .006) for s in (-1, 1)]
         p.cyl((c, T_ - .01, 2.02), (c, T_ + .05, 2.02), .19, "a_vault", 32, bev=.012); p.cyl((c, T_ + .04, 2.02), (c, T_ + .054, 2.02), .125, "dark", 28); [p.bolt((c + .158 * math.cos(a), T_ + .05, 2.02 + .158 * math.sin(a)), (0, 1, 0), .012) for a in lin(0, 2 * pi * 7 / 8, 8)]
         for z in (.55, 2.35): p.cyl((0, .03, z - .19), (0, .03, z - .02), .052, "steel", 20); p.box((.10, .03, z), (.26, .06, .30), "steel", .01)
-        p.box((c - .3, -.215, 1.7), (1.1, .012, .02), "dark", 0, RY(.5)); [p.box((c + x, -.214, z), (.012, .006, l), "dark", 0, RY(a)) for x, z, l, a in ((.2, 1.1, .5, .3), (.27, 1.08, .55, .28), (.35, 1.1, .5, .34), (.42, 1.14, .42, .3), (-.5, .8, .4, -.5), (-.44, .77, .44, -.46))]          # it's been scratched, on the inside
+        r = random.Random(29); clawed(p, -.2105, [(c + r.gauss(x, .05), r.gauss(z, .05), a + r.gauss(0, .10), L * r.uniform(.8, 1.25), d) for x, z, a, L, d in
+            ((.22, 1.42, -1.72, .52, 1.), (.40, 1.38, -1.50, .40, .8), (.02, 1.30, -1.85, .34, .6), (.62, 1.16, -1.35, .30, .9), (1.02, 1.32, -1.50, .30, 1.), (1.06, 1.02, -1.62, .22, .8), (1.03, .74, -1.45, .26, .9), (-.42, .98, -2.05, .40, .7), (-.10, .62, -1.55, .24, .5), (.55, .50, -1.10, .20, .6))], r)          # somebody's been at it, on the inside. With what they had
         return p.done(1.1, .8)
     def shut(name, seed, what):
         """a vault nobody's opening: 2.2 x 2.8 on the wall"""

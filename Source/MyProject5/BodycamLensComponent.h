@@ -264,7 +264,7 @@ public:
     float Saturation = 0.62f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
-    float Contrast = 1.10f;
+    float Contrast = 1.17f;
 
     /** Slight cold/green cast of a cheap sensor. White = none. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens")
@@ -293,7 +293,7 @@ public:
 
     /** Everything's this many stops darker than the maps were lit for. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "-3", ClampMax = "1"))
-    float NightEV = -0.45f;
+    float NightEV = -0.62f;
 
     /** Exposure adaptation speed, bright -> dark. Lower = eyes take longer in the dark. (UE default 1) */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0.02", ClampMax = "20"))

@@ -65,8 +65,8 @@ void AHLights::Chill(UWorld* World)
         else
         {
             const bool bFirst = FVector::Dist2D(P, Start) < 700.;
-            const bool bBeside = Dead.ContainsByPredicate([&P](const FVector& Q) { return FVector::Dist2D(P, Q) < 550.; });
-            Level = bDay ? 0.55f : bFirst ? 0.6f : (A < 0.36f && !bBeside) ? 0.f : A < 0.68f ? 0.28f : 0.8f;
+            const bool bBeside = Dead.ContainsByPredicate([&P](const FVector& Q) { return FVector::Dist2D(P, Q) < 430.; });
+            Level = bDay ? 0.55f : bFirst ? 0.6f : (A < 0.52f && !bBeside) ? 0.f : A < 0.74f ? 0.24f : 0.8f;           // half of them gone: real black, with somewhere lit to get to on the far side of it
             if (Level == 0.f) Dead.Add(P);
             Given.Add(Cell, Level);
         }
