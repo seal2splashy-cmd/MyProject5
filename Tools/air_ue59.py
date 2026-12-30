@@ -54,6 +54,60 @@ def caustics(e, code, noise, out):
     out(code(text, dict(UV=e("TextureCoordinate"), T=e("Time"))), "EMISSIVE_COLOR")
 
 
+def grime(e, k, seed=None):
+    """the smooth noise, across whatever this lies on"""
+    uv = e("TextureCoordinate")
+    a = e("Multiply", const_b=k)
+    mel.connect_material_expressions(uv, "", a, "A")
+    if seed:
+        s = e("Add")
+        mel.connect_material_expressions(a, "", s, "A")
+        mel.connect_material_expressions(seed, "", s, "B")
+        a = s
+    t = e("TextureSample", texture=eal.load_asset("/Game/AnomalyHunter/Hospital/Textures/T_AH_GrimeNoise"), sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    mel.connect_material_expressions(a, "", t, "UVs")
+    return (t, "RGBA")
+
+
+BLOT = """float2 p = (UV - .5) * 2.; float r = length(p), a = N.r * .55 + N.a * .45, b = M.g * .5 + M.a * .5;
+float fill = 1. - r + (a - .5) * .95 + (b - .5) * .22;"""
+
+
+def wet(e, code, noise, out):
+    """what it's soaked into: darker, and nearly shiny. It's worn a ring of dirt round itself"""
+    s = e("ScalarParameter", parameter_name="Seed", default_value=0.)
+    v = dict(UV=e("TextureCoordinate"), N=grime(e, .33, s), M=grime(e, 1.7, s))
+    out(code("return lerp(float3(.030, .022, .014), float3(.010, .0095, .008), smoothstep(.22, .42, 1. - length((UV - .5) * 2.) + (N.r - .5)));", v), "BASE_COLOR")
+    out(code(BLOT + " return smoothstep(.10, .34, fill) * lerp(.40, .62, smoothstep(.3, .7, fill)) + .22 * exp(-pow((fill - .15) / .05, 2.));", v, 1), "OPACITY")
+    out(code(BLOT + " return lerp(.62, .24, smoothstep(.25, .60, fill));", v, 1), "ROUGHNESS")
+
+
+def rings(e, code, noise, out):
+    """the water that's lying there. It fills the hollows, so it's flat, till something lands in it"""
+    num = lambda n, d: e("ScalarParameter", parameter_name=n, default_value=d)
+    s = num("Seed", 0.)
+    v = dict(UV=e("TextureCoordinate"), N=grime(e, .33, s), M=grime(e, 1.7, s))
+    out(code(BLOT + " return smoothstep(.30, .36, fill) * .97;", v, 1), "OPACITY")
+    out(code("return .035;", dict(UV=v["UV"]), 1), "ROUGHNESS")
+    out(code("""float2 p = (UV - .5) * 2. * Radius; float r = max(length(p), .01), slope = 0.;
+float ages[2] = { A, B };
+for (int i = 0; i < 2; i++) {
+    float t = ages[i]; if (t > 3.5) continue;
+    float c = 23. * t, behind = r - c;                                                    // 23 cm a second: that's what small ripples do
+    float train = exp(-pow(behind / (1.4 + 3.4 * t), 2.)) * exp(-1.35 * t) / (1. + r * .035);
+    slope += sin(behind * (3.3 - .5 * min(t, 2.))) * train;
+}
+float2 n = p / r * slope * .62; return float3(n, sqrt(saturate(1. - dot(n, n))));""", dict(UV=v["UV"], Radius=num("Radius", 40.), A=num("AgeA", 99.), B=num("AgeB", 99.))), "NORMAL")
+
+
+def drop(e, code, noise, out):
+    """a bead of water: mostly what's behind it, upside down. At this size, a bright edge and a dark middle"""
+    f = e("Fresnel", exponent=2.2, base_reflect_fraction=.05)
+    out(code("return lerp(float3(.05, .055, .055), float3(.9, .95, .95), F);", dict(F=f)), "BASE_COLOR")
+    out(code("return .04;", dict(F=f), 1), "ROUGHNESS")
+    out(code("return .85;", dict(F=f), 1), "METALLIC")
+
+
 def run():
     if not eal.does_directory_exist(DST):
         eal.make_directory(DST)
@@ -70,6 +124,10 @@ def run():
     keep, tf.DST = tf.DST, DST
     m = tf.material("M_AH_Motes", motes, shading_model=u.MaterialShadingModel.MSM_UNLIT, blend_mode=u.BlendMode.BLEND_ADDITIVE, two_sided=True, responsive_aa=True, apply_fogging=False, disable_depth_test=False)
     tf.material("M_AH_Caustics", caustics, material_domain=u.MaterialDomain.MD_LIGHT_FUNCTION)
+    decal = dict(material_domain=u.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
+    tf.material("M_AH_Wet", wet, **decal)
+    tf.material("M_AH_Rings", rings, **decal)
+    tf.material("M_AH_Drop", drop)
     tf.DST = keep
     a = eal.load_asset(DST + "/SM_AH_Motes")
     if not a:

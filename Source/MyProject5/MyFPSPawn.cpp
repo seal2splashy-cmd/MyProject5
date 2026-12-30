@@ -1,5 +1,6 @@
 #include "MyFPSPawn.h"
 #include "AHLockdown.h"
+#include "AHDamp.h"
 #include "AHGaitData.h"
 #include "AHDying.h"
 #include "AHMemory.h"
@@ -398,6 +399,55 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
     {
         BreathComponent->SetVolumeMultiplier(FMath::Max(0.01f, BreathVolume * BreathLevel));
         BreathComponent->SetPitchMultiplier(0.92f + 0.2f * BreathLevel);
+    }
+
+    // The chest itself. At rest it's a breath every four seconds: in, out, and a wait. Blown, it's one a second and there's no wait
+    {
+        const float Heard = (0.92f + 0.2f * BreathLevel) * HeardBreathsPerSecond;
+        HeardPhase = FMath::Frac(HeardPhase + Heard * DeltaTime);
+        const bool bWithIt = BreathComponent && BreathLevel > 0.14f;
+        const float Usual = bWithIt ? Heard : FMath::Lerp(0.24f, 0.45f, BreathLevel / 0.14f);
+        BreathRate = FMath::FInterpTo(BreathRate, Usual, DeltaTime, 1.1f);
+        float Rate = BreathRate;
+        if (bWithIt)
+        {
+            // fall in with what you can hear, without a jump
+            float Off = HeardPhase - BreathPhase;
+            Off -= FMath::RoundToFloat(Off);
+            Rate = FMath::Max(BreathRate + Off * 1.4f, 0.12f);
+        }
+        BreathPhase = FMath::Frac(BreathPhase + Rate * DeltaTime);
+        const float Hard = FMath::Clamp((BreathRate - 0.24f) / 0.6f, 0.f, 1.f);
+        const float InEnd = FMath::Lerp(0.36f, 0.42f, Hard), OutEnd = FMath::Lerp(0.80f, 0.97f, Hard);
+        const float Full = BreathPhase < InEnd ? FMath::SmoothStep(0.f, 1.f, BreathPhase / InEnd) : 1.f - FMath::SmoothStep(0.f, 1.f, (BreathPhase - InEnd) / (OutEnd - InEnd));
+        BreathNow = 2.f * Full - 1.f;
+        // how fast it's coming out: nothing, then most of it early on
+        const float Through = (BreathPhase - InEnd) / (OutEnd - InEnd);
+        BreathOut = Through > 0.f && Through < 1.f ? FMath::Sin(UE_PI * FMath::Pow(Through, 0.7f)) : 0.f;
+    }
+
+    // ...and in the cold you can see it
+    ColdCheck -= DeltaTime;
+    if (ColdCheck <= 0.f)
+    {
+        ColdCheck = 0.25f;
+        ColdNow = AAHCold::At(GetWorld(), GetPawnViewLocation());
+    }
+    NextMist -= DeltaTime;
+    if (ColdNow > 0.05f && BreathOut > 0.12f && NextMist <= 0.f && !bIsDead && CameraComponent)
+    {
+        NextMist = FMath::Lerp(0.15f, 0.085f, BreathLevel);
+        if (UAHFxComponent* Mist = AHLimbs::Fx(this))
+        {
+            const FTransform Eye = CameraComponent->GetComponentTransform();
+            const FVector Mouth = Eye.TransformPositionNoScale(FVector(13.f, FMath::FRandRange(-1.f, 1.f), -9.5f));
+            const FVector Blow = Eye.TransformVectorNoScale(FVector(1.f, FMath::FRandRange(-0.12f, 0.12f), -0.34f + FMath::FRandRange(-0.08f, 0.08f)));
+            // the torch is on his chest, right behind it: with that on, a little of it goes a long way
+            const float Lit = Torch && Torch->IsTorchOn() ? MistInTorch : 1.f;
+            const float Size = FMath::Lerp(17.f, 27.f, BreathLevel) * FMath::FRandRange(0.8f, 1.2f);
+            Mist->Puff(Mouth, PlanarVelocity * 0.85f + Blow * FMath::Lerp(75.f, 150.f, BreathLevel) * (0.6f + 0.6f * BreathOut), 3.f, Size, FMath::Lerp(1.7f, 1.1f, BreathLevel) * FMath::FRandRange(0.85f, 1.2f),
+                MistOpacity * ColdNow * BreathOut * Lit * (0.75f + 0.5f * BreathLevel), FLinearColor(0.80f, 0.84f, 0.88f));
+        }
     }
 
     // Panting gives you away to anything close
@@ -2523,7 +2573,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         {
             const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
             const float B = FMath::SmoothStep(0.25f, 1.f, Blown);
-            CamLoc.Z += FMath::Sin(IdleSwayTime * 1.4f) * BreathHeadCm * B;
+            CamLoc.Z += BreathNow * BreathHeadCm * B;
         }
         TickHurt(DeltaTime);
         if (!HurtLoc.IsNearlyZero(0.02)) CamLoc += HeadClearance(HurtLoc * FMath::Min(HeadMotion, 1.f));
@@ -2582,7 +2632,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     // breathing nods the head when you're blown (a lag behind the rise of the chest)
     {
         const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
-        FinalRot.Pitch += FMath::Sin(IdleSwayTime * 1.4f - 0.5f) * BreathHeadDeg * FMath::SmoothStep(0.25f, 1.f, Blown) * FMath::Lerp(1.f, 0.5f, AimAlpha);
+        FinalRot.Pitch += BreathNow * BreathHeadDeg * FMath::SmoothStep(0.25f, 1.f, Blown) * FMath::Lerp(1.f, 0.5f, AimAlpha);
     }
     FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent;
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
@@ -3172,8 +3222,8 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
 
     // Breathing: the sights rise and fall with each breath - faster and bigger when you're blown
     IdleSwayTime += DeltaTime * (1.f + 1.4f * Fatigue);
-    const float BreathAmp = (1.f + 2.5f * Fatigue) * FMath::Lerp(1.f, 0.6f, AimAlpha);
-    DesiredPos.Z += FMath::Sin(IdleSwayTime * 1.4f) * 1.0f * BreathAmp;
+    const float BreathAmp = (1.f + 1.6f * Fatigue) * FMath::Lerp(1.f, 0.6f, AimAlpha);
+    DesiredPos.Z += BreathNow * BreathAmp;
     DesiredPos.Y += FMath::Sin(IdleSwayTime * 0.9f + 2.1f) * 0.7f * BreathAmp;
 
     // Inertia: speeding up / stopping / strafing leaves the gun behind for a moment (camera space)
@@ -3206,7 +3256,7 @@ void AMyFPSPawn::UpdateGunSway(float DeltaTime)
     DesiredRot.Pitch *= FatigueBoost; DesiredRot.Yaw *= FatigueBoost; DesiredRot.Roll *= FatigueBoost;
 
     // Breathing tips the muzzle too (this is what moves the crosshair when aimed)
-    DesiredRot.Pitch += FMath::Sin(IdleSwayTime * 1.4f + 0.6f) * 0.15f * BreathAmp;
+    DesiredRot.Pitch += BreathNow * 0.15f * BreathAmp;
 
     // Fear: a fine tremor in the hands that aiming only partly steadies
     if (Fear > 0.01f)

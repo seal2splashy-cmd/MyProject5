@@ -68,7 +68,7 @@ public:
 	int32 MaxDrops = 90;
 
 	UPROPERTY(EditAnywhere, Category = "FX", meta = (ClampMin = 1, ClampMax = 64))
-	int32 MaxPuffs = 24;
+	int32 MaxPuffs = 44;
 
 	UPROPERTY(EditAnywhere, Category = "FX", meta = (ClampMin = 1, ClampMax = 128))
 	int32 MaxSparks = 48;

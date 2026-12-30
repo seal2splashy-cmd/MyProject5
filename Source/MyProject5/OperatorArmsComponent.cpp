@@ -993,7 +993,7 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 		LagRot = LagRot.GetClampedToMaxSize(MaxTurnLagDegrees * Slack);
 
 		// Walk bob + breathing
-		MoveAlpha = FMath::FInterpTo(MoveAlpha, FMath::Clamp(PlanarSpeed / 600.f, 0.f, 1.f), Dt, 8.f);
+		MoveAlpha = FMath::FInterpTo(MoveAlpha, FMath::Clamp(PlanarSpeed / 480.f, 0.f, 1.f), Dt, 8.f);
 		if (MoveAlpha > 0.02f)
 		{
 			BobPhase = FMath::Fmod(BobPhase + Dt * 10.f, 4.f * UE_PI);
@@ -1080,7 +1080,11 @@ void UOperatorArmsComponent::UpdateBody(float Dt)
 			FMath::Sin(BobPhase) * BobHeightCm * BobAmount);
 		GaitTurn.Z = FMath::Sin(BobPhase * 0.5f) * BobRollDegrees * BobAmount;
 	}
-	Bob.Z += FMath::Sin(BreathTime * 1.5f) * BreathCm * L;
+	// the ribs lift the shoulders, and the shoulders carry the arms: more of it the harder he's breathing, and they roll back as they come up
+	const float Chest = Walker ? Walker->GetBreath() : FMath::Sin(BreathTime * 1.5f), Blown = Walker ? Walker->GetBreathLevel() : 0.f;
+	Bob.Z += Chest * BreathCm * L * (1.f + 2.4f * Blown);
+	Bob.X -= Chest * BreathCm * 0.45f * L * (1.f + 1.6f * Blown);
+	GaitTurn.Y += Chest * (0.35f + 0.9f * Blown) * L;
 
 	// Rotate about the point between the shoulders, which sits at the shoulder offset (+ all the offsets)
 	const FQuat BodyQ = FRotator(LagRot.X + Torso.X + GaitTurn.Y, LagRot.Y + Torso.Y + GaitTurn.X, LagRot.Z + GaitTurn.Z).Quaternion();
@@ -1533,7 +1537,7 @@ void UOperatorArmsComponent::DriveFreeHand(FHandTarget& T, int32& InOutSource, f
 
 	const float Speed = Pawn->GetPlanarSpeed();
 	const float Walk = FMath::Clamp(Speed / 130.f, 0.f, 1.f);
-	const float Run = FMath::SmoothStep(340.f, 600.f, Speed);
+	const float Run = FMath::SmoothStep(270.f, 460.f, Speed);      // walk 230, sprint 510
 	const bool bGone = Pawn->IsArmDead(true);                  // it's dead: it just hangs there
 	const bool bReadyWanted = !bGone && (bGuard || bThreat || Now - LastSwingTime < 2.5f);
 	FreeReady = FMath::FInterpTo(FreeReady, bReadyWanted ? 1.f - 0.75f * Run : 0.f, Dt, bReadyWanted ? 5.f : 1.6f);
