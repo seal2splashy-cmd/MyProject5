@@ -587,6 +587,7 @@ public:
     float GetBreathLevel() const { return BreathLevel; }
     /** For AAHGunTest: moves the mouse this many degrees, and holds or lets go of the aim. */
     void TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload, bool bCheck);
+    void TestHold(bool bDown);
     FVector2D GetGunOffCentre() const { return FreeAim; }
     float GetAimAlpha() const { return AimAlpha; }
     void TestKnock(float Degrees) { KnockCamera(Degrees); CrookedTo = FVector(0.6f, -0.2f, 0.15f) * Degrees; }

@@ -3123,6 +3123,12 @@ void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool
     if (bCheck != bReloadHeld) { if (bCheck) OnReloadPressed(); else OnReloadReleased(); }
 }
 
+void AMyFPSPawn::TestHold(bool bDown)
+{
+    if (bDown == bTriggerDown) return;
+    if (bDown) OnFirePressed(); else OnFireReleased();
+}
+
 void AMyFPSPawn::TiltLeftPressed()   { bTiltLeftHeld  = true;  }
 void AMyFPSPawn::TiltLeftReleased()  { bTiltLeftHeld  = false; }
 void AMyFPSPawn::TiltRightPressed()  { bTiltRightHeld = true;  }

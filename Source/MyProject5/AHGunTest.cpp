@@ -148,7 +148,12 @@ void AAHGunTest::Tick(float DeltaTime)
     }
     else
     {
-    for (const float At : Shots) bFire |= Now(At);
+    if (const AGun* Held = You->GetCurrentGun(); Held && Held->GetSpec().bAuto)
+    {
+        // one that goes on for as long as it's held: a long one down the sights, a short one from the hip
+        You->TestHold((Clock >= 10.f && Clock < 11.4f) || (Clock >= 12.5f && Clock < 13.1f));
+    }
+    else for (const float At : Shots) bFire |= Now(At);
     const bool bWhole = !bClose && !bJustFilm;
     if (bWhole && Now(WalkAt)) Move(1.f);
     if (bWhole && Now(RunAt)) Move(2.f);

@@ -44,7 +44,7 @@ namespace AHGuns
             S.Reload = 2.1f; S.ReloadEmpty = 2.9f; S.Heard = 4500.f; S.Flash = 0.7f; S.Tires = 0.02f;
             S.Muzzle = FVector(34., 0., 1.15); S.Port = FVector(7.7, 1.7, 1.35); S.SightZ = 5.25f; S.FrontX = 24.2f; S.Support = FVector(22.35, 0., -7.); S.SupportHalf = FVector2D(1.52, 1.72); S.bForegrip = true;
             S.Travel = 5.f; S.Mouth = FVector(10.75, 0., -8.2); S.MagAxis = FVector(0., 0., 1.); S.MagHalf = FVector2D(0.86, 1.8); S.MagLong = 12.5f; S.Handle = FVector(13.4, -2.3, 1.96);
-            S.Case = FVector2D(0.98, 1.9); S.HeldAt = FVector(27., 9., -14.); S.AimedAt = 23.f;
+            S.Case = FVector2D(0.98, 1.9); S.HeldAt = FVector(27., 9., -14.); S.AimedAt = 18.f;
         }
         {
             // the same shell as the pump with half the gun behind it, in two hands
