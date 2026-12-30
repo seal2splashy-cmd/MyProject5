@@ -3,6 +3,7 @@ import math, os, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter
+import glaze
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "Assets", "Textures", "Farm"); os.makedirs(OUT, exist_ok=True)
 F = lambda s, k="SemiBold": ImageFont.truetype(os.path.join(HERE, "..", "Assets", "Fonts", "CrimsonText-%s.ttf" % k), s)
 rng = np.random.default_rng(12)
@@ -29,7 +30,7 @@ def panel():                        # 1.2 m: white insulated panel, ribbed, a jo
 def resin():                        # 2 m: poured floor, chips in it
     n = 1200; a = base(n, (92, 98, 92)); f = blur(n, 1.6); a += np.where(f > 1.7, 40, 0)[..., None] - np.where(f < -1.8, 34, 0)[..., None] + fuzz(n, 3, 3) + fuzz(n, 45, 6); s = blur(n, 1)[:, :]; save("Resin", a + s[..., None] * 3)
 def white():                        # 1.2 m: white tiles .15, laid like bricks
-    n = 1024; g = 128; y, x = np.mgrid[0:n, 0:n]; x = x + (y // g % 2) * g // 2; v = rng.uniform(-1, 1, (8, 9))[y // g, x % n // g]; e = np.minimum(np.minimum(x % g, g - 1 - x % g), np.minimum(y % g, g - 1 - y % g)); a = base(n, (198, 200, 188)) * (1 + .035 * v)[..., None]; a *= np.clip(.88 + e / 90, .88, 1)[..., None]; a[e < 3] = (104, 98, 84); save("White", a + fuzz(n, 1, 1.5))
+    save("White", glaze.fired(rng, 2048, 8, 8, (200, 201, 188), (104, 98, 84), .5, .05, .04, .0020, 1.2, .16))
 def grate():                        # .4 m: steel grating
     n = 512; y, x = np.mgrid[0:n, 0:n] / n; a = base(n, (16, 16, 17)); b = (x * 8 % 1 < .17); c = (y * 2 % 1 < .06); a[b] = (120, 122, 122); a[c] = (134, 136, 134); save("Grate", a + fuzz(n, 1, 4))
 def soil():                         # 1 m: not only soil

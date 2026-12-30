@@ -29,4 +29,4 @@ def extra(r, s, w, d, h, rng):
     if r in ("butchery", "cold", "hanging", "nave", "loading"):
         for k in range(1, max(2, int(w / 4))): x = w * k / max(2, int(w / 4)); s.box((x, d / 2, h - .11), (.12, d - .12, .20), "steel", .5)
     if r in ("butchery", "hanging", "wash", "pens", "cold"): s.box((w / 2, d / 2, .003), (w - 1.2, .22, .010), "f_grate", .8)          # where it all runs to
-R.P = P; R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = P.door_height; R.LIFTS = dict(arrival=("w", 37.), depart=("e", 37.)); R.extra = extra; shell = R.shell
+R.NAME = "farm"; R.P = P; R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = P.door_height; R.LIFTS = dict(arrival=("w", 37.), depart=("e", 37.)); R.extra = extra; shell = R.shell

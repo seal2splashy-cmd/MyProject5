@@ -46,4 +46,4 @@ def hole(D):
     if D[1] == "cargo": return (P.CARGO - 3, 22, P.CARGO + 3, 22)
     return P.hole(D)
 def height(D): return 9. if D[1] == "outside" else 5.2 if D[1] == "cargo" else P.door_height(D)
-R.P = type("Plan", (), dict(ROOMS=P.ROOMS, DOORS=DOORS, hole=staticmethod(hole), door_height=staticmethod(height))); R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = height; R.LIFTS = dict(garden=("w", P.LIFT_IN)); R.extra = extra; shell = R.shell
+R.NAME = "lockdown"; R.P = type("Plan", (), dict(ROOMS=P.ROOMS, DOORS=DOORS, hole=staticmethod(hole), door_height=staticmethod(height))); R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = height; R.LIFTS = dict(garden=("w", P.LIFT_IN)); R.extra = extra; shell = R.shell

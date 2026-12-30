@@ -134,6 +134,36 @@ def Pores(out):
     h = -line * .000060 - thin * .000022 - hole * .000105 + plate * .000030 + soft * .000022 + fine * .0000022; dip = np.clip(line * .5 + hole * .9 + thin * .2, 0, 1)
     c = np.ones((n, n, 3), np.float32) * (.80 + .05 * soft / 2 + .10 * plate)[..., None]; c = mix(c, c * rgb(.72, .52, .46), (hole * .8 + line * .25)[..., None]); save(out, "Pores", c, h, .50 + .10 * line + .16 * hole - .10 * plate + .04 * soft, M, 1., 1. - .55 * dip)
 
+@one
+def Grime(out):
+    """What everything's got on it, at three sizes in the one picture (surfaces_ue59.py reads it at 5.9, 2.3 and .53 m). Every channel's spread evenly, so .9 = the worst tenth of it.
+    red: where the wet's been, with the rings it left. green: grit, specks, fibres. blue: what ran down (up the picture is down the wall). alpha: mould in patches, and wiping"""
+    n = 4096
+    # red
+    w = [noise(n, 3, 90, 1.5, s) * .011 for s in (201, 202)]; u, v = grid(n); base = noise(n, 1.5, 11, 1.7, 203); base = map_coordinates(base, [((v + w[1]) % 1) * n, ((u + w[0]) % 1) * n], order=1, mode="grid-wrap")
+    mid, fine = noise(n, 12, 260, 1.30, 204), noise(n, 160, 1900, .95, 205); t = base + .10 * mid; ring = np.zeros_like(t)
+    for L, k in ((.35, 1.), (.95, .8), (1.5, .7), (-.4, .35)): ring += k * np.exp(-np.clip(t - L, 0, None) / .055) * S(L - .018, L + .006, t)                    # sharp outside, fading in: how a puddle dries
+    red = flat01(base + .46 * mid + .24 * fine + 1.9 * ring * S(-.6, 1.3, noise(n, 3, 40, 1.4, 206))); del w, t, ring, base
+    # alpha
+    patch = noise(n, 3, 26, 1.5, 211); a = .85 * noise(n, 5, 120, 1.35, 212) + .55 * noise(n, 60, 1500, 1.0, 213)
+    for c, s, r0, k in ((26000, 214, .0030, 1.5), (120000, 215, .0013, 1.1)):
+        d, _, _, q = cells(n, c, s); size = np.maximum(r0 * (.35 + .9 * q) * np.clip(.45 + .55 * patch, 0, 1.6), 1e-5); a += k * S(size, size * .45, d) * (q > .25)
+    r = np.random.default_rng(216); wipe = noise(n, 6, 500, .9, 217, 1., 9.) * S(.4, 1.6, noise(n, 2, 7, 1.5, 218)); alpha = flat01(a - .55 * wipe); del a, wipe
+    # green
+    d, _, _, q = cells(n, 34000, 221); g = .8 * noise(n, 16, 420, 1.1, 222) + .75 * noise(n, 300, 2000, .7, 223) + 1.6 * S(.0032 * (.3 + q), .0009 * (.3 + q), d) * (q > .45); hair = np.zeros((n, n), np.float32); r = np.random.default_rng(224)
+    for _ in range(1500):
+        L = int(r.exponential(170)) + 30; th = r.random() * 6.283; b = r.normal(0, .006); m = np.arange(L); x = r.random() * n + np.cumsum(np.cos(th + b * m)); y = r.random() * n + np.cumsum(np.sin(th + b * m)); hair[y.astype(int) % n, x.astype(int) % n] = r.uniform(.4, 1.)
+    green = flat01(g + 2.6 * G(hair, .8)); del g, hair
+    # blue
+    run = np.zeros((n, n), np.float32); r = np.random.default_rng(231); src = noise(n, 2, 9, 1.3, 232)[0]; p = np.exp(1.2 * src); p /= p.sum()
+    for _ in range(3400):
+        L = int(np.clip(r.exponential(900), 90, 3600)); wide = r.choice((1.2, 1.8, 2.6, 4., 7., 13.), p=(.26, .26, .2, .15, .09, .04)); x0 = r.choice(n, p=p); y0 = r.integers(n); m = np.arange(L); walk = G(np.cumsum(r.normal(0, .055, L)), 9.) + np.sin(m / r.uniform(120, 500) + r.random() * 6) * r.uniform(0, 1.6)
+        k = int(wide * 3) + 2; o = np.arange(-k, k + 1); xs = (x0 + walk)[:, None] + o[None, :]; f = m / L; wd = wide * (1.15 - .55 * f) * (1 + .22 * G(r.standard_normal(L), 14.) * 5); q = np.abs(xs - np.floor(x0 + walk)[:, None] * 0 - (x0 + walk)[:, None]) / np.maximum(wd, .5)[:, None]
+        edge = np.exp(-q ** 4) * .55 + np.exp(-((q - .92) / .22) ** 2) * .5                        # darker down both sides
+        s = r.uniform(.35, 1.) * S(0, .03, f) * (1 - f) ** .55 * (1 + .30 * S(.90, .985, f)); np.maximum.at(run, (((y0 - m)[:, None] % n).repeat(len(o), 1), xs.astype(int) % n), (edge * s[:, None]).astype(np.float32))
+    sheet = noise(n, 8, 900, 1.05, 233, 9., .75); blue = flat01(run * 5.5 + .42 * sheet + .14 * noise(n, 100, 1800, .8, 234))
+    a = np.stack([red, green, blue, alpha], -1); put(out, "Grime", np.round(a * 63) / 63, "RGBA"); print("Grime")
+
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for k in sys.argv[2:] or SETS: SETS[k](out)

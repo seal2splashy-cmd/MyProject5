@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "Assets", "Textures", "Archive"); os.makedirs(OUT, exist_ok=True)
 F = lambda s, k="SemiBold": ImageFont.truetype(os.path.join(HERE, "..", "Assets", "Fonts", "CrimsonText-%s.ttf" % k), int(s))
+import glaze
 rng = np.random.default_rng(31)
 def blur(n, s): x = gaussian_filter(rng.standard_normal((n, n)), s, mode="wrap"); return x / x.std()
 def blur2(h, w, s): x = gaussian_filter(rng.standard_normal((h, w)), s, mode="wrap"); return x / x.std()
@@ -30,8 +31,7 @@ def terrazzo():                     # 1.2 m: chips in it, a brass strip round ea
                 if -20 < x + i < n + 20 and -20 < y + j < n + 20: D.polygon([(u + i, v + j) for u, v in P], fill=c)
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(.7)), float); y, x = np.mgrid[0:n, 0:n]; e = np.minimum(np.minimum(x, n - 1 - x), np.minimum(y, n - 1 - y)); a[e < 4] = (132, 104, 52); a[(e >= 4) & (e < 6)] *= .5; save("Terrazzo", a + fuzz(n, 1, 2))
 def tile():                         # .9 m: glazed bricks, bottle green, three to a metre
-    n = 1080; w, h = 270, 90; y, x = np.mgrid[0:n, 0:n]; row = y // h; xx = (x + (row % 2) * w // 2) % n; col = xx // w; v = rng.uniform(-1, 1, (12, 4)); e = np.minimum(np.minimum(xx % w, w - 1 - xx % w), np.minimum(y % h, h - 1 - y % h)); a = base(n, (38, 66, 54)) * (1 + .16 * v[row, col] + .05 * blur(n, 12))[..., None]; a *= np.clip(.74 + e / 34, .74, 1)[..., None]
-    c = np.abs(blur(n, 7)); a *= (1 - .22 * np.exp(-(c / .02) ** 2))[..., None]; a[e < 3] = (74, 68, 54); save("Tile", a + fuzz(n, 1, 1.5))
+    save("Tile", glaze.fired(rng, 2048, 4, 12, (40, 70, 57), (74, 68, 54), .5, .20, .10, .0022, .9, .30))
 def tread():                        # .3 m: chequer plate
     n = 600; k = 6; g = n // k; y, x = np.mgrid[0:n, 0:n]; i, j = x // g, y // g; u, v = (x % g) / g - .5, (y % g) / g - .5; s = np.where((i + j) % 2, 1, -1); p, q = (u + s * v) * .7071, (v - s * u) * .7071; d = np.clip(1 - (p / .46) ** 2 - (q / .10) ** 2, 0, 1); a = base(n, (92, 94, 90)); a += (np.where(d > 0, 40, 0) + np.clip(q * 200, -22, 22) * (d > 0))[..., None]; save("Tread", a + fuzz(n, 1, 5) + fuzz(n, 24, 6))
 def bark():                         # 1 m: up the trunk

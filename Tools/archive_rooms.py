@@ -29,4 +29,4 @@ def extra(r, s, w, d, h, rng):
 _door = P.door_height
 def height(D):                                                                          # a vault's hole is as high as its door
     return _door(D)
-R.P = type("Plan", (), dict(ROOMS=P.ROOMS, DOORS=P.OPEN, hole=staticmethod(P.hole), door_height=staticmethod(height))); R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = height; R.LIFTS = dict(arrival=("w", 36.), depart=("e", 36.)); R.extra = extra; shell = R.shell
+R.NAME = "archive"; R.P = type("Plan", (), dict(ROOMS=P.ROOMS, DOORS=P.OPEN, hole=staticmethod(P.hole), door_height=staticmethod(height))); R.S = S; R.STYLE = STYLE; R.style = lambda r: S[STYLE[r]]; R.door_height = height; R.LIFTS = dict(arrival=("w", 36.), depart=("e", 36.)); R.extra = extra; shell = R.shell

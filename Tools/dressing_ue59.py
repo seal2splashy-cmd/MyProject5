@@ -40,6 +40,18 @@ THINGS = dict(crumbs_a=([_c + "A"], .16), crumbs_b=([_c + "B"], .16), crumbs_c=(
               can=([FAB + "Urban_Trash_Container_Can_Metal_Crumpled_01_xmpkcf2/Medium/SM_xmpkcf2_tier_2/StaticMeshes/SM_xmpkcf2_tier_2"], 0), card=([_r + "Ind_Ware_Storage_Sheet_Cardboard_Flat_06/SM_Ind_Ware_Storage_Sheet_Cardboard_Flat_06_B"], .1), paper=([FAB + "Urban_Trash_Pile_Bundled_Paper_Weathered_01_yeihejd/Medium/SM_yeihejd_tier_2/StaticMeshes/SM_yeihejd_tier_2"], .03))
 
 
+THINGS.update({k: ([p], .02) for k, p in dict(
+    pipe=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_F", clamp=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_C", elbow=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_A", thin=_r + "Ind_Con_Set_Pipe_PVC_Mod_01/SM_Ind_Con_Set_Pipe_PVC_Mod_01_C",
+    bend=_r + "Ind_Con_Set_Pipe_PVC_Mod_01/SM_Ind_Con_Set_Pipe_PVC_Mod_01_D", bracket=SCAN + "Custom/Bracket/SM_Bracket_01", wire_up=_w + "Cable_Wall_Single_05", heater=_r + "Urb_Office_Heater_White_Old_01/SM_Urb_Office_Heater_White_Old_01", vent=SCAN + "Custom/Vents/SM_WallVent_01",
+    bulkhead=_r + "Ind_Ware_Light_Bulkhead_Metal_Caged_01/SM_Ind_Ware_Light_Bulkhead_Metal_Caged_01_A", box_a=_r + "Ind_Aba_Box_Electric_Metal_Worn_01/SM_Ind_Aba_Box_Electric_Metal_Worn_01", box_b=_r + "Ind_Aba_Box_Electric_Metal_Worn_02/SM_Ind_Aba_Box_Electric_Metal_Worn_02",
+    box_c=_r + "Ind_Aba_Box_Electric_Metal_Worn_03/SM_Ind_Aba_Box_Electric_Metal_Worn_03", box_d=_r + "Ind_Aba_Box_Electric_Metal_Pristine_01/SM_Ind_Aba_Box_Electric_Metal_Pristine_01", box_e=_r + "Urb_Street_ElectricalBox_Metal_Worn_01/SM_Urb_Street_ElectricalBox_Metal_Worn_01",
+    box_f=_r + "Ind_Fact_Panel_ElectricalBox_Metal_Worn_01/SM_Ind_Fact_Panel_ElectricalBox_Metal_Worn_01", toolbox=_r + "Ind_OW_Equipment_Toolbox_Metal_Green_01/SM_Ind_OW_Equipment_Toolbox_Metal_Green_01", gas=_r + "Ind_AbaFact_Tank_Gas_Metal_Worn_02/SM_Ind_AbaFact_Tank_Gas_Metal_Worn_02",
+    coil=_r + "Ind_Ware_Equipment_Cable_Rubber_Black_01/SM_Ind_Ware_Equipment_Cable_Rubber_Black_01", milk=_r + "Ind_Ware_Storage_Crate_Plastic_White_01/SM_Ind_Ware_Storage_Crate_Plastic_White_01", stool=_r + "Res_Furn_Stool_Metal_Worn_01/SM_Res_Furn_Stool_Metal_Worn_01",
+    card_up=_r + "Ind_Ware_Storage_Sheet_Cardboard_Flat_06/SM_Ind_Ware_Storage_Sheet_Cardboard_Flat_06_A", plank=_r + "Ind_Rubble_Debris_Plank_Wood_Broken_01/SM_Ind_Rubble_Debris_Plank_Wood_Broken_01", stick=_r + "His_Med_Debris_Piece_Wood_Damaged_02/SM_His_Med_Debris_Piece_Wood_Damaged_02",
+    slab_a=SCAN + "Custom/Modules/Ceiling/Tiles/SM_Tile_04", slab_b=SCAN + "Custom/Modules/Ceiling/Tiles/SM_Tile_05", slab_c=SCAN + "Custom/Modules/Ceiling/Tiles/SM_Tile_06", slab_d=SCAN + "Custom/Modules/Ceiling/Tiles/SM_Tile_09",
+    **{"oil_" + q.lower(): _r + "Ind_Container_Oil_Plastic_Pack_01/SM_Ind_Container_Oil_Plastic_Pack_01_" + q for q in "ABDE"}, **{"tin_" + q.lower(): _r + "Ind_Container_Metal_Set_01/SM_Ind_Container_Metal_Set_01_" + q for q in "AD"}).items()})
+
+
 def world(p): return X.Vector(100. * p[0], -100. * p[1], 100. * p[2])
 def way(v): return X.Vector(float(v[0]), -float(v[1]), float(v[2]))
 def put(o, k, v):
@@ -238,7 +250,10 @@ def dress(floor, L=None):
             b = m.get_bounding_box()
             mid = (b.min + b.max) * .5
             at = world(p)
-            if how == "wall":                                              # flat side to the wall, and it sticks out along its own y
+            sc = X.Vector(size, size, size)
+            if isinstance(how, tuple):                                     # ("axes", its x, its z, the spot on it that goes there, how far it's stretched along itself): fittings.py
+                r, off, sc = lib.make_rot_from_xz(way(how[1]), way(how[2])), X.Vector(how[3][0] * how[4], how[3][1], how[3][2]), X.Vector(size * how[4], size, size)
+            elif how == "wall":                                              # flat side to the wall, and it sticks out along its own y
                 v = way(turn)
                 r = lib.make_rot_from_yz(v, X.Vector(0, 0, 1))
                 off = X.Vector(mid.x, 0, 0)
@@ -250,7 +265,7 @@ def dress(floor, L=None):
             c = a.static_mesh_component
             c.set_static_mesh(m)
             c.set_collision_profile_name("NoCollision")
-            a.set_actor_scale3d(X.Vector(size, size, size))
+            a.set_actor_scale3d(sc)
             a.set_actor_rotation(r, False)
             a.set_actor_location(at - (off * size).rotate(r), False, False)
             put(c, "affect_distance_field_lighting", False)

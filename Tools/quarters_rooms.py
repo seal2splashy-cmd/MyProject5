@@ -6,7 +6,9 @@ import numpy as np
 import bpy, bmesh
 from mathutils import Vector, Matrix
 import quarters_plan as P
+import ceilings
 T = .06
+NAME = "quarters"
 # floor, up to the rail, rail height, above it, ceiling, trim, skirting height
 S = dict(
     hall=("q_carpet", "q_wood", .92, "q_paper_a", "q_ceiling", "q_trim", .14), bed=("q_carpet", "q_paper_b", 0, "q_paper_b", "q_ceiling", "q_trim", .12), bed2=("q_carpet", "q_paper_a", 0, "q_paper_a", "q_ceiling", "q_trim", .12),
@@ -115,8 +117,26 @@ def shell(r, slots):
     # floor and ceiling
     if r == "pool": bath(s, w, d, fl, fdirt)
     else: s.grid((0, 0, 0), (1, 0, 0), (0, 1, 0), steps(X0, X1, .5), steps(Y0, Y1, .5), fl, dirt=fdirt)
-    if ce: s.grid((0, 0, h), (1, 0, 0), (0, 1, 0), steps(X0, X1, .6), steps(Y0, Y1, .6), ce, flip=True, dirt=lambda a, b: (fdirt(a, b)[0] * .8, 0, 0))
+    over = lambda a, b: (fdirt(a, b)[0] * .8, 0, 0)
+    if ce == ceilings.HUNG: hung(s, r, x0, y0, w, d, h, X0, X1, Y0, Y1, ce, over)
+    elif ce: s.grid((0, 0, h), (1, 0, 0), (0, 1, 0), steps(X0, X1, .6), steps(Y0, Y1, .6), ce, flip=True, dirt=over)
     extra(r, s, w, d, h, rng); return s
+
+def hung(s, r, x0, y0, w, d, h, X0, X1, Y0, Y1, ce, over):
+    """panels in a steel grid, some of them gone, and what's up there: the floor above, with the wires they hung it from"""
+    out = {(i, j): k for i, j, k in ceilings.gone(NAME, r, w, d, h, x0, y0)}; Q = ceilings.SIZE; near = lambda a, b: any(abs(a / Q - i - .5) < 1.6 and abs(b / Q - j - .5) < 1.6 for i, j in out)
+    s.grid((0, 0, h), (1, 0, 0), (0, 1, 0), [X0] + ceilings.lines(w) + [X1], [Y0] + ceilings.lines(d) + [Y1], ce, flip=True, skip=lambda a, b: (int(a / Q), int(b / Q)) in out, dirt=lambda a, b: (min(1., over(a, b)[0] + .45 * near(a, b)), .30 * near(a, b), 0))
+    for x in ceilings.lines(w): s.box((x, d / 2, h - .0015), (.024, d - 2 * T, .007), "q_cream", .5)
+    for y in ceilings.lines(d): s.box((w / 2, y, h - .0010), (w - 2 * T, .024, .006), "q_cream", .5)
+    for x, y, a, b in ((T + .010, d / 2, .020, d - 2 * T), (w - T - .010, d / 2, .020, d - 2 * T), (w / 2, T + .010, w - 2 * T, .020), (w / 2, d - T - .010, w - 2 * T, .020)): s.box((x, y, h - .0015), (a, b, .009), "q_cream", .6)
+    if not out: return
+    z = h + ceilings.ABOVE; s.grid((0, 0, z), (1, 0, 0), (0, 1, 0), steps(X0, X1, 1.), steps(Y0, Y1, 1.), "q_concrete", flip=True, dirt=lambda a, b: (.8, 0, 0))
+    for o, u, L, f in (((0, Y0, h), (1, 0, 0), w, False), ((0, Y1, h), (1, 0, 0), w, True), ((X0, 0, h), (0, 1, 0), d, True), ((X1, 0, h), (0, 1, 0), d, False)): s.grid(o, u, (0, 0, 1), steps(T, L - T, 1.), (0, z - h), "q_concrete", flip=not f if u[0] else not f, dirt=lambda a, b: (.9, 0, 0))
+    for (i, j), k in out.items():
+        a, b = i * Q, j * Q
+        for x, y, p, q in ((a, b + Q / 2, .005, Q), (a + Q, b + Q / 2, .005, Q), (a + Q / 2, b, Q, .005), (a + Q / 2, b + Q, Q, .005)): s.box((x, y, h + .018), (p, q, .036), "q_cream", .7)       # the grid stands up behind, where you can see it
+        for x, y in ((a, b), (a + Q, b + Q)): s.box((x, y, (h + z) / 2), (.004, .004, z - h), "steel", .8)
+    for k in range(int(d / 1.5)): s.box((w / 2, .75 + 1.5 * k, z - .09), (w - 2 * T, .05, .16), "q_concrete", .9)
 
 def bath(s, w, d, fl, fdirt):
     x, y, ww, dd = WATER[0] - P.ROOMS["pool"][0], WATER[1] - P.ROOMS["pool"][1], WATER[2], WATER[3]; O = P.ROOMS["pool"][0]; D = lambda q: -deep(q + O)

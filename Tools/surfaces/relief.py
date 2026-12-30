@@ -28,15 +28,15 @@ def one(where, metres, n=1024):
 def glazed(n, m, across, down, half, slope, shift, seed, deep=.0016):
     f, i, x, y, e = joints(n, m, across, down, half, slope, shift, .0003, seed); w = each(i, seed) * (x - .5) + each(i, seed + 1) * (y - .5); wave = noise(n, 3, 24, 1.6, seed + 2); chip = S(1.9, 2.5, noise(n, 20, 260, 1.3, seed + 3)) * S(half + slope * 3.5, half, e)
     h = f * deep + f * (w * .0009 + each(i, seed + 4) * .0004 + wave * .00005) - chip * deep * .8 + (1 - f) * noise(n, 60, 500, .8, seed + 5) * .00012; gone = each(i, seed + 6) > .955; h = np.where(gone, noise(n, 10, 200, 1.4, seed + 7) * .0005 - .0032, h); return h, np.where(gone, .95, .42 + .5 * (1 - f) + .35 * chip + .03 * wave)
-@one("Quarters/PoolTile", 1.6)
+@one("Quarters/PoolTile", 1.6, 2048)
 def _(n, m, a, l): return glazed(n, m, 16, 16, .0016, .0022, 0., 5)
-@one("Quarters/PoolFloor", 1.0)
+@one("Quarters/PoolFloor", 1.0, 2048)
 def _(n, m, a, l): return glazed(n, m, 10, 10, .0016, .0024, 0., 15, .0012)
-@one("Quarters/KitchenTile", 1.2)
+@one("Quarters/KitchenTile", 1.2, 2048)
 def _(n, m, a, l): return glazed(n, m, 12, 12, .0014, .0020, 0., 25)
-@one("Farm/White", 1.2)
+@one("Farm/White", 1.2, 2048)
 def _(n, m, a, l): return glazed(n, m, 8, 8, .0018, .0025, .5, 35)
-@one("Archive/Tile", .9)
+@one("Archive/Tile", .9, 2048)
 def _(n, m, a, l): return glazed(n, m, 4, 12, .0020, .0055, .5, 45, .0030)
 @one("Quarters/Brick", 1.2, 2048)
 def _(n, m, a, l):
@@ -47,7 +47,7 @@ def _(n, m, a, l):
 @one("Quarters/Ceiling", 1.2)
 def _(n, m, a, l):
     f, i, x, y, e = joints(n, m, 2, 2, .012, .003, 0.); hole = G((l < G(l, 6) - .05).astype(np.float32), .8); return f * -.0030 + each(i, 70) * .0008 * f + f * ((x - .5) ** 2 + (y - .5) ** 2) * -.004 - hole * .0014 + noise(n, 40, 500, .8, 71) * .00012, np.full_like(l, .55)
-@one("Quarters/Wood", 1.2)
+@one("Quarters/Wood", 1.2, 2048)
 def _(n, m, a, l):
     u, _ = grid(n); e = near(u * 8) * .15; b = np.floor(u * 8).astype(int) % 8; g = l - G(l, 14); return S(.0006, .0022, e) * .0016 + each(b, 72) * .0005 + g * .0011 + noise(n, 2, 14, 1.6, 73, 1.6, .5) * .00010, .5 - 1.0 * g + .35 * (1 - S(.0005, .003, e))
 @one("Quarters/Lino", 1.2)

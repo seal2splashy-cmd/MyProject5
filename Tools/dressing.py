@@ -9,6 +9,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import ceilings
+import fittings
+importlib.reload(fittings)
 T = .06                                                                     # how far in from the plan's lines the walls stand
 DOWN, UP = (0, 0, -1), (0, 0, 1)
 NORMAL = dict(s=(0, 1, 0), n=(0, -1, 0), w=(1, 0, 0), e=(-1, 0, 0))
@@ -46,7 +49,9 @@ def styles(floor):
     for n in ast.parse(open(os.path.join(HERE, floor + "_rooms.py"), encoding="utf-8").read()).body:
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("S", "STYLE") or isinstance(n, ast.FunctionDef) and n.name == "style":
             exec(compile(ast.Module([n], []), floor, "exec"), env)
-    return env.get("style") or (lambda r: env["S"][env["STYLE"][r]])
+    of = env.get("style") or (lambda r: env["S"][env["STYLE"][r]])
+    of.kind = lambda r: next(k for k, v in env["S"].items() if v == of(r))
+    return of
 
 
 class Floor:
@@ -60,6 +65,7 @@ class Floor:
         s.all = [(q[0], q[1], q[2], q[3], q[4]) for q in s.Y.props()]
         for r, v in s.P.ROOMS.items():
             s.room(r, *v[:5])
+        fittings.floor(s)
 
     # ---- the two kinds of things it makes
     def decal(s, kind, p, face, down, w, h, much, tint=(1, 1, 1)): s.decals.append((kind, tuple(p), face, down, w, h, much, tint))
@@ -141,6 +147,15 @@ class Floor:
                 for k in range(n5):                                         # one run of them, that somebody's cut into here and there
                     if R.random() < .95: s.thing(R.choice((usual, usual, usual, "wire_one", "wire_thin_loose" if h > 3.2 and not door(a, 2.4) else usual)), at(a, z), "wall", n)
                     a += 5.12
+        # ---- what's come down out of the ceiling (ceilings.py): most of it's where it landed
+        if ceiling == ceilings.HUNG:
+            for i, j, k in ceilings.gone(s.name, r, w, d, h, x0, y0):
+                x, y = x0 + (i + .5) * ceilings.SIZE, y0 + (j + .5) * ceilings.SIZE
+                t = R.uniform(0, 6.28)
+                if k: s.thing("slab_d", (x, y, h + .02), ("axes", (math.cos(t), math.sin(t), 0), UP, (0, 0, 23.), 1.), 0., .55)
+                if R.random() < .75: s.thing(R.choice(("slab_a", "slab_b", "slab_c")), (min(max(x + R.uniform(-.35, .35), x0 + .45), x0 + w - .45), min(max(y + R.uniform(-.35, .35), y0 + .45), y0 + d - .45), 0.), "floor", R.uniform(0, 360), .58)
+                [s.thing(R.choice(RUBBLE), (min(max(x + R.uniform(-.5, .5), x0 + .2), x0 + w - .2), min(max(y + R.uniform(-.5, .5), y0 + .2), y0 + d - .2), 0.), "floor", R.uniform(0, 360), R.uniform(.3, .6)) for _ in range(R.randint(1, 3))]
+                s.decal(R.choice(("dust", "rubble", "dust")), (x, y, 0.), UP, (math.cos(t), math.sin(t), 0), R.uniform(1.2, 1.8), R.uniform(1.2, 1.8), R.uniform(.6, .95) * (.6 if floor in SOFT else 1.))
         # ---- the floor itself
         area = w * d; flat = lambda: (math.cos(R.uniform(0, 6.28)), math.sin(R.uniform(0, 6.28)), 0); spot = lambda e=.5: (x0 + R.uniform(e, w - e), y0 + R.uniform(e, d - e), 0.)
         def lay(k, p, q, m, tall=1.): t = R.uniform(0, 6.28); s.decal(k, p, UP, (math.cos(t), math.sin(t), 0), SIZE[k][0] * q, SIZE[k][1] * q * tall, m)
@@ -190,6 +205,8 @@ class Hospital(Floor):
                 H[side.lower()].append((a, a + 2., 2.3))
         for r, v in s.P.ROOMS.items():
             s.room(r, *v)
+        s.style.kind = lambda r: "hosp"
+        fittings.floor(s)
 
     def holes(s, r, *a): return s.gaps[r]
 
