@@ -5,6 +5,7 @@
 #include "MeleeWeapon.h"
 #include "MeleeWeaponTypes.h"
 #include "AHFxComponent.h"
+#include "AHLimbs.h"
 #include "MyFPSPawn.h"
 #include "RealismUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -156,7 +157,7 @@ void UMeleeCombatComponent::HandleImpact(const FHitResult& Hit, float ImpactSpee
 	}
 	if (!Fx)
 	{
-		Fx = Owner->FindComponentByClass<UAHFxComponent>();
+		Fx = AHLimbs::Fx(this);              // not just any: his breath's one of these as well
 		if (!Fx)
 		{
 			Fx = NewObject<UAHFxComponent>(Owner, TEXT("MeleeFx"));
