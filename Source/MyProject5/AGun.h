@@ -567,7 +567,7 @@ private:
     float LastShotRecoilYaw = 0.f;
     float LastShotScale = 1.f;
     FVector2D ThisKick = FVector2D(1.f, 1.f);         // this shot's own: how quick it comes back, how well it's held
-    float MuzzleFlashTimeLeft = 0.f, MuzzleFlashPeak = 0.f;
+    float MuzzleFlashTimeLeft = 0.f, MuzzleFlashPeak = 0.f, MuzzleFlashLasts = 0.04f;
 
     FHandWork Work;
     bool bWorking = false;

@@ -484,7 +484,9 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
 
     // Everything within ~45 m hears that (half that through walls).
     AEnemy::ReportNoise(this, MuzzleWorldLoc, GunshotNoiseRange, OwningPawn);
-    MuzzleFlashTimeLeft = MuzzleFlashDuration;
+    // thirteen a second, hard on and hard off, and the picture never finishes drawing one before the next: a burst glows from shot to shot
+    MuzzleFlashLasts = MuzzleFlashDuration * (GetSpec().bAuto ? 2.7f : 1.f);
+    MuzzleFlashTimeLeft = MuzzleFlashLasts;
     Flame();
 
     // Crosshair/bullet alignment fix: bullets travel towards the SAME point the
@@ -902,8 +904,9 @@ void AGun::UpdateMuzzleFlash(float DeltaTime)
     else
     {
         // fades over its short life
-        HandsFlash->SetIntensity(0.18f * MuzzleFlashPeak * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
-        MuzzleLight->SetIntensity(MuzzleFlashPeak * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
+        const float Left = MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashLasts, 0.001f), Now = GetSpec().bAuto ? 0.85f * Left * Left : Left;
+        HandsFlash->SetIntensity(0.18f * MuzzleFlashPeak * Now);
+        MuzzleLight->SetIntensity(MuzzleFlashPeak * Now);
     }
 }
 
