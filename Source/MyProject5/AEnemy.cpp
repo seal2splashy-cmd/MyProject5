@@ -125,6 +125,20 @@ void AEnemy::Tick(float DeltaTime)
     TickLimbs(DeltaTime);
     if (!Hitting.bHolding) HoldDown = FMath::FInterpTo(HoldDown, 0.f, DeltaTime, 3.f);
     TickBody(DeltaTime);   // held, thrown, down or getting up (corpses too: you can drag them)
+    if (bDead && !bBodyPhysics && FallFrom > 0.f && GetMesh())
+    {
+        // The man they filmed fell on a mat and rolled over backwards, feet in the air. His knees going and his backside hitting the floor
+        // are worth having; from there on it's nobody's body
+        const FName Hips = FindBone({ TEXT("pelvis"), TEXT("Hips") });
+        const double Low = GetMesh()->GetSocketLocation(Hips).Z, Feet = FMath::Max(GetMesh()->GetSocketLocation(TEXT("foot_l")).Z, GetMesh()->GetSocketLocation(TEXT("foot_r")).Z);
+        const double Floor = GetActorLocation().Z - GetDefaultHalfHeight();
+        if (Low - Floor < 0.46 * FallFrom || Low - Feet < 0.24 * FallFrom)
+        {
+            FallFrom = 0.f;
+            GetWorldTimerManager().ClearTimer(TimerHandle_Ragdoll);
+            EnableRagdoll();
+        }
+    }
     if (bDead || BodyState != EAHBodyState::Animated)
     {
         CancelBlow();
@@ -1281,6 +1295,7 @@ void AEnemy::OnDeath()
 
     if (RagdollDelay > 0.f)
     {
+        FallFrom = FMath::Max(40.f, static_cast<float>(GetMesh()->GetSocketLocation(FindBone({ TEXT("pelvis"), TEXT("Hips") })).Z - GetActorLocation().Z) + GetDefaultHalfHeight());
         GetWorldTimerManager().SetTimer(TimerHandle_Ragdoll, this, &AEnemy::EnableRagdoll, RagdollDelay, false);
     }
     else

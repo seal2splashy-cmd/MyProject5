@@ -743,7 +743,7 @@ protected:
     void GiveMuscles();
     void SlackenJoints(float Drag);
     /** Seconds since it went. */
-    float SlackFor = 10.f, HoldDown = 0.f;
+    float SlackFor = 10.f, HoldDown = 0.f, FallFrom = 0.f;
 public:
     /** For ah.DieTest: which of the things that happen to the dead are left out (1 the speed limit on turning, 2 what's done to the legs, 4 the drag, 8 the push, 16 shins that don't collide). */
     int32 DieWithout = 0;
