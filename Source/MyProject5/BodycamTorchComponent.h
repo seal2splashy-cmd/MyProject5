@@ -12,7 +12,7 @@ class UTextureLightProfile;
  * (SureFire X300U / Streamlight TLR-1 HL class: ~1000 lm, 10-13 kcd peak):
  *  - 12,000 cd peak (OnIntensity, candelas), 6000 K, a 1.2 cm emitter for slightly soft shadows
  *  - the beam shape comes from a real IES (LM-63) reflector profile, Assets/IES/IES_AH_TacticalTorch.ies,
- *    imported by Tools/setup_realistic_lighting_ue59.py: hot spot (~9 deg), reflector rim, dim spill to ~30 deg.
+ *    imported by Tools/setup_realistic_lighting_ue59.py: hot spot (~9 deg), reflector rim, dim spill to ~30 deg, a faint edge to ~54.
  *    Without it the component falls back to a plain cone at a matching brightness.
  *  - shadowed through MegaLights (or VSM / shadow maps when MegaLights is off), lights volumetric fog (beam)
  * Attach it to the camera: it rides with the camera's position but turns with a little lag, aims where
