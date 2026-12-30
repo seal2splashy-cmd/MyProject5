@@ -295,6 +295,11 @@ void AGun::BeginPlay()
     SightDots();
 }
 
+bool AGun::IsFlashing() const
+{
+    return MuzzleFlashTimeLeft > 0.f || (GetWorld() && GetWorld()->GetTimeSeconds() - LastShotTime < 0.06f);
+}
+
 void AGun::Flame()
 {
     // Most of it burns inside the barrel. What's left is a ball a hand's width across with a few tongues in it; some shots show nothing.

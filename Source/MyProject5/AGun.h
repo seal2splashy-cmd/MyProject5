@@ -89,6 +89,8 @@ public:
     const FAHGunSpec& GetSpec() const { return Spec ? *Spec : AHGuns::Get(EAHGun::Pistol); }
     /** How the shot just fired compares with a steady two-handed one (1). */
     float GetLastShotScale() const { return LastShotScale; }
+    /** For the two or three frames there's burning gas in front of it. */
+    bool IsFlashing() const;
     void SetOneHanded(bool bOne) { bOneHanded = bOne; }
     /** Running: carried in at the chest. */
     void SetCarry(bool bRunning) { bCarry = bRunning; }
