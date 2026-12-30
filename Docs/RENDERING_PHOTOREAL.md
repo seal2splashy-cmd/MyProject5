@@ -139,3 +139,11 @@ light's X axis. Rect lights get half the lumens (they only emit forwards).
   match (a 3000 lm tube is ~10-20 kcd/m²).
 - `FacilityInteractionPoint` status lights are C++ components (60-300 cd, i.e. far too bright for LEDs) - the
   script doesn't touch them.
+
+## His own arms
+
+- They're on lighting channel 1 with two lights of their own (`UBodycamTorchComponent`): a weak copy of the torch, and `TorchFirstPersonDark`
+  over his left shoulder. Never light them from the eye: that's a flash photograph, and it was why they looked like plastic.
+- `r.FirstPerson.SelfShadow` doesn't work on MegaLights lights, so the shoulder light has MegaLights off.
+- Light functions don't work on MegaLights lights either (the ripples).
+- Pictures through his eyes: `tour:<floor>.eye.<view>` in Saved/dev/run.py. The other tours use a film camera, which can't see his arms.

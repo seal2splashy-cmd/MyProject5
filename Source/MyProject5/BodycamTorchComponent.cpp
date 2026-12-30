@@ -407,7 +407,7 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
             // with the torch on it's what comes back off the walls, and there's more of that, and it isn't blue
             const float Back = bTorchOn ? 1.f : 0.f;
             BackLit = FMath::FInterpTo(BackLit, Back, DeltaTime, 7.f);
-            DarkHands->SetIntensity(DarkHandsCandelas * FMath::Lerp(DarkSeen, 1.7f, BackLit));
+            DarkHands->SetIntensity(DarkHandsCandelas * FMath::Lerp(DarkSeen, 6.f, BackLit));
             DarkHands->SetLightColor(FMath::Lerp(FLinearColor(0.72f, 0.86f, 1.f), FLinearColor(1.f, 0.93f, 0.84f), BackLit));
         }
     }

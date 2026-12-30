@@ -98,6 +98,7 @@ d, s = drops(pos + (fbm(pos, 1.6, 2, 111) - .5)[:, None] * .5, .20, 121, .30); d
 gore = np.clip(fleck + drop * (.72 + .28 * rag), 0, 1) * .88
 lin = lin * (1 - gore[:, None]) + np.array([.070, .0115, .0075]) * gore[:, None]
 
+lin *= np.array([1.0, 1.30, 1.46])                                       # tanned, not orange: red to blue is about three to one on a man like him, and it was five
 lin = was + (lin - was) * blend; grime, gore, raw = grime * blend[:, 0], gore * blend[:, 0], raw * blend[:, 0]
 near = nd.distance_transform_edt(~cov, return_distances=False, return_indices=True)                         # and the picture carries on past the seams
 edge = nd.binary_dilation(A, iterations=24) & ~cov

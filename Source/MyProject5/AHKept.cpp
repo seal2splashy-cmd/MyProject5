@@ -630,7 +630,7 @@ void AAHShuck::Think(float Dt)
                 LeapAt = -1.f;
                 LeapTo = Player->GetActorLocation() + Player->GetVelocity() * 0.25f;
                 const FVector Dir = (LeapTo - Me).GetSafeNormal2D();
-                LaunchCharacter(Dir * 780.f + FVector(0.f, 0.f, 230.f), true, true);
+                LaunchCharacter(Dir * (780.f * WorldPace) + FVector(0.f, 0.f, 230.f), true, true);
                 Set(EMood::Leap, 0.8f);
                 break;
             }

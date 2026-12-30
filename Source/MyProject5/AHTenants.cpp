@@ -624,7 +624,7 @@ void AAHDrowned::Tick(float DeltaTime)
         Pull -= DeltaTime;
         FVector Way = PullTo - At;
         Way.Z = 0.f;
-        Player->AddActorWorldOffset(Way.GetClampedToMaxSize(310.f * DeltaTime), true);
+        Player->AddActorWorldOffset(Way.GetClampedToMaxSize(310.f * WorldPace * DeltaTime), true);
         Player->Hobble(0.2f);
         if (Pull <= 0.f && Baths->IsOver(Player->GetActorLocation()))
         {

@@ -6,6 +6,9 @@ floor plans, so rebuilding a floor puts it all back.
 | What | Script | Notes |
 |---|---|---|
 | Relief and dirt pictures | `Tools/surfaces/bake_surfaces.py`, `Tools/surfaces/relief.py` | `T_S_Grime` (4096): red tide rings, green grit, blue drips, alpha mould. `T_R_*`: height per pattern |
+| Arms | `Tools/skin_bake/lived_in.py`, `Tools/arm_hair_ue59.py` | pores, creases, dirt, dried blood and real hair on his arms; sweat comes and goes with effort and fear |
+| Dead lamps | `Tools/gloom_ue59.py` | about a quarter of the ceiling lights are out and a few more are dying (not the hospital: its lamps are placed one by one); ripples over the baths |
+| Air, water light | `Tools/air_ue59.py` | dust in the torch beam, and the light function that makes the ripples |
 | Surface materials | `Tools/surfaces_ue59.py` | dirt breaks up at its edges; `Each` gives every tile its own colour and gloss |
 | Fired tiles | `Tools/glaze.py` | used by the farm and archive pictures. `sized()` makes every picture a power of two, or the engine makes no mips for it |
 | Brick, lino, carpet, wallpaper, wood | `Tools/generate_quarters_textures.py` | 2048 |

@@ -7,7 +7,7 @@
 - Legacy input (axis/action mappings in Config/DefaultInput.ini + direct BindKey calls)
 
 ## Classes
-- AMyFPSPawn - APawn with manual movement (walk 3 / sprint 6.5 m/s + momentum, slopes <= 45 deg, 55 cm step-up with the camera easing up it, walks up onto things <= 72 cm, Space climbs onto or over <= 136 cm: TryClamber,
+- AMyFPSPawn - APawn with manual movement (walk 2.3 / sprint 5.1 m/s + momentum, slopes <= 45 deg, 55 cm step-up with the camera easing up it, walks up onto things <= 72 cm, Space climbs onto or over <= 136 cm: TryClamber,
   ground snap going down), stamina, breathing, fear
   (heartbeat, hand tremor, vignette - from hunting enemies, the Gaunt, darkness, wounds), fall damage,
   per-surface footsteps (noise for enemies), lean collision, GetVisibility01 (light + torch) for enemy eyes,

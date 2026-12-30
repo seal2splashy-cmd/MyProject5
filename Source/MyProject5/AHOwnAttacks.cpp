@@ -323,7 +323,7 @@ void AAHLodger::OnHold(AMyFPSPawn* Player, float DeltaTime)
     if (const AAHWardrobe* It = Home.Get())
     {
         const FVector Way = (It->Outside() - Player->GetActorLocation()).GetSafeNormal2D();
-        if (FVector::Dist2D(It->Outside(), Player->GetActorLocation()) > 60.) Player->AddActorWorldOffset(Way * 95.f * DeltaTime, true);
+        if (FVector::Dist2D(It->Outside(), Player->GetActorLocation()) > 60.) Player->AddActorWorldOffset(Way * 95.f * AEnemy::WorldPace * DeltaTime, true);
     }
     if (Choked > 0.f) return;
     Choked = 0.4f;
