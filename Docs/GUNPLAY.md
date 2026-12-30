@@ -17,6 +17,8 @@ Modelled on how Reissad's BODYCAM handles its weapons: the mouse moves the gun, 
 - **Hip**: out at arm's length (42 cm), near the middle, not tucked in the corner.
 - **Aimed**: sights 32 cm from the eye, on the eye line, hardly any zoom (`AimFOVAdd` 8). It swings about the *eye* when aimed, so the
   sights stay lined up wherever on the screen they're pointed; from the hip it swings about the chest (`FreeAimPivot`).
+- **Sight picture**: the back sight's 3 mm taller than the front one, so the gun's tipped up 1.15 degrees to level them (`SightTiltDeg`) and
+  sighted in to match. Breathing swings gun and sights together about the eye; it doesn't pull them out of line.
 - **On the way up** it comes in, cants, and goes a touch high before it settles (`AimSeconds`).
 - **Never the same twice** (`UpdateHold`): after every aim, reload, string of shots, or 5-13 s, it settles somewhere slightly different.
 - **Running**: in to the chest, muzzle down and across (`CarryOffset`, `CarryRotation`).

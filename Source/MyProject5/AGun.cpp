@@ -154,7 +154,8 @@ void AGun::BeginPlay()
         SupportAxisTiltDeg = 15.f;
         SlideTravelCm = 3.26f;
         MuzzleOffsetLocal = FVector(12.59f, 0.f, -0.47f);
-        AimLocation = FVector(32.f, 0.f, -1.32f);   // front sight post on the eye line
+        AimLocation = FVector(32.f, 0.f, -1.54f);   // the line over both sights (1.64 at the back, 1.32 at the front, 16 apart) on the eye line
+        SightTiltDeg = 1.15f;
         UE_LOG(LogTemp, Log, TEXT("AGun: Glock 21 (frame/slide/trigger/mag) loaded."));
     }
     // 1. Meshy pistol (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py).
@@ -846,7 +847,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + Slide + HoldLoc * Loose
         + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow + CheckOffset * CheckNow;
     const FRotator DesiredTurn = CameraLocalRotOffset + FRotator(static_cast<float>(HoldRot.X), static_cast<float>(HoldRot.Y), static_cast<float>(HoldRot.Z)) * Loose
-        + FRotator(3.f, 0.f, -5.f) * Arc + CarryRotation * CarryNow + CheckRotation * CheckNow;
+        + FRotator(3.f * Arc + SightTiltDeg * AimAlpha, 0.f, -5.f * Arc) + CarryRotation * CarryNow + CheckRotation * CheckNow;
     const float Alpha = bReset ? 1.f : FMath::Clamp(FPInterpSpeed * Dt, 0.f, 1.f);
     const FVector NewLoc = FMath::Lerp(UnobstructedRelativeTransform.GetLocation(), DesiredLoc, Alpha);
     const FQuat NewQ = FQuat::Slerp(UnobstructedRelativeTransform.GetRotation(), DesiredTurn.Quaternion() * BaseQ, Alpha).GetNormalized();
@@ -868,7 +869,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const FQuat FlipQ = FRotator(static_cast<float>(Flip.X), static_cast<float>(Flip.Y), static_cast<float>(Flip.Z)).Quaternion();
     Loc += Turn.RotateVector(GripOffset - FlipQ.RotateVector(GripOffset) + RecoilOffset);
     Turn = (Turn * FlipQ).GetNormalized();
-    Barrel = Turn;
+    Barrel = Turn * FRotator(-SightTiltDeg * AimAlpha, 0.f, 0.f).Quaternion();      // (sighted in)
 
     const FTransform Intended((Turn * BaseQ).GetNormalized(), Loc, BaseRelativeTransform.GetScale3D());
     // Something in the way: tuck the gun in just as far as it takes, no further. (It used to be all or nothing: 5 cm of

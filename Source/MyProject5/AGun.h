@@ -420,6 +420,8 @@ private:
     /** Where the gun sits when fully aimed (camera space, cm): sights up on the eye line. */
     UPROPERTY(EditAnywhere, Category = "Gun|Visual")
     FVector AimLocation = FVector(30.f, 0.f, -3.4f);
+    /** A pistol's back sight is taller than its front one: tipped up this much (deg) the two are level. Shots still go where they point. */
+    float SightTiltDeg = 0.f;
 
     // ---- Hands (operator arms). Camera-aligned frame: X forward, Y right, Z up, cm,
     //      relative to the gun's pivot. Tweak live in PIE until the hands sit on your mesh's grip.
