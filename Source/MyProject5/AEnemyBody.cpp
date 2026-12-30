@@ -610,6 +610,7 @@ void AEnemy::TickBody(float DeltaTime)
         if (bDead && bBodyPhysics && SlackFor < 1.6f)
         {
             // it goes out of them, it isn't switched off: joints that give slowly, and then don't hold anything
+            const float Was = SlackFor;
             SlackFor += DeltaTime;
             const float Left = 1.f - FMath::SmoothStep(0.05f, 0.65f, SlackFor);     // (any longer and it goes over like a plank, feet in the air)
             if (!(DieWithout & 4)) SlackenJoints(FMath::Lerp(1.2f, 16.f, Left * Left));
