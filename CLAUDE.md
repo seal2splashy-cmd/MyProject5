@@ -26,6 +26,7 @@
   muzzle flash light, gunshot noise; first-person offset, GetMuzzleAimPoint (crosshair + bullets share it).
   Mesh, first one imported wins: SM_AH_Pistol (Meshy), SM_AH_ServicePistol (Tools/build_pistol_blender.py),
   the field sidearm prop, the old Fab pistol; BeginPlay sets grip/muzzle offsets to match
+- AHGunSpec (AHGuns::Get(EAHGun)) + AHGunWork.cpp - the six guns (Pistol, Revolver, Pump, SMG, Sawn, Carbine): one row of numbers each; what moves and what the left hand does (AGun::FHandWork). Docs/GUNPLAY.md
 - Gun handling is Bodycam's way round (Docs/GUNPLAY.md): the mouse moves the gun, the view follows late, bullets go down the barrel. `ah.GunTest` films it (AAHGunTest).
 - ABullet - manual gravity + quadratic drag, sphere-swept collision, penetration (wood/sheet metal/glass/leaves),
   ricochets, hit zones, per-surface impact sounds + noise

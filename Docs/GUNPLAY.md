@@ -33,9 +33,28 @@ about half, a few left, one in the chamber, empty. With the crosshair switched o
 
 ## Recoil
 
-An impulse, not an animation. The gun turns up about the wrists (`FlipDeg`, 6.5 deg, highest about 45 ms after the shot), dips slightly
-below where it was on the way back, and shoves the arms back 2-3 cm. The head only gets `RecoilToHead` of it. `RecoilClimb` of the
-kick stays in the gun: it walks up the view, and the view follows when it's got far enough.
+Sums, not an animation (`AGun::KickBack`, numbers per gun in `AHGunSpec.cpp`): momentum, weight, how far the bore sits above the hands, how much of it goes into
+a shoulder. An automatic kicks three times (the bullet, the slide stopping, the slide going home and dipping the nose); the others once, all of it.
+Every shot varies a little in size, speed, damping and twist (`ThisKick`). It goes gun, wrists, arms (`ArmTip`, late), view. A gun with a stock is pushed
+further and comes back slower.
+
+## The six of them
+
+| Kind | Gun | How it's fed (`AHGunWork.cpp`) | Where it is |
+|---|---|---|---|
+| 0 | Pistol | magazine | from the start |
+| 1 | Revolver | cylinder out, empties knocked out, six in, shut | quarters |
+| 2 | Pump shotgun | one shell at a time, stop whenever | archive |
+| 3 | Submachine gun | magazine, foregrip | lockdown |
+| 4 | Sawn-off | broken open, two at once | farm |
+| 5 | Guard carbine | magazine, handle | lockdown |
+
+Models: `Tools/build_guns_blender.py`, imported by `Tools/import_guns_ue59.py`, put on the floors by `Tools/place_guns_ue59.py` (run it again after rebuilding a floor).
+Sounds: `Tools/gun_shots.py`. Our own designs, no real makes.
+
+**Hands** follow what the gun tells them (`FHandWork`): where the thing is, which way round, how thick. `Easy` lets a hand turn about something small to
+save the wrist: with it off, loading a shell bent the wrist 54 degrees past what one does. `Tools/handsim` works the poses out offline and agrees with the game.
+The arm hair's hidden while there's a flash: it needs a few frames to add up to hair, and in one frame it's black crumbs.
 
 ## Looking at it
 

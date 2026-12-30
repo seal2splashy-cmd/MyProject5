@@ -68,3 +68,17 @@ A name with `*` in front is one of the old zombie clips. `=` holds the first mom
 the floor was going by at each moment, so a bad leg really is slower than a good one and feet don't slide.
 
 For a packaged build, add `+DirectoriesToAlwaysStageAsUFS=(Path="Moves")` to `Config/DefaultGame.ini`.
+
+## Backs, weight and dying (30 December)
+
+- **The back**: in the CMU files `LowerBack` sits exactly on `Hips` and `Neck` on `Spine1`, so working the back out from where the joints *are* gave everybody a
+  rod for a spine. `make_moves.py` uses how the joints are *turned* now: spine, shoulders, wrists and toes. If somebody ever walks like a plank again, look there.
+- **Weight** (`AEnemy::GetWeight`, `Sense` in `AHMetaHumanBodyComponent.cpp`): -1 is all of it drawn back, 1 is all of it thrown at you. Hips, shoulders and knees follow
+  that on top of the clip, a bit differently every time (`FBlow::How`).
+- **After a blow** it plays out at its own speed and then it's over (`IsSwingSpent`): they back off, go round, come on or stand there (`FBlow::After`), still unable to
+  hit you till `Open` is up. It used to be stretched over all of `Open`, which was a statue.
+- **After you**, they lean into it (`Keen`), less if the clip's stooped already (`FAHMotion::Stoop`). Each of them stands a bit crooked in its own way.
+- **Dying**: it keeps the speed it had, and the muscles let go over about 0.6 s (`GiveMuscles`, `MuscleTone`).
+- **Can see you, can't get to you** (`AEnemy::Barge`, `Scramble`): swings from there if it reaches, shoves straight at you, or goes over whatever's in the way (28-148 cm).
+- **The one nearest you** has a cold edge of light on it (`UBodycamTorchComponent::TickEdge`), on lighting channel 2, so nothing else gets it.
+
