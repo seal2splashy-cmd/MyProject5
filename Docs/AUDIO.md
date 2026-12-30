@@ -12,7 +12,9 @@
 - **The hush** (`AHAmbienceComponent`): with something hunting inside about 16 m, the building stops
   making noise. Off during the breach.
 - **The microphone** (`AHMicComponent`, bodycam look only, how much = the BODYCAM EFFECTS setting): you hear what the camera on his chest hears.
-  - *Its gain rides itself*: a compressor over everything. A bang slams it shut and the room comes back up nearly as loud as the bang.
+  - *Its gain rides itself*: a compressor over everything, then a limiter. A bang slams it shut and the room comes back up nearly as loud as the bang.
+    A new shot takes the last one's echo down (`EchoUnder`). Recorded out of the game (`ah.GunTest 0`): shots sit at -13 dB RMS, nothing clips.
+    The presets' `Settings` have to be set as well as `SetSettings`: an effect goes back to the preset's defaults when it starts.
   - *Gunshots are a dry bang plus a space*: closet, room, corridor, hall, outside, four of each, blended by what the acoustics component finds
     round your head (size, how long and narrow, how open, how soft the walls are). `ah.ShowShot 1` prints the recipe for every shot.
   - *Steps come up through him*: a low knock into the strap with every heel, a hard one when he runs or lands.
