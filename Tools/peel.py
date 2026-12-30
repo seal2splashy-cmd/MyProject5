@@ -35,7 +35,7 @@ def floor(name):
             while a < L - .35:
                 if look in PAPER: k = R.choice(("Paper_A", "Paper_A", "Paper_B", "Paper_C", "Paper_D", "Paper_D", "Paper_E")); z = h - .10; q = 1.; hw, hh = WIDE[k]; lo, hi = z - hh * (1. if k == "Paper_D" else 1.7), z
                 else:
-                    k = R.choice(("Wall_A", "Wall_B", "Wall_C", "Wall_D", "Wall_D", "Wall_E", "Wall_F")); hw, hh = WIDE[k]; q = R.uniform(.75, 1.2)
+                    k = R.choice(("Wall_A", "Wall_D", "Wall_D") if name == "hospital" else ("Wall_A", "Wall_B", "Wall_C", "Wall_D", "Wall_D", "Wall_E", "Wall_F")); hw, hh = WIDE[k]; q = R.uniform(.75, 1.2)
                     if h - .05 - base < 2.1 * hh * q: k, q = "Wall_D", R.uniform(.9, 1.4); hw, hh = WIDE[k]
                     # damp comes down from the top and up from the bottom: the middle of a wall's the last to go
                     lo, hi = base + hh * q, h - .12 - hh * q; z = hi - (hi - lo) * R.random() ** 1.6 if R.random() < .65 or base > .5 else lo + (hi - lo) * R.random() ** 2.

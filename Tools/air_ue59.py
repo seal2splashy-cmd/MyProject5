@@ -124,7 +124,7 @@ def run():
     keep, tf.DST = tf.DST, DST
     m = tf.material("M_AH_Motes", motes, shading_model=u.MaterialShadingModel.MSM_UNLIT, blend_mode=u.BlendMode.BLEND_ADDITIVE, two_sided=True, responsive_aa=True, apply_fogging=False, disable_depth_test=False)
     tf.material("M_AH_Caustics", caustics, material_domain=u.MaterialDomain.MD_LIGHT_FUNCTION)
-    decal = dict(material_domain=u.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
+    decal = dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT, material_domain=u.MaterialDomain.MD_DEFERRED_DECAL)            # in that order, or it complains
     tf.material("M_AH_Wet", wet, **decal)
     tf.material("M_AH_Rings", rings, **decal)
     tf.material("M_AH_Drop", drop)

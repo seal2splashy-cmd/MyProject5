@@ -58,7 +58,9 @@ def run(names=()):
     les = X.get_editor_subsystem(X.LevelEditorSubsystem)
     for f in names or MAPS:
         if X.EditorAssetLibrary.does_asset_exist("/Game/Maps/" + MAPS[f]):
-            les.load_level("/Game/Maps/" + MAPS[f])
+            # a map that's only just been opened has no walls to feel for: they're still being got ready. So open it, wait, and then run this
+            if X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world().get_name() != MAPS[f]:
+                les.load_level("/Game/Maps/" + MAPS[f])
             place(f)
             les.save_current_level()
 

@@ -132,13 +132,16 @@ def place(floor):
         else:
             B = m.get_bounding_box()
             D = [hit(w, p + x * (s * i) + y * (s * j), z) for i in (B.min.x * .92, 0., B.max.x * .92) for j in (B.min.y * .92, 0., B.max.y * .92)]
-        good = None not in D and max(D) - min(D) < .35 and abs(D[0]) < 9.
+        lumpy = floor == "hospital" and not litter                           # its plaster's really got lumps in it: small ones only, and they sit on the high spots
+        if lumpy:
+            D = [d for d in D if d is not None] if D.count(None) < 3 and m.get_bounding_box().max.x * s < 40. else [None]
+        good = None not in D and max(D) - min(D) < (1.3 if lumpy else .35) and abs(D[0]) < 9.
         if not litter:
             last = good
         if not good:
             why["none" if None in D else "uneven"] += 1
             continue
-        a = sub.spawn_actor_from_class(X.StaticMeshActor, p + z * (max(D) + .01), X.Rotator())
+        a = sub.spawn_actor_from_class(X.StaticMeshActor, p + z * (max(D) + .01 if not lumpy else max(D) - .12), X.Rotator())
         a.set_editor_property("tags", [X.Name(TAG)])
         a.set_actor_label("Peel_%s_%04d" % (k, n))
         a.set_folder_path(X.Name("Dressing/Peel"))
@@ -161,7 +164,9 @@ def run(names=()):
     les = X.get_editor_subsystem(X.LevelEditorSubsystem)
     for f in names or MAPS:
         if eal.does_asset_exist("/Game/Maps/" + MAPS[f]):
-            les.load_level("/Game/Maps/" + MAPS[f])
+            # a map that's only just been opened has no walls to feel for: they're still being got ready. So open it, wait, and then run this
+            if X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world().get_name() != MAPS[f]:
+                les.load_level("/Game/Maps/" + MAPS[f])
             place(f)
             les.save_current_level()
 
