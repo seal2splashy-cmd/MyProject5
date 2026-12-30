@@ -34,7 +34,7 @@ namespace AHGuns
             S.Kick = { 5.2f, 1.15f, 0.105f, 0.034f, 0.f, 0.f, 0.34f, 3.3f, 0.42f, 2.1f, 0.5f, 0.5f, 0.2f };
             S.Holds = 6; S.bLoose = true; S.MostSpare = 30; S.Rate = 2.6f; S.Damage = 62.f; S.Speed = 39000.f; S.Hip = 0.45f; S.Aimed = 0.12f;
             S.Reload = S.ReloadEmpty = 3.5f; S.Heard = 6000.f; S.Flash = 1.7f; S.Tires = 0.13f;
-            S.Muzzle = FVector(18.6, 0., 1.95); S.SightZ = 4.10f; S.TriggerFace = FVector(2.05, 0., -4.25);
+            S.Muzzle = FVector(18.6, 0., 1.95); S.SightZ = 4.10f; S.FrontX = 17.03f; S.TriggerFace = FVector(2.05, 0., -4.25);
             S.Mouth = FVector(1.9, 0., 0.87); S.Case = FVector2D(0.96, 3.2); S.Bore = 0.455f; S.HeldAt = FVector(37., 9., -13.); S.AimedAt = 34.f;
         }
         {

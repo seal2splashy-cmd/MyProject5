@@ -610,7 +610,6 @@ void AEnemy::TickBody(float DeltaTime)
         if (bDead && bBodyPhysics && SlackFor < 1.6f)
         {
             // it goes out of them, it isn't switched off: joints that give slowly, and then don't hold anything
-            const float Was = SlackFor;
             SlackFor += DeltaTime;
             const float Left = 1.f - FMath::SmoothStep(0.05f, 0.65f, SlackFor);     // (any longer and it goes over like a plank, feet in the air)
             if (!(DieWithout & 4)) SlackenJoints(FMath::Lerp(1.2f, 16.f, Left * Left));
@@ -619,12 +618,6 @@ void AEnemy::TickBody(float DeltaTime)
             {
                 const double Hips = Skel->GetBoneLocation(PelvisBone).Z;
                 FVector Middle = Skel->GetPhysicsLinearVelocity(PelvisBone);
-                if (FMath::FloorToInt(Was * 10.f) != FMath::FloorToInt(SlackFor * 10.f))
-                {
-                    const double Floor = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-                    UE_LOG(LogTemp, Log, TEXT("[die] %s without %d, %.1f s: middle %.0f off the floor, hips %.0f, head %.0f, feet %.0f %.0f, hands %.0f %.0f"), *GetName(), DieWithout, SlackFor, Skel->GetSkeletalCenterOfMass().Z - Floor, Hips - Floor,
-                        Skel->GetBoneLocation(TEXT("head")).Z - Floor, Skel->GetBoneLocation(TEXT("foot_l")).Z - Floor, Skel->GetBoneLocation(TEXT("foot_r")).Z - Floor, Skel->GetBoneLocation(TEXT("hand_l")).Z - Floor, Skel->GetBoneLocation(TEXT("hand_r")).Z - Floor);
-                }
                 if (Middle.Z > 25. && !(DieWithout & 2)) { Middle.Z = 25.; Skel->SetPhysicsLinearVelocity(Middle, false, PelvisBone); }
                 if (!(DieWithout & 2)) for (const TCHAR* Name : { TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r") })
                 {
