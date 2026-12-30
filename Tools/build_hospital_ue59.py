@@ -238,8 +238,10 @@ def glass():
         return g.m
     put(g.m, "blend_mode", X.BlendMode.BLEND_TRANSLUCENT, True)
     put(g.m, "translucency_lighting_mode", X.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    d = g.sample(g.e("TextureCoordinate", u_tiling=2.1, v_tiling=2.1), tex("T_AH_GrimeNoise"), ST.SAMPLERTYPE_LINEAR_COLOR)
-    dust = g.code("return smoothstep(.35, .95, D.a) * .8 + smoothstep(.6, .95, D.b) * .4;", dict(D=(d, "RGBA")), 1)
+    grime = SF.pic("T_S_Grime") or tex("T_AH_GrimeNoise")
+    d, e = (g.sample(g.e("TextureCoordinate", u_tiling=k, v_tiling=k), grime, ST.SAMPLERTYPE_LINEAR_COLOR) for k in (.43, 1.7))
+    # a film nobody's wiped, thicker where it's been wet, with what ran down it and a few specks. You see through most of it
+    dust = g.code("return .06 + .30 * smoothstep(.25, 1., D.r) * (.6 + .4 * E.a) + .42 * smoothstep(.80, .985, D.b) * smoothstep(.35, .9, D.r) + .22 * smoothstep(.86, .99, E.g * .6 + D.a * .4);", dict(D=(d, "RGBA"), E=(e, "RGBA")), 1)
     g.out(g.code("return lerp(float3(.03, .035, .032), float3(.17, .15, .11), saturate(K));", dict(K=dust), 3), "BASE_COLOR")
     g.out(g.code("return saturate(.13 + .42 * K);", dict(K=dust), 1), "OPACITY")
     g.out(g.code("return lerp(.09, .7, saturate(K));", dict(K=dust), 1), "ROUGHNESS")

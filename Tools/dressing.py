@@ -10,6 +10,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ceilings
+import clutter
 import fittings
 importlib.reload(fittings)
 T = .06                                                                     # how far in from the plan's lines the walls stand
@@ -65,6 +66,7 @@ class Floor:
         s.all = [(q[0], q[1], q[2], q[3], q[4]) for q in s.Y.props()]
         for r, v in s.P.ROOMS.items():
             s.room(r, *v[:5])
+        for k, x, y, z, yaw in clutter.big(floor): s.thing(k, (x, y, z), "floor", yaw)
         fittings.floor(s)
 
     # ---- the two kinds of things it makes

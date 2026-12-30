@@ -54,7 +54,7 @@ class Fit:
             s.straight(start, end, fat)
             if last: return
             c = P[i + 1]; M = math.dist(b, c); e = tuple((q - p) / M for p, q in zip(b, c))
-            s.put("elbow" if fat else "bend", b, d, e, (-8., 0, 0) if fat else (-4.1, 0, 0)); before = kb
+            s.put("elbow" if fat else "bend", b, neg(d), e, (-36.4, 0, 0) if fat else (-13., 0, 0)); before = kb      # its own nought is where the pipe it came from ends, and it looks back at it
 
 
 def room(T, r, x0, y0, w, d, h, style, sty, H, here, inset):
@@ -114,7 +114,7 @@ def room(T, r, x0, y0, w, d, h, style, sty, H, here, inset):
                 k, wide = R.choice(BOXES); z = R.uniform(1.30, 1.65); half = wide / 2 + .04
                 if free(a - half, a + half, z - .40, z + .42):
                     T.put(k, at(a, z, .004), *((stood(out), UP) if k in ("box_e", "box_f") else (stuck(out), out)), (7., 0, 0) if k == "box_f" else (0, 0, 0)); take(a - half, a + half, z - .4, z + .45)
-                    top = zt - .05 if h < 6 else 3.4
+                    top = h - .01
                     if free(a - .05, a + .05, z + .46, top): T.put("wire_up", at(a + R.uniform(-.05, .05), (z + .20 + top) / 2, .004), UP, cross(out, UP), (-128., 0, 0), (top - z - .20) / 2.56)
                     if R.random() < .6: F.decal("leak_rust", at(a + R.uniform(-.08, .08), z - .55), out, DOWN, .16, R.uniform(.5, .9), R.uniform(.5, .9))
                 a += m["box"] * R.uniform(.6, 1.5)
@@ -158,7 +158,7 @@ def floor(F):
     """everything on one floor, after dressing.py's had its go"""
     import furnish
     S, M = furnish._sizes(); T = Fit(F, F.name)
-    B = [furnish._box(F.name, S, M, ("h:" + q[0] if F.name == "hospital" else q[0],) + tuple(q[1:])) for q in F.all if not q[0].startswith(F.skip)]; B = [b for b in B if b]
+    B = [furnish._box(F.name, S, M, ("h:" + q[0] if F.name == "hospital" else q[0],) + tuple(q[1:])) for q in F.all if not q[0].startswith(F.skip)]; B = [b for b in B if b] + (__import__("clutter").boxes(F.name, False) if F.name != "hospital" else [])
     for r, v in F.P.ROOMS.items():
         x0, y0, w, d, h = v[:5]; H = F.holes(r, x0, y0, w, d); here = [b for b in B if any(x0 - .05 < p[0] < x0 + w + .05 and y0 - .05 < p[1] < y0 + d + .05 for p in b[0])]
         room(T, r, x0, y0, w, d, h, F.style.kind(r), F.style(r), H, here, F.inset)

@@ -27,8 +27,8 @@ def flood(floor, out=None):
         ax, ay, bx, by = P.hole(d); lo, hi = (min(ax, bx), min(ay, by)), (max(ax, bx), max(ay, by)); e = .10; along = abs(ay - by) < .01
         free |= ((gx > lo[0] - (0 if along else e)) & (gx < hi[0] + (0 if along else e)))[None, :] & ((gy > lo[1] - (e if along else 0)) & (gy < hi[1] + (e if along else 0)))[:, None]; holes.append((d, (ax + bx) / 2, (ay + by) / 2, along))
     hard, high, low = np.zeros_like(free), np.zeros_like(free), np.zeros_like(free)
-    for q in Y.props():
-        b = furnish._box(floor, S, M, q)
+    import clutter
+    for q, b in [(q, furnish._box(floor, S, M, q)) for q in Y.props()] + [(("(clutter)",), b) for b in clutter.boxes(floor)]:
         if not b or q[0].startswith(SOFT) or q[0].startswith(LOOSE) or b[1] > 1.5 or b[2] < THEIRS or b[2] - b[1] < .04: continue
         p = np.array(b[0]); i0, i1 = np.clip(((p[:, 0].min() - X0) * K, (p[:, 0].max() - X0) * K + 2), 0, W).astype(int); j0, j1 = np.clip(((p[:, 1].min() - Y0) * K, (p[:, 1].max() - Y0) * K + 2), 0, H).astype(int)
         x, y = np.meshgrid(gx[i0:i1], gy[j0:j1]); s = np.stack([(p[(k + 1) % 4][0] - p[k][0]) * (y - p[k][1]) - (p[(k + 1) % 4][1] - p[k][1]) * (x - p[k][0]) for k in range(4)]); inside = (s.min(0) >= 0) | (s.max(0) <= 0)

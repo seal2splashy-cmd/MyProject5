@@ -16,6 +16,8 @@ import unreal
 X = unreal
 PROJECT = X.Paths.convert_relative_path_to_full(X.Paths.project_dir())
 sys.path.insert(0, os.path.join(PROJECT, "Tools"))
+import clutter
+importlib.reload(clutter)
 import dressing as D
 importlib.reload(D)
 
@@ -43,6 +45,12 @@ THINGS = dict(crumbs_a=([_c + "A"], .16), crumbs_b=([_c + "B"], .16), crumbs_c=(
 THINGS.update({k: ([p], .02) for k, p in dict(
     pipe=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_F", clamp=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_C", elbow=_r + "Ind_Set_Pipe_Metal_Mod_01/SM_Ind_Set_Pipe_Metal_Mod_01_A", thin=_r + "Ind_Con_Set_Pipe_PVC_Mod_01/SM_Ind_Con_Set_Pipe_PVC_Mod_01_C",
     bend=_r + "Ind_Con_Set_Pipe_PVC_Mod_01/SM_Ind_Con_Set_Pipe_PVC_Mod_01_D", bracket=SCAN + "Custom/Bracket/SM_Bracket_01", wire_up=_w + "Cable_Wall_Single_05", heater=_r + "Urb_Office_Heater_White_Old_01/SM_Urb_Office_Heater_White_Old_01", vent=SCAN + "Custom/Vents/SM_WallVent_01",
+    shelf=_r + "Ind_Ware_Storage_Shelf_Metal_Rusted_01/SM_Ind_Ware_Storage_Shelf_Metal_Rusted_01", cabinet=_r + "Ind_Ware_Storage_Cabinet_Metal_Rusty_01/SM_Ind_Ware_Storage_Cabinet_Metal_Rusty_01", ecab=_r + "Ind_Ware_Cabinet_Electric_Metal_Dirty_01/SM_Ind_Ware_Cabinet_Electric_Metal_Dirty_01",
+    rcab=_r + "Urb_Road_Cabinet_Electric_Metal_01/SM_Urb_Road_Cabinet_Electric_Metal_01", tcrate=_r + "Ind_Ware_Storage_Crate_Trap_Covered_03/SM_Ind_Ware_Storage_Crate_Trap_Covered_03", pallet=_r + "Ind_Ware_Storage_Pallet_Wood_Worn_01/SM_Ind_Ware_Storage_Pallet_Wood_Worn_01", table=_r + "Ind_Ware_Furn_Table_Wood_Worn_01/SM_Ind_Ware_Furn_Table_Wood_Worn_01_A",
+    truck=_r + "Ind_Ware_Equipment_Handtruck_Metal_Worn_01/SM_Ind_Ware_Equipment_Handtruck_Metal_Worn_01_A", beam=_r + "Ind_Con_Supplies_Beam_Metal_Rusty_02/SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A", board=_r + "Ind_Con_Supplies_Plank_Wood_Long_01/SM_Ind_Con_Supplies_Plank_Wood_Long_01",
+    barrel_a=FAB + "Rusty_Metal_Barrel_teraccgda/Medium/teraccgda_tier_2/StaticMeshes/teraccgda_tier_2", barrel_b=FAB + "Rusty_Metal_Barrel_ui1maewga/Medium/ui1maewga_tier_2/StaticMeshes/ui1maewga_tier_2", bag_a=FAB + "Trash_Bag_vcblbchga/Medium/vcblbchga_tier_2/StaticMeshes/vcblbchga_tier_2", bag_b=FAB + "Trash_Bag_vdkiejjga/Medium/vdkiejjga_tier_2/StaticMeshes/vdkiejjga_tier_2",
+    dustbin=FAB + "Urban_Trash_Dustbin_Capped_Metal_Old_yfykbhi/Medium/SM_yfykbhi_tier_2/StaticMeshes/SM_yfykbhi_tier_2", boxes=FAB + "Urban_Trash_Box_Bundled_Cardboard_Small_01_yfkhcex/Medium/SM_yfkhcex_tier_2/StaticMeshes/SM_yfkhcex_tier_2", food=FAB + "Urban_Trash_Food_Pile_Mixed_Rotten_02_ybwgecyh4jgns/Medium/SM_ybwgecyh4jgns_tier_2/StaticMeshes/SM_ybwgecyh4jgns_tier_2",
+    fchair=FAB + "Dirty_Metal_Chair_ukikdggbw/Medium/SM_ukikdggbw_tier_2/StaticMeshes/SM_ukikdggbw_tier_2",
     bulkhead=_r + "Ind_Ware_Light_Bulkhead_Metal_Caged_01/SM_Ind_Ware_Light_Bulkhead_Metal_Caged_01_A", box_a=_r + "Ind_Aba_Box_Electric_Metal_Worn_01/SM_Ind_Aba_Box_Electric_Metal_Worn_01", box_b=_r + "Ind_Aba_Box_Electric_Metal_Worn_02/SM_Ind_Aba_Box_Electric_Metal_Worn_02",
     box_c=_r + "Ind_Aba_Box_Electric_Metal_Worn_03/SM_Ind_Aba_Box_Electric_Metal_Worn_03", box_d=_r + "Ind_Aba_Box_Electric_Metal_Pristine_01/SM_Ind_Aba_Box_Electric_Metal_Pristine_01", box_e=_r + "Urb_Street_ElectricalBox_Metal_Worn_01/SM_Urb_Street_ElectricalBox_Metal_Worn_01",
     box_f=_r + "Ind_Fact_Panel_ElectricalBox_Metal_Worn_01/SM_Ind_Fact_Panel_ElectricalBox_Metal_Worn_01", toolbox=_r + "Ind_OW_Equipment_Toolbox_Metal_Green_01/SM_Ind_OW_Equipment_Toolbox_Metal_Green_01", gas=_r + "Ind_AbaFact_Tank_Gas_Metal_Worn_02/SM_Ind_AbaFact_Tank_Gas_Metal_Worn_02",
@@ -264,12 +272,19 @@ def dress(floor, L=None):
             a = spawn(X.StaticMeshActor, at, "%s_%04d" % (k.title(), t), "Things")
             c = a.static_mesh_component
             c.set_static_mesh(m)
-            c.set_collision_profile_name("NoCollision")
+            if k in clutter.SOLID:                                         # you can walk into these: against what they really look like, since that's what you see
+                body = m.get_editor_property("body_setup")
+                if body and body.get_editor_property("collision_trace_flag") != X.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE:
+                    put(body, "collision_trace_flag", X.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+                    eal.save_loaded_asset(m)
+                c.set_collision_profile_name("BlockAll")
+            else:
+                c.set_collision_profile_name("NoCollision")
             a.set_actor_scale3d(sc)
             a.set_actor_rotation(r, False)
             a.set_actor_location(at - (off * size).rotate(r), False, False)
             put(c, "affect_distance_field_lighting", False)
-            put(c, "can_character_step_up_on", X.CanBeCharacterBase.ECB_NO)
+            put(c, "can_character_step_up_on", X.CanBeCharacterBase.ECB_YES if k in clutter.SOLID else X.CanBeCharacterBase.ECB_NO)
             t += 1
     unalike()
     log("%s: %d decals, %d things" % (floor, n, t))

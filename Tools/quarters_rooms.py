@@ -130,13 +130,13 @@ def hung(s, r, x0, y0, w, d, h, X0, X1, Y0, Y1, ce, over):
     for y in ceilings.lines(d): s.box((w / 2, y, h - .0010), (w - 2 * T, .024, .006), "q_cream", .5)
     for x, y, a, b in ((T + .010, d / 2, .020, d - 2 * T), (w - T - .010, d / 2, .020, d - 2 * T), (w / 2, T + .010, w - 2 * T, .020), (w / 2, d - T - .010, w - 2 * T, .020)): s.box((x, y, h - .0015), (a, b, .009), "q_cream", .6)
     if not out: return
-    z = h + ceilings.ABOVE; s.grid((0, 0, z), (1, 0, 0), (0, 1, 0), steps(X0, X1, 1.), steps(Y0, Y1, 1.), "q_concrete", flip=True, dirt=lambda a, b: (.8, 0, 0))
-    for o, u, L, f in (((0, Y0, h), (1, 0, 0), w, False), ((0, Y1, h), (1, 0, 0), w, True), ((X0, 0, h), (0, 1, 0), d, True), ((X1, 0, h), (0, 1, 0), d, False)): s.grid(o, u, (0, 0, 1), steps(T, L - T, 1.), (0, z - h), "q_concrete", flip=not f if u[0] else not f, dirt=lambda a, b: (.9, 0, 0))
+    z = h + ceilings.ABOVE; s.grid((0, 0, z), (1, 0, 0), (0, 1, 0), steps(X0, X1, 1.), steps(Y0, Y1, 1.), "q_black", flip=True, dirt=lambda a, b: (.8, 0, 0))
+    for o, u, L, f in (((0, Y0, h), (1, 0, 0), w, False), ((0, Y1, h), (1, 0, 0), w, True), ((X0, 0, h), (0, 1, 0), d, True), ((X1, 0, h), (0, 1, 0), d, False)): s.grid(o, u, (0, 0, 1), steps(T, L - T, 1.), (0, z - h), "q_black", flip=not f if u[0] else not f, dirt=lambda a, b: (.9, 0, 0))
     for (i, j), k in out.items():
         a, b = i * Q, j * Q
         for x, y, p, q in ((a, b + Q / 2, .005, Q), (a + Q, b + Q / 2, .005, Q), (a + Q / 2, b, Q, .005), (a + Q / 2, b + Q, Q, .005)): s.box((x, y, h + .018), (p, q, .036), "q_cream", .7)       # the grid stands up behind, where you can see it
         for x, y in ((a, b), (a + Q, b + Q)): s.box((x, y, (h + z) / 2), (.004, .004, z - h), "steel", .8)
-    for k in range(int(d / 1.5)): s.box((w / 2, .75 + 1.5 * k, z - .09), (w - 2 * T, .05, .16), "q_concrete", .9)
+    for k in range(int(d / 1.5)): s.box((w / 2, .75 + 1.5 * k, z - .09), (w - 2 * T, .05, .16), "q_black", .9)
 
 def bath(s, w, d, fl, fdirt):
     x, y, ww, dd = WATER[0] - P.ROOMS["pool"][0], WATER[1] - P.ROOMS["pool"][1], WATER[2], WATER[3]; O = P.ROOMS["pool"][0]; D = lambda q: -deep(q + O)
