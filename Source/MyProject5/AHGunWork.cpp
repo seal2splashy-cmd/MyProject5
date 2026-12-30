@@ -194,7 +194,8 @@ AGun::FHandWork AGun::Under(const FVector& At, float HalfWide, float HalfHigh, c
     H.A = HalfHigh;
     H.B = HalfWide;
     H.N = 2.5f;
-    H.Roll = -14.f;                                     // the wrist's behind the hand, not under it
+    H.Palm = -104.f;
+    H.Roll = 28.f;                                      // across the palm, not along it: the wrist's under it and has bend left over, hip or shoulder (Tools/handsim/under.py)
     H.Knuckle = FVector2D(0.55f * HalfWide, 0.f);
     H.ThumbBase = FVector(-HalfWide - 0.9f, 0.2f, 3.6f);
     return H;
@@ -300,9 +301,16 @@ void AGun::WorkPump(float P, float Since)
     if (Since > 0.17f && Since < 1.f && !bClosing && WorkedAt < LastShotTime)
     {
         WorkedAt = LastShotTime;                    // (once)
+        bShut = false;
         if (!Noise(TEXT("SW_Pump"), 4, 1.f)) { Noise(TEXT("SW_Mag_Out"), 4, 1.f, 0.72f); }
-        RecoilOffsetVel += FVector(-38.f, 0.f, -8.f);
-        FlipVel += FVector(-22.f, 6.f, 14.f);
+        RecoilOffsetVel += FVector(-46.f, FMath::FRandRange(-6.f, 6.f), -12.f);
+        FlipVel += FVector(-70.f, FMath::FRandRange(-10.f, 22.f), FMath::FRandRange(14.f, 45.f));
+    }
+    if (Since > 0.44f && Since < 1.f && WorkedAt == LastShotTime && !bShut)
+    {
+        bShut = true;                                   // ...and home again
+        RecoilOffsetVel += FVector(34.f, 0.f, 6.f);
+        FlipVel += FVector(46.f, -8.f, FMath::FRandRange(-34.f, -8.f));
     }
 
     bWorking = false;

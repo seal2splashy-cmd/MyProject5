@@ -563,6 +563,7 @@ private:
     float LastShotRecoilPitch = 0.f;
     float LastShotRecoilYaw = 0.f;
     float LastShotScale = 1.f;
+    FVector2D ThisKick = FVector2D(1.f, 1.f);         // this shot's own: how quick it comes back, how well it's held
     float MuzzleFlashTimeLeft = 0.f, MuzzleFlashPeak = 0.f;
 
     FHandWork Work;
@@ -576,6 +577,7 @@ private:
     TMap<FName, TObjectPtr<UStaticMeshComponent>> Parts;
     int32 LooseLeft = 0;                                // shells or cartridges in his pocket
     float WorkedAt = -100.f;                        // when he last worked the action
+    bool bShut = true;                              // ...and shut it again
     bool bEmptied = false, bStopLoading = false, bFirstIn = true, bClosing = false, bLetGo = false, bHullIn = false;
     float CylinderTurn = 0.f, CylinderTo = 0.f;
     FHandWork Hold;                                 // the left hand's place on it

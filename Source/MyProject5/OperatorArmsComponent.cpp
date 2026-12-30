@@ -352,7 +352,7 @@ void UOperatorArmsComponent::ApplyFirstPersonRendering()
 			{
 				ULightComponent* Light = *It;
 				if (Light && Light->GetWorld() == World && !Light->IsA<UBodycamTorchComponent>()
-					&& !Light->GetName().StartsWith(TEXT("TorchFirstPerson")) && Light->GetName() != TEXT("DarkEyes"))
+					&& !Light->GetName().StartsWith(TEXT("TorchFirstPerson")) && Light->GetName() != TEXT("MuzzleLight") && Light->GetName() != TEXT("HandsFlash") && Light->GetName() != TEXT("DarkEyes"))
 				{
 					Light->SetLightingChannels(true, true, Light->LightingChannels.bChannel2);
 				}
@@ -3019,11 +3019,16 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				AHGrip::TriggerIK(Hull, Q0, D0, A.DigitLen[d], Sign, Press, FVector2D(0.f, -1.f), Bend);
 				if (T.IndexOff > 0.f)
 				{
-					// indexed: lying straight along the frame, clear of the trigger guard
+					// indexed: out to its own side of the frame, then straight along it. (It used to be so many degrees at each joint, whatever
+					// the hand was doing: it came out through the other side of the gun.)
+					const float Beside = static_cast<float>(T.SecA) + IndexedBesideCm;
+					const float Rise = FMath::Clamp((Beside - static_cast<float>(Q0.Y)) / FMath::Max(A.DigitLen[d][0], 0.1f), -0.5f, 0.75f);
+					const FVector2D First(FMath::Sqrt(1.f - Rise * Rise), Rise), Then(FMath::Cos(0.05f), -FMath::Sin(0.05f));
+					auto Between = [Sign](const FVector2D& From, const FVector2D& To) { return Sign * static_cast<float>(FMath::Atan2(From.X * To.Y - From.Y * To.X, From.X * To.X + From.Y * To.Y)); };
+					const float Lie[3] = { FMath::Clamp(Between(D0, First), -0.5f, 1.4f), FMath::Clamp(Between(First, Then), -0.15f, 1.2f), 0.06f };
 					for (int32 j = 0; j < 3; ++j)
 					{
-						const float Straight = FMath::DegreesToRadians(static_cast<float>(IndexedFingerDegrees[j])) + (j == 0 ? 0.f : A.DigitRestBend[d][j]);
-						Bend[j] = FMath::Lerp(Bend[j], Straight, FMath::SmoothStep(0.f, 1.f, T.IndexOff));
+						Bend[j] = FMath::Lerp(Bend[j], Lie[j], FMath::SmoothStep(0.f, 1.f, T.IndexOff));
 					}
 				}
 			}
@@ -3051,7 +3056,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			if (T.Slip > 0.f && !bTrig)
 			{
 				// the butt swings forward into the lower fingers and prises them open; they shut again as the hand catches up
-				static const float Prise[4] = { 0.5f, 1.3f, 2.2f, 3.1f };
+				static const float Prise[4] = { 0.8f, 2.4f, 4.2f, 6.f };
 				for (int32 j = 0; j < 3; ++j)
 				{
 					Bend[j] = FMath::Max(FMath::Min(Bend[j], 0.f), Bend[j] - FMath::DegreesToRadians(Prise[FMath::Min(d, 3)] * T.Slip) * (j == 0 ? 1.f : 0.8f));

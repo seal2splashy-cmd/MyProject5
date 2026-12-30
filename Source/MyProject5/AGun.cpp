@@ -506,7 +506,10 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
         * (bOneHanded ? 1.55f : 1.f);
     LastShotScale = Scale;
     LastShotRecoilPitch = RecoilPitch * Scale * FMath::FRandRange(0.9f, 1.1f);
-    KickBack(Scale * FMath::FRandRange(0.93f, 1.07f));
+    // No two leave the hands alike: how hard he had hold of it, how quick he was to bring it back, and tired hands are all over the place
+    const float Loose = 1.f + 0.7f * Fatigue01;
+    ThisKick = FVector2D(1.f + FMath::FRandRange(-0.13f, 0.13f) * Loose, 1.f + FMath::FRandRange(-0.28f, 0.18f) * Loose);
+    KickBack(Scale * (1.f + FMath::FRandRange(-0.17f, 0.19f) * Loose));
     if (Fx && bMuzzleSmoke)
     {
         // burning powder leaves the muzzle fast and stalls within ~20 cm; a lazier wisp comes out of the port
@@ -542,7 +545,7 @@ void AGun::KickBack(float Scale)
     const float Turn = FMath::RadiansToDegrees(K.Momentum * K.BoreAbove / FMath::Max(K.Inertia, 0.001f)) * K.Held * Scale;     // deg/s
     // ...and shoved back into whoever's behind it: hands and forearms, or half of him if it's in the shoulder
     const float Shove = 100.f * K.Momentum / (K.MassKg + FMath::Lerp(1.25f, 5.5f, K.Shoulder)) * Scale;                       // cm/s
-    const float SideTurn = (K.Right + FMath::FRandRange(-K.Side, K.Side)) * Turn * 0.35f;
+    const float SideTurn = ((K.Right + FMath::FRandRange(-K.Side, K.Side)) * 0.35f + FMath::FRandRange(-0.20f, 0.20f)) * Turn;
     const float Lean = FMath::FRandRange(-0.10f, 0.30f) * Turn;                                                               // it twists in the grip
     auto Blow = [&](float At, float Lasts, float Of)
     {
@@ -1043,7 +1046,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     {
         const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.002f), 1, 50);
         const float H = Dt / static_cast<float>(Steps);
-        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * GetSpec().Kick.Hz, ZF = GetSpec().Kick.Damping, WC = 2.f * UE_PI * 1.6f;
+        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * GetSpec().Kick.Hz * ThisKick.X, ZF = GetSpec().Kick.Damping * ThisKick.Y, WC = 2.f * UE_PI * 1.6f;
         const float WA = 2.f * UE_PI * FMath::Lerp(static_cast<float>(FreeAimHz.X), static_cast<float>(FreeAimHz.Y), AimAlpha);
         const float ZA = FMath::Lerp(static_cast<float>(FreeAimDamping.X), static_cast<float>(FreeAimDamping.Y), AimAlpha);
         const float WT = 2.f * UE_PI * static_cast<float>(ArmHzDamping.X), ZT = static_cast<float>(ArmHzDamping.Y);
@@ -1110,9 +1113,12 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
 
     // Reload: brought in and canted over so he can see the well, never twice the same
     const float ReloadPose = GetReloadPose();
-    const FQuat ReloadQ = FRotator((ReloadPoseRotation.Pitch + static_cast<float>(ReloadTurn.X)) * ReloadPose,
-        (ReloadPoseRotation.Yaw + static_cast<float>(ReloadTurn.Y)) * ReloadPose,
-        (ReloadPoseRotation.Roll + static_cast<float>(ReloadTurn.Z)) * ReloadPose).Quaternion();
+    // (one hand holding a kilo out in front of him: it's never still)
+    const float ReloadClock = static_cast<float>(W->GetTimeSeconds());
+    auto Drift = [ReloadClock](float Hz, float Seed) { return FMath::PerlinNoise1D(ReloadClock * Hz * 2.f + Seed * 17.3f) + 0.35f * FMath::PerlinNoise1D(ReloadClock * Hz * 7.f + Seed * 5.1f); };
+    const FQuat ReloadQ = FRotator((ReloadPoseRotation.Pitch + static_cast<float>(ReloadTurn.X) + 1.3f * Drift(0.53f, 1.f)) * ReloadPose,
+        (ReloadPoseRotation.Yaw + static_cast<float>(ReloadTurn.Y) + 0.9f * Drift(0.61f, 3.f)) * ReloadPose,
+        (ReloadPoseRotation.Roll + static_cast<float>(ReloadTurn.Z) + 1.6f * Drift(0.47f, 9.f)) * ReloadPose).Quaternion();
 
     // Free aim: the arms swing the gun round to where the mouse says
     const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch + Swing.Pitch, FreeAimCurrent.Yaw + Swing.Yaw, 0.f).Quaternion();
@@ -1366,7 +1372,7 @@ void AGun::WorkMagazine(float P)
     }
     // the magazine: on the line, or in the hand on its way to and from the belt (a curve, not a straight line)
     const FVector OnLine = MagRestLocation - Ax * Out;
-    const float HoldAt = bWell ? HandOnMag : FMath::Lerp(HandOnMag, MagBaseAt - 2.6f, FMath::SmoothStep(0.62f * Clear, 0.22f * Clear, Out));     // the hand gives way as it goes in
+    const float HoldAt = bWell ? HandOnMag : FMath::Lerp(HandOnMag, MagBaseAt - 1.4f, FMath::SmoothStep(0.45f * Clear, 0.12f * Clear, Out));     // the hand gives way as it goes in
     const FVector HoldIn = OnMag + Ax * HoldAt;                                      // on the magazine, in its own frame
     const FQuat Turn = FQuat::Slerp(FQuat::Identity, BeltTurn, Away).GetNormalized();
     const bool bHeld = bOut || P >= 0.44f;
@@ -1374,11 +1380,29 @@ void AGun::WorkMagazine(float P)
     MagComp->SetRelativeTransform(bHeld && Away > 0.f ? FTransform(Turn, Hand - Turn.RotateVector(HoldIn)) : FTransform(OnLine));
     MagComp->SetHiddenInGame(!bSeen);
 
+    // The gun feels all of it: dragged down till the magazine lets go of it, jumps when it does, nudged by the new one finding the edge, and
+    // knocked up hard when it goes home. His wrist gives, and it settles.
+    auto Knock = [this](float When, float P1, const FVector& Turned, const FVector& Moved)
+    {
+        if (!Reached(When, P1)) return;
+        const float How = FMath::FRandRange(0.75f, 1.3f);
+        FlipVel += Turned * How + FVector(0.f, FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(-22.f, 22.f));
+        RecoilOffsetVel += Moved * How;
+    };
+    if (bOut)
+    {
+        Knock(0.13f, P, FVector(-85.f, 8.f, 25.f), FVector(4.f, 0.f, -26.f));
+        Knock(0.225f, P, FVector(70.f, 0.f, -20.f), FVector(0.f, 0.f, 16.f));
+    }
+    else Knock(0.11f, P, FVector(-34.f, 0.f, 12.f), FVector(0.f, 0.f, -6.f));
+    Knock(0.665f, P, FVector(38.f, -26.f, -40.f), FVector(-3.f, 6.f, 8.f));
+    Knock(0.755f, P, FVector(185.f, 10.f, -45.f), FVector(-6.f, 0.f, 62.f));
+
     // and the hand
     const float Home = 0.80f;
     bWorking = P > Off && P < Home;
     const float Cup = bHeld && !bWell ? FMath::SmoothStep(0.30f * Clear, 0.12f * Clear, Out) * (P > 0.5f ? 1.f : 0.f) : 0.f;
-    const FVector CupAxis = FQuat(Fw, FMath::DegreesToRadians(-78.f * Cup)).RotateVector(Ax);      // palm turned up under the base
+    const FVector CupAxis = FQuat(Fw, FMath::DegreesToRadians(-24.f * Cup)).RotateVector(Ax);      // the heel of the hand comes under the base
     auto Dir = [&](const FVector& D) { return Gun.TransformVectorNoScale(Turn.RotateVector(D)).GetSafeNormal(); };      // (seen from the eye)
     Work = FHandWork();
     Work.P = Gun.TransformPosition(Hand);
@@ -1387,7 +1411,10 @@ void AGun::WorkMagazine(float P)
     Work.ThumbAim = Dir(Ax * 0.80f + Fw * 0.55f - Right * 0.10f);
     // open on the way to it, shut on it, flat for the slap
     const float Reach = bOut ? 1.f - Span(0.10f, 0.135f) : 0.f, Grab = !bOut && P < 0.44f ? 1.f : 0.f;
-    Work.Open = 26.f * FMath::Max(Reach, 0.7f * Grab) + 34.f * Cup;
+    Work.Open = 26.f * FMath::Max(Reach, 0.7f * Grab) + 14.f * Cup;
+    // It lies across the palm from the heel to the first finger, like a hammer does: that way the wrist's nearly straight the whole way to
+    // his belt and back (square across it, it was asked for 25 degrees more than it's got. Tools/handsim/mag.py)
+    if (!bWell) Work.Roll = 42.f;
     if (bWell)
     {
         Work.A = static_cast<float>(GetSpec().MagHalf.X) + 0.1f;

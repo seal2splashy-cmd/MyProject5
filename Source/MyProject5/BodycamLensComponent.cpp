@@ -545,7 +545,8 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
         LensMID->SetScalarParameterValue(TEXT("Seed"), Seed);
         LensMID->SetScalarParameterValue(TEXT("Tear"), Tear * EffectsScale);
         LensMID->SetScalarParameterValue(TEXT("TearY"), TearY);
-        LensMID->SetScalarParameterValue(TEXT("Grow"), 0.075f * HurtNow + 0.022f * Stress);
+        LensMID->SetScalarParameterValue(TEXT("Grow"), 0.085f * HurtNow + 0.022f * Stress - 0.012f * (1.f - HurtNow));
+        LensMID->SetScalarParameterValue(TEXT("Splat"), Splat);
         const float Thump = FMath::Exp(-7.f * FMath::Frac(HeartTurn)) + 0.6f * FMath::Exp(-9.f * FMath::Frac(HeartTurn + 0.72f));
         LensMID->SetScalarParameterValue(TEXT("Beat"), Thump * (0.35f + 0.9f * FMath::Max(Stress, HurtNow)));
     }

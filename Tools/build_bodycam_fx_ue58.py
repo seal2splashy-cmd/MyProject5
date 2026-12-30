@@ -98,12 +98,20 @@ if (Corners > 0.0 && (d > -0.24 - Grow || UV.y < 0.36))
     float top = UV.y, wide = 0.0022 + 0.0030 * r3;
     float runs = ln > 0.0 ? max(top < ln ? wide * (1.0 - 0.35 * top / ln) - abs(x) : -1.0, wide * 1.9 - length(float2(x, (top - ln) * 0.62))) : -1.0;
 
-    float2 gg = a * 24.0 + float2(3.0, 8.0), gi = floor(gg), gp = gg - gi - 0.5;
-    float hx = Soak.H(gi + 80.0 + 1.7), hy = Soak.H(gi + 80.0 + 9.1), hs = Soak.H(gi + 80.0 + 4.4);
+    float2 gg = a * 24.0 + float2(3.0, 8.0) + 0.37 * Splat, gi = floor(gg), gp = gg - gi - 0.5;
+    float hx = Soak.H(gi + 80.0 + 1.7), hy = Soak.H(gi + 80.0 + 9.1), hs = Soak.H(gi + 80.0 + 4.4 + floor(Splat) * 13.0);
     float rough = Soak.N(gg * 7.0 + 200.0);
-    float fleck = ((hs > 0.62 ? (hs - 0.62) * 0.62 : 0.0) * smoothstep(-0.15, 0.0, k2) - length(float2(gp.x - (hx - 0.5) * 0.55, (gp.y - (hy - 0.5) * 0.55) * (0.75 + 0.5 * hx))) + (rough - 0.5) * 0.05) / 24.0;
+    // (few, no two the same shape, and a new lot whenever something opens him up again)
+    float drop = hs > 0.80 ? (hs - 0.80) * (0.4 + hx) * smoothstep(-0.15, 0.0, k2) * (0.35 + min(1.0, Grow * 14.0)) : 0.0;
+    float fleck = drop > 0.004 ? (drop - length(float2(gp.x - (hx - 0.5) * 0.55, (gp.y - (hy - 0.5) * 0.55) * (0.35 + 0.9 * hx))) + (rough - 0.5) * 0.16 * saturate(drop * 12.0)) / 24.0 : -1.0;
 
-    float m = smoothstep(-0.004, 0.004, k2), m2 = smoothstep(-0.0008, 0.0012, max(runs, fleck)), thick = smoothstep(-0.006, 0.055, k2);
+    // what it's made of: long wet fibres running in from the edge, a few torn ones reaching past it
+    float ang = atan2(a.y, a.x / 1.4), rr = length(float2(a.x / 1.4, a.y));
+    float s1 = 1.0 - abs(2.0 * Soak.F(float2(ang * 26.0 + (mid - 0.5) * 3.0 + 160.0, rr * 7.0 + 30.0), 3) / 0.875 - 1.0), s2 = 1.0 - abs(2.0 * Soak.F(float2(ang * 9.0 + (big - 0.5) * 5.0 + 190.0, rr * 4.0 + 70.0), 3) / 0.875 - 1.0);
+    float fibre = smoothstep(0.80, 0.97, s1) * smoothstep(-0.004, 0.03, k2), torn = smoothstep(0.86, 0.98, s2) * smoothstep(-0.03, 0.02, k2);
+    k2 += torn * 0.022 + fibre * 0.006;
+
+    float m = smoothstep(-0.004, 0.004, k2), m2 = smoothstep(-0.0008, 0.0012, max(runs, fleck)), thick = smoothstep(-0.006, 0.045, k2);
     float pool = Soak.F(a * 5.0 + 41.0, 3), clot = Soak.F(a * 13.0 + 70.0, 4), wet = Soak.F(a * float2(7.0, 16.0) + 52.0, 4);
     float t2 = max(saturate(thick * (0.55 + 0.9 * pool)), m2 * 0.55 * (1.0 - m));
     t2 = saturate(t2 + 0.35 * smoothstep(0.42, 0.66, clot) * thick);
@@ -120,10 +128,13 @@ if (Corners > 0.0 && (d > -0.24 - Grow || UV.y < 0.36))
 
     float3 lin = col * col;
     float3 body = float3(0.105, 0.0035, 0.003) * (1.0 - 0.88 * t2) * (0.55 + 0.9 * fine);
-    float3 red = lin * exp(-float3(0.75, 4.2, 4.6) * (0.30 + 3.4 * t2)) * 0.8 + body * room * 2.4 + body * 0.016;
+    float3 red = lin * exp(-float3(0.75, 4.2, 4.6) * (0.55 + 3.9 * t2)) * 0.62 + body * room * 1.25 + body * 0.010;
+    red *= 1.0 - 0.55 * Soak.F(a * 21.0 + 15.0, 3) * thick;
+    float gleam = smoothstep(0.35, 0.8, Soak.F(float2(ang * 40.0 + 220.0 + Beat * 0.25, rr * 18.0 + 10.0), 2)), fat = smoothstep(0.60, 0.72, Soak.F(a * 17.0 + 130.0, 3)) * smoothstep(0.012, 0.05, k2) * fibre;
+    red += room * (fibre * (0.35 + 0.65 * gleam) * float3(0.075, 0.012, 0.010) + fat * float3(0.10, 0.062, 0.030));
     float dry = (k2 - 0.002) / 0.0045;
     red *= 1.0 - 0.45 * exp(-dry * dry) * m;
-    red += smoothstep(0.62, 0.80, wet) * t2 * 0.035 * room * float3(1.0, 0.55, 0.5);
+    red += (smoothstep(0.62, 0.80, wet) * t2 * 0.030 + fibre * gleam * 0.05) * room * float3(1.0, 0.55, 0.5);
     lin *= 1.0 - smoothstep(-0.05, 0.0, k2) * (1.0 - m) * 0.35 * float3(0.3, 1.0, 1.0) * Corners;
     col = sqrt(max(lerp(lin, red, max(m, m2) * Corners), 0.0));
 }
@@ -170,7 +181,7 @@ def build_lens_material():
     # what it does with everything at rest (UBodycamLensComponent sets them all every frame)
     params = (("K", "Distortion", 0.34), ("Fringe", "Fringe", 0.02), ("Soft", "Soft", 0.0075), ("Corners", "Corners", 1.0),
               ("BlowOut", "BlowOut", 0.55), ("Skew", "Skew", 0.0), ("Squash", "Squash", 0.0), ("Blocks", "Blocks", 0.0), ("Seed", "Seed", 0.0),
-              ("Tear", "Tear", 0.0), ("TearY", "TearY", 0.5), ("Grow", "Grow", 0.0), ("Beat", "Beat", 0.0))
+              ("Tear", "Tear", 0.0), ("TearY", "TearY", 0.5), ("Grow", "Grow", 0.0), ("Beat", "Beat", 0.0), ("Splat", "Splat", 0.0))
     custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -350, 100)
     custom.set_editor_property("description", "BodycamGlass")
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
@@ -201,26 +212,28 @@ def build_lens_material():
 
 
 FLAME_HLSL = """
-float2 p = float2(UV.x, (UV.y - 0.5) * 2.0);
-float2 f0 = (UV - 0.5) * 2.0;
-float r = length(f0) + 0.0001;
-float n = 0.0, w = 0.5;
-float2 q = Facing > 0.5 ? float2(f0.x / r * 2.2 + r * 1.2 + Seed * 1.7, f0.y / r * 2.2 - Seed) : float2(p.x * 3.2 - Seed * 1.3, p.y * 2.6 + Seed);
-for (int i = 0; i < 4; ++i)
+struct FGas
 {
-    float2 c = floor(q), f = frac(q);
-    f = f * f * (3.0 - 2.0 * f);
-    float4 h = frac(sin(float4(dot(c, float2(127.1, 311.7)), dot(c + float2(1, 0), float2(127.1, 311.7)), dot(c + float2(0, 1), float2(127.1, 311.7)), dot(c + 1.0, float2(127.1, 311.7)))) * 43758.5);
-    n += w * lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
-    q = q * 2.13 + 7.7; w *= 0.5;
-}
+    float H(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float V(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(H(i), H(i + float2(1, 0)), f.x), lerp(H(i + float2(0, 1)), H(i + 1.0), f.x), f.y); }
+    float F(float2 p) { float n = 0.0, w = 0.5; for (int k = 0; k < 4; ++k) { n += w * V(p); p = float2(p.x * 1.62 + p.y * 1.2 + 7.7, p.y * 1.62 - p.x * 1.2 + 3.1); w *= 0.5; } return n / 0.9375; }
+} G;
+float2 f0 = (UV - 0.5) * 2.0;
 float heat;
-if (Facing > 0.5) heat = 1.15 - r * (1.0 + 3.0 * (1.0 - n));
-else heat = ((0.62 * pow(p.x, 0.55) * pow(1.0 - p.x, 0.8) + 0.05) * (0.15 + 2.1 * n) - abs(p.y)) / 0.30 - p.x * 0.25;
-heat = saturate(heat);
-float3 col = float3(1.0, 0.30, 0.06) * heat + float3(1.0, 0.78, 0.42) * pow(heat, 3.0) * 2.6;
-float2 e = saturate((0.5 - abs(UV - 0.5)) * 12.0);
-return col * heat * Power * 34.0 * e.x * e.y;
+if (Facing > 0.5)
+{
+    float2 q = f0 + (float2(G.F(f0 * 1.6 + float2(Seed * 1.7 + 40.0, 190.0 - Seed)), G.F(f0 * 1.6 + float2(170.0 - Seed * 1.1, Seed * 2.1 + 20.0))) - 0.5) * 0.9;
+    float n = G.F(q * 3.1 + float2(Seed + 30.0, 60.0));
+    heat = saturate(1.05 - length(q) * 1.35 + (n - 0.5) * 1.7) * saturate((1.0 - length(f0)) * 4.0);
+}
+else
+{
+    float x = UV.x, y = f0.y + (G.F(float2(UV.x * 3.0 - Seed * 1.3 + 180.0, f0.y * 1.5 + Seed + 50.0)) - 0.5) * 0.8 * UV.x;
+    float n = G.F(float2(x * 4.2 - Seed * 2.0 + 190.0, y * 3.0 + Seed * 1.7 + 40.0));
+    heat = saturate((1.0 - abs(y) / (0.16 + 0.62 * x)) * (1.25 - x * 1.35) + (n - 0.5) * 1.5 * (0.35 + x)) * saturate((1.0 - x) * 5.0) * saturate((1.0 - abs(f0.y)) * 5.0) * saturate(x * 30.0);
+}
+float3 col = float3(1.0, 0.26, 0.045) * heat + float3(1.0, 0.74, 0.38) * pow(heat, 3.0) * 2.4;
+return col * heat * Power * 14.0;
 """
 
 

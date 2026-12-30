@@ -11,6 +11,10 @@ R = 4096
 z = np.load('/home/claude/bake/masks.npz'); ras = np.load('/home/claude/bake/raster_4096.npz')
 IY, IX = z['IY'], z['IX']; P = ras['pos'][IY, IX].astype(np.float32); nail = z['nail'].astype(np.float32); veins = z['veins'].astype(np.float32)
 cov = ras['cov'] > 0
+sys.path.insert(0, '/home/claude/hs2')
+try:
+    _a = sys.argv; sys.argv = ['x', 'none']; import grip_sim; KN = {k: v for k, v in grip_sim.B.items()}; sys.argv = _a
+except Exception as e: print('no bones', e); KN = {}
 BC = cv2.imread(SRC + 'T_Body_BC_AH.png', -1); NM = cv2.imread(SRC + 'T_Body_N_AH.png', -1); SR = cv2.imread(SRC + 'T_Body_SRMF_AH.png', -1)
 c = BC[IY, IX, 2::-1].astype(np.float32) / 255.; lin = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 n = NM[..., 2::-1].astype(np.float32) / 127.5 - 1.
@@ -31,6 +35,13 @@ def picture(v, blur=0.):                                                     # a
 
 L = P[:, 0] > 0                                                              # his left is the +X side of the mesh
 away = np.minimum(1, np.maximum(nd.distance_transform_edt(~(cov & ~(picture(np.ones(len(P))) > 0)))[IY, IX] / 90., 0)).astype(np.float32)
+# lived_in's blotches read as mould in cold light: half of them go, the fine grain stays. Then the blood back in it, most where the skin's thin.
+def wide(v, b):
+    im = np.zeros((R, R, 3), np.float32); im[IY, IX] = v; m = np.zeros((R, R), np.float32); m[IY, IX] = 1
+    return (cv2.GaussianBlur(im, (0, 0), b) / np.maximum(cv2.GaussianBlur(m, (0, 0), b), 1e-3)[..., None])[IY, IX]
+near_, far_ = wide(lin, 7), wide(lin, 90)
+lin = np.clip(lin / np.maximum(near_, 1e-3), 0, 3) * (far_ * (np.maximum(near_, 1e-3) / np.maximum(far_, 1e-3)) ** .45)
+lin *= np.array([1.10, .985, .955])                                            # and a bit of colour in him: he's cold, he isn't dead
 H = np.zeros(len(P), np.float32)                                             # what stands up (+) or goes in (-)
 
 # the arm's own coordinates: how far down it, and how far round it
@@ -86,6 +97,14 @@ for s in (1, -1):
     print('nails', s, len(lab))
     for o in lab: tip = np.maximum(tip, smooth(1.75, .75, np.linalg.norm(P - o, axis=1)))
 tip *= 1 - nail
+# knuckles and the heel of the hand run pink too
+kn = np.zeros(len(P), np.float32)
+for s_ in (1, -1):
+    for d_ in ('index', 'middle', 'ring', 'pinky'):
+        for j_, w_ in ((1, 1.35), (2, .85), (3, .65)):
+            q_ = KN.get('%s_0%d_%s' % (d_, j_, 'l' if s_ > 0 else 'r'))
+            if q_ is not None: kn = np.maximum(kn, smooth(w_, w_ * .35, np.linalg.norm(P - np.asarray(q_), axis=1)) * .8)
+lin *= 1 - kn[:, None] * np.array([.0, .17, .15])
 lin *= 1 - tip[:, None] * np.array([.20, .37, .36]); wear = tip * smooth(.35, .75, rag); lin = lin * (1 - wear[:, None] * .34) + np.array([.060, .044, .034]) * wear[:, None] * .34
 lin *= 1 - (nail * .10)[:, None] * np.array([.6, 1., 1.])                   # and the nails aren't white either
 

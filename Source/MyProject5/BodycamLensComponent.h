@@ -68,7 +68,11 @@ public:
     /** 0..1 fear from the pawn: the view narrows a little (tunnel vision); the bodycam look also drains/grains. */
     void SetStress(float Stress01) { Stress = FMath::Clamp(Stress01, 0.f, 1.f); }
     /** The blood round the edge of the picture closes in as he's hurt, and swells with his heart. */
-    void SetHurt(float Hurt01) { HurtTo = FMath::Clamp(Hurt01, 0.f, 1.f); }
+    void SetHurt(float Hurt01)
+    {
+        if (Hurt01 > HurtTo + 0.02f) Splat = FMath::FMod(Splat + FMath::FRandRange(1.1f, 2.7f), 40.f);      // fresh blood lands somewhere else
+        HurtTo = FMath::Clamp(Hurt01, 0.f, 1.f);
+    }
 
     /** A glitch burst right now (a hit, a grab, a scream). Strong ones can drop frames (bodycam look only). */
     void ForceGlitch(float Strength01, bool bAllowFrameDrop = true);
@@ -361,7 +365,7 @@ private:
     float CurrentDistortion = 0.f;   // what the material is using this frame
     float TurnBlur = 0.f;            // 0..1, smoothed
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
-    float HurtTo = 0.f, HurtNow = 0.f, HeartTurn = 0.f;
+    float HurtTo = 0.f, HurtNow = 0.f, HeartTurn = 0.f, Splat = 0.f;
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;
     float LastFocus = 0.f, LastColour = 1.f;
