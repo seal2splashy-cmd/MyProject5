@@ -391,6 +391,7 @@ void AMyFPSPawn::KnockCamera(float Degrees)
     if (!bBodycamLook() || Degrees <= 0.f) return;
     // it mostly slips the way it's already slipping
     const float Way = CrookedTo.X == 0. ? (FMath::RandBool() ? 1.f : -1.f) : (CrookedTo.X > 0. ? 1.f : -1.f);
+    if (Degrees > 1.f) QuietFor = 0.f;          // give him a moment
     CrookedTo += FVector(Way * FMath::FRandRange(-0.35f, 1.f), FMath::FRandRange(-0.75f, 0.35f), FMath::FRandRange(-0.4f, 0.4f)) * Degrees;
     CrookedTo = CrookedTo.BoundToBox(FVector(-CrookedMost, -CrookedMost * 0.5, -CrookedMost * 0.4), FVector(CrookedMost, CrookedMost * 0.35, CrookedMost * 0.4));
     StrapVel += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.6f * FMath::FRandRange(-1.f, 1.f)) * (Degrees * 70.f);

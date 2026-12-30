@@ -90,7 +90,7 @@ public:
 	FVector PistolElbowPole = FVector(0.f, 0.9f, -0.8f);
 	/** ...and not as far with the sights up: any wider and his wrists can't bring the palms round to it. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
-	FVector PistolElbowPoleAimed = FVector(-0.1f, 0.6f, -1.f);
+	FVector PistolElbowPoleAimed = FVector(-0.15f, 0.55f, -1.f);
 
 	/** Put GloveMaterial on the body's skin. Off: the operator is bare-armed (his MetaHuman skin shows). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")

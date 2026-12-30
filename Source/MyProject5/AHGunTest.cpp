@@ -84,7 +84,7 @@ void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
             World->MinUndilatedFrameTime = Usual->MinUndilatedFrameTime;
             World->MaxUndilatedFrameTime = Usual->MaxUndilatedFrameTime;
         }
-        if (!bFilm) UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("gun_sound"), Folder);
+        if (!bFilm) UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("gun_sound"), TEXT("dev/shots/gun"));      // (it wants it from Saved)
         FFileHelper::SaveStringToFile(Track, *(Folder / TEXT("track.csv")));
         UE_LOG(LogTemp, Display, TEXT("[gun] done: %d frames, %d pictures"), Frame, Shot);
     }
