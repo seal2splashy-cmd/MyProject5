@@ -656,9 +656,9 @@ private:
 
     // ---- Running: in to the chest, muzzle down and across ----
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    FVector CarryOffset = FVector(-8.f, -2.f, -10.f);
+    FVector CarryOffset = FVector(-4.f, 1.f, -10.5f);
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    FRotator CarryRotation = FRotator(-26.f, -24.f, 9.f);
+    FRotator CarryRotation = FRotator(-20.f, -29.f, -12.f);
     bool bCarry = false;
     float CarryNow = 0.f, CarryRate = 0.f;
     /** Checking it: in close and canted over, so the magazine's towards him. */

@@ -437,6 +437,12 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         if (J.bLegs)
         {
             Drags = 0.f;
+            // how fast all of it's going: somebody running puts a foot down faster than somebody walking does, and it's still down
+            const FVector Whole0 = ToWorld.GetLocation();
+            const double Now = bWasAt && Step > 1.e-4f ? FVector::Dist2D(Whole0, WasAt) / Step : 0.;
+            BodySpeed = Now < 1200. ? FMath::Lerp(BodySpeed, Now, FMath::Clamp(Step * 10.f, 0.f, 1.f)) : BodySpeed;
+            WasAt = Whole0;
+            bWasAt = true;
             for (int32 s = 0; s < 2; ++s) StandOn(P, s, Stood[s], Front);
             Dragging.store(Drags, std::memory_order_relaxed);
         }
@@ -459,6 +465,9 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
     }
 
     /** A foot that's down stays down, where it was put, until it's picked up again. */
+    double BodySpeed = 0.;
+    FVector WasAt = FVector::ZeroVector;
+    bool bWasAt = false;
     void StandOn(FCompactPose& P, int32 s, const FVector& Clip, const FVector& Front)
     {
         FFoot& F = Feet[s];
@@ -482,13 +491,13 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         }
         else if (!F.bDown)
         {
-            if (High < 3.2f && Speed < 95.)
+            if (High < 3.2f && Speed < FMath::Max(95., 0.45 * BodySpeed))
             {
                 F.bDown = true;
                 F.Held = At + F.Off;
             }
         }
-        else if (High > 5.5f || FVector::Dist2D(At, F.Held) > 24. || Speed > 260.)
+        else if (High > 5.5f || FVector::Dist2D(At, F.Held) > 24. + 0.035 * BodySpeed || Speed > FMath::Max(260., 0.85 * BodySpeed))
         {
             F.bDown = false;
         }
