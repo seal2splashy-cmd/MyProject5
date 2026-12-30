@@ -365,7 +365,7 @@ private:
     float CurrentDistortion = 0.f;   // what the material is using this frame
     float TurnBlur = 0.f;            // 0..1, smoothed
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
-    float HurtTo = 0.f, HurtNow = 0.f, HeartTurn = 0.f, Splat = 0.f;
+    float HurtTo = 0.f, HurtNow = 0.f, HeartTurn = 0.f, Splat = 0.f, Creep = -1.f;
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;
     float LastFocus = 0.f, LastColour = 1.f;

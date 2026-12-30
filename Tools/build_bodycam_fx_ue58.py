@@ -88,7 +88,8 @@ float2 qq = abs(a) - float2(0.5 * aspect, 0.5) * 1.07 + 0.39;
 float d = length(max(qq, 0.0)) + min(max(qq.x, qq.y), 0.0) - 0.39;
 if (Corners > 0.0 && (d > -0.24 - Grow || UV.y < 0.36))
 {
-    float big = Soak.F(a * 2.6 + 33.1, 3), mid = Soak.F(a * 9.0 + 61.0, 4), fine = Soak.F(a * float2(46.0, 30.0) + 105.0, 3);
+    float big = Soak.F(a * 2.6 + 33.1 + float2(Creep, -0.7 * Creep), 3), mid = Soak.F(a * 9.0 + 61.0 + float2(-1.6 * Creep, 1.1 * Creep), 4),        // it's never still, and never the same twice
+           fine = Soak.F(a * float2(46.0, 30.0) + 105.0, 3);
     float k2 = d + 0.055 + Grow + 0.004 * Beat + (big - 0.44) * 0.17 + (mid - 0.47) * 0.075 + (fine - 0.44) * 0.020;
 
     float cx = a.x * 13.0, ci = floor(cx);
@@ -182,7 +183,7 @@ def build_lens_material():
     # what it does with everything at rest (UBodycamLensComponent sets them all every frame)
     params = (("K", "Distortion", 0.34), ("Fringe", "Fringe", 0.02), ("Soft", "Soft", 0.0075), ("Corners", "Corners", 1.0),
               ("BlowOut", "BlowOut", 0.55), ("Skew", "Skew", 0.0), ("Squash", "Squash", 0.0), ("Blocks", "Blocks", 0.0), ("Seed", "Seed", 0.0),
-              ("Tear", "Tear", 0.0), ("TearY", "TearY", 0.5), ("Grow", "Grow", 0.0), ("Beat", "Beat", 0.0), ("Splat", "Splat", 0.0))
+              ("Tear", "Tear", 0.0), ("TearY", "TearY", 0.5), ("Grow", "Grow", 0.0), ("Beat", "Beat", 0.0), ("Splat", "Splat", 0.0), ("Creep", "Creep", 0.0))
     custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -350, 100)
     custom.set_editor_property("description", "BodycamGlass")
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
