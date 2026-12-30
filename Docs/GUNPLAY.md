@@ -14,7 +14,9 @@ Modelled on how Reissad's BODYCAM handles its weapons: the mouse moves the gun, 
 
 ## Pose
 
-- **Hip**: out at arm's length (42 cm), near the middle, not tucked in the corner.
+- **Hip**: out at arm's length (42 cm), near the middle, not tucked in the corner. Elbows out (`PistolElbowPole`), so the forearms make a wide triangle; closer in with the sights up (`PistolElbowPoleAimed`), or the wrists can't bring the palms round.
+- **Walking**: 1.5 s after it was last wanted it sinks to the bottom of the picture (`LowOffset`, `LowAfter`), and comes up when you aim or fire.
+- **Grip**: every shot works it loose (`Strain`). When it goes quiet his support hand comes off and takes hold again (`TakeGripAgain`). Tired, hurt or frightened hands shake more.
 - **Aimed**: sights 32 cm from the eye, on the eye line, hardly any zoom (`AimFOVAdd` 8). It swings about the *eye* when aimed, so the
   sights stay lined up wherever on the screen they're pointed; from the hip it swings about the chest (`FreeAimPivot`).
 - **Sight picture**: the back sight's 3 mm taller than the front one, so the gun's tipped up 1.15 degrees to level them (`SightTiltDeg`) and

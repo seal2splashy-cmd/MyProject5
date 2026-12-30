@@ -132,6 +132,7 @@
 - AMyFPSPawn also: Grab(By, Seconds) (view dragged to the grabber), hit knockback + glitch, settings setters
 - UBodycamTorchComponent - chest spot light on the camera: lagged aim, shimmer, battery with low-battery stutter
   (Docs/BODYCAM_FX.md)
+- UAHMicComponent - the bodycam's microphone: master compressor + EQ, gunshots blended from five spaces, heel knocks, wind (Docs/AUDIO.md). Sounds from Tools/bodycam_sound.py
 - UAHAcousticsComponent - room echo measured from the room (Docs/AUDIO.md); AHRealism::PlayAt/PlayOwn/PlayFlesh for all sounds
 - Design: Docs/GAME_DESIGN.md
 - AAHOpening - waking on the operating table: eyelids, pulling free of the strap, the lamp dying, getting up (ah.SkipOpening 1)

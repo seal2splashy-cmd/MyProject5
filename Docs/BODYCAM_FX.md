@@ -61,5 +61,15 @@ if (AMyFPSPawn* P = Cast<AMyFPSPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
 - The torch's beam only shows as a visible shaft once the map has volumetric fog
   (Exponential Height Fog with Volumetric Fog on). `VolumetricScatteringIntensity` is
   already set on the light.
-- Untested in the engine when written (Nov 2026): the C++ and the material script were
-  checked by reading them, and the distortion maths was simulated outside Unreal.
+- In game since 30 Dec 2026: about 90 fps with it on (RTX 5080, 50% screen percentage).
+
+## The way it is now (Dec 2026)
+
+On by default (`BodycamEffects` 2; old settings files are moved over once). Settings > BODYCAM EFFECTS turns it down or off.
+
+- **Glass**: `BarrelDistortion` .34 with `WideFOV` 15 more degrees behind it, so the middle's about the size it was and the edges crowd in.
+  `EdgeFringe` (red and blue part company), `EdgeSoft` (blur, both grow with the fourth power of the way out), `Corners` (the mount), `BlowOut` (bright things go white).
+  The sums are in `LENS_HLSL` and again in `DistortScreenPoint`: change both. Rerun `Tools/build_bodycam_fx_ue58.py` after changing the shader.
+- **Strap** (`AMyFPSPawn::KnockCamera`, `TickStrap`): running, landing and being hit knock the camera crooked, up to `CrookedMost` 6 degrees. Past `CrookedBothers`,
+  once nobody's on him and he isn't aiming, shooting or running, a hand comes up over the lens and straightens it.
+- **Nothing written on the picture** until the signal starts to go; then REC, the clock and NO SIGNAL come up.
