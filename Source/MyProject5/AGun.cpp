@@ -304,7 +304,7 @@ void AGun::Flame()
 {
     // Most of it burns inside the barrel. What's left is a ball a hand's width across with a few tongues in it; some shots show nothing.
     const float Big = GetSpec().Flash;
-    const float Size = FMath::FRand() < 0.22f / Big ? 0.f : FMath::FRandRange(0.55f, 1.15f) * FMath::Sqrt(Big);
+    const float Size = FMath::FRand() < 0.12f / Big ? 0.f : FMath::FRandRange(0.55f, 1.15f) * FMath::Sqrt(Big);
     if (MuzzleLight)
     {
         MuzzleLight->SetVisibility(true);
@@ -325,12 +325,12 @@ void AGun::Flame()
     {
         return;
     }
-    FlameLeft = 0.018f;
+    FlameLeft = 0.024f;
     const float Turn = FMath::FRandRange(0.f, 360.f);
     for (int32 i = 0; i < Flames.Num() && i < 3; ++i)
     {
         // the one facing him has to come out past the slide, or he never sees it: a real one's as wide as a fist
-        const float Long = (i == 2 ? 21.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 21.f : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
+        const float Long = (i == 2 ? 21.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 21.f + 6.f * AimAlpha : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
         const FQuat Q = i == 2 ? FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn)) * FRotator(-90.f, 0.f, 0.f).Quaternion()
             : FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn + 90.f * i));
         Flames[i]->SetRelativeLocationAndRotation(MuzzleOffsetLocal + FVector(0.f, GetSpec().Barrels * (AmmoInMag > 0 || bRoundChambered ? 1.f : -1.f), 0.f) + FVector(i == 2 ? 1.5f : 0.5f * Long - 0.3f, 0.f, 0.f), Q);
