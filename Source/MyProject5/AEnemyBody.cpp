@@ -406,7 +406,7 @@ void AEnemy::GiveMuscles()
             {
                 // it comes down on its own shins, and they used to come out from under it like springs
                 Part->SetMaxDepenetrationVelocity(45.f);
-                if (!(DieWithout & 1)) Part->SetMaxAngularVelocityInRadians(6.5f, false);
+                if (!(DieWithout & 1)) Part->SetMaxAngularVelocityInRadians(11.f, false);
             }
             Part->UpdateDampingProperties();
         }
