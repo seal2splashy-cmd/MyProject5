@@ -43,12 +43,22 @@ public:
     float GetEchoSeconds() const { return EchoSeconds; }
     /** 0 = walls all round, 1 = nothing but sky. */
     float GetOpenness() const { return Openness; }
+    /** m3. */
+    float GetVolume() const { return Volume; }
+    /** 0 (tile) .. 1 (nothing comes back). */
+    float GetAbsorption() const { return MeanAbsorption; }
+    /** 1 = long and narrow, 0 = about as wide as it's long. */
+    float GetCorridor() const { return Corridor; }
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    /** Along the floor, all the way round: how far it is to a wall each way. */
+    void Around(const FVector& From);
+    float WallAt[16] = {};
+    int32 NextWall = 0;
     struct FRay
     {
         float Distance = 0.f;       // m
@@ -70,6 +80,7 @@ private:
     float MeanAbsorption = 1.f;
     float Openness = 1.f;
     float EchoSeconds = 0.3f;
+    float Corridor = 0.f;
 
     float AppliedSeconds = -1.f;
     float AppliedSoak = -1.f;

@@ -5,6 +5,7 @@
 #include "AHMemory.h"
 #include "AHMissionProgress.h"
 #include "MyFPSPawn.h"
+#include "AHMicComponent.h"
 #include "BodycamLensComponent.h"
 #include "AudioDevice.h"
 #include "Engine/GameInstance.h"
@@ -164,6 +165,7 @@ void AAHPlayerController::ApplySettings()
             // OFF = the clean realistic camera; REDUCED / FULL = the bodycam footage look
             Lens->SetBodycamLook(Settings->BodycamEffects > 0);
             Lens->SetEffectsScale(Settings->BodycamEffects >= 2 ? 1.f : (Settings->BodycamEffects == 1 ? 0.45f : 0.f));
+            if (UAHMicComponent* Mic = P->FindComponentByClass<UAHMicComponent>()) Mic->SetAmount(Settings->BodycamEffects >= 2 ? 1.f : (Settings->BodycamEffects == 1 ? 0.55f : 0.f));
             Lens->SetMotionBlurEnabled(Settings->bMotionBlur);
             Lens->SetBrightness(Settings->Brightness);
         }

@@ -18,7 +18,7 @@ class MYPROJECT5_API UAHSettingsSave : public USaveGame
 
 public:
     /** Bumped when a default changes in a way old saves must pick up (see LoadOrCreate). */
-    static constexpr int32 CurrentVersion = 2;
+    static constexpr int32 CurrentVersion = 3;
 
     /** Stays 0 in the class defaults on purpose: an old save without the field then reads as version 0. */
     UPROPERTY()
@@ -41,9 +41,9 @@ public:
     UPROPERTY()
     float Brightness = 0.f;
 
-    /** 0 off (clean, realistic camera - default), 1 reduced, 2 full bodycam look + glitches / rolling shutter. */
+    /** 0 off (a clean camera and your own ears), 1 reduced, 2 full: the bodycam's glass, strap and microphone (default). */
     UPROPERTY()
-    int32 BodycamEffects = 0;
+    int32 BodycamEffects = 2;
 
     /** How much the view moves with your body: 1 = as tuned, 0 = none, 2 = double. */
     UPROPERTY()

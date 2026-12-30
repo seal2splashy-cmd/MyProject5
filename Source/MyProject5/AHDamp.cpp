@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -91,6 +92,16 @@ void AAHDrip::BeginPlay()
     SprayVel.SetNumZeroed(Spray.Num());
     bReady = true;
     UE_LOG(LogTemp, Log, TEXT("%s: %.0f cm onto %s, wet %d, rings %d"), *GetName(), From.Z - To.Z, *GetNameSafe(Down.GetActor()), Stain != nullptr, Rings != nullptr);
+}
+
+bool AAHDrip::IsWet(const UWorld* World, const FVector& Foot)
+{
+    for (TActorIterator<AAHDrip> It(World); It; ++It)
+    {
+        const FVector To = It->GetActorLocation() - Foot;
+        if (!It->bSoft && FMath::Abs(To.Z) < 600. && To.SizeSquared2D() < FMath::Square(It->Puddle * 0.8f)) return true;
+    }
+    return false;
 }
 
 void AAHDrip::Land()

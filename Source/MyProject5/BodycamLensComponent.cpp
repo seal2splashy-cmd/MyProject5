@@ -342,6 +342,7 @@ void UBodycamLensComponent::ApplySettings()
         S.bOverride_AutoExposureSpeedUp = false;
         S.bOverride_AutoExposureSpeedDown = false;
         S.bOverride_ColorGain = false;
+        S.bOverride_Sharpen = false;
         S.bOverride_AutoExposureBias = false;
         S.bOverride_AutoExposureMethod = false;
         S.bOverride_AutoExposureMinBrightness = false;
@@ -470,6 +471,7 @@ void UBodycamLensComponent::ApplyRealisticLens(FPostProcessSettings& S)
     S.bOverride_ColorContrast = false;
     S.bOverride_SceneColorTint = false;
     S.bOverride_ColorGain = false;
+    S.bOverride_Sharpen = false;
 
     S.bOverride_MotionBlurAmount = true;
     S.MotionBlurAmount = bMotionBlurOn ? NaturalMotionBlur : 0.f;
@@ -499,6 +501,8 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
     S.bOverride_MotionBlurTargetFPS = false;
     S.bOverride_MotionBlurMax = false;
     S.bOverride_ColorGain = true;
+    S.bOverride_Sharpen = true;
+    S.Sharpen = Sharpening;
     S.bOverride_LensFlareIntensity = false;
     Glass(S, false);
 
@@ -523,6 +527,15 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
         // During a glitch the lens "breathes": distortion wobbles quickly about its normal value.
         CurrentDistortion = FMath::Max(BarrelDistortion + 0.12f * G * FMath::Sin(GlitchPhase) + 0.04f * I, 0.f);
         LensMID->SetScalarParameterValue(TEXT("Distortion"), CurrentDistortion);
+        const float Glassy = FMath::Lerp(0.6f, 1.f, EffectsScale);
+        LensMID->SetScalarParameterValue(TEXT("Fringe"), EdgeFringe * Glassy * (1.f + 1.5f * G + I));
+        LensMID->SetScalarParameterValue(TEXT("Soft"), EdgeSoft * Glassy);
+        LensMID->SetScalarParameterValue(TEXT("Corners"), Corners);
+        LensMID->SetScalarParameterValue(TEXT("BlowOut"), BlowOut);
+        LensMID->SetScalarParameterValue(TEXT("Hand"), HandOver);
+        // up from the bottom left, across, and off again
+        LensMID->SetScalarParameterValue(TEXT("HandX"), FMath::Lerp(0.16f, 0.44f, FMath::SmoothStep(0.f, 0.6f, HandThrough)));
+        LensMID->SetScalarParameterValue(TEXT("HandY"), FMath::Lerp(1.5f, 0.66f, HandOver) + 0.02f * FMath::Sin(HandThrough * 40.f));
 
         // Rolling shutter: pan right -> the bottom rows were read later, further right
         const float Fast = FMath::Max(FastTurnSpeed, 1.f);
@@ -622,12 +635,12 @@ FVector2D UBodycamLensComponent::DistortScreenPoint(const FVector2D& ScreenPos, 
         return ScreenPos;
     }
 
-    // The material maps output UV p to source UV s = 0.5 + (p - 0.5) * (1 + K r2(p)) / (1 + K)
+    // The material maps output UV p to source UV s = 0.5 + (p - 0.5) * (1 + K r2(p)) / (1 + K) / (1 + Fringe)
     // (see Tools/build_bodycam_fx_ue58.py). Here we have s and want p: a few fixed-point
     // steps converge for any sane K.
     const double Aspect = ViewportSize.X / ViewportSize.Y;
     const double Norm = 0.25 * (Aspect * Aspect + 1.0);
-    const FVector2D S = ScreenPos / ViewportSize - FVector2D(0.5, 0.5);
+    const FVector2D S = (ScreenPos / ViewportSize - FVector2D(0.5, 0.5)) * (1.0 + EdgeFringe * FMath::Lerp(0.6f, 1.f, EffectsScale));
 
     FVector2D P = S;
     for (int32 Step = 0; Step < 6; ++Step)

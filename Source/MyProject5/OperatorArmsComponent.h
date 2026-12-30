@@ -85,6 +85,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
 	FVector BodyElbowPole = FVector(-0.25f, 0.5f, -1.f);
 
+	/** ...with both hands up on the pistol: out to the sides, so the forearms make a wide triangle with the gun at the top. */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
+	FVector PistolElbowPole = FVector(0.f, 1.f, -0.7f);
+
 	/** Put GloveMaterial on the body's skin. Off: the operator is bare-armed (his MetaHuman skin shows). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|MetaHuman")
 	bool bGloveHands = false;

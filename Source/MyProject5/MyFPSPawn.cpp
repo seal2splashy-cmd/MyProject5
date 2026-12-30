@@ -50,6 +50,7 @@
 #include "OperatorArmsComponent.h"
 #include "BodycamLensComponent.h"
 #include "AHAcousticsComponent.h"
+#include "AHMicComponent.h"
 #include "AHAmbienceComponent.h"
 #include "BodycamTorchComponent.h"
 #include "RealismUtils.h"
@@ -113,6 +114,7 @@ AMyFPSPawn::AMyFPSPawn()
     BodycamLens = CreateDefaultSubobject<UBodycamLensComponent>(TEXT("BodycamLens"));
     Ambience = CreateDefaultSubobject<UAHAmbienceComponent>(TEXT("Ambience"));
     Acoustics = CreateDefaultSubobject<UAHAcousticsComponent>(TEXT("Acoustics"));
+    Mic = CreateDefaultSubobject<UAHMicComponent>(TEXT("Mic"));
     Torch = CreateDefaultSubobject<UBodycamTorchComponent>(TEXT("Torch"));
     Torch->SetupAttachment(CameraComponent);
 
@@ -302,7 +304,8 @@ void AMyFPSPawn::PlayFootstep(float Volume, bool bLanding)
 {
     const float HalfHeight = CapsuleComponent->GetScaledCapsuleHalfHeight();
     const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
-    const AHRealism::ESurface Surface = AHRealism::SurfaceUnder(GetWorld(), Feet, 30.f, this);
+    AHRealism::ESurface Surface = AHRealism::SurfaceUnder(GetWorld(), Feet, 30.f, this);
+    if (AAHDrip::IsWet(GetWorld(), Feet)) Surface = AHRealism::ESurface::Wet;
     const AHRealism::FSurfaceInfo& Info = AHRealism::Info(Surface);
 
     USoundBase* Sound = AHRealism::RandomVariant(Info.FootstepSound, Info.FootstepVariants);
@@ -315,6 +318,10 @@ void AMyFPSPawn::PlayFootstep(float Volume, bool bLanding)
         AHRealism::PlayOwn(this, Sound, Feet, Volume * FootstepVolume * FMath::Clamp(Info.FootstepLoudness, 0.6f, 1.3f),
             FMath::FRandRange(0.92f, 1.08f));
     }
+
+    // it comes up through him into the camera as well
+    if (Mic) Mic->Step(bLanding ? FMath::Min(1.f, Volume) : (bIsRunning ? 0.85f : (bIsCrouching ? 0.06f : 0.24f)) * FMath::Min(1.f, Volume + 0.3f));
+    if (bLanding || bIsRunning) KnockCamera(CrookedPerStep * (bLanding ? 4.f * Volume : 1.f));
 
     // Enemies hear it: louder running, on metal, landing; silent sneaking
     float Range = bLanding ? LandNoiseRange * Volume
@@ -372,6 +379,99 @@ void AMyFPSPawn::UpdateFootsteps()
         ArmSwingWanted = 1.f + ArmSwingSpread * FMath::Clamp(FMath::FRandRange(-1.f, 1.f) + FMath::FRandRange(-1.f, 1.f), -1.8f, 1.8f);
         KickGun(bIsRunning ? 1.6f : (bIsCrouching ? 0.45f : 1.f), false);
     }
+}
+
+bool AMyFPSPawn::bBodycamLook() const
+{
+    return BodycamLens && BodycamLens->IsBodycamLook();
+}
+
+void AMyFPSPawn::KnockCamera(float Degrees)
+{
+    if (!bBodycamLook() || Degrees <= 0.f) return;
+    // it mostly slips the way it's already slipping
+    const float Way = CrookedTo.X == 0. ? (FMath::RandBool() ? 1.f : -1.f) : (CrookedTo.X > 0. ? 1.f : -1.f);
+    CrookedTo += FVector(Way * FMath::FRandRange(-0.35f, 1.f), FMath::FRandRange(-0.75f, 0.35f), FMath::FRandRange(-0.4f, 0.4f)) * Degrees;
+    CrookedTo = CrookedTo.BoundToBox(FVector(-CrookedMost, -CrookedMost * 0.5, -CrookedMost * 0.4), FVector(CrookedMost, CrookedMost * 0.35, CrookedMost * 0.4));
+    StrapVel += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.6f * FMath::FRandRange(-1.f, 1.f)) * (Degrees * 70.f);
+}
+
+void AMyFPSPawn::TickStrap(float DeltaTime)
+{
+    if (!bBodycamLook())
+    {
+        Crooked = CrookedTo = Strap = StrapVel = FVector::ZeroVector;
+        StraightenAge = -1.f;
+        return;
+    }
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+    // the case rattling in its clip
+    {
+        const float K = 2.f * UE_PI * 7.f;
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.006f), 1, 9);
+        const float H = Dt / static_cast<float>(Steps);
+        for (int32 i = 0; i < Steps; ++i)
+        {
+            StrapVel += (Strap * (-K * K) - StrapVel * (2.f * 0.28f * K)) * H;
+            Strap += StrapVel * H;
+        }
+        Strap = Strap.BoundToCube(5.);
+    }
+    Crooked = FMath::VInterpTo(Crooked, CrookedTo, Dt, 7.f);
+
+    // Is there a moment? Nobody on you, not shooting, not aiming, not running, both hands free enough
+    const bool bBusy = bIsDead || bInScene || bGrabbed || bIsAiming || bIsRunning || bClambering || Fear > 0.55f || !HasArm(true) || (Grapple && Grapple->IsBusy())
+        || (CurrentGun && (CurrentGun->IsReloading() || GetWorld()->GetTimeSeconds() - CurrentGun->GetLastFireTime() < 2.5f));
+    QuietFor = bBusy ? 0.f : QuietFor + Dt;
+    if (StraightenAge < 0.f)
+    {
+        const bool bBothered = CrookedTo.GetAbsMax() > CrookedBothers;
+        StraightenIn = bBothered && StraightenIn <= 0.f ? FMath::FRandRange(0.8f, 3.2f) : StraightenIn;
+        if (bBothered && QuietFor > StraightenIn)
+        {
+            StraightenAge = 0.f;
+            StraightenIn = 0.f;
+            bStraightenedPart = false;
+            if (Mic) Mic->Touch(0.62f);
+        }
+        else
+        {
+            BodycamLens->SetHand(0.f);
+            return;
+        }
+    }
+    // A hand comes up over the glass from below, far too close to be in focus, waggles the thing, and goes. 0.85 s.
+    StraightenAge += Dt;
+    const float T = StraightenAge / 0.85f;
+    BodycamLens->SetHand(FMath::SmoothStep(0.f, 0.2f, T) * (1.f - FMath::SmoothStep(0.72f, 1.f, T)), T);
+    if (T > 0.2f && T < 0.62f)
+    {
+        StrapVel += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-0.7f, 0.7f)) * (1500.f * Dt);
+        CrookedTo = FMath::VInterpTo(CrookedTo, FVector::ZeroVector, Dt, 9.f);
+        if (CurrentGun && !bStraightenedPart) CurrentGun->Nudge(0.5f);          // one hand on the gun meanwhile
+        bStraightenedPart = true;
+    }
+    if (T >= 1.f)
+    {
+        StraightenAge = -1.f;
+        CrookedTo *= 0.25f;
+        BodycamLens->SetHand(0.f);
+    }
+}
+
+void AMyFPSPawn::TickScuffs(float DeltaTime)
+{
+    ScuffWait -= DeltaTime;
+    const FVector Now = PlanarVelocity;
+    ScuffWay = FMath::VInterpTo(ScuffWay, Now, DeltaTime, 6.f);          // where he was going a moment ago
+    const float Change = static_cast<float>((Now - ScuffWay).Size());
+    if (ScuffWait > 0.f || !bIsOnGround || bIsCrouching || bIsDead || Change < WalkSpeed * 0.72f) return;
+    ScuffWait = FMath::FRandRange(0.38f, 0.6f);
+    const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, CapsuleComponent->GetScaledCapsuleHalfHeight());
+    const TCHAR* Name = AHRealism::Info(AHRealism::SurfaceUnder(GetWorld(), Feet, 30.f, this)).ScuffSound;
+    const float Hard = FMath::Clamp(Change / FMath::Max(RunSpeed, 1.f), 0.3f, 1.f);
+    AHRealism::PlayOwn(this, AHRealism::RandomVariant(Name, 5), Feet, 0.75f * Hard, FMath::FRandRange(0.9f, 1.1f));
+    if (Hard > 0.7f) AEnemy::ReportNoise(this, Feet, 420.f * Hard, this);
 }
 
 void AMyFPSPawn::KnockHead(bool bRightFoot)
@@ -916,6 +1016,7 @@ float AMyFPSPawn::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
         PlanarVelocity += Away.GetSafeNormal() * HitKnockback * Strength;
         LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 7.f * Strength);
 
+        KnockCamera(CrookedPerHurt * 22.f * Strength);
         // The blow goes through the body: knees buckle, the arms get shoved and the aim is knocked off
         BodyDipVel -= 30.f * Strength;
         if (CameraComponent)
@@ -2452,7 +2553,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     }
 
     float TurnRoll = 0.f;
-    float AngularSpeed = 0.f;
+    float AngularSpeed = 0.f, TurnRate = 0.f;
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         const float CurrentYaw = PC->GetControlRotation().Yaw;
@@ -2460,6 +2561,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const float DeltaYaw = FMath::FindDeltaAngleDegrees(CurrentYaw, PreviousControlYaw);
         const float DeltaPitch = FMath::FindDeltaAngleDegrees(CurrentPitch, PreviousControlPitch);
         const float YawSpeed = DeltaYaw / FMath::Max(DeltaTime, 1e-6f);
+        TurnRate = -DeltaYaw / FMath::Max(DeltaTime, 1e-6f);
         AngularSpeed = FMath::Sqrt(FMath::Square(DeltaYaw) + FMath::Square(DeltaPitch)) / FMath::Max(DeltaTime, 1e-6f);
         PreviousControlYaw = CurrentYaw;
         PreviousControlPitch = CurrentPitch;
@@ -2648,6 +2750,11 @@ void AMyFPSPawn::Tick(float DeltaTime)
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
     FinalRot.Yaw   += ShakeYaw + (LeanAmount * LeanYaw) + RecoilCurrent.Yaw;
 
+    TickStrap(DeltaTime);
+    FinalRot.Roll += Crooked.X + Strap.X;
+    FinalRot.Pitch += Crooked.Y + Strap.Y;
+    FinalRot.Yaw += Crooked.Z + Strap.Z;
+
     // he looks down at what his hands are doing
     if (CurrentGun && !IsMeleeEquipped())
     {
@@ -2686,6 +2793,9 @@ void AMyFPSPawn::Tick(float DeltaTime)
     TargetFOV = FMath::Max(10.f, TargetFOV - AimFOVAdd * AimAlpha);
     TargetFOV += FOVAdd;
 
+    // the bodycam's glass is much wider than an eye. It bulges, so the middle comes out about the size it was and the edges crowd in
+    if (bBodycamLook()) TargetFOV += BodycamLens->GetExtraFOV();
+
     const float NewFOV = FMath::FInterpTo(CameraComponent->FieldOfView, TargetFOV, DeltaTime, FOVInterpSpeed);
     CameraComponent->SetFieldOfView(NewFOV);
 
@@ -2693,6 +2803,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
     {
         BodycamLens->SetCameraMotion(AngularSpeed);
     }
+    if (Mic) Mic->Carry(TurnRate, PlanarSpeed);
+    TickScuffs(DeltaTime);
 
     UpdateFreeAim();
     UpdateGunSway(DeltaTime);
@@ -2701,7 +2813,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
         CurrentGun->SetHandling(AimAlpha,
             PlanarSpeed / FMath::Max(RunSpeed, 1.f),
             !bIsOnGround,
-            FMath::Max(1.f - Stamina / FMath::Max(MaxStamina, 1.f), Fear * 0.7f),   // shaking hands count too
+            // shaking hands count too: afraid, hurt, or worn out with shooting
+            FMath::Max(FMath::Max(1.f - Stamina / FMath::Max(MaxStamina, 1.f), Fear * 0.7f), FMath::Max(0.6f * (1.f - CurrentHealth / FMath::Max(MaxHealth, 1.f)), 0.55f * CurrentGun->GetStrain())),
             bIsCrouching);
         if (bReloadHeld) ReloadHeldFor += DeltaTime;
         CurrentGun->SetChecking(bReloadHeld && ReloadHeldFor >= 0.28f && !bIsDead && !bSprinting && !bIsAiming);

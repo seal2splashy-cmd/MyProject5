@@ -48,12 +48,16 @@ public:
     bool IsChecked() const { return bChecking && CheckNow > 0.75f; }
     /** What the weight of it tells him. */
     FString Feel() const;
+    /** A hand's come off it, or something's caught it. */
+    void Nudge(float How) { TakeGripAgain(How); }
     /** Running: carried in at the chest. */
     void SetCarry(bool bRunning) { bCarry = bRunning; }
     /** Where it is in front of the eye (camera space). */
     FTransform GetPose() const { return CurrentRelativeTransform; }
     /** Which way the barrel points, in the world. */
     FVector GetBarrelDirection() const;
+    /** 0..1: how tired the hands are from shooting. */
+    float GetStrain() const { return Strain; }
     float GetWeaponRetractionAlpha() const { return WeaponRetractionAlpha; }
     bool IsWeaponObstructed() const { return bWeaponObstructed; }
 
@@ -544,9 +548,9 @@ private:
 
     // ---- Running: in to the chest, muzzle down and across ----
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    FVector CarryOffset = FVector(-10.f, -4.f, -2.5f);
+    FVector CarryOffset = FVector(-9.f, -4.f, -5.f);
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    FRotator CarryRotation = FRotator(-24.f, -20.f, 7.f);
+    FRotator CarryRotation = FRotator(-26.f, -24.f, 9.f);
     bool bCarry = false;
     float CarryNow = 0.f, CarryRate = 0.f;
     /** Checking it: in close and canted over, so the magazine's towards him. */
@@ -556,6 +560,27 @@ private:
     FRotator CheckRotation = FRotator(16.f, -10.f, 40.f);
     bool bChecking = false;
     float CheckNow = 0.f, CheckRate = 0.f;
+
+    // ---- Walking: it rides low, down by the bottom of the picture, and comes up when it's wanted ----
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector LowOffset = FVector(-3.f, -1.f, -8.5f);
+    /** It stays up this long after a shot or an aim (s). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    float LowAfter = 2.2f;
+    float LowNow = 0.f, LowRate = 0.f, Wanted = -100.f;
+
+    // ---- The grip works loose with shooting, and he takes it again when it's quiet ----
+    /** How far the support hand comes away and slides back on (camera space, cm). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector RegripSlip = FVector(-1.2f, -2.4f, -2.8f);
+    float Regrip = 1.f;                         // 0 = just started, 1 = done
+    float Strain = 0.f;                         // tired hands: up with every shot, down slowly
+    void TakeGripAgain(float How);
+    /** The small noises, each when it happens. */
+    void Noises();
+    bool Noise(const TCHAR* Name, int32 Count, float Volume, float Pitch = 1.f);
+    float NoisesAt = 0.f;                       // how far into the reload they've got to
+    bool bNoiseAimed = false, bNoiseCarry = false;
 
     /** Each reload's own hand-held angle and place. */
     FVector ReloadShift = FVector::ZeroVector, ReloadTurn = FVector::ZeroVector;

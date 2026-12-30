@@ -21,6 +21,10 @@ UAHSettingsSave* UAHSettingsSave::LoadOrCreate()
                 Loaded->BodycamEffects = 0;
                 Loaded->bShowCrosshair = false;
             }
+            if (Loaded->SettingsVersion < 3)
+            {
+                Loaded->BodycamEffects = 2;     // it's what the game's meant to look and sound like now
+            }
             if (Loaded->SettingsVersion < CurrentVersion)
             {
                 Loaded->SettingsVersion = CurrentVersion;

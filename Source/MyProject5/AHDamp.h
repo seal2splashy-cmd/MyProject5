@@ -34,6 +34,9 @@ public:
     UPROPERTY(EditAnywhere, Category = "Drip")
     bool bSoft = false;
 
+    /** Is there standing water where this foot's coming down? */
+    static bool IsWet(const UWorld* World, const FVector& Foot);
+
 protected:
     virtual void BeginPlay() override;
 

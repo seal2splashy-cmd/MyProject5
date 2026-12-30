@@ -31,6 +31,10 @@ namespace AHRealism
         Foliage,    // leaves / canopies: bullets pass through
         Glass,
         Flesh,
+        Tile,
+        Carpet,
+        Wet,        // standing water, a couple of centimetres of it
+        Debris,     // broken plaster, glass, grit
     };
 
     struct FSurfaceInfo
@@ -48,6 +52,7 @@ namespace AHRealism
         int32 FootstepVariants;
         /** Footstep loudness (x the normal walking noise): metal clangs, grass is soft. */
         float FootstepLoudness;
+        const TCHAR* ScuffSound;    // SW_<this>_01..: a foot skidding on it
     };
 
     /** What the thing in Hit is made of. */

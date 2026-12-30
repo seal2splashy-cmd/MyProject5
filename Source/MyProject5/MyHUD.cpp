@@ -41,7 +41,8 @@ void AMyHUD::DrawHUD()
         const APlayerController* OverlayPC = GetOwningPlayerController();
         const AMyFPSPawn* OverlayPawn = OverlayPC ? Cast<AMyFPSPawn>(OverlayPC->GetPawn()) : nullptr;
         const UBodycamLensComponent* OverlayLens = OverlayPawn ? OverlayPawn->GetBodycamLens() : nullptr;
-        if (OverlayLens && OverlayLens->IsBodycamLook())
+        // (nothing on the glass until something's wrong with the signal: then it's the first you know of it)
+        if (OverlayLens && OverlayLens->IsBodycamLook() && OverlayLens->GetSignalLoss() > 0.3f)
         {
             DrawBodycamOverlay();
         }

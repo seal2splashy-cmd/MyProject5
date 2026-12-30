@@ -86,6 +86,10 @@ public:
     bool IsBodycamLook() const { return bEnableLens && bBodycamLook; }
     /** Strength of the bodycam look's glitches / rolling shutter / fringing boost: 0.45 reduced, 1 full. */
     void SetEffectsScale(float Scale01) { EffectsScale = FMath::Clamp(Scale01, 0.f, 1.f); }
+    /** A hand over the glass: how much of it (0..1), and how far through its visit (0..1). */
+    void SetHand(float Much, float Through = 0.f) { HandOver = Much; HandThrough = Through; }
+    /** How much wider the lens is than the player's own setting (deg). */
+    float GetExtraFOV() const { return WideFOV * FMath::Lerp(0.55f, 1.f, EffectsScale); }
     void SetMotionBlurEnabled(bool bOn) { bMotionBlurOn = bOn; }
     /** Exposure compensation in stops (EV), from the brightness setting. */
     void SetBrightness(float EV) { BrightnessEV = FMath::Clamp(EV, -3.f, 3.f); }
@@ -217,35 +221,53 @@ public:
 
     /** Fisheye bulge. 0 = flat, 0.15-0.25 = typical bodycam, 0.4+ = peephole. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "0.6"))
-    float BarrelDistortion = 0.18f;
+    float BarrelDistortion = 0.34f;
+
+    /** The glass is this much wider than the FIELD OF VIEW setting (deg). The bulge puts the middle back about where it was. */
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "40"))
+    float WideFOV = 15.f;
+
+    /** What cheap glass does towards the edge: how far red and blue come apart, how soft it goes, how much of the corners the barrel hides. */
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "0.1"))
+    float EdgeFringe = 0.020f;
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "0.05"))
+    float EdgeSoft = 0.0075f;
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
+    float Corners = 1.f;
+    /** How early the sensor gives up and goes white. */
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
+    float BlowOut = 0.55f;
+    /** The camera's own over-keen sharpening. */
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "5"))
+    float Sharpening = 0.7f;
 
     /** Colour fringing (UE "Chromatic Aberration" intensity). */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "5"))
-    float ChromaticAberration = 0.55f;
+    float ChromaticAberration = 0.15f;
 
     /** How far from the centre fringing starts (0 = everywhere, 1 = only the corners). */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
     float ChromaticAberrationStart = 0.55f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
-    float FilmGrain = 0.24f;
+    float FilmGrain = 0.22f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
-    float Vignette = 0.52f;
+    float Vignette = 0.38f;
 
     /** 1 = normal colour. Bodycams are a bit washed out. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
-    float Saturation = 0.85f;
+    float Saturation = 0.82f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
-    float Contrast = 1.08f;
+    float Contrast = 1.10f;
 
     /** Slight cold/green cast of a cheap sensor. White = none. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens")
-    FLinearColor Tint = FLinearColor(0.96f, 1.0f, 0.97f);
+    FLinearColor Tint = FLinearColor(0.97f, 1.0f, 1.0f);
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "8"))
-    float Bloom = 0.55f;
+    float Bloom = 0.9f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "1"))
     float MotionBlur = 0.35f;
@@ -259,7 +281,7 @@ public:
 
     /** How bright the picture flashes on a gunshot (extra colour gain at the peak). */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "4"))
-    float GunshotFlash = 1.2f;
+    float GunshotFlash = 0.8f;
 
     /** Exposure adaptation speed, dark -> bright. Lower = longer white-out. (UE default 3) */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0.02", ClampMax = "20"))
@@ -334,6 +356,7 @@ private:
     float GlitchPhase = 0.f;
     float CurrentDistortion = 0.f;   // what the material is using this frame
     float TurnBlur = 0.f;            // 0..1, smoothed
+    float HandOver = 0.f, HandThrough = 0.f;
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;

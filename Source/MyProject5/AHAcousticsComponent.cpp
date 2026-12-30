@@ -39,6 +39,9 @@ namespace
         case AHRealism::ESurface::Grass:   return 0.65f;
         case AHRealism::ESurface::Foliage: return 0.60f;
         case AHRealism::ESurface::Flesh:   return 0.60f;
+        case AHRealism::ESurface::Tile:    return 0.06f;
+        case AHRealism::ESurface::Carpet:  return 0.38f;
+        case AHRealism::ESurface::Debris:  return 0.25f;
         default:                           return 0.12f;    // concrete, plaster, tile
         }
     }
@@ -92,6 +95,7 @@ void UAHAcousticsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         Look(NextRay, Head);
         NextRay = (NextRay + 7) % NumRays;      // hop about, so half a look isn't half a room
     }
+    Around(Head);
     WorkOutRoom();
 
     const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
@@ -135,6 +139,29 @@ void UAHAcousticsComponent::Look(int32 Index, const FVector& From)
     Ray.Distance = FMath::Max(Hit.Distance * 0.01f, 0.1f);
     Ray.Cosine = FMath::Clamp(static_cast<float>(FMath::Abs(FVector::DotProduct(Dir, Hit.ImpactNormal))), 0.2f, 1.f);
     Ray.Absorption = AbsorptionOf(AHRealism::SurfaceFromHit(Hit));
+}
+
+void UAHAcousticsComponent::Around(const FVector& From)
+{
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(AHAcoustics), false, GetOwner());
+    const bool bFirst = AppliedSeconds < 0.f;
+    for (int32 i = 0; i < (bFirst ? 16 : 4); ++i)
+    {
+        const float A = NextWall * UE_PI / 8.f;
+        const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.f);
+        FHitResult Hit;
+        const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, From, From + Dir * 3000.f, ECC_Visibility, Params);
+        WallAt[NextWall] = bHit ? FMath::Max(static_cast<float>(Hit.Distance) * 0.01f, 0.1f) : 30.f;
+        NextWall = (NextWall + 5) % 16;
+    }
+    // straight across, eight ways: a corridor is long one way and narrow square to it
+    float Best = 0.f;
+    for (int32 i = 0; i < 8; ++i)
+    {
+        const float Along = WallAt[i] + WallAt[i + 8], Across = WallAt[(i + 4) % 16] + WallAt[(i + 12) % 16];
+        Best = FMath::Max(Best, FMath::SmoothStep(2.6f, 6.f, Along / FMath::Max(Across, 0.5f)) * (1.f - FMath::SmoothStep(3.2f, 7.f, Across)) * FMath::SmoothStep(6.f, 12.f, Along));
+    }
+    Corridor = Best;
 }
 
 void UAHAcousticsComponent::WorkOutRoom()

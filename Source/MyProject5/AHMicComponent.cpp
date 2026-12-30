@@ -1,0 +1,196 @@
+// AHMicComponent.cpp
+
+#include "AHMicComponent.h"
+#include "AHAcousticsComponent.h"
+#include "AudioMixerBlueprintLibrary.h"
+#include "Components/AudioComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "RealismUtils.h"
+#include "Sound/SoundBase.h"
+#include "SubmixEffects/AudioMixerSubmixEffectDynamicsProcessor.h"
+#include "SubmixEffects/AudioMixerSubmixEffectEQ.h"
+
+namespace AHMicLocal
+{
+    TAutoConsoleVariable<int32> CVarMic(TEXT("ah.Mic"), 1, TEXT("0 = without the camera's microphone in between"));
+    TAutoConsoleVariable<int32> CVarShowShot(TEXT("ah.ShowShot"), 0, TEXT("1 = print what each gunshot was made of"));
+}
+using namespace AHMicLocal;
+
+UAHMicComponent::UAHMicComponent()
+{
+    PrimaryComponentTick.bCanEverTick = true;
+}
+
+void UAHMicComponent::BeginPlay()
+{
+    Super::BeginPlay();
+    Gain = NewObject<USubmixEffectDynamicsProcessorPreset>(this);
+    Shape = NewObject<USubmixEffectSubmixEQPreset>(this);
+}
+
+void UAHMicComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+    PutOn(false);
+    Super::EndPlay(Reason);
+}
+
+void UAHMicComponent::PutOn(bool bWant)
+{
+    if (bOn == bWant || !Gain || !Shape) return;
+    bOn = bWant;
+    if (bOn)
+    {
+        ToneHand = ToneAmount = -1.f;
+        Tone();
+        UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, Shape);     // the hole in the case first,
+        UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, Gain);      // then the electronics
+    }
+    else
+    {
+        UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Shape);
+        UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Gain);
+        if (WindL) WindL->Stop();
+        if (WindR) WindR->Stop();
+    }
+}
+
+void UAHMicComponent::Tone()
+{
+    if (FMath::Abs(ToneHand - Hand) < 0.03f && FMath::Abs(ToneAmount - Amount) < 0.01f) return;
+    ToneHand = Hand;
+    ToneAmount = Amount;
+
+    // A small capsule behind a grille: thin at the very bottom, a push in the middle, not much at the top. Fingers over it take
+    // everything over a few hundred cycles and leave a lump underneath.
+    FSubmixEffectSubmixEQSettings Q;
+    auto Band = [&Q](float Hz, float Width, float Db)
+    {
+        FSubmixEffectEQBand B;
+        B.Frequency = Hz;
+        B.Bandwidth = Width;
+        B.GainDb = Db;
+        B.bEnabled = true;
+        Q.EQBands.Add(B);
+    };
+    const float A = Amount;
+    Band(45.f, 1.2f, FMath::Lerp(-3.f * A, -2.f, Hand));
+    Band(170.f, 1.6f, 5.f * Hand);
+    Band(1700.f, 1.5f, FMath::Lerp(1.8f * A, -11.f, Hand));
+    Band(4200.f, 1.4f, FMath::Lerp(-0.5f * A, -20.f, Hand));
+    Band(8500.f, 1.3f, FMath::Lerp(-4.5f * A, -26.f, Hand));
+    Band(14500.f, 1.2f, FMath::Lerp(-9.f * A, -30.f, Hand));
+    Shape->SetSettings(Q);
+
+    FSubmixEffectDynamicsProcessorSettings D;
+    D.DynamicsProcessorType = ESubmixEffectDynamicsProcessorType::Compressor;
+    D.PeakMode = ESubmixEffectDynamicsPeakMode::Peak;
+    D.LookAheadMsec = 1.f;
+    D.AttackTimeMsec = 2.f;
+    D.ReleaseTimeMsec = GainRelease;
+    D.ThresholdDb = GainThreshold;
+    D.Ratio = FMath::Lerp(1.f, GainRatio, A);
+    D.KneeBandwidthDb = 9.f;
+    D.InputGainDb = 0.f;
+    D.OutputGainDb = GainMakeup * A;
+    Gain->SetSettings(D);
+}
+
+UAudioComponent* UAHMicComponent::Loop(const TCHAR* Name)
+{
+    USoundBase* Sound = AHRealism::GeneratedSound(Name);
+    return Sound ? UGameplayStatics::SpawnSound2D(this, Sound, 0.001f, 1.f, FMath::FRandRange(0.f, 6.f), nullptr, false, false) : nullptr;
+}
+
+void UAHMicComponent::Carry(float YawRate, float Speed)
+{
+    Yaw = YawRate;
+    Going = Speed;
+}
+
+void UAHMicComponent::Touch(float Seconds)
+{
+    if (!bOn) return;
+    HandLeft = FMath::Max(HandLeft, Seconds);
+    if (USoundBase* Rub = AHRealism::RandomVariant(TEXT("SW_Mic_Rub"), 5)) UGameplayStatics::PlaySound2D(this, Rub, 0.8f * Amount, FMath::FRandRange(0.92f, 1.08f));
+}
+
+void UAHMicComponent::Step(float Hard)
+{
+    if (!bOn) return;
+    const bool bHard = Hard > 0.45f;
+    if (USoundBase* Knock = AHRealism::RandomVariant(bHard ? TEXT("SW_Mic_Thump") : TEXT("SW_Mic_Step"), 8))
+    {
+        UGameplayStatics::PlaySound2D(this, Knock, StepVolume * Amount * FMath::Lerp(0.45f, 1.f, FMath::Clamp(Hard, 0.f, 1.f)), FMath::FRandRange(0.9f, 1.12f));
+    }
+}
+
+bool UAHMicComponent::Shot(float Volume)
+{
+    USoundBase* Close = AHRealism::RandomVariant(TEXT("SW_Shot_Close"), 8);
+    const UAHAcousticsComponent* Room = GetOwner() ? GetOwner()->FindComponentByClass<UAHAcousticsComponent>() : nullptr;
+    if (!Close || !Room) return false;
+    const float V = Volume * ShotVolume;
+    UGameplayStatics::PlaySound2D(this, Close, V, FMath::FRandRange(0.97f, 1.03f));
+
+    // What it's fired in. By size, in steps of the ear's: 12, 95 and 1500 cubic metres are a closet, a room and a hall.
+    const float Size = FMath::Loge(FMath::Max(Room->GetVolume(), 4.f));
+    const float Tiny = 1.f - FMath::SmoothStep(FMath::Loge(16.f), FMath::Loge(70.f), Size);
+    const float Hall = FMath::SmoothStep(FMath::Loge(220.f), FMath::Loge(1300.f), Size);
+    const float Out = FMath::SmoothStep(0.06f, 0.55f, Room->GetOpenness());
+    const float Long = Room->GetCorridor() * (1.f - 0.6f * Hall);
+    const float In = 1.f - 0.92f * FMath::SmoothStep(0.35f, 0.8f, Room->GetOpenness());
+    const float Hardness = FMath::Lerp(1.12f, 0.55f, FMath::Clamp((Room->GetAbsorption() - 0.1f) / 0.4f, 0.f, 1.f));   // tile throws it all back, soil doesn't
+    struct FPart { const TCHAR* Name; float Much; };
+    const FPart Parts[] = {
+        { TEXT("SW_Shot_Tiny"), Tiny * (1.f - Long) * In * Hardness * 1.1f },
+        { TEXT("SW_Shot_Room"), (1.f - Tiny) * (1.f - Hall) * (1.f - Long) * In * Hardness },
+        { TEXT("SW_Shot_Corridor"), Long * In * Hardness },
+        { TEXT("SW_Shot_Hall"), Hall * (1.f - Long) * In * Hardness },
+        { TEXT("SW_Shot_Out"), Out } };
+    for (const FPart& P : Parts)
+    {
+        // equal power: two halves are as loud as one whole
+        if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
+        {
+            UGameplayStatics::PlaySound2D(this, AHRealism::RandomVariant(P.Name, 4), V * Much, FMath::FRandRange(0.96f, 1.04f));
+        }
+    }
+    if (CVarShowShot.GetValueOnGameThread())
+    {
+        UE_LOG(LogTemp, Display, TEXT("[shot] %.0f m3, %.0f%% open, corridor %.2f, soaks %.2f: closet %.2f room %.2f corridor %.2f hall %.2f outside %.2f"), Room->GetVolume(), Room->GetOpenness() * 100.f,
+            Room->GetCorridor(), Room->GetAbsorption(), Parts[0].Much, Parts[1].Much, Parts[2].Much, Parts[3].Much, Parts[4].Much);
+    }
+    return true;
+}
+
+void UAHMicComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    PutOn(Amount > 0.01f && CVarMic.GetValueOnGameThread() != 0);
+    if (!bOn) return;
+
+    HandLeft -= DeltaTime;
+    Hand = FMath::FInterpTo(Hand, HandLeft > 0.f ? 1.f : 0.f, DeltaTime, HandLeft > 0.f ? 22.f : 9.f);
+    Tone();
+
+    // Air: a bit from going forwards, a lot from whipping round, more on the side that's leading. Outdoors there's a wind as well.
+    const UAHAcousticsComponent* Room = GetOwner() ? GetOwner()->FindComponentByClass<UAHAcousticsComponent>() : nullptr;
+    const float Open = Room ? FMath::SmoothStep(0.15f, 0.6f, Room->GetOpenness()) : 0.f;
+    Gust = FMath::FInterpTo(Gust, FMath::FRandRange(-1.f, 1.f), DeltaTime, 1.2f);
+    const float Turn = FMath::Clamp(Yaw / 260.f, -1.5f, 1.5f);
+    const float Ahead = FMath::Square(FMath::Clamp(Going / 510.f, 0.f, 1.2f)) * 0.75f;
+    const float Weather = Open * (0.34f + 0.9f * Gust);
+    const float Much = WindVolume * Amount * FMath::Lerp(WindIndoors, 1.f, Open);
+    const float L = FMath::Max(0.f, Ahead + Weather + FMath::Max(0.f, -Turn) + 0.12f * FMath::Abs(Turn));
+    const float R = FMath::Max(0.f, Ahead + Weather * 0.8f + FMath::Max(0.f, Turn) + 0.12f * FMath::Abs(Turn));
+    BlowL = FMath::FInterpTo(BlowL, L, DeltaTime, L > BlowL ? 16.f : 5.f);
+    BlowR = FMath::FInterpTo(BlowR, R, DeltaTime, R > BlowR ? 16.f : 5.f);
+    if (!WindL) WindL = Loop(TEXT("SW_Mic_WindL_Loop"));
+    if (!WindR) WindR = Loop(TEXT("SW_Mic_WindR_Loop"));
+    if (WindL) { if (!WindL->IsPlaying()) WindL->Play(); WindL->SetVolumeMultiplier(FMath::Clamp(BlowL, 0.f, 1.5f) * Much + 0.0005f); WindL->SetPitchMultiplier(0.85f + 0.3f * FMath::Min(BlowL, 1.f)); }
+    if (WindR) { if (!WindR->IsPlaying()) WindR->Play(); WindR->SetVolumeMultiplier(FMath::Clamp(BlowR, 0.f, 1.5f) * Much + 0.0005f); WindR->SetPitchMultiplier(0.85f + 0.3f * FMath::Min(BlowR, 1.f)); }
+}

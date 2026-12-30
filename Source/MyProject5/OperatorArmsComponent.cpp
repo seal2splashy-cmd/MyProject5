@@ -2657,7 +2657,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	WristSlack[SideIdx] = FMath::FInterpTo(WristSlack[SideIdx], bContact ? 1.f : 0.f, LastDt, 8.f);
 
 	// Elbow points down-and-out, and drags behind a fast-moving hand
-	FVector PoleCam = (bFullBody ? BodyElbowPole : ElbowPole).GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f));
+	FVector PoleCam = (bFullBody ? (bContact && T.bElbowSearch ? PistolElbowPole : BodyElbowPole) : ElbowPole).GetSafeNormal(UE_SMALL_NUMBER, FVector(0.f, 0.f, -1.f));
 	if (!bRight)
 	{
 		PoleCam.Y = -PoleCam.Y;

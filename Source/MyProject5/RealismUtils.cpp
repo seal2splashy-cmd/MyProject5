@@ -25,14 +25,18 @@ namespace AHRealism
     // Name, pen cm, ricochet deg, impact noise cm, impact sound, n, footstep sound, n, footstep loudness
     static const FSurfaceInfo GSurfaces[] =
     {
-        { TEXT("Concrete"), 0.f,   12.f, 1500.f, TEXT("SW_Impact_Concrete"), 3, TEXT("SW_Footstep_Concrete"), 4, 1.0f  },
-        { TEXT("Metal"),    0.8f,  18.f, 2200.f, TEXT("SW_Impact_Metal"),    3, TEXT("SW_Footstep_Metal"),    4, 1.5f  },
-        { TEXT("Wood"),     25.f,  0.f,  1200.f, TEXT("SW_Impact_Wood"),     3, TEXT("SW_Footstep_Wood"),     3, 1.1f  },
-        { TEXT("Dirt"),     0.f,   0.f,  700.f,  TEXT("SW_Impact_Dirt"),     2, TEXT("SW_Footstep_Dirt"),     3, 0.6f  },
-        { TEXT("Grass"),    0.f,   0.f,  500.f,  TEXT("SW_Impact_Dirt"),     2, TEXT("SW_Footstep_Grass"),    3, 0.45f },
-        { TEXT("Foliage"),  400.f, 0.f,  250.f,  nullptr,                    0, TEXT("SW_Footstep_Grass"),    3, 0.45f },
-        { TEXT("Glass"),    3.f,   0.f,  1800.f, TEXT("SW_Impact_Glass"),    2, TEXT("SW_Footstep_Concrete"), 4, 1.0f  },
-        { TEXT("Flesh"),    0.f,   0.f,  600.f,  TEXT("SW_Impact_Flesh"),    2, TEXT("SW_Footstep_Concrete"), 4, 1.0f  },
+        { TEXT("Concrete"), 0.f,   12.f, 1500.f, TEXT("SW_Impact_Concrete"), 3, TEXT("SW_Footstep_Concrete"), 4, 1.0f, TEXT("SW_Foot_Scuff_Concrete") },
+        { TEXT("Metal"),    0.8f,  18.f, 2200.f, TEXT("SW_Impact_Metal"),    3, TEXT("SW_Footstep_Metal"),    4, 1.5f, TEXT("SW_Foot_Scuff_Metal") },
+        { TEXT("Wood"),     25.f,  0.f,  1200.f, TEXT("SW_Impact_Wood"),     3, TEXT("SW_Footstep_Wood"),     3, 1.1f, TEXT("SW_Foot_Scuff_Wood") },
+        { TEXT("Dirt"),     0.f,   0.f,  700.f,  TEXT("SW_Impact_Dirt"),     2, TEXT("SW_Footstep_Dirt"),     3, 0.6f, TEXT("SW_Foot_Scuff_Dirt") },
+        { TEXT("Grass"),    0.f,   0.f,  500.f,  TEXT("SW_Impact_Dirt"),     2, TEXT("SW_Footstep_Grass"),    3, 0.45f, TEXT("SW_Foot_Scuff_Dirt") },
+        { TEXT("Foliage"),  400.f, 0.f,  250.f,  nullptr,                    0, TEXT("SW_Footstep_Grass"),    3, 0.45f, TEXT("SW_Foot_Scuff_Dirt") },
+        { TEXT("Glass"),    3.f,   0.f,  1800.f, TEXT("SW_Impact_Glass"),    2, TEXT("SW_Footstep_Concrete"), 4, 1.0f, TEXT("SW_Foot_Scuff_Tile") },
+        { TEXT("Flesh"),    0.f,   0.f,  600.f,  TEXT("SW_Impact_Flesh"),    2, TEXT("SW_Footstep_Concrete"), 4, 1.0f, TEXT("SW_Foot_Scuff_Concrete") },
+        { TEXT("Tile"),     0.f,   14.f, 1700.f, TEXT("SW_Impact_Concrete"), 3, TEXT("SW_Footstep_Tile"),     4, 1.05f, TEXT("SW_Foot_Scuff_Tile") },
+        { TEXT("Carpet"),   0.f,   0.f,  700.f,  TEXT("SW_Impact_Wood"),     3, TEXT("SW_Footstep_Carpet"),   4, 0.45f, TEXT("SW_Foot_Scuff_Carpet") },
+        { TEXT("Wet"),      0.f,   20.f, 1300.f, TEXT("SW_Impact_Concrete"), 3, TEXT("SW_Footstep_Wet"),      4, 1.35f, TEXT("SW_Foot_Scuff_Tile") },
+        { TEXT("Debris"),   0.f,   0.f,  1400.f, TEXT("SW_Impact_Concrete"), 3, TEXT("SW_Footstep_Debris"),   4, 1.4f,  TEXT("SW_Foot_Scuff_Concrete") },
     };
 
     const FSurfaceInfo& Info(ESurface Surface)
@@ -106,6 +110,12 @@ namespace AHRealism
             return ESurface::Metal;
         if (HasAny(Key, { TEXT("wood"), TEXT("bark"), TEXT("trunk"), TEXT("plank"), TEXT("pallet"), TEXT("crate") }))
             return ESurface::Wood;
+        if (HasAny(Key, { TEXT("carpet"), TEXT("rug"), TEXT("matting") }))
+            return ESurface::Carpet;
+        if (HasAny(Key, { TEXT("tile"), TEXT("lino"), TEXT("terrazzo"), TEXT("ceramic"), TEXT("porcelain") }))
+            return ESurface::Tile;
+        if (HasAny(Key, { TEXT("rubble"), TEXT("debris"), TEXT("litter") }))
+            return ESurface::Debris;
         return ESurface::Concrete;
     }
 

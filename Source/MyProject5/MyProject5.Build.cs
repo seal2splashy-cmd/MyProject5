@@ -12,6 +12,7 @@ public class MyProject5 : ModuleRules
             "ProceduralMeshComponent" });       // what's inside a cut (AHFlesh.h)
 
         PrivateDependencyModuleNames.AddRange(new string[] {
+            "AudioMixer",                      // the camera's microphone (AHMicComponent)
             "SlateCore",                       // the lettering on the HUD
             "RenderCore", "RHI",               // keeping the arms' skin texture tiles loaded
             "Json", "NavigationSystem",        // NavigationSystem: AEnemy path following

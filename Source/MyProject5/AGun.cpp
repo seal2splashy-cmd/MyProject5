@@ -1,4 +1,5 @@
 #include "AGun.h"
+#include "AHMicComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ABullet.h"
@@ -125,7 +126,7 @@ void AGun::BeginPlay()
     if (G21Frame)
     {
         MeshComp->SetStaticMesh(G21Frame);
-        MeshComp->SetRelativeLocation(FVector(42.f, 6.f, -10.5f));
+        MeshComp->SetRelativeLocation(FVector(42.f, 3.5f, -10.f));
         MeshComp->SetRelativeRotation(FRotator::ZeroRotator);
         MeshComp->SetRelativeScale3D(FVector::OneVector);
         SlideComp->SetStaticMesh(LoadOptionalMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Slide"),
@@ -342,7 +343,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     if (!bRoundChambered)
     {
         LastFireTime = Now;                 // rate-limit the click too
-        PlayGunSound(DryFireSound, 0.8f);
+        if (!Noise(TEXT("SW_Gun_Dry"), 4, 0.8f)) PlayGunSound(DryFireSound, 0.8f);
         AEnemy::ReportNoise(this, GetActorLocation(), DryFireNoiseRange, OwningPawn);
         StartReload();
         return false;
@@ -372,7 +373,12 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     {
         bSlideLocked = true;        // last round: the follower pushes the slide stop up, slide stays open
     }
-    PlayGunSound(FireSound, 1.f, 0.04f);
+    {
+        UAHMicComponent* Mic = OwningPawn ? OwningPawn->FindComponentByClass<UAHMicComponent>() : nullptr;
+        if (!Mic || !Mic->Shot()) PlayGunSound(FireSound, 1.f, 0.04f);
+    }
+    Strain = FMath::Min(1.f, Strain + 0.085f);
+    Wanted = Now;
     AHRealism::DullHearing(this, 0.75f);   // a pistol indoors with no ear protection
     EjectCasing();
 
@@ -584,7 +590,8 @@ void AGun::StartReload()
     ReloadShift = FVector(FMath::FRandRange(-2.f, 1.5f), FMath::FRandRange(-2.f, 2.f), FMath::FRandRange(-1.5f, 2.f));
     ReloadTurn = FVector(FMath::FRandRange(-5.f, 5.f), FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-9.f, 7.f));
     // An empty reload ends with the slide being released, so it takes longer (sound stretched to match)
-    PlayGunSound(ReloadSound, 0.9f, 0.f, (bEmptyReload ? 0.85f : 1.05f) * Base / ReloadCleanDuration);
+    NoisesAt = 0.f;
+    if (!Noise(TEXT("SW_Gun_Handle"), 8, 0.7f)) PlayGunSound(ReloadSound, 0.9f, 0.f, (bEmptyReload ? 0.85f : 1.05f) * Base / ReloadCleanDuration);
     AEnemy::ReportNoise(this, GetActorLocation(), ReloadNoiseRange, GetOwner());
     GetWorld()->GetTimerManager().SetTimer(TimerHandle_Reload, this, &AGun::FinishReload,
         ReloadCleanDuration + ReloadFumbleDuration, false);
@@ -621,6 +628,7 @@ void AGun::FinishReload()
     }
     if (bRoundChambered)
     {
+        if (bSlideLocked || bEmptyReload) Noise(TEXT("SW_Slide_Release"), 4, 1.f);
         bSlideLocked = false;       // slide release: it slams forward and chambers
     }
     bEmptyReload = false;
@@ -749,6 +757,8 @@ void AGun::UpdateHold(float Dt)
     const bool bNow = (bHoldWasAimed != bAimed) || (bHoldWasBusy && !bBusy && HoldLeft <= 0.f) || HoldLeft <= 0.f;
     if (bNow)
     {
+        if (bHoldWasBusy && !bBusy && !bAimed) TakeGripAgain(1.f);
+        else if (bHoldWasBusy && bAimed) TakeGripAgain(0.45f);
         HoldLeft = FMath::FRandRange(5.f, 13.f);
         HoldLocTo = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * HoldShiftCm;
         HoldRotTo = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * HoldShiftDeg;
@@ -772,6 +782,49 @@ FString AGun::Feel() const
     return TEXT("A few left");
 }
 
+void AGun::TakeGripAgain(float How)
+{
+    if (bReloading || Regrip < 1.f) return;
+    Regrip = 0.f;
+    FlipVel += FVector(-26.f, FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(18.f, 55.f)) * How;
+    RecoilOffsetVel += FVector(-14.f, FMath::FRandRange(-8.f, 8.f), -20.f) * How;
+    Noise(TEXT("SW_Gun_Handle"), 8, 0.55f * How + 0.2f);
+}
+
+bool AGun::Noise(const TCHAR* Name, int32 Count, float Volume, float Pitch)
+{
+    USoundBase* S = AHRealism::RandomVariant(Name, Count);
+    if (S) AHRealism::PlayOwn(this, S, GetActorLocation(), Volume, Pitch * FMath::FRandRange(0.95f, 1.06f), 1200.f);
+    return S != nullptr;
+}
+
+void AGun::Noises()
+{
+    if (bReloading)
+    {
+        // the same moments UpdateMechanics moves the magazine by
+        const float Was = NoisesAt;
+        NoisesAt = FMath::Max(NoisesAt, GetReloadProgress());
+        auto At = [&](float When) { return Was < When && NoisesAt >= When; };
+        if (At(0.10f)) Noise(TEXT("SW_Mag_Release"), 4, 0.9f);
+        if (At(0.14f)) Noise(TEXT("SW_Mag_Out"), 4, 0.9f);
+        if (At(0.50f)) Noise(TEXT("SW_Gun_Raise"), 4, 1.f);
+        if (At(0.67f)) Noise(TEXT("SW_Mag_In"), 4, 0.9f);
+        if (At(0.765f)) Noise(TEXT("SW_Mag_Seat"), 4, 1.f);
+        if (At(0.90f)) Noise(TEXT("SW_Gun_Handle"), 8, 0.6f);
+    }
+    if (const bool bUp = AimAlpha > 0.12f; bUp != bNoiseAimed)
+    {
+        bNoiseAimed = bUp;
+        Noise(TEXT("SW_Gun_Raise"), 4, bUp ? 0.9f : 0.6f);
+    }
+    if (bCarry != bNoiseCarry)
+    {
+        bNoiseCarry = bCarry;
+        Noise(TEXT("SW_Gun_Handle"), 8, 0.7f);
+    }
+}
+
 float AGun::GetReloadPose() const
 {
     if (!bReloading) return 0.f;
@@ -789,6 +842,11 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
 
     UpdateMuzzleFlash(DeltaTime);
     UpdateHold(Dt);
+    Noises();
+    Strain = FMath::Max(0.f, Strain - 0.05f * Dt);
+    Regrip = FMath::Min(1.f, Regrip + Dt / 0.42f);
+    if (AimAlpha > 0.3f || bReloading) Wanted = static_cast<float>(W->GetTimeSeconds());
+    const float LowTo = bCarry || W->GetTimeSeconds() - Wanted < LowAfter ? 0.f : FMath::SmoothStep(0.12f, 0.42f, Move01);
 
     const FVector CameraPos = EquippedCamera->GetComponentLocation();
     const bool bReset = !bHasClearanceCamera ||
@@ -803,7 +861,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
         FreeAimVel = FVector2D::ZeroVector;
         Flip = FlipVel = RecoilOffset = RecoilOffsetVel = FVector::ZeroVector;
         CarryNow = bCarry ? 1.f : 0.f;
-        CarryRate = CheckNow = CheckRate = 0.f;
+        CarryRate = CheckNow = CheckRate = LowRate = 0.f;
+        LowNow = LowTo;
     }
     else
     {
@@ -824,6 +883,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
             Aim += FreeAimVel * H;
             CarryRate += (((bCarry ? 1.f : 0.f) - CarryNow) * WC * WC - CarryRate * 2.f * WC) * H;
             CarryNow += CarryRate * H;
+            LowRate += ((LowTo - LowNow) * WC * WC * 0.6f - LowRate * 1.55f * WC) * H;
+            LowNow += LowRate * H;
             CheckRate += (((bChecking && !bReloading ? 1.f : 0.f) - CheckNow) * WC * WC - CheckRate * 2.f * WC) * H;
             CheckNow += CheckRate * H;
         }
@@ -845,7 +906,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const float Reach = FMath::Max(static_cast<float>(AimLocation.X), 10.f);
     const FRotator Swing(FMath::RadiansToDegrees(CameraLocalPosOffset.Z / Reach) * AtEye, FMath::RadiansToDegrees(CameraLocalPosOffset.Y / Reach) * AtEye, 0.f);
     const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + Slide + HoldLoc * Loose
-        + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow + CheckOffset * CheckNow;
+        + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow + CheckOffset * CheckNow + LowOffset * (LowNow * (1.f - AimAlpha));
     const FRotator DesiredTurn = CameraLocalRotOffset + FRotator(static_cast<float>(HoldRot.X), static_cast<float>(HoldRot.Y), static_cast<float>(HoldRot.Z)) * Loose
         + FRotator(3.f * Arc + SightTiltDeg * AimAlpha, 0.f, -5.f * Arc) + CarryRotation * CarryNow + CheckRotation * CheckNow;
     const float Alpha = bReset ? 1.f : FMath::Clamp(FPInterpSpeed * Dt, 0.f, 1.f);
@@ -933,7 +994,8 @@ bool AGun::GetHandTargets(FVector& OutRightGrip, FVector& OutLeftGrip, FVector& 
     const FTransform& Cam = EquippedCamera->GetComponentTransform();
 
     OutRightGrip = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset));
-    OutLeftGrip  = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset + SupportHandOffset));
+    const FVector Slip = RegripSlip * FMath::Square(FMath::Sin(UE_PI * Regrip));      // off, and back on
+    OutLeftGrip  = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset + SupportHandOffset + Slip));
     OutAxis      = Cam.TransformVectorNoScale(SwayDelta.RotateVector(GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)));
     return true;
 }

@@ -16,6 +16,7 @@ class UAHWoundsComponent;
 class UOperatorArmsComponent;
 class UBodycamLensComponent;
 class UAHAcousticsComponent;
+class UAHMicComponent;
 class UAHAmbienceComponent;
 class UBodycamTorchComponent;
 class UAudioComponent;
@@ -422,6 +423,10 @@ private:
     /** Measures the room you're in and sets its echo (AHAcousticsComponent.h). */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     UAHAcousticsComponent* Acoustics;
+
+    /** What the camera's microphone makes of it all (AHMicComponent.h). */
+    UPROPERTY(VisibleAnywhere)
+    UAHMicComponent* Mic;
 
     UPROPERTY(VisibleAnywhere, Category = "Bodycam")
     UBodycamTorchComponent* Torch;
@@ -1144,7 +1149,7 @@ private:
 
     /** Up to the eye / back down: seconds to settle, near enough. */
     UPROPERTY(EditAnywhere, Category = "Weapon|ADS")
-    FVector2D AimSeconds = FVector2D(0.34f, 0.42f);
+    FVector2D AimSeconds = FVector2D(0.27f, 0.36f);
     float AimRate = 0.f;
 
     bool bIsAiming = false;
@@ -1279,6 +1284,30 @@ private:
     float FreeAimMoveRecentre = 3.f;
     FVector2D FreeAim = FVector2D::ZeroVector;   // yaw (right +), pitch (up +), deg
     bool FreeAimActive() const;
+    // ---- The camera's a thing, strapped on: running and being hit knock it crooked, and when there's a moment he puts a hand up
+    // and straightens it. Only with the bodycam look on.
+    /** Degrees crooked it gets before it bothers him. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Strap")
+    float CrookedBothers = 2.6f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Strap")
+    float CrookedMost = 6.f;
+    /** How much of a degree each running heel, and each point of damage, moves it. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Strap")
+    float CrookedPerStep = 0.16f;
+    UPROPERTY(EditAnywhere, Category = "Camera|Strap")
+    float CrookedPerHurt = 0.13f;
+    FVector Crooked = FVector::ZeroVector, CrookedTo = FVector::ZeroVector;       // roll, pitch, yaw (deg)
+    FVector StrapVel = FVector::ZeroVector, Strap = FVector::ZeroVector;            // and what it's shaking by
+    float StraightenAge = -1.f, StraightenIn = 0.f, QuietFor = 0.f;
+    bool bStraightenedPart = false;
+    void KnockCamera(float Degrees);
+    void TickStrap(float DeltaTime);
+    /** Feet skidding: he's changed his mind about where he's going. */
+    void TickScuffs(float DeltaTime);
+    FVector ScuffWay = FVector::ZeroVector;
+    float ScuffWait = 0.f;
+    bool bBodycamLook() const;
+
     void FollowGun(float DeltaTime);
     void UpdateFreeAim();
     /** Feeds mouse into the deadzone; returns the part (in input units) that should turn the view. */
