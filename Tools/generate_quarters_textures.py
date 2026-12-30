@@ -3,6 +3,7 @@ Clean patterns: the dirt is the game's material's (M_AH_HospitalPattern). Every 
 import math, os, random
 import sys
 import numpy as np
+import glaze
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "Assets", "Textures", "Quarters"); os.makedirs(OUT, exist_ok=True)
@@ -12,7 +13,7 @@ sys.path.insert(0, os.path.join(HERE, 'surfaces'))
 from bake_surfaces import noise, S
 def up(a, n): return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((n, n), Image.LANCZOS), float)
 def fuzz(n, s, a, m=None): x = gaussian_filter(rng.standard_normal((m or n, n)), s, mode="wrap"); return (x / x.std() * a)[..., None]
-def save(name, a): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
+def save(name, a): glaze.sized(a).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
 def tiled(n, draw, ss=2):
     """draw(D, ox, oy, s) once for each neighbour, so what hangs over an edge comes back on the other side"""
     im = Image.new("RGB", (n * ss, n * ss)); D = ImageDraw.Draw(im); draw(D, None, None, ss)

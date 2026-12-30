@@ -10,7 +10,7 @@ rng = np.random.default_rng(31)
 def blur(n, s): x = gaussian_filter(rng.standard_normal((n, n)), s, mode="wrap"); return x / x.std()
 def blur2(h, w, s): x = gaussian_filter(rng.standard_normal((h, w)), s, mode="wrap"); return x / x.std()
 def fuzz(n, s, a): return (blur(n, s) * a)[..., None]
-def save(name, a): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
+def save(name, a): glaze.sized(a).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
 def base(n, c): return np.zeros((n, n, 3)) + np.array(c, float)
 
 def shutter():                      # 2.4 m: concrete with the boards it was poured against still in it. Boards run along

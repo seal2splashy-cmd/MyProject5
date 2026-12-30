@@ -1,5 +1,6 @@
 """glaze.py - tiles and glazed bricks that look fired: every one a slightly different colour, the glaze thin at the edges and thick in the middle, iron spots, crazing, grout that isn't clean. For the generate_*_textures.py"""
 import numpy as np
+from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 
@@ -14,3 +15,11 @@ def fired(rng, n, across, down, colour, grout, shift=.5, vary=.085, warm=.045, j
     if craze: c = np.abs(soft(n / 150) + .4 * soft(n / 420)); a = a * (1 - craze * np.exp(-(c / .035) ** 2) * (pick(0, 1) > .45))[..., None]
     spot = np.clip((soft(1.5) - 3.05) / .5, 0, 1)[..., None]; a = a * (1 - .5 * spot) + np.array((58, 36, 20)) * .5 * spot
     k = np.clip((e - joint * (.8 + .10 * soft(n / 290))) / (joint * .5), 0, 1)[..., None]; g = np.array(grout, float) * (1 + .10 * soft(3) + .07 * soft(.8))[..., None]; return g * (1 - k) + a * k
+
+
+def sized(a):
+    """a picture (0..255) as an image whose sides are powers of two: anything else gets no smaller copies in the engine, and swims about in the distance"""
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); up = lambda v: v if v & (v - 1) == 0 else 1 << v.bit_length(); w, h = im.size; W, H = up(w), up(h)
+    if (W, H) == (w, h): return im
+    p = 16; q = Image.fromarray(np.pad(np.asarray(im), ((p, p), (p, p)) + ((0, 0),) * (np.ndim(a) - 2), mode="wrap")); im = q.resize((W, H), Image.LANCZOS, box=(p, p, p + w, p + h))
+    n = np.random.default_rng(5).normal(0, 2.2, (H, W)); b = np.asarray(im, float); return Image.fromarray(np.clip(b + (n[..., None] if b.ndim == 3 else n), 0, 255).astype(np.uint8))

@@ -9,7 +9,7 @@ F = lambda s, k="SemiBold": ImageFont.truetype(os.path.join(HERE, "..", "Assets"
 rng = np.random.default_rng(12)
 def blur(n, s): x = gaussian_filter(rng.standard_normal((n, n)), s, mode="wrap"); return x / x.std()
 def fuzz(n, s, a): return (blur(n, s) * a)[..., None]
-def save(name, a): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
+def save(name, a): glaze.sized(a).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
 def base(n, c): return np.zeros((n, n, 3)) + np.array(c, float)
 def veins(n, count, seed, w0=5., grow=1.):
     """branching lines that tile: 0..1"""
