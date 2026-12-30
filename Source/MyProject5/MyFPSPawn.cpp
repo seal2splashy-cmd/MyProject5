@@ -3081,7 +3081,7 @@ void AMyFPSPawn::AddFOVKick(float Amount)
 
 void AMyFPSPawn::UpdateGait(float PlanarSpeed, bool bStepping, float DeltaTime)
 {
-    // This game's 3 m/s walk is what the measured people did at a brisk 1.95, and its 6.5 m/s sprint is past the
+    // This game's 2.3 m/s walk is close to what the measured people did at a brisk 1.95, and its 5.1 m/s sprint is past the
     // fastest of them (4.3): 5.2 here means "as they ran, and a bit more" (UOperatorArmsComponent lifts the swing).
     const float Over = FMath::Clamp((PlanarSpeed - WalkSpeed) / FMath::Max(RunSpeed - WalkSpeed, 1.f), 0.f, 1.f);
     const float Wanted = PlanarSpeed <= WalkSpeed

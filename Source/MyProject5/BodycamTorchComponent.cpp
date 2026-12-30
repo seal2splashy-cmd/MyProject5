@@ -2,6 +2,9 @@
 #include "AEnemy.h"
 #include "CollisionQueryParams.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
@@ -79,6 +82,8 @@ void UBodycamTorchComponent::BeginPlay()
         FirstPersonSpill->bUseIESBrightness = false;
         FirstPersonSpill->SetLightingChannels(false, true, false);
         FirstPersonSpill->RegisterComponent();
+
+        MakeDust();
 
         // eyes get used to the dark: a couple of metres of it, no more, and it throws no shadows
         DarkEyes = NewObject<UPointLightComponent>(Owner, TEXT("DarkEyes"));
@@ -264,6 +269,63 @@ float UBodycamTorchComponent::ComputeBrightness(float DeltaTime)
     return OnIntensity * IntensityScale * Level * PowerAlpha;
 }
 
+void UBodycamTorchComponent::MakeDust()
+{
+    const FString Package(TEXT("/Game/AnomalyHunter/Surfaces/Air/SM_AH_Motes"));
+    if (!GetOwner() || !FPackageName::DoesPackageExist(Package))
+    {
+        return;
+    }
+    UStaticMesh* Specks = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".SM_AH_Motes")));
+    if (!Specks || !Specks->GetMaterial(0))
+    {
+        return;
+    }
+    Dust = NewObject<UStaticMeshComponent>(GetOwner(), TEXT("TorchDust"), RF_Transient);
+    Dust->SetupAttachment(this);
+    Dust->SetUsingAbsoluteLocation(true);
+    Dust->SetUsingAbsoluteRotation(true);
+    Dust->SetUsingAbsoluteScale(true);
+    Dust->SetMobility(EComponentMobility::Movable);
+    Dust->SetStaticMesh(Specks);
+    Dust->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Dust->SetCanEverAffectNavigation(false);
+    Dust->SetCastShadow(false);
+    Dust->SetReceivesDecals(false);
+    Dust->SetVisibleInRayTracing(false);
+    Dust->SetBoundsScale(1.5f);
+    DustLook = UMaterialInstanceDynamic::Create(Specks->GetMaterial(0), Dust);
+    Dust->SetMaterial(0, DustLook);
+    Dust->RegisterComponent();
+    Dust->SetVisibility(false);
+}
+
+void UBodycamTorchComponent::TickDust(float Candelas)
+{
+    if (!Dust || !DustLook)
+    {
+        return;
+    }
+    const bool bShow = DustBright > 0.f && Candelas > 20.f && IsVisible();
+    if (Dust->IsVisible() != bShow)
+    {
+        Dust->SetVisibility(bShow);
+    }
+    if (!bShow)
+    {
+        return;
+    }
+    // the box of it goes where you go; the material keeps every speck where it is in the room
+    const USceneComponent* Eye = GetAttachParent();
+    const FVector At = Eye ? Eye->GetComponentLocation() : GetComponentLocation();
+    Dust->SetWorldLocationAndRotation(At, FQuat::Identity);
+    const FVector From = GetComponentLocation() - At, Way = GetForwardVector();
+    DustLook->SetVectorParameterValue(TEXT("At"), FLinearColor(static_cast<float>(At.X), static_cast<float>(At.Y), static_cast<float>(At.Z), 0.f));
+    DustLook->SetVectorParameterValue(TEXT("From"), FLinearColor(static_cast<float>(From.X), static_cast<float>(From.Y), static_cast<float>(From.Z), 0.f));
+    DustLook->SetVectorParameterValue(TEXT("Way"), FLinearColor(static_cast<float>(Way.X), static_cast<float>(Way.Y), static_cast<float>(Way.Z), Candelas));
+    DustLook->SetScalarParameterValue(TEXT("Bright"), DustBright);
+}
+
 void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     FActorComponentTickFunction* ThisTickFunction)
 {
@@ -305,6 +367,8 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         FirstPersonSpill->SetIntensity(Brightness * FirstPersonSpillScale);
         FirstPersonSpill->SetVisibility(IsVisible() && Brightness > 1.f);
     }
+
+    TickDust(Brightness);
 
     if (DarkEyes)
     {

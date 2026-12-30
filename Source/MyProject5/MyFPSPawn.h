@@ -658,18 +658,19 @@ private:
 
     FVector MovementInput;
 
-    // Movement (cm/s): a brisk walk ~3 m/s, a hard sprint ~6.5 m/s - real-world feel but game pace
+    // Movement (cm/s). People walk at 1.3 m/s and hurry at 1.7; he's in more of a hurry than that. If these change, so does AEnemy::Pace:
+    // who can catch whom is set by the difference
     UPROPERTY(EditAnywhere, Category = "Movement")
-    float WalkSpeed = 300.f;
+    float WalkSpeed = 230.f;
 
     UPROPERTY(EditAnywhere, Category = "Movement")
-    float RunSpeed = 650.f;
+    float RunSpeed = 510.f;
 
     UPROPERTY(EditAnywhere, Category = "Movement")
-    float CrouchSpeed = 165.f;
+    float CrouchSpeed = 125.f;
 
     UPROPERTY(EditAnywhere, Category = "Movement")
-    float SlideSpeedBoost = 780.f;
+    float SlideSpeedBoost = 610.f;
 
     /** Walking speed x this while aiming down sights. */
     UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = 0.1, ClampMax = 1))
@@ -691,17 +692,17 @@ private:
     /** People speed up exponentially: a(v) = (V0 - v) / tau. Measured sprints: tau ~1.2 s, V0 ~8 m/s. A bit
      *  quicker than that here (he isn't quite human, and nobody likes waiting). */
     UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0.2, ClampMax = 2))
-    float SprintTau = 0.8f;
+    float SprintTau = 0.95f;
 
     UPROPERTY(EditAnywhere, Category = "Movement|Real")
-    float TopSpeedV0 = 760.f;
+    float TopSpeedV0 = 600.f;
 
     /** Stopping and cutting are limited by shoes on floor: about 0.9 g and 0.8 g. */
     UPROPERTY(EditAnywhere, Category = "Movement|Real")
-    float BrakeAccel = 900.f;
+    float BrakeAccel = 760.f;
 
     UPROPERTY(EditAnywhere, Category = "Movement|Real")
-    float TurnAccel = 800.f;
+    float TurnAccel = 640.f;
 
     /** Backwards ~70% of forwards, sideways in between; and you can only sprint forwards. */
     UPROPERTY(EditAnywhere, Category = "Movement|Real", meta = (ClampMin = 0.3, ClampMax = 1))
@@ -774,8 +775,8 @@ private:
     bool bInvertLookY = false;
     void UpdateGrab(float DeltaTime);
 
-    float CurrentSpeed = 300.f;
-    float DesiredSpeed = 300.f;
+    float CurrentSpeed = 230.f;
+    float DesiredSpeed = 230.f;
     FVector PlanarVelocity = FVector::ZeroVector;
 
     UPROPERTY(EditAnywhere, Category = "Movement")

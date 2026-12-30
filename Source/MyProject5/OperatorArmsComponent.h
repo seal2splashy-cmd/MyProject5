@@ -668,11 +668,11 @@ public:
 
 	/** Draw the arms with the body's own muscle and skin correctives (AHArmsSkin.h). Off, or if the body has none:
 	 *  the older hand-made version (helper joints and flesh pads below). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator Arms|Skin")
 	bool bBodyCorrectives = true;
 
 	/** How quickly flesh swells and slackens (1/s): a muscle takes about a tenth of a second to tighten. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin", meta = (ClampMin = 1, ClampMax = 30))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator Arms|Skin", meta = (ClampMin = 1, ClampMax = 30))
 	float MuscleSpeed = 6.f;
 
 	/** The elbow gliding round to a new place (Hz), and a hand easing from one hold into another (Hz). */
@@ -682,7 +682,7 @@ public:
 	float HandEaseHz = 2.6f;
 
 	/** Keep the skin's texture tiles loaded, so an arm coming into view is never blurry for a few frames. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator|Skin")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Operator Arms|Skin")
 	bool bKeepSkinTexturesLoaded = true;
 
 protected:
@@ -902,6 +902,23 @@ private:
 	TObjectPtr<UAHArmsSkinComponent> Skin;
 	void MakeSkin();
 	void KeepSkinTexturesLoaded(float Dt);
+
+	/** The hair on his forearms (Tools/build_arm_hair_blender.py): left, right. Nothing if it hasn't been brought in. */
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> Hair[2];
+	void MakeHair();
+	/** An arm that's come off takes its hair with it; and he sweats when he's worked for it, or frightened. */
+	void TickSkin(float Dt);
+	float SkinTickTimer = 0.f, Sweat = 0.f, ShownSweat = -1.f;
+
+public:
+	/** 0 dry .. 1 running with it. */
+	float GetSweat() const { return Sweat; }
+	/** How rough the skin's fine grain is, dry and soaked (the skin material's own scale). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Skin")
+	FVector2D SweatRoughness = FVector2D(1.18, 0.62);
+
+private:
 	float SkinTextureTimer = 0.f;
 	float SkinLogTimer = 2.f;
 	float LastDt = 1.f / 60.f;

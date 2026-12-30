@@ -44,6 +44,7 @@ UBodycamLensComponent::UBodycamLensComponent()
 
     LensMaterial = TSoftObjectPtr<UMaterialInterface>(
         FSoftObjectPath(TEXT("/Game/Generated/PostProcess/M_BodycamLens.M_BodycamLens")));
+    LensDirt = TSoftObjectPtr<UTexture>(FSoftObjectPath(TEXT("/Game/AnomalyHunter/Surfaces/Textures/T_AH_LensDirt.T_AH_LensDirt")));
     MeterMask = TSoftObjectPtr<UTexture>(
         FSoftObjectPath(TEXT("/Game/Generated/Rendering/T_AH_MeterMask_CenterWeighted.T_AH_MeterMask_CenterWeighted")));
 }
@@ -74,6 +75,7 @@ void UBodycamLensComponent::InitLens(UCameraComponent* InCamera)
     }
 
     LoadedMeterMask = LensLoadIfPresent(MeterMask);
+    LoadedDirt = LensLoadIfPresent(LensDirt);
     FindLevelExposure();
     ApplySettings();
 }
@@ -350,6 +352,7 @@ void UBodycamLensComponent::ApplySettings()
         S.bOverride_LocalExposureHighlightContrastScale = false;
         S.bOverride_LocalExposureShadowContrastScale = false;
         S.bOverride_LensFlareIntensity = false;
+        Glass(S, false);
         S.bOverride_DepthOfFieldEnabled = false;
         S.bOverride_DepthOfFieldFstop = false;
         S.bOverride_DepthOfFieldFocalDistance = false;
@@ -419,18 +422,47 @@ void UBodycamLensComponent::ApplyExposure(FPostProcessSettings& S, bool bBodycam
     S.AutoExposureBias = Bias;
 }
 
+void UBodycamLensComponent::Glass(FPostProcessSettings& S, bool bOurs)
+{
+    S.bOverride_FilmGrainIntensityShadows = S.bOverride_FilmGrainIntensityMidtones = S.bOverride_FilmGrainIntensityHighlights = bOurs;
+    S.bOverride_LensFlareThreshold = S.bOverride_LensFlareBokehSize = bOurs;
+    S.bOverride_Bloom3Tint = S.bOverride_Bloom4Tint = S.bOverride_Bloom5Tint = bOurs;
+    S.bOverride_BloomDirtMask = S.bOverride_BloomDirtMaskIntensity = bOurs && LoadedDirt;
+    if (!bOurs)
+    {
+        return;
+    }
+    S.FilmGrainIntensityShadows = 1.f;
+    S.FilmGrainIntensityMidtones = 0.55f;
+    S.FilmGrainIntensityHighlights = 0.12f;
+    S.LensFlareThreshold = 14.f;
+    S.LensFlareBokehSize = 2.2f;
+    // the engine's own six rings of glow, with the middle ones gone warm
+    const FLinearColor Warm = FMath::Lerp(FLinearColor::White, FLinearColor(1.55f, 0.82f, 0.55f), Halation);
+    S.Bloom3Tint = FLinearColor(0.1176f, 0.1176f, 0.1176f) * Warm;
+    S.Bloom4Tint = FLinearColor(0.066f, 0.066f, 0.066f) * Warm * Warm;
+    S.Bloom5Tint = FLinearColor(0.066f, 0.066f, 0.066f) * Warm;
+    if (LoadedDirt)
+    {
+        S.BloomDirtMask = LoadedDirt;
+        S.BloomDirtMaskIntensity = LensDirtAmount;
+    }
+}
+
 void UBodycamLensComponent::ApplyRealisticLens(FPostProcessSettings& S)
 {
     // Only what a real lens/eye does; colour grading is left to the level's post-process volume.
     S.bOverride_SceneFringeIntensity = true;
-    S.SceneFringeIntensity = 0.f;
-    S.bOverride_ChromaticAberrationStartOffset = false;
+    S.SceneFringeIntensity = NaturalFringe * (1.f + Stress);
+    S.bOverride_ChromaticAberrationStartOffset = true;
+    S.ChromaticAberrationStartOffset = 0.45f;
     S.bOverride_FilmGrainIntensity = true;
-    S.FilmGrainIntensity = 0.f;
+    S.FilmGrainIntensity = FMath::Clamp(NaturalGrain * (1.f + 0.5f * Stress), 0.f, 1.f);
+    Glass(S, true);
     S.bOverride_VignetteIntensity = true;
     S.VignetteIntensity = FMath::Clamp(NaturalVignette + StressVignette * Stress, 0.f, 1.f);
     S.bOverride_LensFlareIntensity = true;
-    S.LensFlareIntensity = 0.f;
+    S.LensFlareIntensity = NaturalFlare;
     S.bOverride_BloomIntensity = true;
     S.BloomIntensity = NaturalBloom;
 
@@ -468,6 +500,7 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
     S.bOverride_MotionBlurMax = false;
     S.bOverride_ColorGain = true;
     S.bOverride_LensFlareIntensity = false;
+    Glass(S, false);
 
     S.SceneFringeIntensity = ChromaticAberration * (1.f + 2.f * I) + 4.f * G;
     S.ChromaticAberrationStartOffset = FMath::Lerp(ChromaticAberrationStart, 0.f, FMath::Max(I, G));

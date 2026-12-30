@@ -233,7 +233,7 @@ void AAHTable::Go(const FVector& Way, float Speed, float Dt)
         Move->Velocity = FMath::VInterpTo(Move->Velocity, FVector(0.f, 0.f, Move->Velocity.Z), Dt, 5.f);
         return;
     }
-    Move->MaxWalkSpeed = Speed;
+    Move->MaxWalkSpeed = Speed * AEnemy::Pace;
     AddMovementInput(Way, 1.f);
 }
 

@@ -465,7 +465,7 @@ void AAHSmile::GoTo(const FVector& Target, float DeltaTime, float StopDist)
             if (!GetWorld()->SweepSingleByObjectType(Hit, Middle, Middle + Dir * Look, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(23.f, 62.f), Params))
             {
                 if (FMath::Abs(Aside) > 1.f) bGoLeft = Aside * (bGoLeft ? -1.f : 1.f) < 0.f;       // and she keeps to that side of it
-                Move->MaxWalkSpeed = MoveSpeed;
+                Move->MaxWalkSpeed = MoveSpeed * AEnemy::Pace;
                 AddMovementInput(Dir, FMath::Clamp((Far - StopDist) / 50.f, 0.35f, 1.f));
                 return;
             }

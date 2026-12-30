@@ -125,13 +125,25 @@ public:
 
     /** What you can make out with no light at all, once your eyes have got used to it: just the shapes next to you (candelas). 0: nothing. */
     UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "20"))
-    float DarkEyesCandelas = 4.f;
+    float DarkEyesCandelas = 2.2f;
 
     UPROPERTY(Transient)
     TObjectPtr<class UPointLightComponent> DarkEyes;
 
+    /** Dust in the air round you (Tools/air_ue59.py): you see it where the beam goes through it. 0: clean air. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Dust", meta = (ClampMin = "0", ClampMax = "10"))
+    float DustBright = 1.f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UStaticMeshComponent> Dust;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInstanceDynamic> DustLook;
+
 private:
     void ApplyBeamProfile();
+    void MakeDust();
+    void TickDust(float Candelas);
     void UpdateAim(float DeltaTime, bool bSnap);
     float ComputeBrightness(float DeltaTime);
 

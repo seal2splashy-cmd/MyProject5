@@ -44,4 +44,4 @@ Run the floors one at a time (`dressing_ue59.py quarters`, then `farm`...). All 
 
 ## Light
 `film_ue59.py [floor ...]` puts the torch's beam (`Assets/IES`) and the film settings (`camera_ue59.py`) into the maps there are, without building them again.
-Too dark or too bright everywhere: `film_toe` and `color_contrast_shadows` in `camera_ue59.py`. Only the edges of the torch: the 115 cd part of the IES profile.
+Too dark or too bright everywhere: `film_toe` and `color_contrast_shadows` in `camera_ue59.py`. Only the edges of the torch: the 32 cd part of the IES profile.

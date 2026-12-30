@@ -74,7 +74,8 @@ class Prop:
         b = bmesh.new(); V = [[b.verts.new(f(i / nu, j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
         for i in range(nu):
             for j in range(nv): b.faces.new((V[i][j], V[i + 1][j], V[i + 1][j + 1], V[i][j + 1]))
-        bmesh.ops.solidify(b, geom=b.faces[:], thickness=thick); s._take(b, mat)
+        if thick: bmesh.ops.solidify(b, geom=b.faces[:], thickness=thick)          # 0: one skin, for what light comes through (surfaces_ue59.py's THIN)
+        s._take(b, mat)
     def castor(s, p, yaw=0, r=.05):
         x, y, z = p; T = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(yaw, 4, "Z"); q = lambda *a: tuple(T @ Vector(a))
         for o in (-.011, .011): s.cyl(q(-.028, o - .008, r), q(-.028, o + .008, r), r, "rubber", 24, bev=.004)
@@ -293,7 +294,7 @@ def privacy_curtain(name="SM_AH_PrivacyCurtain", W=2.2, torn=False):
         low = .10 * noise.noise(Vector((u * 5, 0, 2))) * (1 - v)
         if torn and u > .72: z += (1 - v) * .55 * (u - .72) / .28 + .05 * noise.noise(Vector((u * 60, v * 3, 0))) * (1 - v) - .30 * (v > .8) * (u - .72)
         return (x + .012 * math.sin(fold * 2 + v * 3), amp * math.sin(fold + .8 * noise.noise(Vector((u * 9, v * 2, 5)))) + low, z - droop)
-    p.sheet(f, 330, 46, "cloth", .001); return p.done(.9, .5, [((-.35, 0, .85), .30, 1), ((.25, 0, .55), .24, .95), ((-.1, 0, 1.15), .15, .9)])
+    p.sheet(f, 330, 46, "cloth", 0); return p.done(.9, .5, [((-.35, 0, .85), .30, 1), ((.25, 0, .55), .24, .95), ((-.1, 0, 1.15), .15, .9)])
 
 def scrub_sink():
     """against a wall at y = 0, facing +y"""

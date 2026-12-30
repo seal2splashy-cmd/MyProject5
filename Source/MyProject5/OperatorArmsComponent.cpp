@@ -29,6 +29,7 @@
 #include "Engine/World.h"
 #include "EngineModule.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "ReferenceSkeleton.h"
 #include "RendererInterface.h"
@@ -149,6 +150,8 @@ void UOperatorArmsComponent::ClearMetaHumanExtras()
 	}
 	AHMetaHuman::DestroyComponents(Old);
 	Followers.Reset();
+	Hair[0] = Hair[1] = nullptr;
+	ShownSweat = -1.f;
 
 	for (const FName& Bone : HiddenBones)
 	{
@@ -260,6 +263,7 @@ void UOperatorArmsComponent::ApplyMetaHumanExtras(const FAHMetaHumanProfile& Pro
 	// Fingers can be stripped from lower LODs: keep LOD0 (it's one mesh, right in front of the eye)
 	SetForcedLOD(1);
 	MakeSkin();
+	MakeHair();
 
 	// Nothing above the collar or below the belt: hide those bones (and their children)
 	for (const FName& Bone : FirstPersonHiddenBones)
@@ -2197,6 +2201,97 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		}
 	}
 	KeepSkinTexturesLoaded(Dt);
+	TickSkin(Dt);
+}
+
+void UOperatorArmsComponent::MakeHair()
+{
+	USkinnedMeshComponent* On = Skin ? static_cast<USkinnedMeshComponent*>(Skin.Get()) : this;
+	const USkinnedAsset* Body = On->GetSkinnedAsset();
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Hair[i] = nullptr;
+		const TCHAR* Where = i == 0 ? TEXT("/Game/AnomalyHunter/Characters/ArmHair/SKM_AH_ArmHair_L.SKM_AH_ArmHair_L") : TEXT("/Game/AnomalyHunter/Characters/ArmHair/SKM_AH_ArmHair_R.SKM_AH_ArmHair_R");
+		USkeletalMesh* Asset = AHMetaHuman::LoadSkeletalMesh(FSoftObjectPath(Where));
+		if (!Asset || !GetOwner() || !Body || !AHMetaHuman::SkeletonsCompatible(Asset->GetSkeleton(), Body->GetSkeleton()))
+		{
+			continue;
+		}
+		USkeletalMeshComponent* New = NewObject<USkeletalMeshComponent>(GetOwner(), NAME_None, RF_Transient);
+		New->SetupAttachment(On);
+		New->SetSkeletalMeshAsset(Asset);
+		New->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		New->SetOnlyOwnerSee(true);
+		New->SetCastShadow(false);
+		New->bUseBoundsFromLeaderPoseComponent = true;
+		New->PrimaryComponentTick.TickGroup = On->PrimaryComponentTick.TickGroup;
+		New->RegisterComponent();
+		New->SetLeaderPoseComponent(On, true);
+		Hair[i] = New;
+		Followers.Add(New);
+	}
+	if (Hair[0] || Hair[1])
+	{
+		UE_LOG(LogTemp, Log, TEXT("OperatorArms: hair on %d arms"), (Hair[0] ? 1 : 0) + (Hair[1] ? 1 : 0));
+	}
+}
+
+void UOperatorArmsComponent::TickSkin(float Dt)
+{
+	const AMyFPSPawn* You = Cast<AMyFPSPawn>(GetOwner());
+	if (!You)
+	{
+		return;
+	}
+	// a couple of sprints and it's there; it takes a minute or two to dry
+	const float Worked = 1.f - FMath::Clamp(You->GetStamina() / FMath::Max(You->GetMaxStamina(), 1.f), 0.f, 1.f);
+	const float Want = FMath::Clamp(0.12f + Worked * 1.05f + You->GetFear01() * 0.35f, 0.f, 1.f);
+	Sweat = FMath::FInterpConstantTo(Sweat, Want, Dt, Want > Sweat ? 0.07f : 0.011f);
+
+	SkinTickTimer -= Dt;
+	if (SkinTickTimer > 0.f)
+	{
+		return;
+	}
+	SkinTickTimer = 0.2f;
+	if (Hair[0] || Hair[1])
+	{
+		const UAHLimbsComponent* Limbs = GetOwner()->FindComponentByClass<UAHLimbsComponent>();
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const bool bShow = GetVisibleFlag() && (!Limbs || Limbs->IsArmWhole(i == 0));
+			if (IsValid(Hair[i]) && Hair[i]->GetVisibleFlag() != bShow)
+			{
+				Hair[i]->SetVisibility(bShow);
+			}
+		}
+	}
+	UMeshComponent* Drawn = Skin ? static_cast<UMeshComponent*>(Skin.Get()) : this;
+	if (FMath::Abs(Sweat - ShownSweat) < 0.02f)
+	{
+		return;
+	}
+	ShownSweat = Sweat;
+	static const FName Grain(TEXT("Micro Skin Roughess"));     // (sic: that's what the MetaHuman's skin calls it)
+	const float Rough = FMath::Lerp(static_cast<float>(SweatRoughness.X), static_cast<float>(SweatRoughness.Y), Sweat * Sweat * (3.f - 2.f * Sweat));
+	for (int32 Slot = 0; Slot < Drawn->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* Look = Drawn->GetMaterial(Slot);
+		float Is = 0.f;
+		if (!Look || !Look->GetScalarParameterValue(FHashedMaterialParameterInfo(Grain), Is))
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(Look);
+		if (!Own)
+		{
+			Own = Drawn->CreateDynamicMaterialInstance(Slot, Look);
+		}
+		if (Own)
+		{
+			Own->SetScalarParameterValue(Grain, Rough);
+		}
+	}
 }
 
 // ------------------------------------------------------------------ IK

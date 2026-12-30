@@ -85,7 +85,7 @@ Switch the bodycam filter back on: Esc > Settings > BODYCAM EFFECTS > REDUCED or
 A real ~1000 lm tactical LED light (SureFire X300U / Streamlight TLR-1 HL class: 1000 lm, 10-13 kcd):
 - 12,000 cd peak (candelas, inverse square), 6000 K, 1.2 cm emitter (slightly soft shadows), 40 m range.
 - Beam shape from **Assets/IES/IES_AH_TacticalTorch.ies** (LM-63-2002, type C, rotationally symmetric):
-  9° hot spot, reflector rim, 565 cd spill to 13° fading out by 31°, and a faint 115 cd straight off the LED that ends by 54° - ~860 lm out of the front. `BeamHalfAngle` (32°) is what counts as lit by it in the game.
+  9° hot spot, reflector rim, 565 cd spill to 13° fading out by 31°, and a very faint 32 cd straight off the LED that ends by 54° - ~760 lm out of the front. `BeamHalfAngle` (32°) is what counts as lit by it in the game.
   The script imports it to /Game/Generated/Lighting/IES_AH_TacticalTorch; without it the torch uses a plain
   cone scaled to about the same lumens.
 - Shadowed by MegaLights (ray traced), lights volumetric fog (VolumetricScatteringIntensity 1 - the beam).

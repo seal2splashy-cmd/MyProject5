@@ -151,7 +151,9 @@ return float4(.93 * (1. - exp(-1.3 * dirt)), rust, blood, lerp(.94, 1.05, med) *
 WEAR = """
 // x: the paint's gone. y: the edge of what's left. z: water. w: damp, and less than nothing is what's crept out from under the paint
 float up = step(-3., L.z), low = saturate(1. - L.z / 42.) * up * (1. - Flat), hand = smoothstep(62., 96., L.z) * smoothstep(152., 118., L.z) * up * (1. - Flat);
-float w = Chips * lerp(.25, 2.0, smoothstep(.28, .82, S0.r)) * (1. + 1.7 * low + .5 * hand);
+// an outside edge is where it's knocked: how fast the surface turns away, over how far that is (1 / the edge's radius, cm). Too small to see from here, it isn't there
+float side2 = dot(Px, Px) + dot(Py, Py), bend = (dot(Nx, Px) + dot(Ny, Py)) / max(side2, 1e-4), knocked = smoothstep(.45, 1.7, bend) * smoothstep(.40, .10, sqrt(side2)) * Edge;
+float w = Chips * lerp(.25, 2.0, smoothstep(.28, .82, S0.r)) * (1. + 1.7 * low + .5 * hand) + knocked * (.10 + .55 * smoothstep(.35, .75, S1.r * .5 + S0.r * .5)) * step(.0001, Chips);
 w = saturate(w + VC.g * .35 * saturate(Chips * 20.)); float on = step(.0008, w);
 float gone = smoothstep(w + .008, w - .008, Ch.r) * on, edge = exp(-pow((Ch.r - w) / .017, 2.)) * on;
 float lies = S0.r * .58 + S1.r * .34 + (1. - Op) * .20, t = lerp(1.02, .48, Wet), wets = Flat * step(.001, Wet);
@@ -160,9 +162,12 @@ return float4(gone, edge, smoothstep(t, t + .045, lies) * wets, smoothstep(t - .
 """
 
 
+THIN = ("h_cloth", "h_gauze")                                                # light comes through these: a shape behind a curtain's a shape on it
+
+
 def called(pattern):
     """a new name for every version, so nothing that's in use gets taken apart"""
-    return "M_AH_Surface%s_%s" % ("Pattern" if pattern else "", hashlib.md5((MASKS + WEAR + inspect.getsource(master)).encode()).hexdigest()[:6])
+    return "M_AH_Surface%s_%s" % ("Thin" if pattern == "thin" else "Pattern" if pattern else "", hashlib.md5((MASKS + WEAR + inspect.getsource(master)).encode()).hexdigest()[:6])
 
 
 READY = {}
@@ -183,6 +188,10 @@ def master(H, pattern=False):
     if g.same:
         return g.m
     H["put"](g.m, "used_with_nanite", True)
+    thin, pattern = pattern == "thin", pattern is True
+    if thin:
+        H["put"](g.m, "shading_model", X.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+        H["put"](g.m, "two_sided", True)
     noise = H["tex"]("T_AH_GrimeNoise")
     LIN, COL = ST.SAMPLERTYPE_LINEAR_COLOR, ST.SAMPLERTYPE_COLOR
     wp = g.e("WorldPosition")
@@ -228,9 +237,20 @@ float2 e = min(f, 1. - f); float pool = pow(saturate(min(e.x, e.y) / .22), .6);
 float t = (1. + .20 * (h.x - .5) + .07 * step(.93, h.y) - .16 * step(.955, h.z)) * (.88 + .12 * pool + .10 * (S2.r - .5) * .6 + .05 * (S2.a - .5));
 return float4(t * (1. + (h.y - .5) * float3(.050, .004, -.085)), lerp(.75, 1.5, h.z));""", dict(Size=g.mask(g.vec("Each", (0, 0, 0)), "rg"), L=here, Flat=flat, At=g.e("ObjectPositionWS"), S2=S[2]), 4)
     vc, wet, chips = g.e("VertexColor"), g.num("Wet", 0), g.num("Chips", 0)
+    bends = dict(Edge=g.num("Edge", 1))
+    for k, of_ in (("N", g.e("VertexNormalWS")), ("P", wp)):
+        for q, d in (("x", "DDX"), ("y", "DDY")):
+            o = g.e(d)
+            g.l(of_, o, "")
+            bends[k + q] = o
     M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), Spared=g.e("ScalarParameter", parameter_name="Spared", default_value=0., use_custom_primitive_data=True, primitive_data_index=0), S0=S[0], S1=S[1], S2=S[2], Far=far), 4)
-    K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=still[0], S1=still[1]), 4)
+    K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=still[0], S1=still[1], **bends), 4)
     scratch = g.num("Scratch", 0)
+    # what settles on whatever faces up, off the floor: thick where nobody's been, wiped where somebody has, and none where it's wet
+    dust = g.code("""float up = smoothstep(.62, .95, N.z) * smoothstep(7., 22., L.z);
+float lies = up * Dust * lerp(.35, 1., smoothstep(.22, .70, S1.r * .55 + S0.a * .45)) * (.80 + .35 * S2.g);
+float wiped = smoothstep(.60, .72, S0.g * .35 + S1.a * .65) * .75;
+return saturate(lies * (1. - wiped) * (1. - saturate(K.w)) * (1. - K.z) * (1. - M.b));""", dict(N=g.e("VertexNormalWS"), L=here, S0=S[0], S1=S[1], S2=S[2], K=K, M=M, Dust=g.num("Dust", .8)), 1)
     lost = "float lost = smoothstep(.80, .92, Pr.b);" if pattern else "float lost = 0.;"                                      # a tile that isn't there any more
     base = g.code("""%s float gone = max(K.x, lost);
 float3 set = Sc / max(Mean.rgb, .001);
@@ -241,16 +261,19 @@ c *= lerp(1., lerp(float3(.58, .36, .22), 1., 1. - Creep), saturate(-K.w) * (1. 
 c = lerp(c, Film.rgb * 1.3 * lerp(.45, 1.35, S2.g * .45 + S0.a * .55), M.r);
 c = lerp(c, lerp(lerp(c, float3(.135, .066, .033), .62), lerp(float3(.026, .013, .0085), float3(.105, .049, .023), S2.g * S1.a * 1.6), smoothstep(.30, .88, M.g)), smoothstep(0., .40, M.g));
 c = lerp(c, lerp(c * float3(.46, .115, .070) + float3(.004, .0008, .0004), lerp(float3(.0095, .0030, .0021), float3(.034, .0085, .0045), smoothstep(.45, .95, S1.a)), smoothstep(.35, .98, M.b)), smoothstep(0., .30, M.b));     // thin, and then thick
-return c * lerp(1., .50, max(saturate(K.w) * .85, K.z));""" % lost, dict(Creep=g.num("Creep", 0), Each=each, K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.064, .034, .021)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
+c = lerp(c, float3(.150, .134, .112) * lerp(.80, 1.18, S2.g), Settled * .80);
+return c * lerp(1., .50, max(saturate(K.w) * .85, K.z));""" % lost, dict(Settled=dust, Creep=g.num("Creep", 0), Each=each, K=K, M=M, Colour=colour, Sc=(sc, "RGB"), Mean=g.vec("SetMean", (.8, .8, .8)), Tint=g.num("Tint", .7), Under=g.vec("Under", (.064, .034, .021)), Op=op, Ch=ch, Scratch=scratch, Film=g.vec("Film", (.085, .07, .048)),
                                                            S0=S[0], S1=S[1], S2=S[2], **({"Pr": P["Pr"]} if pattern else {})), 3)
     rough = g.code("""%s float gone = max(K.x, lost), own = lerp(1., Sr.b * 2., Gloss);
 float r = lerp(Rough * Each.a * lerp(.85, 1.3, S1.a) * own%s, URough * lerp(1., own, .5), gone);
-r = lerp(r, r + .20, Ch.a * Scratch); r = lerp(r, .84, M.r); r = lerp(r, .93, M.g); r = lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b * .8);
-return saturate(lerp(lerp(r, .30, saturate(K.w) * .80), .035, K.z));""" % (lost, " * lerp(1., Pr.b * 2., .9)" if pattern else ""), dict(K=K, M=M, Each=each, Rough=g.num("Rough", .5), URough=g.num("UnderRough", .86), Sr=(sr, "RGBA"), Gloss=g.num("Gloss", .8), Ch=ch, Scratch=scratch, S1=S[1],
+r = lerp(r, r + .20, Ch.a * Scratch); r = lerp(r, .84, M.r); r = lerp(r, .97, saturate(Settled * 1.4)); r = lerp(r, .93, M.g); r = lerp(r, lerp(.40, .86, smoothstep(.3, .8, S1.r)), M.b * .8);
+return saturate(lerp(lerp(r, .30, saturate(K.w) * .80), .035, K.z));""" % (lost, " * lerp(1., Pr.b * 2., .9)" if pattern else ""), dict(Settled=dust, K=K, M=M, Each=each, Rough=g.num("Rough", .5), URough=g.num("UnderRough", .86), Sr=(sr, "RGBA"), Gloss=g.num("Gloss", .8), Ch=ch, Scratch=scratch, S1=S[1],
                                                                                                                            **({"Pr": P["Pr"]} if pattern else {})), 1)
-    metal = g.code("return lerp(Metal, UMetal, K.x) * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b) * (1. - K.z);", dict(K=K, M=M, Metal=g.num("Metal", 0), UMetal=g.num("UnderMetal", 0)), 1)
+    metal = g.code("return lerp(Metal, UMetal, K.x) * (1. - .75 * M.r) * (1. - M.g) * (1. - M.b) * (1. - K.z) * (1. - Settled);", dict(Settled=dust, K=K, M=M, Metal=g.num("Metal", 0), UMetal=g.num("UnderMetal", 0)), 1)
     nrm = g.code("""float2 n = (Sr.rg * 2. - 1.) * Relief%s + (Ch.gb * 2. - 1.) * K.y * .62;
 n *= (1. - .97 * K.z) * (1. - .35 * saturate(K.w)) * (1. - .45 * M.r); float s = dot(n, n); n *= s > .90 ? sqrt(.90 / s) : 1.; return float3(n, sqrt(1. - min(s, .90)));""" % (" + (Pr.rg * 2. - 1.) * Deep" if pattern else ""), dict(K=K, M=M, Sr=(sr, "RGBA"), Relief=g.num("Relief", 1), Ch=ch, **P), 3)
+    if thin:
+        g.out(g.code("return B * lerp(.75, .30, M.r) * (1. - .8 * M.b);", dict(B=base, M=M), 3), "SUBSURFACE_COLOR")
     ao = g.code("return lerp(1., Op, .8) * lerp(1., 1., K.z);", dict(Op=op, K=K), 1)
     g.num("Pits", .3)
     for a, p in ((base, "BASE_COLOR"), (rough, "ROUGHNESS"), (metal, "METALLIC"), (nrm, "NORMAL"), (ao, "AMBIENT_OCCLUSION")):
@@ -268,6 +291,8 @@ def parent(H, name, was):
     """some don't need their old picture any more"""
     if slot(name) in REPAINT and was and "SurfacePattern" in str(was.get_name()):
         return get(H, False)
+    if slot(name) in THIN and was and "SurfacePattern" not in str(was.get_name()):
+        return get(H, "thin")
     return was
 
 

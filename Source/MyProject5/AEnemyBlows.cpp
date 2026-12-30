@@ -777,7 +777,7 @@ void AEnemy::Sidle(const FVector& Dir, float Speed, float DeltaTime)
     }
     Move->bOrientRotationToMovement = false;
     FaceAt(PlayerPawn->GetActorLocation(), 260.f, DeltaTime);
-    Move->MaxWalkSpeed = Speed;
+    Move->MaxWalkSpeed = Speed * Pace;
     AddMovementInput(Dir.GetSafeNormal2D());
 }
 

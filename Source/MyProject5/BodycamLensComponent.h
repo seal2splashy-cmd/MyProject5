@@ -162,6 +162,29 @@ public:
     UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "1"))
     float StressVignette = 0.25f;
 
+    /** Grain in the dark parts, as a sensor has when there isn't enough light. Next to none where it's bright. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "1"))
+    float NaturalGrain = 0.24f;
+
+    /** Colour coming apart towards the corners. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "2"))
+    float NaturalFringe = 0.16f;
+
+    /** Halation: the wide part of the glow round a bright light goes warm, where it's come back off the back of the film. 0 = the same colour as the light. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "2"))
+    float Halation = 0.8f;
+
+    /** Reflections between the pieces of glass when a light's looking straight down it. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "4"))
+    float NaturalFlare = 0.14f;
+
+    /** Dust and finger marks on the glass: only where something bright lights them up. */
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens")
+    TSoftObjectPtr<UTexture> LensDirt;
+
+    UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "20"))
+    float LensDirtAmount = 1.6f;
+
     /** Motion blur amount: 0.5 = 180 degree shutter. With MotionBlurTargetFPS 60, 0.6 is about 1/100 s. */
     UPROPERTY(EditAnywhere, Category = "Camera|Lens", meta = (ClampMin = "0", ClampMax = "1"))
     float NaturalMotionBlur = 0.6f;
@@ -280,6 +303,8 @@ private:
     void ApplySettings();
     void ApplyExposure(FPostProcessSettings& S, bool bBodycam);
     void ApplyRealisticLens(FPostProcessSettings& S);
+    /** Grain by brightness, flares, halation and what's on the glass: ours, or handed back. */
+    void Glass(FPostProcessSettings& S, bool bOurs);
     void ApplyBodycamLens(FPostProcessSettings& S);
     void ApplyAimDepthOfField(FPostProcessSettings& S, float DeltaTime);
     void SetLensMaterialWeight(float Weight);
@@ -298,6 +323,9 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture> LoadedMeterMask;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture> LoadedDirt;
 
     float Interference = 0.f;
     float InterferenceTarget = 0.f;
