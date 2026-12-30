@@ -2644,7 +2644,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         const float Blown = FMath::Clamp(1.f - Stamina / FMath::Max(MaxStamina, 1.f), 0.f, 1.f);
         FinalRot.Pitch += BreathNow * BreathHeadDeg * FMath::SmoothStep(0.25f, 1.f, Blown) * FMath::Lerp(1.f, 0.5f, AimAlpha);
     }
-    FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent;
+    FinalRot.Roll  += CurrentRoll + (LeanAmount * LeanRoll) + ShakeRoll + TiltCurrent + RecoilCurrent.Roll;
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
     FinalRot.Yaw   += ShakeYaw + (LeanAmount * LeanYaw) + RecoilCurrent.Yaw;
 
@@ -2911,7 +2911,7 @@ void AMyFPSPawn::UpdateFreeAim()
     CurrentGun->SetFreeAim(Aim);
 }
 
-void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload)
+void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload, bool bCheck)
 {
     const float K = FMath::Max(FreeAimInputToDeg * LookSensitivity, 0.01f);
     if (Degrees.X != 0.) Turn(static_cast<float>(Degrees.X) / K);
@@ -2919,6 +2919,7 @@ void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool
     if (bAim != bIsAiming) { if (bAim) OnAimPressed(); else OnAimReleased(); }
     if (bFire) { OnFirePressed(); OnFireReleased(); }
     if (bReload) Reload();
+    if (bCheck != bReloadHeld) { if (bCheck) OnReloadPressed(); else OnReloadReleased(); }
 }
 
 void AMyFPSPawn::TiltLeftPressed()   { bTiltLeftHeld  = true;  }
@@ -3146,7 +3147,7 @@ void AMyFPSPawn::OnFirePressed()
             BodycamLens->OnGunshot();
         }
         AmbienceDuck = 0.2f;   // the mic's auto-gain clamps down on the bang
-        LandingShakeImpulse = FMath::Max(LandingShakeImpulse, 0.6f);
+        RecoilCurrent.Roll += FMath::FRandRange(-1.f, 1.f) * RecoilRollDeg;
     }
 }
 

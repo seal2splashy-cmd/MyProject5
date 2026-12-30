@@ -50,6 +50,8 @@ public:
     FString Feel() const;
     /** Running: carried in at the chest. */
     void SetCarry(bool bRunning) { bCarry = bRunning; }
+    /** Where it is in front of the eye (camera space). */
+    FTransform GetPose() const { return CurrentRelativeTransform; }
     /** Which way the barrel points, in the world. */
     FVector GetBarrelDirection() const;
     float GetWeaponRetractionAlpha() const { return WeaponRetractionAlpha; }

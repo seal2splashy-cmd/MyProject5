@@ -33,7 +33,7 @@ namespace AHGunTestLocal
         { 8.0f, 8.7f, FVector2D(14., 0.) },         // down the sights
         { 8.9f, 9.5f, FVector2D(-14., 0.) } };
     const float Shots[] = { 10.0f, 10.6f, 10.9f, 11.2f, 12.6f, 12.95f };
-    constexpr float AimFrom = 7.0f, AimTo = 12.0f, WalkAt = 13.6f, RunAt = 15.4f, StopAt = 17.2f, ReloadAt = 18.2f, End = 21.2f;
+    constexpr float AimFrom = 7.0f, AimTo = 12.0f, WalkAt = 13.6f, RunAt = 15.4f, StopAt = 17.2f, ReloadAt = 18.2f, CheckFrom = 21.0f, CheckTo = 22.4f, End = 23.4f;
 
     void Move(float How)
     {
@@ -60,7 +60,7 @@ void AAHGunTest::BeginPlay()
     for (int32 i = 0; i < 2; ++i) You->TakeMagazine(13);
     You->AddTickPrerequisiteActor(this);
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
-    Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim\n");
+    Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch\n");
     bWasFixed = FApp::UseFixedTimeStep();
     WasStep = FApp::GetFixedDeltaTime();
     FApp::SetFixedDeltaTime(1. / 60.);
@@ -104,7 +104,7 @@ void AAHGunTest::Tick(float DeltaTime)
     if (Now(WalkAt)) Move(1.f);
     if (Now(RunAt)) Move(2.f);
     if (Now(StopAt)) Move(0.f);
-    You->TestHands(By, Clock >= AimFrom && Clock < AimTo, bFire, Now(ReloadAt));
+    You->TestHands(By, Clock >= AimFrom && Clock < AimTo, bFire, Now(ReloadAt), Clock >= CheckFrom && Clock < CheckTo);
 
     AGun* Gun = nullptr;
     for (TActorIterator<AGun> It(GetWorld()); It && !Gun; ++It) Gun = *It;
@@ -112,8 +112,10 @@ void AAHGunTest::Tick(float DeltaTime)
     if (Gun && Cam && You->GetController())
     {
         const FRotator G = Gun->GetBarrelDirection().Rotation(), V = You->GetController()->GetControlRotation(), C = Cam->GetComponentRotation();
-        Track += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n"), Clock, Mouse.X, Mouse.Y, G.Yaw, FRotator::NormalizeAxis(G.Pitch),
-            V.Yaw, FRotator::NormalizeAxis(V.Pitch), C.Yaw, FRotator::NormalizeAxis(C.Pitch), You->GetAimAlpha());
+        const FVector At = Gun->GetPose().GetLocation();
+        Track += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n"), Clock, Mouse.X, Mouse.Y, G.Yaw, FRotator::NormalizeAxis(G.Pitch),
+            V.Yaw, FRotator::NormalizeAxis(V.Pitch), C.Yaw, FRotator::NormalizeAxis(C.Pitch), You->GetAimAlpha(),
+            At.X, At.Y, At.Z, You->GetGunOffCentre().X, You->GetGunOffCentre().Y);
     }
     if (bFilm && (Frame & 1))
     {

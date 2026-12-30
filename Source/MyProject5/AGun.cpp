@@ -837,7 +837,13 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const FQuat BaseQ = BaseRelativeTransform.GetRotation();
     const float Arc = 4.f * AimAlpha * (1.f - AimAlpha);
     const float Loose = FMath::Lerp(1.f, HoldShiftAimed, AimAlpha);
-    const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset + HoldLoc * Loose
+    // With the sights up he keeps them lined up without thinking about it: breathing and the rest of it swing the lot about the
+    // eye, up and down the target, instead of sliding the back sight about in front of the front one.
+    const float AtEye = 0.9f * AimAlpha;
+    const FVector Slide(CameraLocalPosOffset.X, CameraLocalPosOffset.Y * (1.f - AtEye), CameraLocalPosOffset.Z * (1.f - AtEye));
+    const float Reach = FMath::Max(static_cast<float>(AimLocation.X), 10.f);
+    const FRotator Swing(FMath::RadiansToDegrees(CameraLocalPosOffset.Z / Reach) * AtEye, FMath::RadiansToDegrees(CameraLocalPosOffset.Y / Reach) * AtEye, 0.f);
+    const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + Slide + HoldLoc * Loose
         + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow + CheckOffset * CheckNow;
     const FRotator DesiredTurn = CameraLocalRotOffset + FRotator(static_cast<float>(HoldRot.X), static_cast<float>(HoldRot.Y), static_cast<float>(HoldRot.Z)) * Loose
         + FRotator(3.f, 0.f, -5.f) * Arc + CarryRotation * CarryNow + CheckRotation * CheckNow;
@@ -853,7 +859,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
         (ReloadPoseRotation.Roll + static_cast<float>(ReloadTurn.Z)) * ReloadPose).Quaternion();
 
     // Free aim: the arms swing the gun round to where the mouse says
-    const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch, FreeAimCurrent.Yaw, 0.f).Quaternion();
+    const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch + Swing.Pitch, FreeAimCurrent.Yaw + Swing.Yaw, 0.f).Quaternion();
     const FVector Round = FreeAimPivot * (1.f - AimAlpha);
     FVector Loc = Round + FreeQ.RotateVector(NewLoc + (ReloadPoseOffset + ReloadShift) * ReloadPose - Round);
     FQuat Turn = (FreeQ * ReloadQ * NewQ * BaseQ.Inverse()).GetNormalized();

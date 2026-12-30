@@ -576,7 +576,7 @@ public:
     /** How hard he's breathing: 0 at rest, 1 blown. */
     float GetBreathLevel() const { return BreathLevel; }
     /** For AAHGunTest: moves the mouse this many degrees, and holds or lets go of the aim. */
-    void TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload);
+    void TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload, bool bCheck);
     FVector2D GetGunOffCentre() const { return FreeAim; }
     float GetAimAlpha() const { return AimAlpha; }
 
@@ -1161,7 +1161,10 @@ private:
 
     /** How much of the kick gets to the head (the gun takes the rest). */
     UPROPERTY(EditAnywhere, Category = "Weapon|Recoil", meta = (ClampMin = 0, ClampMax = 1))
-    float RecoilToHead = 0.4f;
+    float RecoilToHead = 0.45f;
+    /** And it's never quite straight: the head's knocked over this much, either way (deg). */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Recoil")
+    float RecoilRollDeg = 0.8f;
 
     float FOVAdd = 0.f;
 
