@@ -335,6 +335,7 @@ void AGun::WorkPump(float P, float Since)
         const FHandWork H0 = Hold;
         FHandWork H = Under(FMath::Lerp(H0.P, Belt, A) - FVector(0.f, 3.f, 4.f) * FMath::Sin(UE_PI * A), FMath::Lerp(H0.B, 1.1f, A), FMath::Lerp(H0.A, 1.1f, A), FQuat::Slerp(FQuat::Identity, BeltTurn, A));
         H.Open = 26.f * FMath::Sin(UE_PI * FMath::Min(1.f, 1.6f * A));
+        H.Easy = FMath::Min(1.f, 2.f * A);
         bWorking = true;
         HandTo(H);
         Put(TEXT("Shell"), FTransform::Identity, false);
@@ -361,6 +362,7 @@ void AGun::WorkPump(float P, float Since)
     H.Knuckle = FVector2D(1.2f, -0.6f);
     H.ThumbAim = Turn.RotateVector(FVector(0.95f, 0.f, 0.1f + 0.5f * Stop).GetSafeNormal());
     H.Open = 10.f + 16.f * Stop;
+    H.Easy = 1.f;
     bWorking = true;
     HandTo(H);
     if (Reached(Lead + (1.f - Lead) * 0.90f, P)) { if (!Noise(TEXT("SW_Shell_In"), 6, 0.9f)) Noise(TEXT("SW_Mag_In"), 4, 0.8f, 1.35f); }
@@ -439,6 +441,7 @@ void AGun::WorkCylinder(float P, float Since)
         H.Fwd = FVector(0.1f, 0.45f, 0.9f).GetSafeNormal();
         H.Open = 26.f;
     }
+    H.Easy = 1.f;
     bWorking = P > 0.03f && P < 0.88f;
     HandTo(H);
 }
@@ -513,6 +516,7 @@ void AGun::WorkBreak(float P, float Since)
         else { At = FMath::Lerp(Hinge - Way * 3.4f + Open.RotateVector(Brass), Fore, Back) - FVector(0.f, 3.f, 4.f) * FMath::Sin(UE_PI * Back); Q = Open; Wide = FMath::Lerp(1.95f, 2.4f, Back); High = FMath::Lerp(1.1f, 1.7f, Back); }
         FHandWork H = Under(At, Wide, High, Q);
         H.Open = P < 0.39f ? 24.f * FMath::Sin(UE_PI * Down) : bCarried ? 8.f + 18.f * Thumb : 24.f * FMath::Sin(UE_PI * Back);
+        H.Easy = 1.f;
         bWorking = true;
         HandTo(H);
     }

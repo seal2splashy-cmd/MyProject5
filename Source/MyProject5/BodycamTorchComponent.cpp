@@ -103,6 +103,21 @@ void UBodycamTorchComponent::BeginPlay()
         DarkEyes->SetLightingChannels(true, false, false);
         DarkEyes->RegisterComponent();
 
+        Edge = NewObject<UPointLightComponent>(Owner, TEXT("DarkEdge"));
+        Edge->SetupAttachment(GetAttachParent());
+        Edge->SetUsingAbsoluteLocation(true);
+        Edge->SetMobility(EComponentMobility::Movable);
+        Edge->SetIntensityUnits(ELightUnits::Candelas);
+        Edge->SetIntensity(0.f);
+        Edge->SetLightColor(FLinearColor(0.60f, 0.80f, 1.f));
+        Edge->SetAttenuationRadius(260.f);
+        Edge->SetSourceRadius(14.f);
+        Edge->SetCastShadows(false);
+        Edge->SetVolumetricScatteringIntensity(0.f);
+        Edge->SetIndirectLightingIntensity(0.f);
+        Edge->SetLightingChannels(false, false, true);
+        Edge->RegisterComponent();
+
         DarkHands = NewObject<UPointLightComponent>(Owner, TEXT("TorchFirstPersonDark"));
         DarkHands->SetupAttachment(GetAttachParent());
         DarkHands->SetRelativeLocation(DarkHandsFrom);
@@ -337,6 +352,46 @@ float UBodycamTorchComponent::LuxAt(const FVector& Where) const
     return Intensity * Beam / M2;
 }
 
+void UBodycamTorchComponent::TickEdge(float DeltaTime)
+{
+    if (!Edge || !GetWorld()) return;
+    const USceneComponent* Head = GetAttachParent();
+    const FVector Eye = Head ? Head->GetComponentLocation() : GetComponentLocation();
+    AEnemy* Near = nullptr;
+    double Least = FMath::Square(620.);
+    for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+    {
+        const double D = FVector::DistSquared(It->GetActorLocation(), Eye) * (*It == Edged.Get() ? 0.7 : 1.);
+        if (It->IsDead() || D > Least) continue;
+        Least = D;
+        Near = *It;
+    }
+    if (Near != Edged.Get() && EdgeNow > 0.02f)
+    {
+        EdgeNow = FMath::FInterpTo(EdgeNow, 0.f, DeltaTime, 7.f);           // off the last one before it's on the next
+        Edge->SetIntensity(EdgeCandelas * EdgeNow);
+        return;
+    }
+    if (Near != Edged.Get())
+    {
+        Edged = Near;
+        if (Near)
+        {
+            TInlineComponentArray<UPrimitiveComponent*> All(Near);
+            for (UPrimitiveComponent* One : All) if (One && !One->LightingChannels.bChannel2) One->SetLightingChannels(One->LightingChannels.bChannel0, One->LightingChannels.bChannel1, true);
+        }
+    }
+    const float Want = Near ? FMath::GetMappedRangeValueClamped(FVector2f(620.f, 230.f), FVector2f(0.f, 1.f), static_cast<float>(FVector::Dist(Near->GetActorLocation(), Eye))) : 0.f;
+    EdgeNow = FMath::FInterpTo(EdgeNow, Want, DeltaTime, 3.5f);
+    Edge->SetIntensity(EdgeCandelas * EdgeNow);
+    if (!Near) return;
+    const FVector Face = Near->GetFaceAt(), Out = (Face - Eye).GetSafeNormal2D(), Across = FVector::CrossProduct(FVector::UpVector, Out);
+    // behind its shoulder, on whichever side of the picture's got less of the torch
+    const float Side = FVector::DotProduct(Face - GetComponentLocation(), Across) > FVector::DotProduct(AimRotation.GetForwardVector(), Across) * FVector::Dist2D(Face, Eye) ? 1.f : -1.f;
+    EdgeSide = FMath::FInterpTo(EdgeSide, Side, DeltaTime, 1.2f);
+    Edge->SetWorldLocation(Face + Out * 62.f + Across * (EdgeSide * 48.f) + FVector(0.f, 0.f, 26.f));
+}
+
 void UBodycamTorchComponent::TickDust(float Candelas)
 {
     if (!Dust || !DustLook)
@@ -415,6 +470,7 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     }
 
     TickDust(Brightness);
+    TickEdge(DeltaTime);
 
     if (DarkEyes)
     {

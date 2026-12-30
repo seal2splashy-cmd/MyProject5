@@ -78,6 +78,7 @@ public:
         FVector2D Knuckle = FVector2D(-0.2f, 1.2f);
         FVector ThumbBase = FVector(-0.4f, 3.2f, 2.8f);
         float Open = 0.f;                           // degrees the fingers are held off it
+        float Easy = 0.f;                           // 1: a small thing, held any way round it likes. It's the wrist that decides
     };
     /** On a long gun it always has something of its own to hold. False while it's round the right hand, on a pistol. */
     bool GetHandWork(FHandWork& Out) const;
@@ -399,9 +400,9 @@ private:
     /** Where the gun goes for the mag change (camera-space cm offset and extra rotation): brought in and up into
      *  the workspace in front of the chest, muzzle a little up, canted so the mag well faces the support hand. */
     UPROPERTY(EditAnywhere, Category = "Gun|Reload")
-    FVector ReloadPoseOffset = FVector(-9.f, -6.f, 5.f);
+    FVector ReloadPoseOffset = FVector(-9.f, -6.f, 7.5f);
     UPROPERTY(EditAnywhere, Category = "Gun|Reload")
-    FRotator ReloadPoseRotation = FRotator(20.f, -9.f, 32.f);
+    FRotator ReloadPoseRotation = FRotator(23.f, -9.f, 46.f);
 
     /** 9 mm from a pistol barrel: ~360 m/s. */
     UPROPERTY(EditAnywhere, Category = "Gun|Projectile")

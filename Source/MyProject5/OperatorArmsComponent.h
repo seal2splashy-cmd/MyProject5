@@ -448,6 +448,7 @@ public:
 	bool bPistolContactGrip = true;
 
 	/** Measured this frame: how far a wrist fell short of the hold it was asked for (deg), and each fingertip's distance off what it holds (cm). 0 = right hand. */
+	float EasyNow[2] = { 0.f, 0.f };
 	float GetWristMiss(int32 Side) const { return WristMiss[Side & 1]; }
 	float GetPadGap(int32 Side, int32 Finger) const { return PadGap[Side & 1][Finger & 3]; }
 
@@ -801,6 +802,7 @@ private:
 		FVector ThumbRoot = FVector::ZeroVector;
 		FVector2D ThumbBend = FVector2D::ZeroVector;
 		bool bElbowSearch = false;           // pistol: elbow chosen so the forearm runs along the hand
+		float Easy = 0.f;                    // how free it is to turn about what it's holding, to save its wrist (0..1)
 
 		FVector ElbowDir = FVector::ZeroVector;    // camera space: where the elbow points (zero = the usual pole)
 		bool bRelaxed = false;               // empty hand: measured rest pose, x Openness (0 = flat, 1 = rest, 2 = loose fist)

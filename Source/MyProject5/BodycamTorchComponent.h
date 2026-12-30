@@ -145,6 +145,16 @@ public:
     UPROPERTY(Transient)
     TObjectPtr<class UPointLightComponent> DarkHands;
 
+    /** A cold edge on whoever's nearest, from behind them: it's only on them (a lighting channel of their own), so the hall stays as black as it was. Candelas at arm's length. */
+    UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "200"))
+    float EdgeCandelas = 26.f;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UPointLightComponent> Edge;
+    TWeakObjectPtr<class AEnemy> Edged;
+    float EdgeNow = 0.f, EdgeSide = 1.f;
+    void TickEdge(float DeltaTime);
+
     /** Dust in the air round you (Tools/air_ue59.py): you see it where the beam goes through it. 0: clean air. */
     UPROPERTY(EditAnywhere, Category = "Torch|Dust", meta = (ClampMin = "0", ClampMax = "10"))
     float DustBright = 1.f;

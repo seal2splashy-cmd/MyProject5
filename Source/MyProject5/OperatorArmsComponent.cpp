@@ -1298,6 +1298,7 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 						T.ThumbAim = ToCamDir(W.ThumbAim);
 						T.ThumbTip = 6.f;
 						T.Open = W.Open;
+						T.Easy = W.Easy;
 						continue;
 					}
 					if (Side == 1 && G->IsReloading() && !G->HasMovingParts())
@@ -2800,6 +2801,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	};
 	float WristFlexDeg = 0.f;   // + = palm-wards
 	float WristStrain = 0.f;    // 1 = as far as it goes
+	EasyNow[SideIdx] = FMath::FInterpTo(EasyNow[SideIdx], T.Easy, LastDt, 14.f);
+	float Spare = FMath::Lerp(1.f, 0.55f, EasyNow[SideIdx]);         // nobody bends a wrist as far as it goes to pick up a shotgun shell
 	auto ClampWrist = [&](const FQuat& Fore, const FQuat& Desired, FQuat& OutTwist) -> FQuat
 	{
 		FQuat Swing, Twist;
@@ -2815,8 +2818,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		float Flex = static_cast<float>(FVector::DotProduct(V, A.FlexAxis));
 		float Dev = static_cast<float>(FVector::DotProduct(V, A.DevAxis));
 		const float Extra = ContactWristExtraDegrees * WristSlack[SideIdx];   // a firm pistol grip cants the wrist further
-		const float FlexLimit = FMath::DegreesToRadians((Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees) + Extra);
-		const float DevLimit = FMath::DegreesToRadians((Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees) + Extra);
+		const float FlexLimit = FMath::DegreesToRadians((Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees) + Extra) * Spare;
+		const float DevLimit = FMath::DegreesToRadians((Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees) + Extra) * Spare;
 		const float Ellipse = FMath::Square(Flex / FMath::Max(FlexLimit, 0.01f)) + FMath::Square(Dev / FMath::Max(DevLimit, 0.01f));
 		WristStrain = FMath::Sqrt(Ellipse);
 		if (Ellipse > 1.f)
@@ -2829,7 +2832,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const FVector Clamped = A.FlexAxis * Flex + A.DevAxis * Dev;
 		const float ClampedAngle = static_cast<float>(Clamped.Size());
 		const FQuat SafeSwing = ClampedAngle > KINDA_SMALL_NUMBER ? FQuat(Clamped / ClampedAngle, ClampedAngle) : FQuat::Identity;
-		OutTwist = ClampQuatAngle(Twist, FMath::DegreesToRadians(ForearmTwistDegrees));
+		OutTwist = ClampQuatAngle(Twist, FMath::DegreesToRadians(ForearmTwistDegrees * FMath::Lerp(1.f, 0.8f, EasyNow[SideIdx])));
 		return (Fore * SafeSwing * OutTwist).GetNormalized();
 	};
 
@@ -2893,6 +2896,21 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	SolveChain(WristTarget);
 	FQuat SafeTwist = FQuat::Identity;
 	FQuat QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
+	if (EasyNow[SideIdx] > 0.02f && !QHandSafe.Equals(QHand, 1.e-3f))
+	{
+		// it turns about whatever's in its fingers till the wrist's happy, and that's how it's held
+		const FVector Held = T.Grip, InHand = QHand.UnrotateVector(Held - WristTarget);
+		for (int32 k = 0; k < 4; ++k)
+		{
+			SolveChain(Held - QHandSafe.RotateVector(InHand));
+			QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
+		}
+		QHand = FQuat::Slerp(QHand, QHandSafe, EasyNow[SideIdx]).GetNormalized();
+		WristTarget = Held - QHand.RotateVector(InHand);
+		Spare = 1.f;
+		SolveChain(WristTarget);
+		QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
+	}
 	if (!QHandSafe.Equals(QHand, 1.e-3f))
 	{
 		// The hand can't turn that far: re-place the wrist so the fist still lands on the grip with

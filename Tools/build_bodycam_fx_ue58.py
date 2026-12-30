@@ -47,9 +47,10 @@ float k = max(K, 0.0);
 float2 s = c * (1.0 + k * r2) / (1.0 + k);
 s.x += Skew * (UV.y - 0.5);
 s.y *= 1.0 + Squash;
-float2 blk = floor(UV * float2(32.0, 18.0));
-float h = frac(sin(dot(blk + floor(Seed * 7.0), float2(12.9898, 78.233))) * 43758.5453);
-if (h < Blocks) { s += (float2(frac(h * 91.7), frac(h * 37.3)) - 0.5) * 0.12; }
+// the picture breaking up: a few lines of it dragged along, out at the sides. (It was squares, and one always landed on somebody's face)
+float ln = floor(UV.y * 60.0 + 0.7 * sin(UV.x * 9.0)) + floor(Seed * 7.0) * 17.0;
+float h = frac(52.9829 * frac(dot(float2(ln, ln * 0.37), float2(0.06711056, 0.00583715))));
+if (h < Blocks * 1.6) { s.x += (frac(h * 91.7) - 0.5) * 0.09 * smoothstep(0.16, 0.40, abs(UV.x - 0.5)); }
 float band = 1.0 - smoothstep(0.0, 0.015, abs(UV.y - TearY));
 s.x += band * Tear;
 

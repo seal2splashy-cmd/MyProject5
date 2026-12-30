@@ -557,7 +557,7 @@ void AGun::KickBack(float Scale)
     // Turned about the wrists (or the butt) by a force that isn't in line with them
     const float Turn = FMath::RadiansToDegrees(K.Momentum * K.BoreAbove / FMath::Max(K.Inertia, 0.001f)) * K.Held * Scale;     // deg/s
     // ...and shoved back into whoever's behind it: hands and forearms, or half of him if it's in the shoulder
-    const float Shove = 100.f * K.Momentum / (K.MassKg + FMath::Lerp(1.25f, 5.5f, K.Shoulder)) * Scale;                       // cm/s
+    const float Shove = 100.f * K.Momentum / (K.MassKg + FMath::Lerp(1.25f, 3.6f, K.Shoulder)) * Scale;                       // cm/s
     const float SideTurn = ((K.Right + FMath::FRandRange(-K.Side, K.Side)) * 0.35f + FMath::FRandRange(-0.20f, 0.20f)) * Turn;
     const float Lean = FMath::FRandRange(-0.10f, 0.30f) * Turn;                                                               // it twists in the grip
     auto Blow = [&](float At, float Lasts, float Of)
@@ -1074,7 +1074,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     {
         const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.002f), 1, 50);
         const float H = Dt / static_cast<float>(Steps);
-        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * GetSpec().Kick.Hz * ThisKick.X, ZF = GetSpec().Kick.Damping * ThisKick.Y, WC = 2.f * UE_PI * 1.6f;
+        const float WK = 2.f * UE_PI * RecoilSpringHz * FMath::Lerp(1.f, 0.66f, GetSpec().Kick.Shoulder),       // a shoulder gives further than a pair of hands, and comes back slower
+             WF = 2.f * UE_PI * GetSpec().Kick.Hz * ThisKick.X, ZF = GetSpec().Kick.Damping * ThisKick.Y, WC = 2.f * UE_PI * 1.6f;
         const float WA = 2.f * UE_PI * FMath::Lerp(static_cast<float>(FreeAimHz.X), static_cast<float>(FreeAimHz.Y), AimAlpha);
         const float ZA = FMath::Lerp(static_cast<float>(FreeAimDamping.X), static_cast<float>(FreeAimDamping.Y), AimAlpha);
         const float WT = 2.f * UE_PI * static_cast<float>(ArmHzDamping.X), ZT = static_cast<float>(ArmHzDamping.Y);
@@ -1443,6 +1444,7 @@ void AGun::WorkMagazine(float P)
     // It lies across the palm from the heel to the first finger, like a hammer does: that way the wrist's nearly straight the whole way to
     // his belt and back (square across it, it was asked for 25 degrees more than it's got. Tools/handsim/mag.py)
     if (!bWell) Work.Roll = 42.f;
+    Work.Easy = bWell ? 0.f : 0.4f;
     if (bWell)
     {
         Work.A = static_cast<float>(GetSpec().MagHalf.X) + 0.1f;
