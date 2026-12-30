@@ -590,6 +590,18 @@ void AEnemy::TickBody(float DeltaTime)
             SlackFor += DeltaTime;
             const float Left = 1.f - FMath::SmoothStep(0.05f, 0.65f, SlackFor);     // (any longer and it goes over like a plank, feet in the air)
             SlackenJoints(FMath::Lerp(1.2f, 16.f, Left * Left));
+            // dead legs are a third of him and nothing's lifting them: thrown on his back they don't follow him over
+            if (USkeletalMeshComponent* Skel = GetMesh(); Skel && !PelvisBone.IsNone())
+            {
+                const double Hips = Skel->GetBoneLocation(PelvisBone).Z;
+                for (const TCHAR* Name : { TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r") })
+                {
+                    const FName Bone = FindBodyBone(FName(Name));
+                    if (Bone.IsNone() || Bone == PelvisBone) continue;
+                    const double Up = Skel->GetBoneLocation(Bone).Z - Hips;
+                    if (Up > 4.) Skel->AddForce(FVector(0., 0., -1700. * FMath::Min(1., Up / 25.)), Bone, true);
+                }
+            }
             if (Was < 1.05f && SlackFor >= 1.05f && GetMesh())
             {
                 for (FBodyInstance* Part : GetMesh()->Bodies)
