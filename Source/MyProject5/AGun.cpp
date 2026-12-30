@@ -574,14 +574,14 @@ void AGun::KickBack(float Scale)
     };
     if (K.Cycle > 0.f)
     {
-        const float Late = FMath::FRandRange(0.95f, 1.08f);
+        const float Late = FMath::FRandRange(0.90f, 1.24f);         // no two rounds cycle it in the same time: ten or fifteen thousandths either way
         Blow(0.f, 0.005f, 0.22f);                               // the bullet goes
         Blow(0.34f * K.Cycle * Late, 0.006f, 0.78f);            // the slide's run out of room
         Blow(K.Cycle * Late, 0.006f, -0.24f);                   // and it's home: the nose goes down
     }
     else
     {
-        Blow(0.f, 0.007f, 1.f);                                 // nothing to soften it
+        Blow(FMath::FRandRange(0.f, 0.006f), FMath::FRandRange(0.006f, 0.011f), 1.f);                                 // nothing to soften it
     }
 }
 
