@@ -1145,8 +1145,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     // (one hand holding a kilo out in front of him: it's never still)
     const float ReloadClock = static_cast<float>(W->GetTimeSeconds());
     auto Drift = [ReloadClock](float Hz, float Seed) { return FMath::PerlinNoise1D(ReloadClock * Hz * 2.f + Seed * 17.3f) + 0.35f * FMath::PerlinNoise1D(ReloadClock * Hz * 7.f + Seed * 5.1f); };
-    const bool bUnderneath = GetSpec().Action == EAHAction::Pump;            // it's loaded from below: canted right over, the shells on its side would hide the hand
-    const FVector ReloadTo = ReloadPoseOffset - FVector(0.f, 0.f, bUnderneath ? 2.5f : 0.f);
+    const bool bUnderneath = GetSpec().Action == EAHAction::Pump;            // it's loaded from below: held up, or the hand's off the bottom of the picture
+    const FVector ReloadTo = ReloadPoseOffset + (bUnderneath ? FVector(3.f, 1.5f, 4.5f) : FVector::ZeroVector);
     const FQuat ReloadQ = FRotator((ReloadPoseRotation.Pitch + static_cast<float>(ReloadTurn.X) + 1.3f * Drift(0.53f, 1.f)) * ReloadPose,
         (ReloadPoseRotation.Yaw + static_cast<float>(ReloadTurn.Y) + 0.9f * Drift(0.61f, 3.f)) * ReloadPose,
         (ReloadPoseRotation.Roll * (bUnderneath ? 0.62f : 1.f) + static_cast<float>(ReloadTurn.Z) + 1.6f * Drift(0.47f, 9.f)) * ReloadPose).Quaternion();
