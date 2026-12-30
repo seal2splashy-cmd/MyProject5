@@ -599,7 +599,10 @@ void AEnemy::TickBody(float DeltaTime)
                     const FName Bone = FindBodyBone(FName(Name));
                     if (Bone.IsNone() || Bone == PelvisBone) continue;
                     const double Up = Skel->GetBoneLocation(Bone).Z - Hips;
-                    if (Up > 4.) Skel->AddForce(FVector(0., 0., -1700. * FMath::Min(1., Up / 25.)), Bone, true);
+                    if (Up > 4.) Skel->AddForce(FVector(0., 0., -1100. * FMath::Min(1., Up / 25.)), Bone, true);
+                    // ...and whatever the joints make of the landing, nothing dead goes up faster than it could bounce
+                    FVector Going = Skel->GetPhysicsLinearVelocity(Bone);
+                    if (Going.Z > 35.) { Going.Z = 35.; Skel->SetPhysicsLinearVelocity(Going, false, Bone); }
                 }
             }
             if (Was < 1.05f && SlackFor >= 1.05f && GetMesh())
