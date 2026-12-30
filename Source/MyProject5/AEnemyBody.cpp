@@ -29,6 +29,8 @@
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "ReferenceSkeleton.h"
 #include "TimerManager.h"
+#include "HAL/IConsoleManager.h"
+#include "PhysicsEngine/ConstraintInstance.h"
 
 // ------------------------------------------------------------------ which part of the body
 
@@ -327,6 +329,24 @@ bool AEnemy::IsBodyUpright() const
     return H.Z - P.Z > 34.f && bFloor && Floor.Distance > 62.f && Floor.Distance < 125.f;
 }
 
+/** What every joint of the nearest body will do, for when one's stuck somewhere it shouldn't be. */
+static FAutoConsoleCommandWithWorld CmdJoints(TEXT("ah.Joints"), TEXT("Says how far each joint of whoever's nearest can go"), FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+{
+    for (TActorIterator<AEnemy> It(World); It; ++It)
+    {
+        const USkeletalMeshComponent* Skel = It->GetMesh();
+        if (!Skel) continue;
+        for (const FConstraintInstance* C : Skel->Constraints)
+        {
+            if (!C) continue;
+            UE_LOG(LogTemp, Log, TEXT("[joint] %s: swing1 %d %.0f, swing2 %d %.0f, twist %d %.0f, now %.0f %.0f %.0f"), *C->ConstraintBone1.ToString(), static_cast<int32>(C->GetAngularSwing1Motion()), C->GetAngularSwing1Limit(),
+                static_cast<int32>(C->GetAngularSwing2Motion()), C->GetAngularSwing2Limit(), static_cast<int32>(C->GetAngularTwistMotion()), C->GetAngularTwistLimit(),
+                FMath::RadiansToDegrees(C->GetCurrentSwing1()), FMath::RadiansToDegrees(C->GetCurrentSwing2()), FMath::RadiansToDegrees(C->GetCurrentTwist()));
+        }
+        return;
+    }
+}));
+
 void AEnemy::GiveMuscles()
 {
     USkeletalMeshComponent* Skel = GetMesh();
@@ -353,8 +373,9 @@ void AEnemy::GiveMuscles()
     Muscles->SetSkeletalMeshComponent(Skel);
     FPhysicalAnimationData Drive;
     Drive.bIsLocalSimulation = true;         // joint against joint, like muscles - nothing holds it up from outside
-    Drive.OrientationStrength = MuscleStrength;
-    Drive.AngularVelocityStrength = MuscleStrength * 0.1f;
+    // dying, it goes over half stiff: slack at the hips straight off and it sat down and rolled on its back with its feet in the air
+    Drive.OrientationStrength = MuscleStrength * (bDead ? 3.f : 1.f);
+    Drive.AngularVelocityStrength = MuscleStrength * (bDead ? 0.25f : 0.1f);
     Drive.PositionStrength = 0.f;
     Drive.VelocityStrength = 0.f;
     Drive.MaxLinearForce = 0.f;
@@ -536,7 +557,7 @@ void AEnemy::TickBody(float DeltaTime)
         if (bDead && bBodyPhysics && Muscles && MuscleTone > 0.f)
         {
             // it goes out of them, it isn't switched off: the knees first, and the rest folds over them
-            SetMuscleTone(MuscleTone - DeltaTime * 0.95f);
+            SetMuscleTone(MuscleTone - DeltaTime * (MuscleTone > 0.6f ? 0.55f : 1.1f));
             USkeletalMeshComponent* Body = GetMesh();
             if (MuscleTone <= 0.f && Body)
             {

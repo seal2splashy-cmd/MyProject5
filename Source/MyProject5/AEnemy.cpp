@@ -1308,7 +1308,7 @@ void AEnemy::EnableRagdoll()
         if (bDead && !IsFrozen())
         {
             Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(260.f));     // it was going somewhere
-            MuscleTone = 0.62f;
+            MuscleTone = 1.f;
             GiveMuscles();
             // over, not down: the top half goes the way it was hit, and the feet are where they were
             FVector Over = HurtDir.GetSafeNormal2D();
