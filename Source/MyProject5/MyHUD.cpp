@@ -437,10 +437,12 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
     ShownFood = FMath::FInterpTo(ShownFood, Food, Delta, 3.f);
     const bool bHungry = Food < 0.35f || !Pawn->HasArm(true) || FMath::Abs(ShownFood - Food) > 0.004f;
     FoodAlpha = FMath::FInterpTo(FoodAlpha, bHungry ? 1.f : 0.f, Delta, bHungry ? 5.f : 0.7f);
-    const bool bNews = bHungry || Health < 0.995f || Stamina < 0.97f || HurtFlash > 0.05f;
-    BodyHold = bNews ? 3.f : BodyHold - Delta;
+    // (Seal, 30 December: only when he's hurt or out of breath. Nothing's drawn over the picture for a scratch he had a minute ago)
+    const bool bNews = bHungry || Health < 0.4f || HurtFlash > 0.05f;
+    BodyHold = bNews ? 2.f : BodyHold - Delta;
     BodyAlpha = FMath::FInterpTo(BodyAlpha, BodyHold > 0.f ? 1.f : 0.f, Delta, BodyHold > 0.f ? 6.f : 1.2f);
-    if (BodyAlpha < 0.01f)
+    WindAlpha = FMath::FInterpTo(WindAlpha, FMath::GetMappedRangeValueClamped(FVector2f(0.52f, 0.36f), FVector2f(0.f, 1.f), Stamina), Delta, 3.5f);
+    if (BodyAlpha < 0.01f && WindAlpha < 0.01f)
     {
         return;
     }
@@ -448,7 +450,7 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
     const float Beat = FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * FMath::Lerp(12.f, 6.5f, ShownHealth)), 6.f);
     const float Swell = Beat * FMath::Lerp(5.f, 1.f, ShownHealth);
     DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
-    DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, BodyAlpha * FMath::Clamp((1.f - ShownStamina) * 12.f + 0.35f, 0.f, 1.f), 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
+    DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, WindAlpha, 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
 
     if (FoodAlpha > 0.02f)
     {

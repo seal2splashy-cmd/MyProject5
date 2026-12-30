@@ -97,7 +97,7 @@ private:
     bool bLookedForFlesh = false;
     float ShownHealth = 1.f, ShownStamina = 1.f, ShownFood = 0.8f, FoodAlpha = 0.f;                // easing after the real ones
     float HurtFlash = 0.f;
-    float BodyAlpha = 0.f, BodyHold = 6.f;
+    float BodyAlpha = 0.f, BodyHold = 6.f; float WindAlpha = 0.f;
     float HeldAlpha = 0.f, HeldHold = 0.f;
     FString LastHeld, LastNote;
 };
