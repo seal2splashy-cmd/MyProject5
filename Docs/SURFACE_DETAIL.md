@@ -9,6 +9,8 @@ floor plans, so rebuilding a floor puts it all back.
 | Arms | `Tools/skin_bake/lived_in.py`, `Tools/arm_hair_ue59.py` | pores, creases, dirt, dried blood and real hair on his arms; sweat comes and goes with effort and fear |
 | Dead lamps | `Tools/gloom_ue59.py` | about a quarter of the ceiling lights are out and a few more are dying (not the hospital: its lamps are placed one by one); ripples over the baths |
 | Air, water light | `Tools/air_ue59.py` | dust in the torch beam, and the light function that makes the ripples |
+| Paint and wallpaper coming off | `Tools/peel.py`, `peel_ue59.py`, `build_peel_blender.py` | real curled shapes wearing the wall's own look; every one's checked against the wall behind it |
+| Drips, cold air | `Tools/damp.py`, `damp_ue59.py`, `AHDamp.h` | drips with their own rhythm, puddles that ring, and boxes of cold where you can see your breath |
 | Surface materials | `Tools/surfaces_ue59.py` | dirt breaks up at its edges; `Each` gives every tile its own colour and gloss |
 | Fired tiles | `Tools/glaze.py` | used by the farm and archive pictures. `sized()` makes every picture a power of two, or the engine makes no mips for it |
 | Brick, lino, carpet, wallpaper, wood | `Tools/generate_quarters_textures.py` | 2048 |
@@ -24,6 +26,8 @@ floor plans, so rebuilding a floor puts it all back.
 3. `build_<floor>_ue59.py meshes` for rooms that changed
 4. `dressing_ue59.py prime`, then `dressing_ue59.py` (also paints the doors)
 5. `navmesh_ue59.py <map>`
+
+Order for a floor: build it, dress it, then open its map, wait ten seconds, and run `peel_ue59.py` and `damp_ue59.py` (straight after a map opens there are no walls to feel for).
 
 After changing clutter or a plan, run `python3 Tools/reach.py`: it says if anything can't be reached. The one it lists on
 the archive (the caged Hush) is meant to be out of reach.

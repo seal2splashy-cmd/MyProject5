@@ -90,6 +90,8 @@
 - AMyHUD - your body (muscle = health, nerve = stamina, charred where it's lost; Tools/import_ui_ue59.py), what's in your hands, hints,
   menus on a wall of flesh, death screen, optional crosshair, bodycam REC overlay (bodycam look only), A-07 mission text
 - AAHInteractable (AHInteractable.h) - base for F-to-use things; the pawn traces from the camera, HUD shows "[F] ..."
+- AAHDrip / AAHCold (AHDamp) - drips (drop, puddle, rings, sound) and boxes of cold air; breath shows in the cold (AMyFPSPawn::UpdateBreathing)
+- One chest: AMyFPSPawn::GetBreath() drives head, gun, shoulders and visible breath, locked to the heavy-breathing recording when it's audible
 - AAHWalkTest - dev only: `ah.WalkTest` walks the real pawn through every door both ways, along every route and into two of every kind of
   thing, and logs what stops it as [walk] (run it after changing a map). Meshes tagged Loose with physics on get shoved (ShoveLoose)
 - AAHDoor - single/double hinged door from engine shapes; opens away from you, sprint = slam, walking into it pushes it, folds flat to the wall if there's room (MeasureSwing), enemies open it,
