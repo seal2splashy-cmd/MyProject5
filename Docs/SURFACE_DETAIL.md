@@ -27,3 +27,17 @@ the archive (the caged Hush) is meant to be out of reach.
 
 The scans come from Epic's Derelict Corridor sample and Megascans. They live in the project's Content folder on the PC
 and aren't in this repository; anything missing is skipped.
+
+## Things that made it look computer-made, and what they were
+| What it looked like | What it was |
+|---|---|
+| leopard skin on panels and doors | half of all the dirt came from one mask whose spots are all 30 cm: `MASKS` mixes sizes now, and `Far` makes one end of a building worse than the other |
+| soft grey clouds on tiles and enamel | hollows were measured against each picture's own range, so a flat glaze got the shading of a brick joint: `low()` in `bake_surfaces.py` works in millimetres and close by |
+| flat brown where tiles were missing | nothing was behind them: `tile_wall()` beds each one in ridged mortar |
+| plaster heaps with a wavy outline | `debris()` runs its dust down through the floor, so the edge is ragged |
+| tiles shimmering far off | pictures that weren't powers of two get no mips: `glaze.sized()` |
+
+`tour:hospital.lab` (Saved/dev/tour.py) shoots one wall with one part of the lighting off at a time. It's how the clouds were traced to the material and not Lumen.
+
+## Memory
+Run the floors one at a time (`dressing_ue59.py quarters`, then `farm`...). All five in one go took Unreal to 21 GB and Windows ran out.
