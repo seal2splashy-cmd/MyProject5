@@ -13,27 +13,45 @@ PUT = dict(
     AH_Lockdown=[("SMG", 82.0, 43.2, .6, 70), ("+SMG", 83.0, 43.0, .6, 0), ("+SMG", 69.6, 43.4, .6, 0), ("CARBINE", 87.2, 27.1, .6, 20), ("+CARBINE", 88.1, 26.8, .6, 0), ("+CARBINE", 88.6, 44.3, .6, 0), ("+PUMP", 70.9, 54.6, .6, 0)])
 
 
-def main():
-    L = X.get_editor_subsystem(X.LevelEditorSubsystem); A = X.get_editor_subsystem(X.EditorActorSubsystem); ES = X.get_editor_subsystem(X.UnrealEditorSubsystem)
-    cls = X.load_class(None, "/Script/MyProject5.AHPickup")
-    for level, things in PUT.items():
-        path = "/Game/Maps/" + level
-        if not X.EditorAssetLibrary.does_asset_exist(path):
-            X.log_warning("[place] no " + level); continue
-        L.load_level(path); W = ES.get_editor_world()
+def ground(W, x, y, over):
+    top = X.Vector(100. * x, -100. * y, 100. * over)
+    for complex_ in (True, False):
+        for ch in (X.TraceTypeQuery.TRACE_TYPE_QUERY1, X.TraceTypeQuery.TRACE_TYPE_QUERY2):
+            hit = X.SystemLibrary.line_trace_single(W, top, top - X.Vector(0, 0, 100. * over + 60.), ch, complex_, [], X.DrawDebugTrace.NONE, True)
+            if hit: return hit.to_tuple()[4]
+
+
+class Placer:
+    """A floor that's only just been opened has nothing solid in it for a moment, so: open, wait, put, save, next."""
+    def __init__(s):
+        s.todo = list(PUT.items()); s.wait = 0; s.level = None; s.cls = X.load_class(None, "/Script/MyProject5.AHPickup"); s.tick = X.register_slate_post_tick_callback(s.go)
+
+    def go(s, dt):
+        try:
+            s.wait -= 1
+            if s.wait > 0: return
+            if s.level: s.put()
+            while s.todo:
+                s.level, s.things = s.todo.pop(0); path = "/Game/Maps/" + s.level
+                if X.EditorAssetLibrary.does_asset_exist(path):
+                    X.get_editor_subsystem(X.LevelEditorSubsystem).load_level(path); s.wait = 90; return
+                X.log_warning("[place] no " + s.level); s.level = None
+            X.unregister_slate_post_tick_callback(s.tick); X.log("[place] done")
+        except Exception as e:
+            X.unregister_slate_post_tick_callback(s.tick); X.log_warning("[place] %s" % e); X.log("[place] done")
+
+    def put(s):
+        A = X.get_editor_subsystem(X.EditorActorSubsystem); W = X.get_editor_subsystem(X.UnrealEditorSubsystem).get_editor_world(); level, s.level = s.level, None
         for a in A.get_all_level_actors():
             if a.get_actor_label().startswith("NewGun_"): A.destroy_actor(a)
-        for n, (what, x, y, over, yaw) in enumerate(things):
-            ammo = what[0] == "+"; kind = K[what.lstrip("+")]; top = X.Vector(100. * x, -100. * y, 100. * over)
-            hit = X.SystemLibrary.line_trace_single(W, top, top - X.Vector(0, 0, 260.), X.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], X.DrawDebugTrace.NONE, True)
-            if not hit:
-                X.log_warning("[place] %s %s: nothing under it" % (level, what)); continue
-            t = hit.to_tuple(); at = t[4]
-            a = A.spawn_actor_from_class(cls, at + X.Vector(0, 0, .2), X.Rotator(0, 0, yaw)); a.set_actor_label("NewGun_%02d_%s" % (n, what.replace("+", "for_"))); a.set_folder_path("Game/Guns")
+        for n, (what, x, y, over, yaw) in enumerate(s.things):
+            ammo = what[0] == "+"; kind = K[what.lstrip("+")]; at = ground(W, x, y, over)
+            if not at:
+                at = X.Vector(100. * x, -100. * y, 1. if over < 3. else 100. * (over - 1.6)); X.log_warning("[place] %s %s: nothing under it, so on the floor" % (level, what))
+            a = A.spawn_actor_from_class(s.cls, at + X.Vector(0, 0, .2), X.Rotator(0, 0, yaw)); a.set_actor_label("NewGun_%02d_%s" % (n, what.replace("+", "for_"))); a.set_folder_path("Game/Guns")
             a.set_editor_property("type", X.AHPickupType.MAGAZINE if ammo else X.AHPickupType.GUN); a.set_editor_property("gun_kind", kind); a.set_editor_property("rounds", ROUNDS[kind])
             X.log("[place] %s %s at %.2f %.2f %.2f" % (level, what, at.x / 100., -at.y / 100., at.z / 100.))
-        L.save_current_level()
-    X.log("[place] done")
+        X.get_editor_subsystem(X.LevelEditorSubsystem).save_current_level()
 
 
-main()
+PLACER = Placer()

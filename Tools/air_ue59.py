@@ -107,9 +107,12 @@ def breath(e, code, noise, out):
     out(code("return T;", dict(T=(e("VectorParameter", parameter_name="Tint", default_value=u.LinearColor(1, 1, 1, 1)), "RGB"))), "EMISSIVE_COLOR")
     s, op = e("ScalarParameter", parameter_name="Seed", default_value=0.), e("ScalarParameter", parameter_name="Opacity", default_value=.3)
     near = e("PixelDepth")
-    out(code("""float2 p = (UV - .5) * 2.; float r = length(p + (N.rg - .5) * .55);
-float body = pow(saturate(1. - r), 1.5), curl = smoothstep(.20, .85, N.a * .6 + M.r * .4);
-return saturate(body * lerp(.35, 1.35, curl) * Op * smoothstep(9., 26., Near));""", dict(UV=e("TextureCoordinate"), N=grime(e, .23, s), M=grime(e, .61, s), Op=op, Near=near), 1), "OPACITY")
+    # only the soft one of the four (.r): with the gritty one in it, it looked torn out of paper. Pushed about by itself, so it curls
+    t = e("TextureObject", texture=eal.load_asset("/Game/AnomalyHunter/Hospital/Textures/T_AH_GrimeNoise"), sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    out(code("""#define SOFT(q) Texture2DSampleLevel(Tex, TexSampler, q, 2.).r
+float2 p = (UV - .5) * 2., w = float2(SOFT(UV * .10 + S), SOFT(UV.yx * .11 + S + float2(.37, .71))) - .5, q = UV + w * .55;
+float edge = 1. - length(p + w * .5), c = SOFT(q * .21 + float2(S * 2.3, S * 1.9)) * .65 + SOFT(q * .47 + float2(S * .7, S * 3.1)) * .35;
+return saturate(smoothstep(0., .9, edge) * smoothstep(.12, .95, c * .75 + edge * .45) * .85 * Op * smoothstep(9., 26., Near));""", dict(UV=e("TextureCoordinate"), Tex=t, S=s, Op=op, Near=near), 1), "OPACITY")
 
 
 def drop(e, code, noise, out):
