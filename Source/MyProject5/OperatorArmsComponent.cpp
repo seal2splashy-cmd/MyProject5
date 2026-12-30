@@ -3079,7 +3079,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				if (bRight && T.bThickness)
 				{
 					// the last joint digs in: pads pressed flat to it, not lying along it
-					Bend[2] = FMath::Min(Bend[2] + FMath::DegreesToRadians(GunTipPress), MaxBend[2]);
+					static const float More[4] = { 1.f, 0.8f, 1.f, 1.f };          // (the ring finger's longest round there and was the one left hanging: its middle joint goes in too)
+					Bend[2] = FMath::Min(Bend[2] + FMath::DegreesToRadians(GunTipPress * More[d & 3]), MaxBend[2]);
+					if (d == Middle + 1) Bend[1] = FMath::Min(Bend[1] + FMath::DegreesToRadians(0.4f * GunTipPress), MaxBend[1]);
 				}
 			}
 			if (const float Lift = RegripLift(SideIdx, d); Lift > 0.f)
