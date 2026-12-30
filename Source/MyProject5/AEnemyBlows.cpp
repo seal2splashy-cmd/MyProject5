@@ -527,11 +527,11 @@ void AEnemy::TickBlow(float DeltaTime)
             {
                 const FRotator To = (Face - Eye).Rotation();
                 FRotator Look = Turns->GetControlRotation();
-                Look.Pitch += FMath::FindDeltaAngleDegrees(FRotator::NormalizeAxis(Look.Pitch), FMath::Clamp(FRotator::NormalizeAxis(To.Pitch), -30., 38.)) * (1. - FMath::Exp(-2.6 * DeltaTime));
+                Look.Pitch += FMath::FindDeltaAngleDegrees(FRotator::NormalizeAxis(Look.Pitch), FMath::Clamp(FRotator::NormalizeAxis(To.Pitch), -12., 38.)) * (1. - FMath::Exp(-2.6 * DeltaTime));
                 Look.Yaw += FMath::FindDeltaAngleDegrees(Look.Yaw, To.Yaw) * (1. - FMath::Exp(-1.3 * DeltaTime));
                 Turns->SetControlRotation(Look);
             }
-            Hug(Player, 66.f + 30.f * HoldDown, DeltaTime);
+            Hug(Player, 76.f + 20.f * HoldDown, DeltaTime);
             Hitting.In = FMath::Min(Hitting.In, 0.15f);        // that arm stays where it is
             OnHold(Player, DeltaTime);
             return;
