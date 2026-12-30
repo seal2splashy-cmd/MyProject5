@@ -287,6 +287,11 @@ def dress(floor, L=None):
             put(c, "can_character_step_up_on", X.CanBeCharacterBase.ECB_YES if k in clutter.SOLID else X.CanBeCharacterBase.ECB_NO)
             t += 1
     unalike()
+    try:
+        import door_paint_ue59
+        importlib.reload(door_paint_ue59).here(floor)
+    except Exception as e:
+        err("doors not painted: %s" % e)
     log("%s: %d decals, %d things" % (floor, n, t))
 
 
