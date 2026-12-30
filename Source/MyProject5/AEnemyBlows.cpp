@@ -142,12 +142,47 @@ const FAHSwing* AEnemy::GetSwing(int32& OutSerial, bool& bOutMirror, float& OutS
         break;
     default:
     {
-        const float U = FMath::Clamp(Hitting.In / FMath::Max(Hitting.Open, 0.05f), 0.f, 1.f);
-        OutSeconds = FMath::Lerp(S.There, S.Done, 1.f - FMath::Pow(1.f - U, 1.5f));
+        // at the pace it was done at. It used to be spread over all the time it can't hit you for, and that was a statue holding a stick out
+        if (IsSwingSpent()) return nullptr;
+        OutSeconds = Hitting.bHolding ? S.There : FMath::Min(S.Done, S.There + Hitting.In * 1.1f);
         break;
     }
     }
     return Hitting.What;
+}
+
+bool AEnemy::IsSwingSpent() const
+{
+    if (!Hitting.What || Hitting.Stage != EAHBlow::Open || Hitting.bHolding || !Hitting.What->Move) return false;
+    return Hitting.In * 1.1f >= (Hitting.What->Done - Hitting.What->There) * 0.8f;
+}
+
+float AEnemy::GetWeight(float& OutSide, float& OutHow) const
+{
+    OutSide = 0.f;
+    OutHow = Hitting.How;
+    if (!Hitting.What) return 0.f;
+    const FAHSwing& S = *Hitting.What;
+    const uint8 With = Hitting.bMirror ? OtherHand(S.With) : S.With, Arms = With & EAHPart::Hands;
+    const bool bKick = (With & (EAHPart::FootL | EAHPart::FootR)) != 0;
+    OutSide = Arms == EAHPart::HandR ? 1.f : Arms == EAHPart::HandL ? -1.f : 0.f;
+    if (bKick) OutHow *= -0.55f;                // the other way about: the top half goes back when the leg goes out
+    switch (Hitting.Stage)
+    {
+    case EAHBlow::Tell:
+    {
+        // back onto the back foot, and it goes on drawing back, slower and slower, for as long as it hangs on to it
+        const float U = FMath::Clamp(Hitting.In / FMath::Max(Hitting.Tell, 0.05f), 0.f, 1.f);
+        return -(0.86f * FMath::SmoothStep(0.02f, 0.62f, U) + 0.22f * U);
+    }
+    case EAHBlow::Strike:
+        // the hips start it and the arm's last
+        return FMath::Lerp(-1.08f, 1.f, FMath::SmoothStep(0.f, 1.f, FMath::Pow(FMath::Clamp(Hitting.In / FMath::Max(S.Fast * 0.9f, 0.03f), 0.f, 1.f), 0.8f)));
+    default:
+        if (Hitting.bHolding) return 0.6f;
+        // it's still going when there's nothing left to hit, and then it catches itself
+        return Hitting.In < 0.09f ? 1.f + 2.2f * Hitting.In : 1.2f * FMath::Exp(-4.6f * (Hitting.In - 0.09f)) * FMath::Cos(4.2f * (Hitting.In - 0.09f));
+    }
 }
 
 float AEnemy::GetAim(FVector& OutAt, uint8& OutWith) const
@@ -162,7 +197,7 @@ float AEnemy::GetAim(FVector& OutAt, uint8& OutWith) const
     if (!Hitting.What || !Hitting.bLocked || Hitting.What->With == 0) return 0.f;
     OutAt = Hitting.Aim;
     OutWith = Hitting.bMirror ? OtherHand(Hitting.What->With) : Hitting.What->With;
-    if (Hitting.Stage == EAHBlow::Strike) return FMath::SmoothStep(0.15f, 1.f, Hitting.In / FMath::Max(Hitting.What->Fast, 0.03f));
+    if (Hitting.Stage == EAHBlow::Strike) return FMath::SmoothStep(0.f, 1.f, Hitting.In / FMath::Max(Hitting.What->Fast, 0.03f));
     if (Hitting.bHolding && PlayerPawn)
     {
         OutAt = PlayerPawn->GetPawnViewLocation() - FVector(0.f, 0.f, 24.f);
@@ -261,6 +296,14 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
     // it isn't a machine: a bit quicker, a bit slower, and now and then it hangs on to it to see what you'll do
     Hitting.Tell = FMath::Max(0.5f, Swing.Tell * FMath::FRandRange(0.94f, 1.12f)) + (FMath::FRand() < 0.18f ? FMath::FRandRange(0.18f, 0.5f) : 0.f);
     Hitting.Open = Swing.Open * FMath::FRandRange(0.9f, 1.15f);
+    Hitting.How = FMath::FRandRange(0.75f, 1.3f);
+    switch (FMath::RandRange(0, 4))
+    {
+    case 0: break;                                                                                                                  // stands its ground
+    case 1: Hitting.After = FVector2D(-FMath::FRandRange(55.f, 95.f), 0.f); break;                                                  // out of your reach again
+    case 2: Hitting.After = FVector2D(FMath::FRandRange(20.f, 50.f), 0.f); break;                                                   // still coming
+    default: Hitting.After = FVector2D(FMath::FRandRange(-35.f, 10.f), FMath::FRandRange(45.f, 80.f) * (FMath::RandBool() ? 1.f : -1.f)); break;       // round you
+    }
     // which hand? Whichever's left
     const uint8 Arms = Swing.With & EAHPart::Hands;
     const bool bOneHand = Arms == EAHPart::HandL || Arms == EAHPart::HandR || (Swing.With & EAHPart::Hands) == 0;
@@ -487,7 +530,14 @@ void AEnemy::TickBlow(float DeltaTime)
         Stagger(0.75f, (GetActorLocation() - Player->GetActorLocation()).GetSafeNormal2D() * 150.f);
         return;
     }
-    Move->Velocity = FMath::VInterpTo(Move->Velocity, FVector(0.f, 0.f, Move->Velocity.Z), DeltaTime, 7.f);
+    if (IsSwingSpent() && !Hitting.After.IsNearlyZero() && !bCrawler && !bAirborne)
+    {
+        Sidle(GetActorForwardVector() * Hitting.After.X + GetActorRightVector() * Hitting.After.Y, static_cast<float>(Hitting.After.Size()), DeltaTime);
+    }
+    else
+    {
+        Move->Velocity = FMath::VInterpTo(Move->Velocity, FVector(0.f, 0.f, Move->Velocity.Z), DeltaTime, 7.f);
+    }
     OnOpen(DeltaTime);
     if (!Hitting.What) return;
     if (!Hitting.bMet && Hitting.In < 0.07f && SweepBlow(Player, DeltaTime, At))

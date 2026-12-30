@@ -32,6 +32,8 @@ struct FAHFeel
     float Breath = 0.f;
     /** Knees give: this much lower (cm). */
     float Sag = 0.f;
+    /** Weight on the back foot, or past the front one: the hips go this far back (cm), and the feet don't. */
+    float Back = 0.f;
 };
 
 /** Engine-only sequence pose mixer. No AnimBP, AnimGraphRuntime, root displacement or notify gameplay. */

@@ -460,7 +460,7 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	// ---- which way it's really going, against which way it's facing
 	const FVector V = Enemy->GetVelocity();
 	float WantHips = 0.f;
-	if (bUp && !Enemy->IsInBlow() && V.Size2D() > 22.)
+	if (bUp && !Enemy->IsSwinging() && V.Size2D() > 22.)
 	{
 		float Off = static_cast<float>(FMath::FindDeltaAngleDegrees(Enemy->GetActorRotation().Yaw, V.Rotation().Yaw));      // + to its right
 		const bool bBackwards = FMath::Abs(Off) > (Backs < 0.f ? 95.f : 118.f);
@@ -544,6 +544,34 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 		Feel.Look = FMath::Max(Feel.Look, 0.95f * Down);
 	}
 
+	// ---- nobody who's after you stands up straight, and nobody stands the way the next one does
+	{
+		const FRandomStream Built(static_cast<int32>(GetOwner()->GetUniqueID()));
+		const TArray<FGait>& Which = bGaitHunts ? Hunts : Wanders;
+		const FAHMotion* Going = bGoing && Which.IsValidIndex(Gait) ? Which[Gait].Move.Motion : !bGoing ? Readies.Move.Motion : nullptr;
+		const float Fast = FMath::Clamp(static_cast<float>(V.Size2D()) / 330.f, 0.f, 1.f);
+		const float Want = bUp && Enemy->IsOnToYou() && !Enemy->IsStaggered() ? FMath::Max(0.f, 9.f + 15.f * Fast - (Going ? Going->Stoop : 6.f)) * (Backs < 0.f ? 0.4f : 1.f) : 0.f;
+		Keen = FMath::FInterpTo(Keen, FMath::Min(Want, 24.f), Dt, 3.2f);
+		Feel.Lean.X += Keen + Built.FRandRange(0.f, 6.f);
+		Feel.Lean.Y += Built.FRandRange(-5.f, 5.f);
+		Feel.Lean.Z += Built.FRandRange(-6.f, 6.f);
+	}
+
+	// ---- a blow comes out of the ground: the weight goes back, the shoulder with it, and then all of it goes at you
+	float Side = 0.f, How = 1.f;
+	const float Weight = bUp ? Enemy->GetWeight(Side, How) : 0.f;
+	Weighed = Enemy->IsInBlow() ? Weight : FMath::FInterpTo(Weighed, 0.f, Dt, 9.f);
+	if (FMath::Abs(Weighed) > 0.01f)
+	{
+		if (Enemy->IsInBlow()) WeighedSide = Side, WeighedHow = How;
+		const float W = Weighed * WeighedHow, Away = FMath::Max(0.f, -W), At = FMath::Max(0.f, W), One = FMath::Abs(WeighedSide);
+		Feel.Lean.X += At * FMath::Lerp(19.f, 13.f, One) - Away * FMath::Lerp(13.f, 7.f, One);
+		Feel.Lean.Y += WeighedSide * (At * 7.f - Away * 6.f);
+		Feel.Lean.Z += WeighedSide * (At * 25.f - Away * 30.f);
+		Feel.Sag += 0.1f + Away * 5.5f + At * 3.5f;
+		Feel.Back = Away * 7.f - At * 6.f;
+	}
+
 	// ---- in, and out. Quicker when it's after you
 	BreathAt += Dt * (Enemy->IsOnToYou() ? 3.4f : 1.7f) * Own;
 	Feel.Breath = Ways->Breath * FMath::Sin(BreathAt) * (Enemy->IsOnToYou() ? 1.35f : 1.f);
@@ -572,7 +600,7 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 	}
 	Feel.Fist[0] = Fists[0];
 	Feel.Fist[1] = Fists[1];
-	Feel.Plant = bUp ? (Enemy->IsInBlow() ? 0.7f : 1.f) : 0.f;
+	Feel.Plant = bUp ? (Enemy->IsSwinging() ? 0.7f : 1.f) : 0.f;
 	Anim->SetFeel(Feel);
 }
 

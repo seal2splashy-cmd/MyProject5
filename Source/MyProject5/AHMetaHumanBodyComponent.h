@@ -147,7 +147,7 @@ private:
 	bool bGaitHunts = false, bGoing = false;
 	/** This one: the other way round, and a bit quicker or slower than the next. */
 	bool bFlip = false;
-	float Own = 1.f, OwnLeg = 84.f, SmoothPace = 1.f, Hips = 0.f, Backs = 1.f, LookShare = 0.f, BreathAt = 0.f, Sagged = 0.f, SagSpeed = 0.f, FeltHit = -1000.f;
+	float Own = 1.f, OwnLeg = 84.f, SmoothPace = 1.f, Hips = 0.f, Backs = 1.f, LookShare = 0.f, BreathAt = 0.f, Weighed = 0.f, Keen = 0.f, WeighedSide = 0.f, WeighedHow = 1.f, Sagged = 0.f, SagSpeed = 0.f, FeltHit = -1000.f;
 	float Fists[2] = { 0.f, 0.f };
 	int32 SeenBlow = 0;
 	float SlidAlong = 0.f, SaidGait = 0.f;

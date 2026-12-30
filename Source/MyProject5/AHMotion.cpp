@@ -61,6 +61,14 @@ namespace AHMotionLocal
             M->bFours = (Flags & 2u) != 0;
             M->Data.SetNumUninitialized(M->Frames * FAHMotion::Stride);
             if (M->Frames < 2 || !Read(M->Data.GetData(), static_cast<int64>(M->Data.Num()) * 2)) break;
+            double Over = 0.;
+            for (int32 f = 0; f < M->Frames; ++f)
+            {
+                const int16* q = M->Data.GetData() + f * FAHMotion::Stride + 5 * 4;            // spine_05
+                const FVector Up = FQuat(q[0] / 32767., q[1] / 32767., q[2] / 32767., q[3] / 32767.).GetNormalized().GetUpVector();
+                Over += FMath::RadiansToDegrees(FMath::Atan2(Up.Y, FMath::Max(Up.Z, 0.05)));
+            }
+            M->Stoop = static_cast<float>(Over / M->Frames);
             const FName Key = M->Name;
             All.Add(Key, MoveTemp(M));
         }

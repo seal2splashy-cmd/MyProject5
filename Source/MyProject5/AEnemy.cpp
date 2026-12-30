@@ -1222,6 +1222,7 @@ void AEnemy::OnDeath()
     bDead = true;
     State = EAIState::Dead;
 
+    DyingWay = GetVelocity();
     // Stop all movement immediately
     if (UCharacterMovementComponent* Move = GetCharacterMovement())
     {
@@ -1304,6 +1305,12 @@ void AEnemy::EnableRagdoll()
         Skel->bBlendPhysics = true;
         Skel->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);   // a body on the floor never shoves your head
         bBodyPhysics = true;
+        if (bDead && !IsFrozen())
+        {
+            Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(260.f));     // it was going somewhere
+            MuscleTone = 0.62f;
+            GiveMuscles();
+        }
         ApplyMissingLimbs();
     }
 }

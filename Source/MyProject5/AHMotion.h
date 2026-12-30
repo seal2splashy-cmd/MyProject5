@@ -20,6 +20,8 @@ struct MYPROJECT5_API FAHMotion
     bool bFours = false;
     /** How fast it goes on the whole, for somebody with legs this long (cm/s, cm). */
     float CmS = 0.f, Leg = 84.f;
+    /** How far over it is already, on the whole (degrees forward at the shoulders). */
+    float Stoop = 0.f;
     /** A blow: cocked, let go, there, back on its feet (seconds). */
     float Marks[4] = { 0.f, 0.f, 0.f, 0.f };
     TArray<int16> Data;

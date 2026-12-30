@@ -327,6 +327,37 @@ bool AEnemy::IsBodyUpright() const
     return H.Z - P.Z > 34.f && bFloor && Floor.Distance > 62.f && Floor.Distance < 125.f;
 }
 
+void AEnemy::GiveMuscles()
+{
+    USkeletalMeshComponent* Skel = GetMesh();
+    if (PelvisBone.IsNone()) PelvisBone = FindBodyBone(FindBone({ TEXT("pelvis"), TEXT("Hips") }));
+    if (!Skel || PelvisBone.IsNone() || Muscles) return;
+    // flesh damps itself: joints don't swing on like a string puppet's
+    for (FBodyInstance* Part : Skel->Bodies)
+    {
+        if (Part)
+        {
+            Part->LinearDamping = 0.15f;
+            Part->AngularDamping = bDead ? 8.f : 3.f;
+            Part->UpdateDampingProperties();
+        }
+    }
+    Muscles = NewObject<UPhysicalAnimationComponent>(this);
+    Muscles->RegisterComponent();
+    Muscles->SetSkeletalMeshComponent(Skel);
+    FPhysicalAnimationData Drive;
+    Drive.bIsLocalSimulation = true;         // joint against joint, like muscles - nothing holds it up from outside
+    Drive.OrientationStrength = MuscleStrength;
+    Drive.AngularVelocityStrength = MuscleStrength * 0.1f;
+    Drive.PositionStrength = 0.f;
+    Drive.VelocityStrength = 0.f;
+    Drive.MaxLinearForce = 0.f;
+    Drive.MaxAngularForce = 0.f;
+    Muscles->ApplyPhysicalAnimationSettingsBelow(PelvisBone, Drive, true);
+    AppliedTone = -1.f;
+    SetMuscleTone(MuscleTone);
+}
+
 bool AEnemy::StartBodyPhysics()
 {
     USkeletalMeshComponent* Skel = GetMesh();
@@ -376,31 +407,7 @@ bool AEnemy::StartBodyPhysics()
         bBodyPhysics = true;
         BodyPhysicsSince = static_cast<float>(GetWorld()->GetTimeSeconds());
 
-        // flesh damps itself: joints don't swing on like a string puppet's
-        for (FBodyInstance* Part : Skel->Bodies)
-        {
-            if (Part)
-            {
-                Part->LinearDamping = 0.15f;
-                Part->AngularDamping = 3.f;
-                Part->UpdateDampingProperties();
-            }
-        }
-
-        Muscles = NewObject<UPhysicalAnimationComponent>(this);
-        Muscles->RegisterComponent();
-        Muscles->SetSkeletalMeshComponent(Skel);
-        FPhysicalAnimationData Drive;
-        Drive.bIsLocalSimulation = true;         // joint against joint, like muscles - nothing holds it up from outside
-        Drive.OrientationStrength = MuscleStrength;
-        Drive.AngularVelocityStrength = MuscleStrength * 0.1f;
-        Drive.PositionStrength = 0.f;
-        Drive.VelocityStrength = 0.f;
-        Drive.MaxLinearForce = 0.f;
-        Drive.MaxAngularForce = 0.f;
-        Muscles->ApplyPhysicalAnimationSettingsBelow(PelvisBone, Drive, true);
-        AppliedTone = -1.f;
-        SetMuscleTone(MuscleTone);
+        GiveMuscles();
     }
     // Anything it hits from now on reports back (slams)
     Skel->SetNotifyRigidBodyCollision(true);
@@ -520,6 +527,11 @@ void AEnemy::TickBody(float DeltaTime)
 {
     if (BodyState == EAHBodyState::Animated)
     {
+        if (bDead && bBodyPhysics && Muscles && MuscleTone > 0.f)
+        {
+            // it goes out of them, it isn't switched off: the knees first, and the rest folds over them
+            SetMuscleTone(MuscleTone - DeltaTime * 0.95f);
+        }
         return;
     }
     USkeletalMeshComponent* Skel = GetMesh();

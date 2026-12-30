@@ -389,7 +389,7 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
             // the hips go down; the feet don't
             const FCompactPoseBoneIndex Hips(J.Pelvis), Over = P.GetParentBoneIndex(Hips);
             const FQuat Q = Over.IsValid() ? Whole(P, Over.GetInt()).GetRotation() : FQuat::Identity;
-            P[Hips].AddToTranslation(Q.UnrotateVector(Up * -Feel.Sag));
+            P[Hips].AddToTranslation(Q.UnrotateVector(Up * -Feel.Sag - Front * Feel.Back));
         }
 
         // back

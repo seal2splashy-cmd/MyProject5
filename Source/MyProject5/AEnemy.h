@@ -134,6 +134,10 @@ public:
     int32 GetOwnSeed() const { return OwnSeed; }
     EAHBlow GetBlow() const { return Hitting.What ? Hitting.Stage : EAHBlow::None; }
     bool IsInBlow() const { return Hitting.What != nullptr; }
+    /** Still at it: past that it's got its balance back, even if it can't hit you again yet. */
+    bool IsSwinging() const { return Hitting.What && !IsSwingSpent(); }
+    /** Where its weight is: -1 all of it drawn back, 1 all of it thrown at you. OutSide 1: it's the right arm that's coming, -1 the left, 0 both. */
+    float GetWeight(float& OutSide, float& OutHow) const;
     /** It's got a hand up, or it's on its way: there's something to get out of the way of. */
     UFUNCTION(BlueprintPure, Category = "Enemy")
     bool IsHittingOut() const { return Hitting.What != nullptr && Hitting.Stage != EAHBlow::Open; }
@@ -295,6 +299,9 @@ protected:
         bool bMirror = false, bLocked = false, bMet = false, bWas = false, bWall = false, bForced = false, bHolding = false;
         FVector Way = FVector::ForwardVector, Aim = FVector::ZeroVector;
         float Rush = 0.f, Pace = 0.f;
+        /** Never twice the same: how much of itself it puts into it, and where it drifts to once it's done (to its front, to its right, cm/s). */
+        float How = 1.f;
+        FVector2D After = FVector2D::ZeroVector;
         /** For the log: how near it came, when, and where that was (its own space). */
         float Nearest = 1.e4f, NearestIn = 0.f;
         FVector NearestAt = FVector::ZeroVector;
@@ -305,6 +312,7 @@ protected:
     void StartBlow(const FAHSwing& Swing);
     void TickBlow(float DeltaTime);
     void EndBlow(float Rest);
+    bool IsSwingSpent() const;
     void LockOn();
     /** Going where it's thrown itself: the floor doesn't slow it down until it's there. */
     void Glide(bool bOn);
@@ -730,6 +738,9 @@ protected:
     int32 DragSide = 0;
     void ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool bMelee);
     bool StartBodyPhysics();
+    void GiveMuscles();
+    /** How it was going when it died. */
+    FVector DyingWay = FVector::ZeroVector;
     void BeginGetUp(bool bStanding);
     void FinishGetUp();
     void ApplyBrokenArms();
