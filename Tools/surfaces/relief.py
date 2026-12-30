@@ -40,7 +40,7 @@ def _(n, m, a, l): return glazed(n, m, 8, 8, .0018, .0025, .5, 35)
 def _(n, m, a, l): return glazed(n, m, 4, 12, .0020, .0055, .5, 45, .0030)
 @one("Quarters/Brick", 1.2, 2048)
 def _(n, m, a, l):
-    f, i, x, y, e = joints(n, m, 6, 16, .0046, .0028, .5, .0012, 55); fire = noise(n, 20, 700, 1.2, 57); w = each(i, 58) * (x - .5) + each(i, 59) * (y - .5); return f * .0042 + f * (w * .0022 + each(i, 60) * .0012) + fire * .00022 * (1.3 - .5 * f), .5 + .04 * fire + .12 * (1 - f)
+    f, i, x, y, e = joints(n, m, 6, 16, .0046, .0028, .5, .0006, 55); fire = noise(n, 20, 700, 1.2, 57); w = each(i, 58) * (x - .5) + each(i, 59) * (y - .5); return f * .0042 + f * (w * .0022 + each(i, 60) * .0012) + fire * .00022 * (1.3 - .5 * f), .5 + .04 * fire + .12 * (1 - f)
 @one("Quarters/Paving", 2.0, 2048)
 def _(n, m, a, l):
     f, i, x, y, e = joints(n, m, 16, 16, .0060, .0100, .5, .002, 65); w = noise(n, 6, 60, 1.5, 66); fine = noise(n, 60, 900, 1., 67); return f * .0060 * (1 + .25 * each(i, 68)) + S(.006, .045, e) * .0035 + w * .0006 + fine * .00018, .52 + .04 * fine - .10 * S(.5, 1.8, w)
@@ -50,14 +50,14 @@ def _(n, m, a, l):
 @one("Quarters/Wood", 1.2, 2048)
 def _(n, m, a, l):
     u, _ = grid(n); e = near(u * 8) * .15; b = np.floor(u * 8).astype(int) % 8; g = l - G(l, 14); return S(.0006, .0022, e) * .0016 + each(b, 72) * .0005 + g * .0011 + noise(n, 2, 14, 1.6, 73, 1.6, .5) * .00010, .5 - 1.0 * g + .35 * (1 - S(.0005, .003, e))
-@one("Quarters/Lino", 1.2)
+@one("Quarters/Lino", 1.2, 2048)
 def _(n, m, a, l):
     f, i, x, y, e = joints(n, m, 4, 4, .0003, .0010, 0.); curl = S(.075, .0, np.hypot(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) * .3) * (each(i, 74) > .3); return f * .0008 + curl * .0016 + noise(n, 3, 40, 1.6, 75) * .00016, .50 + .10 * S(.2, 2.2, noise(n, 3, 200, 1.4, 76)) + .4 * (1 - f)
-@one("Quarters/Paper_A", .8)
+@one("Quarters/Paper_A", .8, 2048)
 def _(n, m, a, l): emb = G(np.abs(l - G(l, 26)), 1.0); return emb * .0010 + noise(n, 60, 500, 1., 77) * .000035 + noise(n, 2, 12, 1.7, 78, 1.8, .5) * .00030, .5 - .5 * emb
-@one("Quarters/Paper_B", .6)
+@one("Quarters/Paper_B", .6, 2048)
 def _(n, m, a, l): emb = G(l - G(l, 40), 1.0); return emb * .0008 + noise(n, 60, 500, 1., 79) * .000035 + noise(n, 2, 12, 1.7, 80, 1.8, .5) * .00026, .5 - .3 * emb
-@one("Quarters/Carpet", 1.6)
+@one("Quarters/Carpet", 1.6, 2048)
 def _(n, m, a, l):
     u, v = grid(n); k = 320; t = (np.sin(np.pi * u * k) ** 2) * (np.sin(np.pi * v * k) ** 2); r = noise(n, 200, 1000, .4, 81); trod = noise(n, 1, 6, 1.6, 82); return t * (.0016 + .0005 * r) + trod * .0007, .52 - .05 * S(.4, 2., trod)
 @one("Quarters/Velvet", 1.0, 512)

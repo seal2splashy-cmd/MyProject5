@@ -1,12 +1,16 @@
 """generate_quarters_textures.py - what the quarters are papered, carpeted and painted with -> Assets/Textures/Quarters
 Clean patterns: the dirt is the game's material's (M_AH_HospitalPattern). Every one tiles. Murals: put your own over Mural_A/B/C.png (3:1)."""
 import math, os, random
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "Assets", "Textures", "Quarters"); os.makedirs(OUT, exist_ok=True)
 F = lambda s, k="SemiBold": ImageFont.truetype(os.path.join(HERE, "..", "Assets", "Fonts", "CrimsonText-%s.ttf" % k), s)
 rng = np.random.default_rng(5)
+sys.path.insert(0, os.path.join(HERE, 'surfaces'))
+from bake_surfaces import noise, S
+def up(a, n): return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((n, n), Image.LANCZOS), float)
 def fuzz(n, s, a, m=None): x = gaussian_filter(rng.standard_normal((m or n, n)), s, mode="wrap"); return (x / x.std() * a)[..., None]
 def save(name, a): Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + ".png")); print(name, a.shape)
 def tiled(n, draw, ss=2):
@@ -17,6 +21,16 @@ def rep(D, n, ss, f):
     for i in (-1, 0, 1):
         for j in (-1, 0, 1): f(i * n * ss, j * n * ss)
 
+def printed(a, seed, ground):
+    """ink on paper, sixty years ago: it didn't take everywhere, it's gone yellow and pale, and the paper's got fibres and spots in it"""
+    n = a.shape[0]; dx, dy = noise(n, 6, 90, 1.5, seed) * 1.1, noise(n, 6, 90, 1.5, seed + 1) * 1.1; y, x = np.mgrid[0:n, 0:n]; a = a[(y + dy).astype(int) % n, (x + dx).astype(int) % n]; g = np.array(ground, float); ink = np.clip(np.abs(a - g).sum(-1) / 150., 0, 1)
+    grain, blot, fade = noise(n, 120, 1000, .5, seed + 2), noise(n, 12, 200, 1.2, seed + 3), noise(n, 1, 7, 1.5, seed + 4); lost = np.clip(S(1.0, 2.4, grain * .8 + blot * .7) * .75 + .16 * S(-.5, 1.8, fade), 0, .85) * ink; a = a * (1 - lost[..., None]) + g * lost[..., None]
+    fibre = noise(n, 30, 900, .8, seed + 5, 1., 6.) * .5 + noise(n, 30, 900, .8, seed + 6, 6., 1.) * .5; a = a * (1 + .020 * fibre + .014 * grain + .028 * fade)[..., None]; a = a * np.array((1., .985, .93)) + np.array((3, 1, -2)) * fade[..., None]
+    fox = S(2.35, 3.3, noise(n, 14, 120, 1.0, seed + 7))[..., None]; return a * (1 - .32 * fox) + np.array((112, 74, 38)) * .32 * fox
+def trodden(a):
+    """cut pile: every tuft a slightly different colour, leaning whichever way it was last walked on, and gone in places"""
+    n = a.shape[0]; tuft, lean, wear, yarn = noise(n, 220, 900, .25, 341), noise(n, 3, 60, 1.4, 342), noise(n, 1, 8, 1.6, 343), noise(n, 60, 500, .7, 344); jit = noise(n, 60, 400, .6, 345) * 2.4; y, x = np.mgrid[0:n, 0:n]; a = a[(y + jit).astype(int) % n, (x + np.roll(jit, 700, 0)).astype(int) % n]
+    a = a * (1 + .17 * tuft * .6 + .060 * lean + .055 * yarn)[..., None]; w = (S(.4, 2.2, wear + .35 * yarn) * .42)[..., None]; dull = a.mean(-1, keepdims=True) * np.array((1.05, .98, .86)); a = a * (1 - w) + (dull * .75 + np.array((40, 33, 25))) * w; lint = S(2.7, 3.4, noise(n, 60, 700, .6, 346))[..., None]; return a * (1 - .4 * lint) + np.array((150, 142, 126)) * .4 * lint
 def carpet():                       # 1.6 m: big rings in orange, brown and mustard
     n = 1600
     def d(D, _, __, s):
@@ -25,7 +39,7 @@ def carpet():                       # 1.6 m: big rings in orange, brown and must
             def ring(ox, oy):
                 for k, r in enumerate((400, 318, 246, 168, 92)): D.rounded_rectangle([cx * s + ox - r * s, cy * s + oy - r * s, cx * s + ox + r * s, cy * s + oy + r * s], radius=r * s * .86, fill=C[k])
             rep(D, n, s, ring)
-    a = tiled(n, d, 1); t = np.arange(n); loops = (np.sin(t * math.pi / 2.5)[None] * np.sin(t * math.pi / 2.5)[:, None])[..., None] * 9; save("Carpet", a + loops + fuzz(n, .7, 9) + fuzz(n, 14, 4))
+    a = tiled(n, d, 1); t = np.arange(n); loops = (np.sin(t * math.pi / 2.5)[None] * np.sin(t * math.pi / 2.5)[:, None])[..., None] * 9; save("Carpet", trodden(up(a, 2048)))
 def paper_a():                      # .8 m: little brown and green flowers on cream, in a trellis
     n = 1024
     def d(D, _, __, s):
@@ -36,9 +50,9 @@ def paper_a():                      # .8 m: little brown and green flowers on cr
                 for a, b in (((-o, 0), (0, -o)), ((0, -o), (o, 0)), ((o, 0), (0, o)), ((0, o), (-o, 0))): D.line([cx + a[0], cy + a[1], cx + b[0], cy + b[1]], fill=(150, 138, 98), width=5 * s)
                 for k in range(6): t = k * math.pi / 3 + .3; r = 26 * s; x, y = cx + r * math.cos(t), cy + r * math.sin(t); D.ellipse([x - 15 * s, y - 15 * s, x + 15 * s, y + 15 * s], fill=(142, 86, 44) if (i + j) % 2 else (104, 112, 62))
                 D.ellipse([cx - 13 * s, cy - 13 * s, cx + 13 * s, cy + 13 * s], fill=(204, 168, 74)); D.ellipse([cx - o - 9 * s, cy - 9 * s, cx - o + 9 * s, cy + 9 * s], fill=(132, 92, 52))
-    save("Paper_A", tiled(n, d) + fuzz(n, 1, 3) + fuzz(n, 40, 4))
+    save("Paper_A", printed(up(tiled(n, d), 2048), 321, (206, 192, 150)))
 def paper_b():                      # .6 m: stripes, avocado and cream
-    n = 768; x = np.arange(n) / n * 8; k = (np.abs((x % 1) - .5) < .22).astype(float); th = (np.abs((x % 1) - .06) < .012).astype(float); a = np.zeros((n, n, 3)) + (182, 170, 128); a = a * (1 - k[None, :, None]) + np.array((128, 132, 84)) * k[None, :, None]; a = a * (1 - th[None, :, None]) + np.array((150, 92, 44)) * th[None, :, None]; save("Paper_B", a + fuzz(n, 1, 3) + fuzz(n, 40, 4))
+    n = 768; x = np.arange(n) / n * 8; k = (np.abs((x % 1) - .5) < .22).astype(float); th = (np.abs((x % 1) - .06) < .012).astype(float); a = np.zeros((n, n, 3)) + (182, 170, 128); a = a * (1 - k[None, :, None]) + np.array((128, 132, 84)) * k[None, :, None]; a = a * (1 - th[None, :, None]) + np.array((150, 92, 44)) * th[None, :, None]; save("Paper_B", printed(up(a, 2048), 331, (200, 190, 150)))
 def wood():                         # 1.2 m: teak-effect boards, each .15, sawn out of a tree: rings cut on the slant, pores, and no two boards off the same one
     n = 2048; w = n // 8; a = np.zeros((n, n, 3)); y = np.arange(n)[:, None] / n * 1.2; x = np.arange(w)[None] / w * .15; tau = 2 * np.pi
     def soft(sy, sx): q = gaussian_filter(rng.standard_normal((n, w)), (sy, sx), mode=("wrap", "nearest")); return q / q.std()
@@ -49,8 +63,13 @@ def wood():                         # 1.2 m: teak-effect boards, each .15, sawn 
         t = .50 - .20 * late * (.5 + year) + .055 * fibre + .030 * fine + .055 * band; dark, pale = np.array((62, 31, 19)), np.array((146, 86, 52)); c = dark + (pale - dark) * np.clip(t + rng.uniform(-.13, .13), 0, 1)[..., None]
         c = c * (1 - .46 * pore)[..., None] * np.array((1., rng.uniform(.95, 1.03), rng.uniform(.90, 1.04))); e = np.minimum(np.arange(w), w - 1 - np.arange(w)) / (w * .02); c *= np.clip(.30 + .70 * e, .30, 1)[None, :, None]; a[:, b * w:(b + 1) * w] = c
     save("Wood", a)
-def lino():                         # 1.2 m: check, .3
-    n = 1024; i, j = np.mgrid[0:n, 0:n] * 4 // n; k = ((i + j) % 2)[..., None]; m = fuzz(n, 5, 1); s = fuzz(n, 1.4, 1); a = np.where(k, np.array((168, 158, 128)), np.array((96, 50, 34))) * 1. + np.where(m > .8, 13, 0) - np.where(m < -.9, 13, 0) + s * 3; g = np.minimum(np.mgrid[0:n, 0:n][0] % 256, np.mgrid[0:n, 0:n][1] % 256)[..., None]; save("Lino", np.where(g < 2, a * .55, a))
+def lino():                         # 1.2 m: check, .3. Marbled right through, every other one turned round
+    n = 2048; i, j = (np.mgrid[0:n, 0:n] * 4 // n); k = (i + j) % 2; g = n // 4; y, x = np.mgrid[0:n, 0:n]; A = []
+    for q in (0, 1):
+        ax = (9., 1.) if q else (1., 9.); w = noise(n, 3, 40, 1.6, 301 + q); s = noise(n, 5, 420, 1.15, 303 + q, *ax) + .55 * w; f = noise(n, 40, 900, .8, 305 + q, *(np.array(ax) * .5 + .5)); A.append((s, f))
+    s, f = np.where(k, A[0][0], A[1][0]), np.where(k, A[0][1], A[1][1]); tone = rng.uniform(-1, 1, (4, 4))[i, j]; pale, dark = np.array((158, 148, 118)), np.array((88, 47, 33)); vein = S(.7, 1.9, s)[..., None]; deep = S(-.6, -1.9, s)[..., None]
+    a = np.where(k[..., None], pale, dark) * (1 + .05 * tone + .035 * s + .022 * f)[..., None]; a = a * (1 - .34 * vein) + np.where(k[..., None], np.array((196, 190, 168)), np.array((132, 92, 70))) * .34 * vein; a = a * (1 - .30 * deep); fleck = S(2.3, 3.0, noise(n, 90, 700, .5, 309))[..., None]
+    a = a * (1 - .5 * fleck) + np.array((44, 40, 34)) * .5 * fleck; e = np.minimum(np.minimum(x % g, g - 1 - x % g), np.minimum(y % g, g - 1 - y % g)); a *= np.clip(.42 + e / 5., .42, 1)[..., None]; a *= (1 - .10 * np.exp(-e / 14.))[..., None]; save("Lino", a + fuzz(n, .9, 2))
 def tiles(name, c1, c2, cells, n=2048, grout=(120, 112, 94), odd=.0):
     """fired in batches: no two quite the same colour, the glaze thin at the edges and thick in the middle, iron spots, and the odd one that's been replaced"""
     g = n / cells; q = np.arange(n); I, J = np.minimum((q / g).astype(int), cells - 1)[:, None] * np.ones((1, n), int), np.minimum((q / g).astype(int), cells - 1)[None] * np.ones((n, 1), int); fy, fx = (q[:, None] - I * g) / g, (q[None] - J * g) / g
@@ -65,14 +84,13 @@ def paving():                       # 2 m: fake cobbles pressed in concrete, two
             x, y = j * q + (q / 2 if i % 2 else 0), i * q; c = r.choice([(126, 116, 98), (112, 104, 90), (138, 126, 104), (118, 100, 84)]); w = r.randint(-6, 6)
             for ox in (0, -n): D.rounded_rectangle([x + ox + 5, y + 5, x + ox + q - 5, y + q - 5], radius=18 + w // 2, fill=tuple(v + w for v in c))
     save("Paving", gaussian_filter(np.asarray(im, float), (1.2, 1.2, 0), mode="wrap") + fuzz(n, 1.5, 6) + fuzz(n, 9, 4))
-def brick():                        # 1.35 x 1.2: printed brick cladding
-    n = 1200; im = Image.new("RGB", (n, n), (142, 130, 108)); D = ImageDraw.Draw(im); r = random.Random(8); h, w = 75, 200
-    for i in range(16):
-        for j in range(-1, 7):
-            x, y = j * w + (w / 2 if i % 2 else 0), i * h; k = r.randint(-14, 14); c = tuple(v + k for v in r.choice([(128, 62, 42), (116, 54, 38), (140, 74, 48), (98, 48, 38)]))
-            for ox in (0, n, -n): D.rectangle([x + ox + 5, y + 5, x + ox + w - 6, y + h - 6], fill=c)
-            r.seed(i * 40 + (j % 6))
-    save("Brick", np.asarray(im, float) + fuzz(n, 1, 6) + fuzz(n, 7, 4))
+def brick():                        # 1.2 m: stretcher bond, sand-faced, fired unevenly. The joints are relief.py's, so the picture and the bumps agree
+    import relief
+    n = 2048; f, i, x, y, e = relief.joints(n, 1.2, 6, 16, .0046, .0028, .5, .0006, 55); r = np.random.default_rng(91); C = np.array([(136, 62, 42), (122, 52, 38), (150, 78, 52), (108, 46, 38), (92, 42, 40), (142, 70, 44), (128, 66, 50), (84, 44, 44)], float); C = (C * .80 + C.mean(1, keepdims=True) * .20) * .88
+    pick = r.integers(0, len(C), int(i.max()) + 1)[i]; tone, burnt, bloom, end = ((r.random(int(i.max()) + 1))[i] for _ in range(4)); big, mid, fine, grit = noise(n, 8, 60, 1.5, 311), noise(n, 40, 320, 1.2, 312), noise(n, 200, 1000, .7, 313), noise(n, 300, 1023, .3, 314)
+    a = C[pick] * (1 + .20 * (tone - .5) + .055 * big + .060 * mid + .050 * fine)[..., None]; k = (S(.62, 1., burnt) * S(.55 + .3 * end, 1., x + .10 * mid))[..., None]; a = a * (1 - .55 * k) + np.array((48, 34, 40)) * .55 * k          # the end that was nearest the fire
+    crease = S(.05, .0, np.abs(noise(n, 10, 90, 1.5, 315, 1., 5.)))[..., None] * (tone > .4)[..., None]; a = a * (1 - .22 * crease); lime = (S(.55, 1., bloom) * S(.2, 1.7, big * .6 + mid * .7))[..., None]; a = a * (1 - .30 * lime) + np.array((186, 176, 160)) * .30 * lime; a += (S(2.2, 3.2, grit) * 46 - S(2.0, 3.1, -grit) * 40)[..., None]
+    sand = noise(n, 250, 1023, .4, 316); m = np.array((140, 130, 108)) * (1 + .07 * mid + .10 * sand + .05 * big)[..., None]; m = m * (1 - .35 * S(.0046, .0020, e)[..., None] * 0) * (.72 + .28 * S(.0, .0036, e))[..., None]; save("Brick", m * (1 - f[..., None]) + a * f[..., None])
 def ceiling():                      # 1.2 m: mineral fibre tiles, .6
     n = 1024; a = np.zeros((n, n, 3)) + (172, 166, 144); h = rng.random((n, n)); p = gaussian_filter((h > .9965).astype(float), 1.5, mode="wrap")[..., None]; a -= np.clip(p * 900, 0, 70); y, x = np.mgrid[0:n, 0:n] % 512; e = np.minimum(x, y)[..., None]; a = np.where(e < 12, np.array((196, 192, 174)), a); a = np.where((e >= 12) & (e < 15), a * .5, a); save("Ceiling", a + fuzz(n, 1, 3))
 def turf(): n = 768; a = np.zeros((n, n, 3)) + (52, 74, 34); save("Turf", a + fuzz(n, 1.1, 17) + fuzz(n, 12, 6))
