@@ -2293,8 +2293,8 @@ void UOperatorArmsComponent::TickSkin(float Dt)
 		return;
 	}
 	// The hair's finer than a pixel: it takes a few frames to add up to hair. A muzzle flash is one frame, and in that one it's black crumbs all over his arm
-	const AGun* Gun = You->GetCurrentGun();
-	const bool bFlash = Gun && Gun->IsFlashing();
+	const AGun* Held = You->GetCurrentGun();
+	const bool bFlash = Held && Held->IsFlashing();
 	for (USkeletalMeshComponent* One : Hair) if (One && One->bHiddenInGame != bFlash) One->SetHiddenInGame(bFlash);
 
 	// a couple of sprints and it's there; it takes a minute or two to dry
