@@ -41,6 +41,12 @@ public:
     /** Progress is read from the authoritative reload timer, never an animation clock. */
     float GetReloadProgress() const;
     bool IsEmptyReload() const { return bReloading && bEmptyReload; }
+    /** 0..1: how far into the working-on-it pose a reload is (the head goes down to look). */
+    float GetReloadPose() const;
+    /** Running: carried in at the chest. */
+    void SetCarry(bool bRunning) { bCarry = bRunning; }
+    /** Which way the barrel points, in the world. */
+    FVector GetBarrelDirection() const;
     float GetWeaponRetractionAlpha() const { return WeaponRetractionAlpha; }
     bool IsWeaponObstructed() const { return bWeaponObstructed; }
 
@@ -222,10 +228,10 @@ private:
     // ---- Recoil through the hands: the gun is kicked back and up on a spring (the arms hold the grip, so
     //      wrists and elbows take it); on top of the existing muzzle-flip rotation.
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float RecoilKickBackSpeed = 95.f;      // cm/s per shot (before stacking/aim scales)
+    float RecoilKickBackSpeed = 200.f;      // cm/s per shot (before stacking/aim scales)
 
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float RecoilKickUpSpeed = 28.f;
+    float RecoilKickUpSpeed = 45.f;
 
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 2, ClampMax = 20))
     float RecoilSpringHz = 7.f;
@@ -329,25 +335,25 @@ private:
 
     // ---- Accuracy (cone half-angle, degrees) ----
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float HipSpreadDeg = 1.4f;
+    float HipSpreadDeg = 0.5f;       // the gun's own wobble is the spread now: shots go where the barrel points
 
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float AimSpreadDeg = 0.3f;
+    float AimSpreadDeg = 0.15f;
 
     /** Extra at a full sprint (scales with speed). */
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float MoveSpreadDeg = 2.2f;
+    float MoveSpreadDeg = 0.8f;
 
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float AirSpreadDeg = 4.f;
+    float AirSpreadDeg = 2.5f;
 
     /** Extra when completely out of breath. */
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float FatigueSpreadDeg = 1.f;
+    float FatigueSpreadDeg = 0.4f;
 
     /** Each quick follow-up shot adds this before the gun settles. */
     UPROPERTY(EditAnywhere, Category = "Gun|Accuracy")
-    float FollowUpSpreadDeg = 0.6f;
+    float FollowUpSpreadDeg = 0.25f;
 
     // ---- Recoil ----
     /** Muzzle flip per shot (degrees up). */
@@ -501,22 +507,42 @@ private:
     FRotator BaseCameraRotation = FRotator::ZeroRotator;
 
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
-    float FPInterpSpeed = 10.f;   // heavy: the gun eases into place rather than snapping
+    float FPInterpSpeed = 18.f;   // takes the edge off; the weight is in the springs
 
-    UPROPERTY(EditAnywhere, Category = "Gun|FP")
-    float FP_MaxSwayAngle = 25.f;
+    // ---- Recoil: the shot turns the gun about the wrists, the wrists catch it, and it dips a little on the way back ----
+    /** How far the muzzle flips up per shot (deg, at its highest, ~45 ms after the shot). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
+    float FlipDeg = 6.5f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
+    float FlipHz = 4.5f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0.2, ClampMax = 1))
+    float FlipDamping = 0.5f;
+    FVector Flip = FVector::ZeroVector, FlipVel = FVector::ZeroVector;      // pitch, yaw, roll (deg)
 
-    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
-    float SwayAmount = 2.5f;
+    // ---- Nobody holds a gun in the same place twice: a new resting place after every aim, reload, string of shots or few seconds ----
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector HoldShiftCm = FVector(1.4f, 1.8f, 1.3f);
+    /** Pitch, yaw, roll (deg). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector HoldShiftDeg = FVector(1.6f, 2.f, 4.f);
+    /** What's left of it down the sights. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold", meta = (ClampMin = 0, ClampMax = 1))
+    float HoldShiftAimed = 0.08f;
+    FVector HoldLoc = FVector::ZeroVector, HoldRot = FVector::ZeroVector, HoldLocTo = FVector::ZeroVector, HoldRotTo = FVector::ZeroVector;
+    float HoldLeft = 3.f;
+    bool bHoldWasAimed = false, bHoldWasBusy = false;
+    void UpdateHold(float Dt);
 
-    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
-    float SwayInterpSpeed = 5.f;
+    // ---- Running: in to the chest, muzzle down and across ----
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector CarryOffset = FVector(-10.f, -4.f, -2.5f);
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FRotator CarryRotation = FRotator(-24.f, -20.f, 7.f);
+    bool bCarry = false;
+    float CarryNow = 0.f, CarryRate = 0.f;
 
-    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
-    float RecoilSwayScale = 0.9f;
-
-    UPROPERTY(EditAnywhere, Category = "Gun|Sway")
-    float RecoilSwayDecay = 6.f;
+    /** Each reload's own hand-held angle and place. */
+    FVector ReloadShift = FVector::ZeroVector, ReloadTurn = FVector::ZeroVector;
 
     // ---- Free aim (Bodycam-style deadzone): the pawn says where in the deadzone the gun points ----
 public:
@@ -524,16 +550,20 @@ public:
     void SetFreeAim(const FRotator& InFreeAim) { FreeAimTarget = InFreeAim; }
     FRotator GetFreeAim() const { return FreeAimCurrent; }
 private:
-    /** How quickly the arms carry the gun to where the mouse put it (1/s): low = heavy. */
+    /** The gun's a kilo at the end of two arms: how stiffly they take it to where the mouse says (Hz), and how much it
+     *  swings past (damping; 1 = not at all). X from the hip, Y down the sights. */
     UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
-    float FreeAimFollowSpeed = 9.f;
-    /** The gun swings about a point this far behind it (the shoulders), so it moves across the screen as it turns. */
+    FVector2D FreeAimHz = FVector2D(3.4f, 4.6f);
     UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
-    float FreeAimPivotCm = 45.f;
+    FVector2D FreeAimDamping = FVector2D(0.68f, 0.85f);
+    /** What it swings round (camera space): between the shoulders from the hip, the eye itself down the sights - so
+     *  the sights stay lined up wherever on the screen they're pointed. */
+    UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
+    FVector FreeAimPivot = FVector(-7.f, 2.f, -20.f);
+    FVector2D FreeAimVel = FVector2D::ZeroVector;
     FRotator FreeAimTarget = FRotator::ZeroRotator;
     FRotator FreeAimCurrent = FRotator::ZeroRotator;
 
-    FRotator CurrentSwayRotation = FRotator::ZeroRotator;
-    FRotator MouseSwayRotation = FRotator::ZeroRotator;
-    FRotator RecoilSwayRotation = FRotator::ZeroRotator;
+    /** Which way the barrel really points (camera space), before any tucking in. */
+    FQuat Barrel = FQuat::Identity;
 };

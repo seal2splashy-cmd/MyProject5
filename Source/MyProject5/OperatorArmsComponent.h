@@ -151,7 +151,7 @@ public:
 
 	/** How fast the body catches up with the camera (Hz). Lower = heavier, lazier arms. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness", meta = (ClampMin = 0.5, ClampMax = 8))
-	float BodySpringHz = 3.5f;
+	float BodySpringHz = 2.8f;
 
 	/** 1 = settles with no overshoot, lower = wobbles past and back. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness", meta = (ClampMin = 0.15, ClampMax = 1.5))
@@ -159,10 +159,10 @@ public:
 
 	/** Seconds the shoulders trail behind when you turn the camera. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness")
-	float TurnLagSeconds = 0.025f;
+	float TurnLagSeconds = 0.05f;
 
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness")
-	float MaxTurnLagDegrees = 7.f;
+	float MaxTurnLagDegrees = 9.f;
 
 	/** Seconds the shoulders trail behind when you move. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Looseness")

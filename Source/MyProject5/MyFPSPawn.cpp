@@ -2444,10 +2444,11 @@ void AMyFPSPawn::Tick(float DeltaTime)
 
     EaseHandsDepth(DeltaTime);
 
+    FollowGun(DeltaTime);
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         const FRotator TargetRot = PC->GetControlRotation();
-        SmoothedCameraRotation = FMath::RInterpTo(SmoothedCameraRotation, TargetRot, DeltaTime, CameraSmoothingSpeed);
+        SmoothedCameraRotation = FMath::RInterpTo(SmoothedCameraRotation, TargetRot, DeltaTime, FreeAimActive() ? GunViewSmoothing : CameraSmoothingSpeed);
     }
 
     float TurnRoll = 0.f;
@@ -2462,6 +2463,9 @@ void AMyFPSPawn::Tick(float DeltaTime)
         AngularSpeed = FMath::Sqrt(FMath::Square(DeltaYaw) + FMath::Square(DeltaPitch)) / FMath::Max(DeltaTime, 1e-6f);
         PreviousControlYaw = CurrentYaw;
         PreviousControlPitch = CurrentPitch;
+        // how fast the view's turning, for the gun's drag: in mouse units a 60th of a second long, whatever the frame rate
+        CurrentTurnInput = -YawSpeed / 150.f;
+        CurrentLookInput = DeltaPitch / FMath::Max(DeltaTime, 1e-6f) / 150.f;
         const float Normalized = FMath::Clamp(YawSpeed / YawSpeedForFullTilt, -1.f, 1.f);
         TurnRoll = Normalized * TurnRollMax;
     }
@@ -2644,6 +2648,14 @@ void AMyFPSPawn::Tick(float DeltaTime)
     FinalRot.Pitch += CurrentSlidePitch + ShakePitch + RecoilCurrent.Pitch;
     FinalRot.Yaw   += ShakeYaw + (LeanAmount * LeanYaw) + RecoilCurrent.Yaw;
 
+    // he looks down at what his hands are doing
+    if (CurrentGun && !IsMeleeEquipped())
+    {
+        const float Busy = CurrentGun->GetReloadPose() * HeadMotion;
+        FinalRot.Pitch -= 4.f * Busy;
+        FinalRot.Roll += 1.8f * Busy;
+    }
+
     FinalRot.Yaw += HurtRot.X * HeadMotion;
     FinalRot.Pitch += HurtRot.Y * HeadMotion;
     FinalRot.Roll += HurtRot.Z * HeadMotion;
@@ -2655,7 +2667,18 @@ void AMyFPSPawn::Tick(float DeltaTime)
         TEXT("1 = hold aim down sights (for screenshots / grip tuning)."), ECVF_Cheat);
     const bool bWantsAim = bIsAiming || (CVarForceAim && CVarForceAim->GetInt() > 0);
     const bool bCanAim = bWantsAim && !IsMeleeEquipped() && !bSprinting && !bIsSliding;
-    AimAlpha = FMath::FInterpTo(AimAlpha, bCanAim ? 1.f : 0.f, DeltaTime, AimInSpeed);
+    {
+        // two arms and a kilo: it gets going, and it slows down before it gets there
+        const float Was = AimAlpha;
+        FMath::CriticallyDampedSmoothing(AimAlpha, AimRate, bCanAim ? 1.f : 0.f, 0.f, FMath::Min(DeltaTime, 0.1f), 0.42f * static_cast<float>(bCanAim ? AimSeconds.X : AimSeconds.Y));
+        if (FMath::Abs(AimAlpha - (bCanAim ? 1.f : 0.f)) < 0.002f) { AimAlpha = bCanAim ? 1.f : 0.f; AimRate = 0.f; }
+        AimAlpha = FMath::Clamp(AimAlpha, 0.f, 1.f);
+        if (Was < 0.8f && AimAlpha >= 0.8f && CurrentGun)
+        {
+            SwayLocVel += FVector(2.f, FMath::FRandRange(-3.f, 3.f), 7.f);        // and it still goes a bit too high
+            SwayRotVel += FVector(6.f, FMath::FRandRange(-4.f, 4.f), FMath::FRandRange(-8.f, 8.f));
+        }
+    }
 
     float TargetFOV = BaseFOV;
     if (bIsSliding) TargetFOV = BaseFOV + SlideFOVAdd;
@@ -2671,7 +2694,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         BodycamLens->SetCameraMotion(AngularSpeed);
     }
 
-    UpdateFreeAim(DeltaTime);
+    UpdateFreeAim();
     UpdateGunSway(DeltaTime);
     if (CurrentGun)
     {
@@ -2680,6 +2703,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
             !bIsOnGround,
             FMath::Max(1.f - Stamina / FMath::Max(MaxStamina, 1.f), Fear * 0.7f),   // shaking hands count too
             bIsCrouching);
+        CurrentGun->SetCarry(bSprinting);
         CurrentGun->ApplyFirstPersonOffset(SwayCurrentLoc, SwayCurrentRot);
     }
 
@@ -2777,9 +2801,7 @@ void AMyFPSPawn::Turn(float Value)
     else if (bHolding) Value = Grapple->FilterLook(FVector2D(Value, 0.f)).X;
     // While guarding with melee, most of the mouse steers the blade instead of the camera
     else if (Melee) Value = Melee->FilterLook(FVector2D(Value, 0.f)).X;
-    // inside the deadzone the gun moves, not the view: only what turns the view drives the turn sway
     const float ViewTurn = ConsumeFreeAim(Value, true);
-    CurrentTurnInput = ViewTurn;
     AddControllerYawInput(ViewTurn);
 }
 
@@ -2793,7 +2815,6 @@ void AMyFPSPawn::LookUp(float Value)
     else if (Grapple && Grapple->IsHolding()) Value = -Grapple->FilterLook(FVector2D(0.f, -Value)).Y;
     else if (Melee) Value = -Melee->FilterLook(FVector2D(0.f, -Value)).Y;
     const float ViewLook = ConsumeFreeAim(Value, false);
-    CurrentLookInput = ViewLook;
     AddControllerPitchInput(ViewLook);
 }
 
@@ -2809,56 +2830,91 @@ float AMyFPSPawn::ConsumeFreeAim(float InputValue, bool bYaw)
         return InputValue;
     }
     const float S = FMath::Lerp(1.f, FreeAimAimedScale, AimAlpha);
-    const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
+    // (already outside, because aiming's drawing the edge in: it can stay there or come back, not go further)
+    const float A = FMath::Max3(static_cast<float>(FreeAimEdgeDeg.X) * S, FMath::Abs(static_cast<float>(FreeAim.X)), 0.01f);
+    const float B = FMath::Max3(static_cast<float>(FreeAimEdgeDeg.Y) * S, FMath::Abs(static_cast<float>(FreeAim.Y)), 0.01f);
     // pitch input: LookUp is mapped Scale -1 and UE's pitch scale is negative, so view-up degrees = -Value * scale
     const float Deg = bYaw ? InputValue * FreeAimInputToDeg : -InputValue * FreeAimInputToDeg;
     FVector2D::FReal& Axis = bYaw ? FreeAim.X : FreeAim.Y;
     const float Other = static_cast<float>(bYaw ? FreeAim.Y / B : FreeAim.X / A);
-    const float Lim = (bYaw ? A : B) * FMath::Sqrt(FMath::Max(0.f, 1.f - Other * Other));   // elliptical deadzone
     const float Old = static_cast<float>(Axis);
+    const float Lim = FMath::Max((bYaw ? A : B) * FMath::Sqrt(FMath::Max(0.f, 1.f - Other * Other)), FMath::Abs(Old));   // an ellipse
     const float New = FMath::Clamp(Old + Deg, -Lim, Lim);
     Axis = New;
     const float Excess = Deg - (New - Old);   // what the gun couldn't take turns the view
     return bYaw ? Excess / FreeAimInputToDeg : -Excess / FreeAimInputToDeg;
 }
 
-void AMyFPSPawn::UpdateFreeAim(float DeltaTime)
+void AMyFPSPawn::FollowGun(float DeltaTime)
 {
     APlayerController* PC = Cast<APlayerController>(GetController());
-    FVector2D Wanted = FreeAim;
+    if (!PC || bIsDead)
+    {
+        ViewRate = FVector2D::ZeroVector;
+        return;
+    }
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+    FVector2D Left = FreeAim;
     if (!FreeAimActive())
     {
-        Wanted = FMath::Vector2DInterpConstantTo(FreeAim, FVector2D::ZeroVector, DeltaTime, 40.f);
+        ViewRate = FVector2D::ZeroVector;
+        Left = FMath::Vector2DInterpConstantTo(FreeAim, FVector2D::ZeroVector, Dt, 40.f);
     }
     else
     {
-        // keep inside the (aim-shrunk) deadzone; while walking the body squares up to the gun little by little
         const float S = FMath::Lerp(1.f, FreeAimAimedScale, AimAlpha);
-        const float A = FMath::Max(FreeAimYawDeg * S, 0.01f), B = FMath::Max(FreeAimPitchDeg * S, 0.01f);
-        const float R = static_cast<float>(FMath::Sqrt(FMath::Square(Wanted.X / A) + FMath::Square(Wanted.Y / B)));
-        if (R > 1.f)
-        {
-            Wanted /= R;
-        }
+        const float R = static_cast<float>(FMath::Sqrt(FMath::Square(FreeAim.X / FMath::Max(FreeAimYawDeg * S, 0.01f))
+            + FMath::Square(FreeAim.Y / FMath::Max(FreeAimPitchDeg * S, 0.01f))));
+        FVector2D Want = R > 1.f ? FreeAim * ((1.f - 1.f / R) * ViewChase) : FVector2D::ZeroVector;
+        // walking, the body squares up to the gun little by little
         const float Move = FMath::Clamp(static_cast<float>(PlanarVelocity.Size()) / FMath::Max(WalkSpeed, 1.f), 0.f, 1.f);
-        if (FreeAimMoveRecentre > 0.f && Move > 0.05f)
-        {
-            Wanted = FMath::Vector2DInterpConstantTo(Wanted, FVector2D::ZeroVector, DeltaTime, FreeAimMoveRecentre * Move);
-        }
+        Want += FreeAim.GetSafeNormal() * FMath::Min(static_cast<double>(FreeAimMoveRecentre * Move), FreeAim.Size() * 2.);
+        ViewRate = FMath::Vector2DInterpTo(ViewRate, Want, Dt, ViewChaseEase);
+        Left -= ViewRate * Dt;
+        if (Left.X * FreeAim.X < 0.) { Left.X = 0.; ViewRate.X = 0.; }        // never past it
+        if (Left.Y * FreeAim.Y < 0.) { Left.Y = 0.; ViewRate.Y = 0.; }
+        // aiming draws the edge in: what's outside it now turns the view
+        const float E = static_cast<float>(FMath::Sqrt(FMath::Square(Left.X / FMath::Max(FreeAimEdgeDeg.X * S, 0.01))
+            + FMath::Square(Left.Y / FMath::Max(FreeAimEdgeDeg.Y * S, 0.01))));
+        if (E > 1.f) Left = FMath::Vector2DInterpTo(Left, Left / E, Dt, 10.f);
     }
-    // When aiming or putting the gun away pulls the gun back to centre, the view turns with it: the point
-    // you were aiming at stays under the sights instead of jumping.
-    const FVector2D Moved = FreeAim - Wanted;
-    if (PC && !Moved.IsNearlyZero(0.0001f) && FreeAimInputToDeg > KINDA_SMALL_NUMBER && !bIsDead)
+    // What the gun gives up the view takes, so the gun goes on pointing at the same thing.
+    const FVector2D Moved = FreeAim - Left;
+    if (!Moved.IsNearlyZero(0.00001))
     {
-        AddControllerYawInput(static_cast<float>(Moved.X / FreeAimInputToDeg));
-        AddControllerPitchInput(static_cast<float>(-Moved.Y / FreeAimInputToDeg));
+        FRotator Control = PC->GetControlRotation();
+        const double Pitch = FRotator::NormalizeAxis(Control.Pitch);
+        const double NewPitch = FMath::Clamp(Pitch + Moved.Y, -88., 88.);
+        Control.Pitch = NewPitch;
+        Control.Yaw += Moved.X;
+        PC->SetControlRotation(Control);
+        FreeAim.X = Left.X;
+        FreeAim.Y -= NewPitch - Pitch;
     }
-    FreeAim = Wanted;
-    if (CurrentGun)
+}
+
+void AMyFPSPawn::UpdateFreeAim()
+{
+    if (!CurrentGun) return;
+    FRotator Aim(static_cast<float>(FreeAim.Y), static_cast<float>(FreeAim.X), 0.f);
+    if (const AController* C = GetController(); C && FreeAimActive())
     {
-        CurrentGun->SetFreeAim(FRotator(static_cast<float>(FreeAim.Y), static_cast<float>(FreeAim.X), 0.f));
+        // the camera's a little behind where the head's going, the gun isn't
+        const FRotator Behind = (C->GetControlRotation() - SmoothedCameraRotation).GetNormalized();
+        Aim.Yaw = FMath::Clamp(Aim.Yaw + Behind.Yaw, FreeAimEdgeDeg.X * -1.4, FreeAimEdgeDeg.X * 1.4);
+        Aim.Pitch = FMath::Clamp(Aim.Pitch + Behind.Pitch, FreeAimEdgeDeg.Y * -1.4, FreeAimEdgeDeg.Y * 1.4);
     }
+    CurrentGun->SetFreeAim(Aim);
+}
+
+void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool bReload)
+{
+    const float K = FMath::Max(FreeAimInputToDeg * LookSensitivity, 0.01f);
+    if (Degrees.X != 0.) Turn(static_cast<float>(Degrees.X) / K);
+    if (Degrees.Y != 0.) LookUp(static_cast<float>(-Degrees.Y) / K * (bInvertLookY ? -1.f : 1.f));
+    if (bAim != bIsAiming) { if (bAim) OnAimPressed(); else OnAimReleased(); }
+    if (bFire) { OnFirePressed(); OnFireReleased(); }
+    if (bReload) OnReloadPressed();
 }
 
 void AMyFPSPawn::TiltLeftPressed()   { bTiltLeftHeld  = true;  }
@@ -3067,14 +3123,19 @@ void AMyFPSPawn::OnFirePressed()
     {
         const float Pitch = CurrentGun->GetLastShotRecoilPitch();
         const float Yaw = CurrentGun->GetLastShotRecoilYaw();
-        AddRecoil(Pitch, Yaw);
+        AddRecoil(Pitch * RecoilToHead, Yaw * RecoilToHead);
         AddFOVKick(CurrentGun->GetWeaponFOVKick());
 
         // Part of the climb stays: rapid fire walks the muzzle up unless you pull it down
-        FRotator Control = PC->GetControlRotation();
-        Control.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Control.Pitch + Pitch * RecoilClimb), -89.f, 89.f);
-        Control.Yaw += Yaw * RecoilClimb;
-        PC->SetControlRotation(Control);
+        // (the gun climbs up the view, and the view goes after it when it's got far enough)
+        if (FreeAimActive()) { FreeAim += FVector2D(Yaw, Pitch) * RecoilClimb; }
+        else
+        {
+            FRotator Control = PC->GetControlRotation();
+            Control.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Control.Pitch + Pitch * RecoilClimb), -89.f, 89.f);
+            Control.Yaw += Yaw * RecoilClimb;
+            PC->SetControlRotation(Control);
+        }
 
         if (BodycamLens)
         {

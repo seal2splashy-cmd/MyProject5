@@ -125,7 +125,7 @@ void AGun::BeginPlay()
     if (G21Frame)
     {
         MeshComp->SetStaticMesh(G21Frame);
-        MeshComp->SetRelativeLocation(FVector(38.f, 9.f, -11.f));
+        MeshComp->SetRelativeLocation(FVector(42.f, 6.f, -10.5f));
         MeshComp->SetRelativeRotation(FRotator::ZeroRotator);
         MeshComp->SetRelativeScale3D(FVector::OneVector);
         SlideComp->SetStaticMesh(LoadOptionalMesh(TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Slide"),
@@ -154,7 +154,7 @@ void AGun::BeginPlay()
         SupportAxisTiltDeg = 15.f;
         SlideTravelCm = 3.26f;
         MuzzleOffsetLocal = FVector(12.59f, 0.f, -0.47f);
-        AimLocation = FVector(30.f, 0.f, -1.32f);   // front sight post on the eye line
+        AimLocation = FVector(37.f, 0.f, -1.32f);   // front sight post on the eye line
         UE_LOG(LogTemp, Log, TEXT("AGun: Glock 21 (frame/slide/trigger/mag) loaded."));
     }
     // 1. Meshy pistol (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py).
@@ -325,7 +325,7 @@ bool AGun::GetMuzzleTransform(FVector& OutLoc, FRotator& OutRot) const
     return false;
 }
 
-bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AController* /*InstigatorController*/, APawn* OwningPawn)
+bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, AController* /*InstigatorController*/, APawn* OwningPawn)
 {
     if (bReloading) return false;
     if (MeshComp && !MeshComp->IsVisible()) return false; // holstered
@@ -350,7 +350,8 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     FVector MuzzleWorldLoc;
     FRotator MuzzleWorldRot;
     if (!GetMuzzleTransform(MuzzleWorldLoc, MuzzleWorldRot)) return false;
-    const FVector SpawnLoc = MuzzleWorldLoc + EyeRotation.Vector() * 12.f;
+    const FVector Down = GetBarrelDirection();
+    const FVector SpawnLoc = MuzzleWorldLoc + Down * 12.f;
 
     // Fail closed before ammo, FX, noise or recoil. Recheck now, not just last frame's flag.
     // The eye->muzzle path catches a muzzle already beyond a thin wall; the second sweep
@@ -386,7 +387,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     // Crosshair/bullet alignment fix: bullets travel towards the SAME point the
     // crosshair is projected from, so the two can never disagree. Then the accuracy cone.
     const FVector AimPoint = GetMuzzleAimPoint(8000.f);
-    FVector BulletDir = (AimPoint - SpawnLoc).GetSafeNormal(UE_SMALL_NUMBER, EyeRotation.Vector());
+    FVector BulletDir = (AimPoint - SpawnLoc).GetSafeNormal(UE_SMALL_NUMBER, Down);
     BulletDir = FMath::VRandCone(BulletDir, FMath::DegreesToRadians(FMath::Max(CurrentSpreadDeg, 0.01f)));
     const FRotator SpawnRot = BulletDir.Rotation();
 
@@ -418,7 +419,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     if (Fx && bMuzzleSmoke)
     {
         // burning powder leaves the muzzle fast and stalls within ~20 cm; a lazier wisp comes out of the port
-        const FVector Fwd = EyeRotation.Vector();
+        const FVector Fwd = Down;
         const FVector Inherit = OwningPawn ? OwningPawn->GetVelocity() : FVector::ZeroVector;
         for (int32 i = 0; i < 3; ++i)
         {
@@ -438,16 +439,15 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AContro
     FollowUpSpread = FMath::Min(FollowUpSpread + FollowUpSpreadDeg, FollowUpSpreadDeg * 4.f);
 
     {
-        // The gun itself flips up in the hands (positive pitch = nose up)
-        const float PitchKick = LastShotRecoilPitch * RecoilSwayScale;
-        const float YawKick = LastShotRecoilYaw * RecoilSwayScale;
-
-        RecoilSwayRotation.Pitch += PitchKick;
-        RecoilSwayRotation.Yaw += YawKick;
-
-        RecoilSwayRotation.Pitch = FMath::Clamp(RecoilSwayRotation.Pitch, -FP_MaxSwayAngle, FP_MaxSwayAngle);
-        RecoilSwayRotation.Yaw = FMath::Clamp(RecoilSwayRotation.Yaw, -FP_MaxSwayAngle, FP_MaxSwayAngle);
+        // The bore's above the wrists, so the kick turns the gun up about them. An impulse into the spring; it's worth
+        // FlipDeg at the top of its swing.
+        const float W0 = 2.f * UE_PI * FlipHz, Z = FMath::Clamp(FlipDamping, 0.2f, 0.99f), Root = FMath::Sqrt(1.f - Z * Z);
+        const float PerDeg = W0 * FMath::Exp(Z / Root * FMath::Acos(Z));
+        const float Up = FlipDeg * Scale * FMath::FRandRange(0.88f, 1.12f);
+        FlipVel += FVector(Up, LastShotRecoilYaw * 2.2f, FMath::FRandRange(-0.35f, 0.55f) * Up) * PerDeg;
     }
+    HoldLeft = FMath::Max(HoldLeft, 0.7f);
+    bHoldWasBusy = true;
 
     return true;
 }
@@ -580,6 +580,8 @@ void AGun::StartReload()
     const float FumbleP = FMath::Lerp(ReloadFumbleChance, ReloadFumbleChanceStressed, Fatigue01);
     ReloadFumbleDuration = FMath::FRand() < FumbleP ? ReloadFumbleSeconds * FMath::FRandRange(0.8f, 1.3f) : 0.f;
     ReloadFumbleDepth = FMath::FRandRange(0.025f, 0.05f);
+    ReloadShift = FVector(FMath::FRandRange(-2.f, 1.5f), FMath::FRandRange(-2.f, 2.f), FMath::FRandRange(-1.5f, 2.f));
+    ReloadTurn = FVector(FMath::FRandRange(-5.f, 5.f), FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-9.f, 7.f));
     // An empty reload ends with the slide being released, so it takes longer (sound stretched to match)
     PlayGunSound(ReloadSound, 0.9f, 0.f, (bEmptyReload ? 0.85f : 1.05f) * Base / ReloadCleanDuration);
     AEnemy::ReportNoise(this, GetActorLocation(), ReloadNoiseRange, GetOwner());
@@ -738,73 +740,117 @@ FTransform AGun::TuckedPose(const FTransform& Held, float Amount) const
     return P;
 }
 
+void AGun::UpdateHold(float Dt)
+{
+    const bool bAimed = AimAlpha > 0.5f, bBusy = bReloading || bCarry;
+    HoldLeft -= Dt;
+    // lowering it, finishing with it or stopping running never puts it back quite where it was
+    const bool bNow = (bHoldWasAimed != bAimed) || (bHoldWasBusy && !bBusy && HoldLeft <= 0.f) || HoldLeft <= 0.f;
+    if (bNow)
+    {
+        HoldLeft = FMath::FRandRange(5.f, 13.f);
+        HoldLocTo = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * HoldShiftCm;
+        HoldRotTo = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * HoldShiftDeg;
+        bHoldWasBusy = false;
+    }
+    bHoldWasBusy |= bBusy;
+    bHoldWasAimed = bAimed;
+    HoldLoc = FMath::VInterpTo(HoldLoc, HoldLocTo, Dt, 1.6f);
+    HoldRot = FMath::VInterpTo(HoldRot, HoldRotTo, Dt, 1.6f);
+}
+
+float AGun::GetReloadPose() const
+{
+    if (!bReloading) return 0.f;
+    const float Progress = GetReloadProgress();
+    return FMath::SmoothStep(0.f, 0.15f, Progress) * (1.f - FMath::SmoothStep(0.9f, 1.f, Progress));
+}
+
 void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRotator& CameraLocalRotOffset)
 {
     if (!EquippedCamera) return;
     UWorld* W = GetWorld();
     if (!W) return;
     const float DeltaTime = W->GetDeltaSeconds();
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
 
     UpdateMuzzleFlash(DeltaTime);
+    UpdateHold(Dt);
 
-    // Aiming brings the sights up to the eye line (MeshComp was set up at the hip position).
-    const FVector HipLoc = BaseRelativeTransform.GetLocation();
-    {
-        // recoil spring (camera space): the kick goes back into the hands and settles in ~0.15 s
-        const float SDt = FMath::Clamp(DeltaTime, 0.f, 0.033f);
-        const float W0 = 2.f * UE_PI * RecoilSpringHz;
-        const FVector Acc = -RecoilOffset * (W0 * W0) - RecoilOffsetVel * (2.f * RecoilSpringDamping * W0);
-        RecoilOffsetVel += Acc * SDt;
-        RecoilOffset += RecoilOffsetVel * SDt;
-        RecoilOffset = RecoilOffset.GetClampedToMaxSize(6.f);
-    }
-    FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset + RecoilOffset;
-    FRotator DesiredRot = BaseRelativeTransform.GetRotation().Rotator() + CameraLocalRotOffset;
-
-    // Note: the camera's owner is the pawn, not the controller, so this cast never
-    // succeeds and mouse sway here stays zero. That's how your build behaved - the
-    // pawn's UpdateGunSway does the real mouse sway. Kept as-is so the feel is unchanged.
-    MouseSwayRotation = FRotator::ZeroRotator;
-    if (APlayerController* PC = Cast<APlayerController>(EquippedCamera->GetOwner()))
-    {
-        float MouseX = 0.f, MouseY = 0.f;
-        PC->GetInputMouseDelta(MouseX, MouseY);
-
-        MouseSwayRotation.Pitch = FMath::Clamp(MouseY * SwayAmount, -FP_MaxSwayAngle, FP_MaxSwayAngle);
-        MouseSwayRotation.Yaw = FMath::Clamp(-MouseX * SwayAmount, -FP_MaxSwayAngle, FP_MaxSwayAngle);
-    }
-
-    RecoilSwayRotation = FMath::RInterpTo(RecoilSwayRotation, FRotator::ZeroRotator, DeltaTime, RecoilSwayDecay);
-    FRotator CombinedTarget = MouseSwayRotation + RecoilSwayRotation;
-    CurrentSwayRotation = FMath::RInterpTo(CurrentSwayRotation, CombinedTarget, DeltaTime, SwayInterpSpeed);
-
-    FRotator FinalRot = DesiredRot + CurrentSwayRotation;
-
-    // Keep smoothing independent of clearance to avoid accumulating retraction every frame.
     const FVector CameraPos = EquippedCamera->GetComponentLocation();
     const bool bReset = !bHasClearanceCamera ||
         FVector::DistSquared(CameraPos, PreviousClearanceCamera) > FMath::Square(300.f);
     PreviousClearanceCamera = CameraPos;
     bHasClearanceCamera = true;
-    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+
+    // The springs, in steps small enough for any frame rate
+    if (bReset)
+    {
+        FreeAimCurrent = FreeAimTarget;
+        FreeAimVel = FVector2D::ZeroVector;
+        Flip = FlipVel = RecoilOffset = RecoilOffsetVel = FVector::ZeroVector;
+        CarryNow = bCarry ? 1.f : 0.f;
+        CarryRate = 0.f;
+    }
+    else
+    {
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.005f), 1, 20);
+        const float H = Dt / static_cast<float>(Steps);
+        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * FlipHz, WC = 2.f * UE_PI * 1.6f;
+        const float WA = 2.f * UE_PI * FMath::Lerp(static_cast<float>(FreeAimHz.X), static_cast<float>(FreeAimHz.Y), AimAlpha);
+        const float ZA = FMath::Lerp(static_cast<float>(FreeAimDamping.X), static_cast<float>(FreeAimDamping.Y), AimAlpha);
+        FVector2D Aim(FreeAimCurrent.Yaw, FreeAimCurrent.Pitch);
+        const FVector2D To(FreeAimTarget.Yaw, FreeAimTarget.Pitch);
+        for (int32 i = 0; i < Steps; ++i)
+        {
+            RecoilOffsetVel += (RecoilOffset * (-WK * WK) - RecoilOffsetVel * (2.f * RecoilSpringDamping * WK)) * H;
+            RecoilOffset += RecoilOffsetVel * H;
+            FlipVel += (Flip * (-WF * WF) - FlipVel * (2.f * FlipDamping * WF)) * H;
+            Flip += FlipVel * H;
+            FreeAimVel += ((To - Aim) * (WA * WA) - FreeAimVel * (2.f * ZA * WA)) * H;
+            Aim += FreeAimVel * H;
+            CarryRate += (((bCarry ? 1.f : 0.f) - CarryNow) * WC * WC - CarryRate * 2.f * WC) * H;
+            CarryNow += CarryRate * H;
+        }
+        RecoilOffset = RecoilOffset.GetClampedToMaxSize(7.f);
+        Flip = Flip.BoundToBox(FVector(-10., -15., -15.), FVector(25., 15., 15.));
+        FreeAimCurrent = FRotator(static_cast<float>(Aim.Y), static_cast<float>(Aim.X), 0.f);
+    }
+
+    // Where it's held: at arm's length below the eye, or up with the sights on the eye line. On the way between the two it
+    // comes in a little, cants, and the muzzle leads.
+    const FVector HipLoc = BaseRelativeTransform.GetLocation();
+    const FQuat BaseQ = BaseRelativeTransform.GetRotation();
+    const float Arc = 4.f * AimAlpha * (1.f - AimAlpha);
+    const float Loose = FMath::Lerp(1.f, HoldShiftAimed, AimAlpha);
+    const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset + HoldLoc * Loose
+        + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow;
+    const FRotator DesiredTurn = CameraLocalRotOffset + FRotator(static_cast<float>(HoldRot.X), static_cast<float>(HoldRot.Y), static_cast<float>(HoldRot.Z)) * Loose
+        + FRotator(3.f, 0.f, -5.f) * Arc + CarryRotation * CarryNow;
     const float Alpha = bReset ? 1.f : FMath::Clamp(FPInterpSpeed * Dt, 0.f, 1.f);
     const FVector NewLoc = FMath::Lerp(UnobstructedRelativeTransform.GetLocation(), DesiredLoc, Alpha);
-    const FQuat NewQ = FQuat::Slerp(UnobstructedRelativeTransform.GetRotation(), FinalRot.Quaternion(), Alpha).GetNormalized();
+    const FQuat NewQ = FQuat::Slerp(UnobstructedRelativeTransform.GetRotation(), DesiredTurn.Quaternion() * BaseQ, Alpha).GetNormalized();
     UnobstructedRelativeTransform = FTransform(NewQ, NewLoc, BaseRelativeTransform.GetScale3D());
 
-    const float Progress = GetReloadProgress();
-    const float ReloadPose = bReloading ? FMath::SmoothStep(0.f, 0.15f, Progress) *
-        (1.f - FMath::SmoothStep(0.9f, 1.f, Progress)) : 0.f;
-    // Free aim: the gun swings (about the shoulders) to where the mouse pointed it inside the deadzone
-    FreeAimCurrent = bReset ? FreeAimTarget : FMath::RInterpTo(FreeAimCurrent, FreeAimTarget, Dt, FreeAimFollowSpeed);
+    // Reload: brought in and canted over so he can see the well, never twice the same
+    const float ReloadPose = GetReloadPose();
+    const FQuat ReloadQ = FRotator((ReloadPoseRotation.Pitch + static_cast<float>(ReloadTurn.X)) * ReloadPose,
+        (ReloadPoseRotation.Yaw + static_cast<float>(ReloadTurn.Y)) * ReloadPose,
+        (ReloadPoseRotation.Roll + static_cast<float>(ReloadTurn.Z)) * ReloadPose).Quaternion();
+
+    // Free aim: the arms swing the gun round to where the mouse says
     const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch, FreeAimCurrent.Yaw, 0.f).Quaternion();
-    const FVector Arm(FreeAimPivotCm, 0.f, 0.f);
-    const FVector FreeAimShift = FreeQ.RotateVector(Arm) - Arm;
-    FTransform Intended = UnobstructedRelativeTransform;
-    Intended.SetLocation(NewLoc + FreeAimShift + ReloadPoseOffset * ReloadPose);
-    // Pitch, yaw and roll are additive in camera space, not the mesh's correction frame.
-    Intended.SetRotation((FreeQ * FRotator(ReloadPoseRotation.Pitch * ReloadPose, ReloadPoseRotation.Yaw * ReloadPose,
-        ReloadPoseRotation.Roll * ReloadPose).Quaternion() * NewQ).GetNormalized());
+    const FVector Round = FreeAimPivot * (1.f - AimAlpha);
+    FVector Loc = Round + FreeQ.RotateVector(NewLoc + (ReloadPoseOffset + ReloadShift) * ReloadPose - Round);
+    FQuat Turn = (FreeQ * ReloadQ * NewQ * BaseQ.Inverse()).GetNormalized();
+
+    // The kick: up about the wrists, back into the arms
+    const FQuat FlipQ = FRotator(static_cast<float>(Flip.X), static_cast<float>(Flip.Y), static_cast<float>(Flip.Z)).Quaternion();
+    Loc += Turn.RotateVector(GripOffset - FlipQ.RotateVector(GripOffset) + RecoilOffset);
+    Turn = (Turn * FlipQ).GetNormalized();
+    Barrel = Turn;
+
+    const FTransform Intended((Turn * BaseQ).GetNormalized(), Loc, BaseRelativeTransform.GetScale3D());
     // Something in the way: tuck the gun in just as far as it takes, no further. (It used to be all or nothing: 5 cm of
     // doorframe threw the gun and both arms 32 cm back in four frames.)
     bWeaponObstructed = IsPoseObstructed(Intended);
@@ -899,14 +945,12 @@ FVector AGun::GetMuzzleAimPoint(float Distance) const
         MuzzleLoc = GetActorLocation();
     }
 
-    // Direction = camera forward + current sway, so the crosshair moves with the gun
-    FRotator AimRot = EquippedCamera
-        ? (EquippedCamera->GetComponentQuat() * FRotator(FreeAimCurrent.Pitch, FreeAimCurrent.Yaw, 0.f).Quaternion()).Rotator()
-        : GetActorRotation();
+    return MuzzleLoc + GetBarrelDirection() * Distance;
+}
 
-    AimRot += CurrentSwayRotation;
-
-    return MuzzleLoc + AimRot.Vector() * Distance;
+FVector AGun::GetBarrelDirection() const
+{
+    return EquippedCamera ? EquippedCamera->GetComponentQuat().RotateVector(Barrel.RotateVector(FVector::ForwardVector)) : GetActorForwardVector();
 }
 
 void AGun::SetGunHidden(bool bShouldHide)
