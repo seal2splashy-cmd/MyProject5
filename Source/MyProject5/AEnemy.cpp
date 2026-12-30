@@ -123,6 +123,7 @@ void AEnemy::Tick(float DeltaTime)
     Super::Tick(DeltaTime);
 
     TickLimbs(DeltaTime);
+    if (!Hitting.bHolding) HoldDown = FMath::FInterpTo(HoldDown, 0.f, DeltaTime, 3.f);
     TickBody(DeltaTime);   // held, thrown, down or getting up (corpses too: you can drag them)
     if (bDead || BodyState != EAHBodyState::Animated)
     {

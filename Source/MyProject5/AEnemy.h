@@ -164,6 +164,8 @@ public:
     FVector GetFaceAt() const;
     /** You're dead, and it did it: how far down it's got, having a look at you (0..1). AHDying.h. */
     float GetBentOver() const { return FMath::Max(BentOver, OverLean); }
+    /** It's got hold of you: how far down it's come to put its face in yours, 0..1. */
+    float GetHoldDown() const { return HoldDown; }
     /** The last thing that hit it: where, which way that was going, how hard. */
     EAHHitZone HurtZone = EAHHitZone::None;
     FVector HurtDir = FVector::ZeroVector;
@@ -741,7 +743,7 @@ protected:
     void GiveMuscles();
     void SlackenJoints(float Drag);
     /** Seconds since it went. */
-    float SlackFor = 10.f;
+    float SlackFor = 10.f, HoldDown = 0.f;
 public:
     /** For ah.DieTest: which of the things that happen to the dead are left out (1 the speed limit on turning, 2 what's done to the legs, 4 the drag, 8 the push, 16 shins that don't collide). */
     int32 DieWithout = 0;

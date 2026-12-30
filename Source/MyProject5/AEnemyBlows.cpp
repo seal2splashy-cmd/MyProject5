@@ -520,7 +520,18 @@ void AEnemy::TickBlow(float DeltaTime)
     {
         if (Player->GetGrabber() == this)
         {
-            Hug(Player, 66.f, DeltaTime);
+            // face to face: the tall ones come down to you, and your head's pulled round to look at it
+            const FVector Eye = Player->GetPawnViewLocation(), Face = GetFaceAt();
+            HoldDown = FMath::Clamp(HoldDown + 3.2f * DeltaTime * FMath::Clamp(static_cast<float>(Face.Z - Eye.Z - 7.) / 30.f, -1.f, 1.f), 0.f, 1.f);
+            if (AController* Turns = Player->GetController())
+            {
+                const FRotator To = (Face - Eye).Rotation();
+                FRotator Look = Turns->GetControlRotation();
+                Look.Pitch += FMath::FindDeltaAngleDegrees(FRotator::NormalizeAxis(Look.Pitch), FMath::Clamp(FRotator::NormalizeAxis(To.Pitch), -30., 38.)) * (1. - FMath::Exp(-2.6 * DeltaTime));
+                Look.Yaw += FMath::FindDeltaAngleDegrees(Look.Yaw, To.Yaw) * (1. - FMath::Exp(-1.3 * DeltaTime));
+                Turns->SetControlRotation(Look);
+            }
+            Hug(Player, 66.f + 30.f * HoldDown, DeltaTime);
             Hitting.In = FMath::Min(Hitting.In, 0.15f);        // that arm stays where it is
             OnHold(Player, DeltaTime);
             return;

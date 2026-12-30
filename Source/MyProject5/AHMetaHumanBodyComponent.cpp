@@ -544,6 +544,15 @@ void UAHMetaHumanBodyComponent::Sense(float Dt, USkeletalMeshComponent* Skel, co
 		Feel.Look = FMath::Max(Feel.Look, 0.95f * Down);
 	}
 
+	// ---- it's got you, and it wants to see your face
+	if (Enemy->GetHoldDown() > 0.01f)
+	{
+		const float Down = FMath::SmoothStep(0.f, 1.f, Enemy->GetHoldDown());
+		Feel.Sag += 52.f * Down;
+		Feel.Lean.X += 34.f * Down;
+		Feel.Look = FMath::Max(Feel.Look, Down);
+	}
+
 	// ---- nobody who's after you stands up straight, and nobody stands the way the next one does
 	{
 		const FRandomStream Built(static_cast<int32>(GetOwner()->GetUniqueID()));
