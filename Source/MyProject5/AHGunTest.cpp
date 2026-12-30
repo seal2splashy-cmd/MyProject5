@@ -6,9 +6,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
-#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "MyFPSPawn.h"
@@ -61,10 +61,9 @@ void AAHGunTest::BeginPlay()
     You->AddTickPrerequisiteActor(this);
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
     Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch\n");
-    bWasFixed = FApp::UseFixedTimeStep();
-    WasStep = FApp::GetFixedDeltaTime();
-    FApp::SetFixedDeltaTime(1. / 60.);
-    FApp::SetUseFixedTimeStep(true);
+    // A steady 60 a second, for this world only. (Not FApp's fixed time step: that belongs to the whole editor, it stayed on
+    // afterwards, and everything you played next ran as fast as the frame rate.)
+    if (AWorldSettings* World = GetWorldSettings()) World->MinUndilatedFrameTime = World->MaxUndilatedFrameTime = 1.f / 60.f;
 }
 
 void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
@@ -73,8 +72,12 @@ void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
     if (You)
     {
         Move(0.f);
-        FApp::SetUseFixedTimeStep(bWasFixed);
-        FApp::SetFixedDeltaTime(WasStep);
+        if (AWorldSettings* World = GetWorldSettings())
+        {
+            const AWorldSettings* Usual = GetDefault<AWorldSettings>();
+            World->MinUndilatedFrameTime = Usual->MinUndilatedFrameTime;
+            World->MaxUndilatedFrameTime = Usual->MaxUndilatedFrameTime;
+        }
         FFileHelper::SaveStringToFile(Track, *(Folder / TEXT("track.csv")));
         UE_LOG(LogTemp, Display, TEXT("[gun] done: %d frames, %d pictures"), Frame, Shot);
     }

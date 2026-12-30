@@ -27,8 +27,6 @@ public:
 private:
     int32 Frame = 0, Shot = 0;
     float Clock = 0.f;
-    bool bWasFixed = false;
-    double WasStep = 0.;
     FVector2D Mouse = FVector2D::ZeroVector;        // everywhere it's been, deg
     FString Folder, Track;
     UPROPERTY()
