@@ -532,10 +532,6 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
         LensMID->SetScalarParameterValue(TEXT("Soft"), EdgeSoft * Glassy);
         LensMID->SetScalarParameterValue(TEXT("Corners"), Corners);
         LensMID->SetScalarParameterValue(TEXT("BlowOut"), BlowOut);
-        LensMID->SetScalarParameterValue(TEXT("Hand"), HandOver);
-        // up from the bottom left, across, and off again
-        LensMID->SetScalarParameterValue(TEXT("HandX"), FMath::Lerp(0.16f, 0.44f, FMath::SmoothStep(0.f, 0.6f, HandThrough)));
-        LensMID->SetScalarParameterValue(TEXT("HandY"), FMath::Lerp(1.5f, 0.66f, HandOver) + 0.02f * FMath::Sin(HandThrough * 40.f));
 
         // Rolling shutter: pan right -> the bottom rows were read later, further right
         const float Fast = FMath::Max(FastTurnSpeed, 1.f);

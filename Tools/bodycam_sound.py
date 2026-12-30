@@ -122,10 +122,12 @@ TONE = dict(Tiny=(-12, -10, -14, -22, -35), Room=(-18, -12, -12.5, -20, -33), Co
 # the top goes first and what's left is a groan. STRETCH: how much quicker or slower that is in each space.
 HANG = [((0, .4, .75, 1.25, 1.8, 2.6), (-3, 2, 5, 1, -9, -26)), ((0, .4, .75, 1.25, 1.8, 2.6), (0, -2, -5, -7, -17, -34)), ((0, .4, .75, 1.25, 1.8, 2.6), (0, -3.5, -5.5, -9, -21, -40)),
         ((0, .2, .4, .75, 1.25, 2.6), (0, -4, -8, -14, -22, -50)), ((0, .15, .4, .75, 1.25, 2.6), (0, -7, -17, -27, -33, -60))]
-STRETCH = dict(Tiny=.36, Room=.58, Corridor=1., Hall=1.28, Out=.9)
-SPACES = dict(                                  # size (m), seconds to die away below 120 / 400 / 2000 / 6000 / above, how deep it booms, how long the file is
-    Tiny=((1.9, 2.4, 2.4), (.60, .50, .42, .34, .20), 1.7, .22, 1.1), Room=((5.2, 6.4, 2.9), (1.05, .95, .80, .62, .34), 1.0, .35, 1.6),
-    Corridor=((31., 2.2, 2.6), (2.3, 1.9, 1.55, 1.05, .45), .9, .75, 2.6), Hall=((44., 26., 8.5), (3.1, 2.9, 2.5, 1.6, .6), .7, 1.0, 3.4), Out=(None, None, .5, .9, 3.0))
+STRETCH = dict(Tiny=.2, Room=.4, Corridor=.85, Hall=1.2, Out=.9)
+# ...and how far the recorder gets its way. A cupboard is over at once whatever recorded it; only somewhere long or big hangs on.
+HOLD = dict(Tiny=0., Room=.12, Corridor=.6, Hall=.55, Out=.5)
+SPACES = dict(                                  # size (m), seconds to die away below 120 / 400 / 2000 / 6000 / above, how deep it booms, how long that lasts, how long the file is
+    Tiny=((1.9, 2.4, 2.4), (.34, .28, .22, .17, .11), .7, .06, .55), Room=((5.2, 6.4, 2.9), (.80, .68, .55, .40, .22), .35, .12, 1.1),
+    Corridor=((31., 2.2, 2.6), (1.9, 1.6, 1.25, .85, .38), .45, .35, 2.2), Hall=((44., 26., 8.5), (2.9, 2.6, 2.1, 1.3, .5), .45, .6, 3.2), Out=(None, None, .35, .5, 3.0))
 def rumble(sec, tau):
     n = int(sec * SR); t = np.arange(n) / SR; z = filt(filt(noise(n * 2).reshape(n, 2), 24, 85), 24, 85); return z / z.std() * (np.clip(t / (.25 * tau), 0, 1) ** 1.3 * np.exp(-t / tau))[:, None]
 def ride(b, curve, stretch, how=1.):
@@ -136,10 +138,10 @@ def tail(name, k):
     L, rt, boom, tau, sec = SPACES[name]; h = outside(sec) if L is None else shoebox(np.array(L) * R.uniform(.94, 1.06, 3), rt, (.4 + .1 * R.rand(), .5, .55), sec=sec)
     x = blast(k); x = np.stack([x, x], 1); y = np.stack([fftconvolve(x[:, c], h[:, c])[:int(sec * SR)] for c in (0, 1)], 1); y /= np.sqrt((y[:int(.25 * SR)] ** 2).mean()) + 1e-9
     q = int(.25 * SR); z = np.zeros_like(y)
-    for (lo, hi), db in zip(BANDS, TONE[name]): b = ride(filt(filt(y, lo, hi), lo, hi), HANG[BANDS.index((lo, hi))], STRETCH[name], .5 if name == "Out" else 1.); z += b * 10 ** (db / 20) / (np.sqrt((b[:q] ** 2).mean()) + 1e-12)
+    for (lo, hi), db in zip(BANDS, TONE[name]): b = ride(filt(filt(y, lo, hi), lo, hi), HANG[BANDS.index((lo, hi))], STRETCH[name], HOLD[name]); z += b * 10 ** (db / 20) / (np.sqrt((b[:q] ** 2).mean()) + 1e-12)
     # pressure that goes on moving about after the sound has gone: it comes up as the rest goes down
     z += boom * 10 ** (-15 / 20) * rumble(sec, tau); z = np.tanh(z * 3.2) / 2.2                                          # the capsule bottoming out
-    z = agc(z, -24, 9 if name != "Out" else 5, .002, dict(Tiny=.22, Room=.32, Corridor=.55, Hall=.6, Out=.4)[name]); return fade(filt(z, 26), .003, .38 * sec)
+    z = agc(z, -24, dict(Tiny=2, Room=2.5, Corridor=5, Hall=4, Out=4)[name], .002, dict(Tiny=.22, Room=.32, Corridor=.55, Hall=.6, Out=.4)[name]); return fade(filt(z, 26), .003, .38 * sec)
 for q in SPACES: save("SW_Shot_" + q, [tail(q, k) for k in range(4)], -4)
 # ---------------------------------------------------------------- the camera on a man
 def thump(k, hard):

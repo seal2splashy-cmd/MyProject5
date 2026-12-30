@@ -86,8 +86,6 @@ public:
     bool IsBodycamLook() const { return bEnableLens && bBodycamLook; }
     /** Strength of the bodycam look's glitches / rolling shutter / fringing boost: 0.45 reduced, 1 full. */
     void SetEffectsScale(float Scale01) { EffectsScale = FMath::Clamp(Scale01, 0.f, 1.f); }
-    /** A hand over the glass: how much of it (0..1), and how far through its visit (0..1). */
-    void SetHand(float Much, float Through = 0.f) { HandOver = Much; HandThrough = Through; }
     /** How much wider the lens is than the player's own setting (deg). */
     float GetExtraFOV() const { return WideFOV * FMath::Lerp(0.55f, 1.f, EffectsScale); }
     void SetMotionBlurEnabled(bool bOn) { bMotionBlurOn = bOn; }
@@ -356,7 +354,6 @@ private:
     float GlitchPhase = 0.f;
     float CurrentDistortion = 0.f;   // what the material is using this frame
     float TurnBlur = 0.f;            // 0..1, smoothed
-    float HandOver = 0.f, HandThrough = 0.f;
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;

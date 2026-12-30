@@ -35,6 +35,11 @@ public:
     /** 0 = no microphone, 1 = all of it (the BODYCAM EFFECTS setting). */
     void SetAmount(float In) { Amount = FMath::Clamp(In, 0.f, 1.f); }
 
+    /** The five spaces a shot can be in, and how much of each this is. */
+    struct FPart { const TCHAR* Name = nullptr; float Much = 0.f; };
+    static void Spaces(const UAHAcousticsComponent& Room, FPart (&Parts)[5]);
+    static void Say(const UAHAcousticsComponent& Room, const FPart (&Parts)[5]);
+
     /** Your own gun, this instant, in this room. False if those sounds aren't there (use the old one). */
     bool Shot(float Volume = 1.f);
     /** A heel. Hard: running or landing, 0..1. */

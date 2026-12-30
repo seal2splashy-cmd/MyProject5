@@ -419,10 +419,12 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     const float Scale = RecoilStack
         * FMath::Lerp(1.f, AimRecoilScale, AimAlpha)
         * (bCrouched ? 0.85f : 1.f)
-        * (1.f + 0.3f * Fatigue01);
+        * (1.f + 0.3f * Fatigue01)
+        * (1.f + 0.2f * Move01) * (bAirborne ? 1.25f : 1.f)
+        * (bOneHanded ? 1.55f : 1.f);
+    LastShotScale = Scale;
     LastShotRecoilPitch = RecoilPitch * Scale * FMath::FRandRange(0.9f, 1.1f);
-    RecoilOffsetVel += FVector(-RecoilKickBackSpeed, FMath::FRandRange(-0.15f, 0.15f) * RecoilKickBackSpeed, RecoilKickUpSpeed)
-        * Scale * FMath::FRandRange(0.9f, 1.1f);
+    KickBack(Scale * FMath::FRandRange(0.93f, 1.07f));
     if (Fx && bMuzzleSmoke)
     {
         // burning powder leaves the muzzle fast and stalls within ~20 cm; a lazier wisp comes out of the port
@@ -445,18 +447,41 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     LastShotRecoilYaw = (RecoilRightBias + FMath::FRandRange(-RecoilYaw, RecoilYaw)) * Scale;
     FollowUpSpread = FMath::Min(FollowUpSpread + FollowUpSpreadDeg, FollowUpSpreadDeg * 4.f);
 
-    {
-        // The bore's above the wrists, so the kick turns the gun up about them. An impulse into the spring; it's worth
-        // FlipDeg at the top of its swing.
-        const float W0 = 2.f * UE_PI * FlipHz, Z = FMath::Clamp(FlipDamping, 0.2f, 0.99f), Root = FMath::Sqrt(1.f - Z * Z);
-        const float PerDeg = W0 * FMath::Exp(Z / Root * FMath::Acos(Z));
-        const float Up = FlipDeg * Scale * FMath::FRandRange(0.88f, 1.12f);
-        FlipVel += FVector(Up, LastShotRecoilYaw * 2.2f, FMath::FRandRange(-0.35f, 0.55f) * Up) * PerDeg;
-    }
     HoldLeft = FMath::Max(HoldLeft, 0.7f);
     bHoldWasBusy = true;
 
     return true;
+}
+
+void AGun::KickBack(float Scale)
+{
+    const FAHGunKick& K = GetSpec().Kick;
+    // Turned about the wrists (or the butt) by a force that isn't in line with them
+    const float Turn = FMath::RadiansToDegrees(K.Momentum * K.BoreAbove / FMath::Max(K.Inertia, 0.001f)) * K.Held * Scale;     // deg/s
+    // ...and shoved back into whoever's behind it: hands and forearms, or half of him if it's in the shoulder
+    const float Shove = 100.f * K.Momentum / (K.MassKg + FMath::Lerp(1.25f, 5.5f, K.Shoulder)) * Scale;                       // cm/s
+    const float SideTurn = (K.Right + FMath::FRandRange(-K.Side, K.Side)) * Turn * 0.35f;
+    const float Lean = FMath::FRandRange(-0.10f, 0.30f) * Turn;                                                               // it twists in the grip
+    auto Blow = [&](float At, float Lasts, float Of)
+    {
+        FBlow B;
+        B.In = At;
+        B.Left = Lasts;
+        B.Turn = FVector(Turn, SideTurn, Lean) * (Of / Lasts);
+        B.Push = FVector(-Shove, FMath::FRandRange(-0.12f, 0.12f) * Shove, 0.16f * Shove) * (Of / Lasts);
+        Blows.Add(B);
+    };
+    if (K.Cycle > 0.f)
+    {
+        const float Late = FMath::FRandRange(0.95f, 1.08f);
+        Blow(0.f, 0.005f, 0.22f);                               // the bullet goes
+        Blow(0.34f * K.Cycle * Late, 0.006f, 0.78f);            // the slide's run out of room
+        Blow(K.Cycle * Late, 0.006f, -0.24f);                   // and it's home: the nose goes down
+    }
+    else
+    {
+        Blow(0.f, 0.007f, 1.f);                                 // nothing to soften it
+    }
 }
 
 void AGun::EjectCasing()
@@ -859,25 +884,44 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     {
         FreeAimCurrent = FreeAimTarget;
         FreeAimVel = FVector2D::ZeroVector;
-        Flip = FlipVel = RecoilOffset = RecoilOffsetVel = FVector::ZeroVector;
+        Flip = FlipVel = ArmTip = ArmTipVel = Buzz = BuzzVel = RecoilOffset = RecoilOffsetVel = FVector::ZeroVector;
+        Blows.Reset();
         CarryNow = bCarry ? 1.f : 0.f;
         CarryRate = CheckNow = CheckRate = LowRate = 0.f;
         LowNow = LowTo;
     }
     else
     {
-        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.005f), 1, 20);
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dt / 0.002f), 1, 50);
         const float H = Dt / static_cast<float>(Steps);
-        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * FlipHz, WC = 2.f * UE_PI * 1.6f;
+        const float WK = 2.f * UE_PI * RecoilSpringHz, WF = 2.f * UE_PI * GetSpec().Kick.Hz, ZF = GetSpec().Kick.Damping, WC = 2.f * UE_PI * 1.6f;
         const float WA = 2.f * UE_PI * FMath::Lerp(static_cast<float>(FreeAimHz.X), static_cast<float>(FreeAimHz.Y), AimAlpha);
         const float ZA = FMath::Lerp(static_cast<float>(FreeAimDamping.X), static_cast<float>(FreeAimDamping.Y), AimAlpha);
+        const float WT = 2.f * UE_PI * static_cast<float>(ArmHzDamping.X), ZT = static_cast<float>(ArmHzDamping.Y);
+        const float WB = 2.f * UE_PI * static_cast<float>(BuzzHzDamping.X), ZB = static_cast<float>(BuzzHzDamping.Y);
+        const float Up = FMath::Clamp(ArmShare * (1.f + 0.4f * Fatigue01) * (bOneHanded ? 1.4f : 1.f), 0.f, 0.8f);
         FVector2D Aim(FreeAimCurrent.Yaw, FreeAimCurrent.Pitch);
         const FVector2D To(FreeAimTarget.Yaw, FreeAimTarget.Pitch);
         for (int32 i = 0; i < Steps; ++i)
         {
+            for (FBlow& B : Blows)
+            {
+                if (B.In > 0.f) { B.In -= H; continue; }
+                if (B.Left <= 0.f) continue;
+                const float On = FMath::Min(H, B.Left);
+                B.Left -= On;
+                FlipVel += B.Turn * ((1.f - Up) * On);
+                ArmTipVel += B.Turn * (Up * On);
+                BuzzVel += B.Turn * (BuzzShare * WB / WF * On);
+                RecoilOffsetVel += B.Push * On;
+            }
+            ArmTipVel += (ArmTip * (-WT * WT) - ArmTipVel * (2.f * ZT * WT)) * H;
+            ArmTip += ArmTipVel * H;
+            BuzzVel += (Buzz * (-WB * WB) - BuzzVel * (2.f * ZB * WB)) * H;
+            Buzz += BuzzVel * H;
             RecoilOffsetVel += (RecoilOffset * (-WK * WK) - RecoilOffsetVel * (2.f * RecoilSpringDamping * WK)) * H;
             RecoilOffset += RecoilOffsetVel * H;
-            FlipVel += (Flip * (-WF * WF) - FlipVel * (2.f * FlipDamping * WF)) * H;
+            FlipVel += (Flip * (-WF * WF) - FlipVel * (2.f * ZF * WF)) * H;
             Flip += FlipVel * H;
             FreeAimVel += ((To - Aim) * (WA * WA) - FreeAimVel * (2.f * ZA * WA)) * H;
             Aim += FreeAimVel * H;
@@ -888,8 +932,9 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
             CheckRate += (((bChecking && !bReloading ? 1.f : 0.f) - CheckNow) * WC * WC - CheckRate * 2.f * WC) * H;
             CheckNow += CheckRate * H;
         }
-        RecoilOffset = RecoilOffset.GetClampedToMaxSize(7.f);
-        Flip = Flip.BoundToBox(FVector(-10., -15., -15.), FVector(25., 15., 15.));
+        Blows.RemoveAll([](const FBlow& B) { return B.In <= 0.f && B.Left <= 0.f; });
+        RecoilOffset = RecoilOffset.GetClampedToMaxSize(9.f);
+        Flip = Flip.BoundToBox(FVector(-10., -15., -15.), FVector(32., 15., 18.));
         FreeAimCurrent = FRotator(static_cast<float>(Aim.Y), static_cast<float>(Aim.X), 0.f);
     }
 
@@ -927,8 +972,9 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     FQuat Turn = (FreeQ * ReloadQ * NewQ * BaseQ.Inverse()).GetNormalized();
 
     // The kick: up about the wrists, back into the arms
-    const FQuat FlipQ = FRotator(static_cast<float>(Flip.X), static_cast<float>(Flip.Y), static_cast<float>(Flip.Z)).Quaternion();
-    Loc += Turn.RotateVector(GripOffset - FlipQ.RotateVector(GripOffset) + RecoilOffset);
+    const FVector Tossed = Flip + ArmTip + Buzz;
+    const FQuat FlipQ = FRotator(static_cast<float>(Tossed.X), static_cast<float>(Tossed.Y), static_cast<float>(Tossed.Z)).Quaternion();
+    Loc += Turn.RotateVector(GripOffset - FlipQ.RotateVector(GripOffset) + RecoilOffset + FVector(0.f, 0.f, 0.22f * ArmTip.X));     // (the arms lift it as well as tipping it)
     Turn = (Turn * FlipQ).GetNormalized();
     Barrel = Turn * FRotator(-SightTiltDeg * AimAlpha, 0.f, 0.f).Quaternion();      // (sighted in)
 

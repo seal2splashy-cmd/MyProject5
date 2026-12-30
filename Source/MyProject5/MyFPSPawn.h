@@ -1161,16 +1161,11 @@ private:
     UPROPERTY(EditAnywhere, Category = "Weapon|Recoil")
     float RecoilRecoverSpeed = 8.f;
 
-    /** Fraction of each shot's muzzle climb that stays (you have to pull back down). */
-    UPROPERTY(EditAnywhere, Category = "Weapon|Recoil", meta = (ClampMin = 0, ClampMax = 1))
-    float RecoilClimb = 0.4f;
 
     /** How much of the kick gets to the head (the gun takes the rest). */
     UPROPERTY(EditAnywhere, Category = "Weapon|Recoil", meta = (ClampMin = 0, ClampMax = 1))
-    float RecoilToHead = 0.45f;
+    float RecoilToHead = 0.6f;
     /** And it's never quite straight: the head's knocked over this much, either way (deg). */
-    UPROPERTY(EditAnywhere, Category = "Weapon|Recoil")
-    float RecoilRollDeg = 0.8f;
 
     float FOVAdd = 0.f;
 
@@ -1285,11 +1280,8 @@ private:
     float FreeAimMoveRecentre = 3.f;
     FVector2D FreeAim = FVector2D::ZeroVector;   // yaw (right +), pitch (up +), deg
     bool FreeAimActive() const;
-    // ---- The camera's a thing, strapped on: running and being hit knock it crooked, and when there's a moment he puts a hand up
-    // and straightens it. Only with the bodycam look on.
-    /** Degrees crooked it gets before it bothers him. */
-    UPROPERTY(EditAnywhere, Category = "Camera|Strap")
-    float CrookedBothers = 2.6f;
+    // ---- The camera's a thing, strapped on: running and being hit knock it crooked, and it hangs its way straight again.
+    // Only with the bodycam look on.
     UPROPERTY(EditAnywhere, Category = "Camera|Strap")
     float CrookedMost = 6.f;
     /** How much of a degree each running heel, and each point of damage, moves it. */
@@ -1299,8 +1291,6 @@ private:
     float CrookedPerHurt = 0.13f;
     FVector Crooked = FVector::ZeroVector, CrookedTo = FVector::ZeroVector;       // roll, pitch, yaw (deg)
     FVector StrapVel = FVector::ZeroVector, Strap = FVector::ZeroVector;            // and what it's shaking by
-    float StraightenAge = -1.f, StraightenIn = 0.f, QuietFor = 0.f;
-    bool bStraightenedPart = false;
     void KnockCamera(float Degrees);
     void TickStrap(float DeltaTime);
     /** Feet skidding: he's changed his mind about where he's going. */
@@ -1308,6 +1298,13 @@ private:
     FVector ScuffWay = FVector::ZeroVector;
     float ScuffWait = 0.f;
     bool bBodycamLook() const;
+
+    // ---- Shooting walks the view up; he brings part of it back (AHGunSpec.h: Climb, Recover)
+    FVector2D ClimbLeft = FVector2D::ZeroVector, ClimbOwed = FVector2D::ZeroVector;
+    void TickClimb(float DeltaTime);
+    /** The buzz of the metal, as felt in the skull. */
+    UPROPERTY(EditAnywhere, Category = "Weapon|Recoil", meta = (ClampMin = 0, ClampMax = 2))
+    float RecoilBuzzToHead = 0.35f;
 
     void FollowGun(float DeltaTime);
     void UpdateFreeAim();

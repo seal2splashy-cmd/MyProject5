@@ -391,7 +391,6 @@ void AMyFPSPawn::KnockCamera(float Degrees)
     if (!bBodycamLook() || Degrees <= 0.f) return;
     // it mostly slips the way it's already slipping
     const float Way = CrookedTo.X == 0. ? (FMath::RandBool() ? 1.f : -1.f) : (CrookedTo.X > 0. ? 1.f : -1.f);
-    if (Degrees > 1.f) QuietFor = 0.f;          // give him a moment
     CrookedTo += FVector(Way * FMath::FRandRange(-0.35f, 1.f), FMath::FRandRange(-0.75f, 0.35f), FMath::FRandRange(-0.4f, 0.4f)) * Degrees;
     CrookedTo = CrookedTo.BoundToBox(FVector(-CrookedMost, -CrookedMost * 0.5, -CrookedMost * 0.4), FVector(CrookedMost, CrookedMost * 0.35, CrookedMost * 0.4));
     StrapVel += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.6f * FMath::FRandRange(-1.f, 1.f)) * (Degrees * 70.f);
@@ -402,7 +401,6 @@ void AMyFPSPawn::TickStrap(float DeltaTime)
     if (!bBodycamLook())
     {
         Crooked = CrookedTo = Strap = StrapVel = FVector::ZeroVector;
-        StraightenAge = -1.f;
         return;
     }
     const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
@@ -420,44 +418,9 @@ void AMyFPSPawn::TickStrap(float DeltaTime)
     }
     Crooked = FMath::VInterpTo(Crooked, CrookedTo, Dt, 7.f);
 
-    // Is there a moment? Nobody on you, not shooting, not aiming, not running, both hands free enough
-    const bool bBusy = bIsDead || bInScene || bGrabbed || bIsAiming || bIsRunning || bClambering || Fear > 0.55f || !HasArm(true) || (Grapple && Grapple->IsBusy())
-        || (CurrentGun && (CurrentGun->IsReloading() || GetWorld()->GetTimeSeconds() - CurrentGun->GetLastFireTime() < 2.5f));
-    QuietFor = bBusy ? 0.f : QuietFor + Dt;
-    if (StraightenAge < 0.f)
-    {
-        const bool bBothered = CrookedTo.GetAbsMax() > CrookedBothers;
-        StraightenIn = bBothered && StraightenIn <= 0.f ? FMath::FRandRange(0.8f, 3.2f) : StraightenIn;
-        if (bBothered && QuietFor > StraightenIn)
-        {
-            StraightenAge = 0.f;
-            StraightenIn = 0.f;
-            bStraightenedPart = false;
-            if (Mic) Mic->Touch(0.62f);
-        }
-        else
-        {
-            BodycamLens->SetHand(0.f);
-            return;
-        }
-    }
-    // A hand comes up over the glass from below, far too close to be in focus, waggles the thing, and goes. 0.85 s.
-    StraightenAge += Dt;
-    const float T = StraightenAge / 0.85f;
-    BodycamLens->SetHand(FMath::SmoothStep(0.f, 0.2f, T) * (1.f - FMath::SmoothStep(0.72f, 1.f, T)), T);
-    if (T > 0.2f && T < 0.62f)
-    {
-        StrapVel += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-0.7f, 0.7f)) * (1500.f * Dt);
-        CrookedTo = FMath::VInterpTo(CrookedTo, FVector::ZeroVector, Dt, 9.f);
-        if (CurrentGun && !bStraightenedPart) CurrentGun->Nudge(0.5f);          // one hand on the gun meanwhile
-        bStraightenedPart = true;
-    }
-    if (T >= 1.f)
-    {
-        StraightenAge = -1.f;
-        CrookedTo *= 0.25f;
-        BodycamLens->SetHand(0.f);
-    }
+    // it works its own way back down once he's stopped throwing it about
+    const float Still = bIsRunning || bGrabbed ? 0.f : 1.f;
+    CrookedTo = FMath::VInterpTo(CrookedTo, FVector::ZeroVector, Dt, 0.55f * Still);
 }
 
 void AMyFPSPawn::TickScuffs(float DeltaTime)
@@ -2694,6 +2657,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     }
 
     RecoilCurrent = FMath::RInterpTo(RecoilCurrent, FRotator::ZeroRotator, DeltaTime, RecoilRecoverSpeed);
+    TickClimb(DeltaTime);
     FOVAdd = FMath::FInterpTo(FOVAdd, 0.f, DeltaTime, FOVRecoverSpeed);
 
     FRotator FinalRot = SmoothedCameraRotation;
@@ -2764,6 +2728,15 @@ void AMyFPSPawn::Tick(float DeltaTime)
         FinalRot.Roll += 1.8f * Busy;
     }
 
+    // The kick gets to his head last: through the wrists, the elbows and the shoulders, so it's later and softer than the gun's
+    if (CurrentGun && !IsMeleeEquipped())
+    {
+        const FVector Arm = CurrentGun->GetArmTip() * RecoilToHead, Rattle = CurrentGun->GetBuzz() * RecoilBuzzToHead;
+        FinalRot.Pitch += Arm.X + Rattle.X - 0.10f * CurrentGun->GetShove() * RecoilToHead;
+        FinalRot.Yaw += Arm.Y + Rattle.Y;
+        FinalRot.Roll += 0.5f * Arm.Z + Rattle.Z * 1.4f;
+    }
+
     FinalRot.Yaw += HurtRot.X * HeadMotion;
     FinalRot.Pitch += HurtRot.Y * HeadMotion;
     FinalRot.Roll += HurtRot.Z * HeadMotion;
@@ -2820,6 +2793,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
         if (bReloadHeld) ReloadHeldFor += DeltaTime;
         CurrentGun->SetChecking(bReloadHeld && ReloadHeldFor >= 0.28f && !bIsDead && !bSprinting && !bIsAiming);
         CurrentGun->SetCarry(bSprinting);
+        CurrentGun->SetOneHanded(!ArmWorks(true) || (Grapple && Grapple->IsBusy()));
         CurrentGun->ApplyFirstPersonOffset(SwayCurrentLoc, SwayCurrentRot);
     }
 
@@ -2953,6 +2927,7 @@ float AMyFPSPawn::ConsumeFreeAim(float InputValue, bool bYaw)
     const float B = FMath::Max3(static_cast<float>(FreeAimEdgeDeg.Y) * S, FMath::Abs(static_cast<float>(FreeAim.Y)), 0.01f);
     // pitch input: LookUp is mapped Scale -1 and UE's pitch scale is negative, so view-up degrees = -Value * scale
     const float Deg = bYaw ? InputValue * FreeAimInputToDeg : -InputValue * FreeAimInputToDeg;
+    if (!bYaw && Deg < 0.f) ClimbOwed.Y = FMath::Max(0., ClimbOwed.Y + Deg);          // you've pulled that much of the climb down yourself
     FVector2D::FReal& Axis = bYaw ? FreeAim.X : FreeAim.Y;
     const float Other = static_cast<float>(bYaw ? FreeAim.Y / B : FreeAim.X / A);
     const float Old = static_cast<float>(Axis);
@@ -3008,6 +2983,37 @@ void AMyFPSPawn::FollowGun(float DeltaTime)
         PC->SetControlRotation(Control);
         FreeAim.X = Left.X;
         FreeAim.Y -= NewPitch - Pitch;
+    }
+}
+
+void AMyFPSPawn::TickClimb(float DeltaTime)
+{
+    APlayerController* PC = Cast<APlayerController>(GetController());
+    if (!PC || !CurrentGun || bIsDead)
+    {
+        ClimbLeft = ClimbOwed = FVector2D::ZeroVector;
+        return;
+    }
+    const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+    // up over about a tenth of a second, while the kick's going through him
+    const FVector2D Up = ClimbLeft * (1.f - FMath::Exp(-Dt / 0.045f));
+    ClimbLeft -= Up;
+    ClimbOwed += Up * CurrentGun->GetSpec().Kick.Recover;
+    FVector2D Go = Up;
+    // then he brings some of it back by himself. Pull it down first (ConsumeFreeAim) and there's nothing left for him to do.
+    const float Since = GetWorld()->GetTimeSeconds() - CurrentGun->GetLastFireTime();
+    if (Since > 0.16f)
+    {
+        const FVector2D Down = ClimbOwed * (1.f - FMath::Exp(-Dt * 4.2f * FMath::SmoothStep(0.16f, 0.4f, Since) * (1.f - 0.5f * Fear)));
+        ClimbOwed -= Down;
+        Go -= Down;
+    }
+    if (!Go.IsNearlyZero(1.e-5))
+    {
+        FRotator Control = PC->GetControlRotation();
+        Control.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Control.Pitch) + Go.Y, -88., 88.);
+        Control.Yaw += Go.X;
+        PC->SetControlRotation(Control);
     }
 }
 
@@ -3240,28 +3246,16 @@ void AMyFPSPawn::OnFirePressed()
     const bool bFired = CurrentGun->Fire(EyeLoc, EyeRot, PC, this);
     if (bFired)
     {
-        const float Pitch = CurrentGun->GetLastShotRecoilPitch();
-        const float Yaw = CurrentGun->GetLastShotRecoilYaw();
-        AddRecoil(Pitch * RecoilToHead, Yaw * RecoilToHead);
+        const FAHGunKick& Kick = CurrentGun->GetSpec().Kick;
+        const float Climbs = Kick.Climb * CurrentGun->GetLastShotScale() * FMath::FRandRange(0.85f, 1.15f);
+        ClimbLeft += FVector2D((Kick.Right + FMath::FRandRange(-Kick.Side, Kick.Side)) * Climbs, Climbs);
         AddFOVKick(CurrentGun->GetWeaponFOVKick());
-
-        // Part of the climb stays: rapid fire walks the muzzle up unless you pull it down
-        // (the gun climbs up the view, and the view goes after it when it's got far enough)
-        if (FreeAimActive()) { FreeAim += FVector2D(Yaw, Pitch) * RecoilClimb; }
-        else
-        {
-            FRotator Control = PC->GetControlRotation();
-            Control.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Control.Pitch + Pitch * RecoilClimb), -89.f, 89.f);
-            Control.Yaw += Yaw * RecoilClimb;
-            PC->SetControlRotation(Control);
-        }
 
         if (BodycamLens)
         {
             BodycamLens->OnGunshot();
         }
         AmbienceDuck = 0.2f;   // the mic's auto-gain clamps down on the bang
-        RecoilCurrent.Roll += FMath::FRandRange(-1.f, 1.f) * RecoilRollDeg;
     }
 }
 

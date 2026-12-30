@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "AHGunSpec.h"
 #include "AGun.generated.h"
 
 class UStaticMeshComponent;
@@ -50,6 +51,14 @@ public:
     FString Feel() const;
     /** A hand's come off it, or something's caught it. */
     void Nudge(float How) { TakeGripAgain(How); }
+    /** What the last shots are doing further back: the arms (pitch, yaw, roll, deg), the buzz in them, and how far it's being shoved (cm). */
+    FVector GetArmTip() const { return ArmTip; }
+    FVector GetBuzz() const { return Buzz; }
+    float GetShove() const { return static_cast<float>(-RecoilOffset.X); }
+    const FAHGunSpec& GetSpec() const { return Spec ? *Spec : AHGuns::Get(EAHGun::Pistol); }
+    /** How the shot just fired compares with a steady two-handed one (1). */
+    float GetLastShotScale() const { return LastShotScale; }
+    void SetOneHanded(bool bOne) { bOneHanded = bOne; }
     /** Running: carried in at the chest. */
     void SetCarry(bool bRunning) { bCarry = bRunning; }
     /** Where it is in front of the eye (camera space). */
@@ -192,7 +201,7 @@ private:
 
     /** Back and forward again: ~70 ms, about a real pistol's cycle. */
     UPROPERTY(EditAnywhere, Category = "Gun|Mechanics", meta = (ClampMin = 0.03, ClampMax = 0.2))
-    float SlideCycleTime = 0.07f;
+    float SlideCycleTime = 0.062f;
 
     /** After the last round the slide stop holds it open just short of full travel. */
     UPROPERTY(EditAnywhere, Category = "Gun|Mechanics", meta = (ClampMin = 0.5, ClampMax = 1))
@@ -238,17 +247,11 @@ private:
 
     // ---- Recoil through the hands: the gun is kicked back and up on a spring (the arms hold the grip, so
     //      wrists and elbows take it); on top of the existing muzzle-flip rotation.
-    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float RecoilKickBackSpeed = 200.f;      // cm/s per shot (before stacking/aim scales)
-
-    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float RecoilKickUpSpeed = 45.f;
-
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 2, ClampMax = 20))
-    float RecoilSpringHz = 7.f;
+    float RecoilSpringHz = 5.2f;
 
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0.1, ClampMax = 1.5))
-    float RecoilSpringDamping = 0.55f;
+    float RecoilSpringDamping = 0.5f;
 
     FVector RecoilOffset = FVector::ZeroVector, RecoilOffsetVel = FVector::ZeroVector;
 
@@ -501,6 +504,7 @@ private:
     float RecoilStack = 1.f;
     float LastShotRecoilPitch = 0.f;
     float LastShotRecoilYaw = 0.f;
+    float LastShotScale = 1.f;
     float MuzzleFlashTimeLeft = 0.f;
 
     // What the pawn last told us (SetHandling)
@@ -522,15 +526,26 @@ private:
     UPROPERTY(EditAnywhere, Category = "Gun|FP")
     float FPInterpSpeed = 18.f;   // takes the edge off; the weight is in the springs
 
-    // ---- Recoil: the shot turns the gun about the wrists, the wrists catch it, and it dips a little on the way back ----
-    /** How far the muzzle flips up per shot (deg, at its highest, ~45 ms after the shot). */
+    // ---- Recoil (numbers per gun: AHGunSpec.h). Three things on springs, one behind the other: the gun in the hands, the arms
+    // holding it, and the metal buzzing in the flesh. The blows land on them when they really would, a few hundredths apart.
+    FVector Flip = FVector::ZeroVector, FlipVel = FVector::ZeroVector;      // the gun about the wrists: pitch, yaw, roll (deg)
+    FVector ArmTip = FVector::ZeroVector, ArmTipVel = FVector::ZeroVector;  // what gets as far as the elbows and shoulders
+    FVector Buzz = FVector::ZeroVector, BuzzVel = FVector::ZeroVector;
+    /** One blow: how long till it lands, how long it takes, and how much of the kick it is. */
+    struct FBlow { float In = 0.f; float Left = 0.f; FVector Turn = FVector::ZeroVector; FVector Push = FVector::ZeroVector; };
+    TArray<FBlow> Blows;
+    void KickBack(float Scale);
+    /** How much of the turn goes on up the arms. More when he's tired or it's only in one hand. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0, ClampMax = 0.8))
+    float ArmShare = 0.30f;
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float FlipDeg = 6.5f;
+    FVector2D ArmHzDamping = FVector2D(2.1f, 0.62f);
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float FlipHz = 4.5f;
-    UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0.2, ClampMax = 1))
-    float FlipDamping = 0.5f;
-    FVector Flip = FVector::ZeroVector, FlipVel = FVector::ZeroVector;      // pitch, yaw, roll (deg)
+    FVector2D BuzzHzDamping = FVector2D(13.f, 0.16f);
+    UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
+    float BuzzShare = 0.16f;
+    const FAHGunSpec* Spec = nullptr;
+    bool bOneHanded = false;
 
     // ---- Nobody holds a gun in the same place twice: a new resting place after every aim, reload, string of shots or few seconds ----
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")

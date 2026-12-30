@@ -9,7 +9,6 @@ Makes the two assets the bodycam look uses (C++ skips them silently if they're m
        Soft        how soft the edge goes
        Corners     the mount hiding the corners (0..1)
        BlowOut     the sensor giving up on anything bright (0..1)
-       Hand, HandX, HandY   fingers over the glass, far too close to be sharp
        Skew        rolling shutter: rows are read top to bottom, so a fast pan shears the picture
        Squash      rolling shutter on a fast tilt: the picture stretches / squashes vertically
        Blocks      fraction of compression macroblocks that fetch from the wrong place (0..1)
@@ -79,25 +78,6 @@ float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.39;
 float3 open = 1.0 - smoothstep(-0.030, 0.012, d + float3(-0.008, 0.001, 0.008));
 col *= lerp(float3(1.0, 1.0, 1.0), open, Corners);
 
-if (Hand > 0.001)
-{
-    float2 m = float2((HandX - 0.5) * aspect, HandY - 0.5);
-    float2 v = a - m;
-    float2 arm = float2(-0.28, 1.1);
-    float dh = length(v - arm * saturate(dot(v, arm) / dot(arm, arm))) - 0.23;
-    for (int f = 0; f < 4; ++f)
-    {
-        float2 b0 = float2(-0.16 + 0.105 * f, -0.10);
-        float2 fl = float2(-0.05 + 0.045 * f, (f == 0 || f == 3) ? -0.25 : -0.34);
-        float2 u = v - b0;
-        float df = length(u - fl * saturate(dot(u, fl) / dot(fl, fl))) - 0.058;
-        float mixing = saturate(0.5 + 0.5 * (dh - df) / 0.07);
-        dh = lerp(dh, df, mixing) - 0.07 * mixing * (1.0 - mixing);
-    }
-    float cover = (1.0 - smoothstep(-0.09, 0.10, dh)) * saturate(Hand * 3.0);
-    float3 skin = float3(0.055, 0.038, 0.032) + 0.10 * lum * float3(1.0, 0.55, 0.4) * smoothstep(-0.12, 0.05, dh);
-    col = lerp(col, skin, cover);
-}
 return col + Src.rgb * 0.0;
 """
 
@@ -139,8 +119,7 @@ def build_lens_material():
 
     # what it does with everything at rest (UBodycamLensComponent sets them all every frame)
     params = (("K", "Distortion", 0.34), ("Fringe", "Fringe", 0.02), ("Soft", "Soft", 0.0075), ("Corners", "Corners", 1.0),
-              ("BlowOut", "BlowOut", 0.55), ("Hand", "Hand", 0.0), ("HandX", "HandX", 0.4), ("HandY", "HandY", 1.5),
-              ("Skew", "Skew", 0.0), ("Squash", "Squash", 0.0), ("Blocks", "Blocks", 0.0), ("Seed", "Seed", 0.0),
+              ("BlowOut", "BlowOut", 0.55), ("Skew", "Skew", 0.0), ("Squash", "Squash", 0.0), ("Blocks", "Blocks", 0.0), ("Seed", "Seed", 0.0),
               ("Tear", "Tear", 0.0), ("TearY", "TearY", 0.5))
     custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -350, 100)
     custom.set_editor_property("description", "BodycamGlass")

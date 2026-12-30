@@ -192,6 +192,8 @@ void UAHAcousticsComponent::WorkOutRoom()
     Volume = V;
     Openness = static_cast<float>(Open) / NumRays;
     MeanAbsorption = Soaked / FMath::Max(Walls, 1.f);
+    // The rays only see walls. Shelves, beds, boxes, coats and people soak up at least as much again, which is why real rooms don't ring
+    Soaked += Walls * FMath::Lerp(0.12f, 0.07f, FMath::SmoothStep(150.f, 2500.f, V));
     Soak = FMath::Max(Soaked + 4.f * AirSoak * V, 1.f);
     MeanPath = 4.f * V / FMath::Max(Walls, 1.f);
     EchoSeconds = FMath::Clamp(0.161f * V / Soak, 0.15f, 6.f);      // Sabine

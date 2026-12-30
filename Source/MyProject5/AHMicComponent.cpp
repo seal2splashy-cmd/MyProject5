@@ -6,6 +6,7 @@
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "RealismUtils.h"
@@ -17,6 +18,16 @@ namespace AHMicLocal
 {
     TAutoConsoleVariable<int32> CVarMic(TEXT("ah.Mic"), 1, TEXT("0 = without the camera's microphone in between"));
     TAutoConsoleVariable<int32> CVarShowShot(TEXT("ah.ShowShot"), 0, TEXT("1 = print what each gunshot was made of"));
+    FAutoConsoleCommandWithWorld CmdWhatRoom(TEXT("ah.WhatRoom"), TEXT("Prints what a shot would sound like fired from here"),
+        FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+        {
+            const APawn* You = UGameplayStatics::GetPlayerPawn(World, 0);
+            const UAHAcousticsComponent* Room = You ? You->FindComponentByClass<UAHAcousticsComponent>() : nullptr;
+            if (!Room) return;
+            UAHMicComponent::FPart Parts[5];
+            UAHMicComponent::Spaces(*Room, Parts);
+            UAHMicComponent::Say(*Room, Parts);
+        }));
 }
 using namespace AHMicLocal;
 
@@ -146,6 +157,25 @@ void UAHMicComponent::Step(float Hard)
     }
 }
 
+void UAHMicComponent::Spaces(const UAHAcousticsComponent& Room, FPart (&Parts)[5])
+{
+    // What it's fired in. By size, in steps of the ear's: 12, 95 and 1500 cubic metres are a closet, a room and a hall.
+    const float Size = FMath::Loge(FMath::Max(Room.GetVolume(), 4.f));
+    const float Tiny = 1.f - FMath::SmoothStep(FMath::Loge(16.f), FMath::Loge(70.f), Size);
+    const float Hall = FMath::SmoothStep(FMath::Loge(220.f), FMath::Loge(1300.f), Size);
+    const float Out = FMath::SmoothStep(0.06f, 0.55f, Room.GetOpenness());
+    const float Long = Room.GetCorridor() * (1.f - 0.6f * Hall);
+    const float In = 1.f - 0.92f * FMath::SmoothStep(0.35f, 0.8f, Room.GetOpenness());
+    const float Hardness = FMath::Lerp(1.12f, 0.55f, FMath::Clamp((Room.GetAbsorption() - 0.1f) / 0.4f, 0.f, 1.f));   // tile throws it all back, soil doesn't
+    const FPart Got[5] = {
+        { TEXT("SW_Shot_Tiny"), Tiny * (1.f - Long) * In * Hardness * 1.1f },
+        { TEXT("SW_Shot_Room"), (1.f - Tiny) * (1.f - Hall) * (1.f - Long) * In * Hardness },
+        { TEXT("SW_Shot_Corridor"), Long * In * Hardness },
+        { TEXT("SW_Shot_Hall"), Hall * (1.f - Long) * In * Hardness },
+        { TEXT("SW_Shot_Out"), Out } };
+    for (int32 i = 0; i < 5; ++i) Parts[i] = Got[i];
+}
+
 bool UAHMicComponent::Shot(float Volume)
 {
     USoundBase* Close = AHRealism::RandomVariant(TEXT("SW_Shot_Close"), 8);
@@ -154,21 +184,8 @@ bool UAHMicComponent::Shot(float Volume)
     const float V = Volume * ShotVolume;
     UGameplayStatics::PlaySound2D(this, Close, V * CloseVolume, FMath::FRandRange(0.97f, 1.03f));
 
-    // What it's fired in. By size, in steps of the ear's: 12, 95 and 1500 cubic metres are a closet, a room and a hall.
-    const float Size = FMath::Loge(FMath::Max(Room->GetVolume(), 4.f));
-    const float Tiny = 1.f - FMath::SmoothStep(FMath::Loge(16.f), FMath::Loge(70.f), Size);
-    const float Hall = FMath::SmoothStep(FMath::Loge(220.f), FMath::Loge(1300.f), Size);
-    const float Out = FMath::SmoothStep(0.06f, 0.55f, Room->GetOpenness());
-    const float Long = Room->GetCorridor() * (1.f - 0.6f * Hall);
-    const float In = 1.f - 0.92f * FMath::SmoothStep(0.35f, 0.8f, Room->GetOpenness());
-    const float Hardness = FMath::Lerp(1.12f, 0.55f, FMath::Clamp((Room->GetAbsorption() - 0.1f) / 0.4f, 0.f, 1.f));   // tile throws it all back, soil doesn't
-    struct FPart { const TCHAR* Name; float Much; };
-    const FPart Parts[] = {
-        { TEXT("SW_Shot_Tiny"), Tiny * (1.f - Long) * In * Hardness * 1.1f },
-        { TEXT("SW_Shot_Room"), (1.f - Tiny) * (1.f - Hall) * (1.f - Long) * In * Hardness },
-        { TEXT("SW_Shot_Corridor"), Long * In * Hardness },
-        { TEXT("SW_Shot_Hall"), Hall * (1.f - Long) * In * Hardness },
-        { TEXT("SW_Shot_Out"), Out } };
+    FPart Parts[5];
+    Spaces(*Room, Parts);
     for (const TWeakObjectPtr<UAudioComponent>& Echo : Echoes) if (Echo.IsValid()) Echo->AdjustVolume(0.1f, FMath::Max(EchoUnder, 0.001f));
     Echoes.Reset();
     for (const FPart& P : Parts)
@@ -179,12 +196,14 @@ bool UAHMicComponent::Shot(float Volume)
             Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, FMath::FRandRange(0.96f, 1.04f)));
         }
     }
-    if (CVarShowShot.GetValueOnGameThread())
-    {
-        UE_LOG(LogTemp, Display, TEXT("[shot] %.0f m3, %.0f%% open, corridor %.2f, soaks %.2f: closet %.2f room %.2f corridor %.2f hall %.2f outside %.2f"), Room->GetVolume(), Room->GetOpenness() * 100.f,
-            Room->GetCorridor(), Room->GetAbsorption(), Parts[0].Much, Parts[1].Much, Parts[2].Much, Parts[3].Much, Parts[4].Much);
-    }
+    if (CVarShowShot.GetValueOnGameThread()) Say(*Room, Parts);
     return true;
+}
+
+void UAHMicComponent::Say(const UAHAcousticsComponent& Room, const FPart (&Parts)[5])
+{
+    UE_LOG(LogTemp, Display, TEXT("[shot] %.0f m3, %.0f%% open, corridor %.2f, soaks %.2f: closet %.2f room %.2f corridor %.2f hall %.2f outside %.2f"), Room.GetVolume(), Room.GetOpenness() * 100.f,
+        Room.GetCorridor(), Room.GetAbsorption(), Parts[0].Much, Parts[1].Much, Parts[2].Much, Parts[3].Much, Parts[4].Much);
 }
 
 void UAHMicComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
