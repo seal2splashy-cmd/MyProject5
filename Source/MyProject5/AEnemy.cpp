@@ -1308,7 +1308,7 @@ void AEnemy::EnableRagdoll()
         bBodyPhysics = true;
         if (bDead && !IsFrozen())
         {
-            Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(260.f));     // it was going somewhere
+            Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(115.f));     // it was going somewhere. (No more than this: a bullet doesn't throw anybody, and thrown, it went over its own feet)
             MuscleTone = 0.f;
             GiveMuscles();
             // over, not down: the top half goes the way it was hit, and the feet are where they were

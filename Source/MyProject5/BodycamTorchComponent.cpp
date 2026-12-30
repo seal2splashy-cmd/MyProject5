@@ -467,7 +467,7 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
             }
         }
         // no more light on it close to than there'd be at three and a half metres, near enough
-        NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 350.f, 1.8f), 0.012f, 1.f), DeltaTime, Far < 200.f ? 12.f : 6.f);
+        NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 350.f, 1.8f), 0.004f, 1.f), DeltaTime, Far < 200.f ? 12.f : 6.f);
     }
     const float Brightness = ComputeBrightness(DeltaTime) * NearDim;
     SetIntensity(Brightness);

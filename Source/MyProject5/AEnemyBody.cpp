@@ -594,6 +594,8 @@ void AEnemy::TickBody(float DeltaTime)
             if (USkeletalMeshComponent* Skel = GetMesh(); Skel && !PelvisBone.IsNone())
             {
                 const double Hips = Skel->GetBoneLocation(PelvisBone).Z;
+                FVector Middle = Skel->GetPhysicsLinearVelocity(PelvisBone);
+                if (Middle.Z > 25.) { Middle.Z = 25.; Skel->SetPhysicsLinearVelocity(Middle, false, PelvisBone); }
                 for (const TCHAR* Name : { TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r") })
                 {
                     const FName Bone = FindBodyBone(FName(Name));
