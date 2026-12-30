@@ -572,7 +572,7 @@ private:
     // ---- The grip works loose with shooting, and he takes it again when it's quiet ----
     /** With the sights up the elbows are out and the support palm would stand off the grip: pressed in by this much (cm). */
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    float SupportPress = 1.1f;
+    float SupportPress = 2.1f;
     /** How far the support hand comes away and slides back on (camera space, cm). */
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
     FVector RegripSlip = FVector(-1.2f, -2.4f, -2.8f);

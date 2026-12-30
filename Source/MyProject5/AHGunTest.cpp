@@ -10,6 +10,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "MyFPSPawn.h"
@@ -64,6 +65,12 @@ void AAHGunTest::BeginPlay()
     if (!You->HasGun()) You->TakeGun(14);
     for (int32 i = 0; i < 2; ++i) You->TakeMagazine(13);
     You->AddTickPrerequisiteActor(this);
+    if (!bFilm)
+    {
+        // Unreal goes quiet when something else is in front, and a silent recording's no use. Put back in EndPlay
+        QuietBefore = FApp::GetUnfocusedVolumeMultiplier();
+        FApp::SetUnfocusedVolumeMultiplier(1.f);
+    }
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
     Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch\n");
     // A steady 60 a second, for this world only. (Not FApp's fixed time step: that belongs to the whole editor, it stayed on
@@ -84,7 +91,8 @@ void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
             World->MinUndilatedFrameTime = Usual->MinUndilatedFrameTime;
             World->MaxUndilatedFrameTime = Usual->MaxUndilatedFrameTime;
         }
-        if (!bFilm) UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("gun_sound"), TEXT("dev/shots/gun"));      // (it wants it from Saved)
+        if (!bFilm) FApp::SetUnfocusedVolumeMultiplier(QuietBefore);
+        if (!bFilm) UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("gun_sound"), TEXT("dev/shots/gun"));      // (Saved/BouncedWavFiles/dev/shots/gun)
         FFileHelper::SaveStringToFile(Track, *(Folder / TEXT("track.csv")));
         UE_LOG(LogTemp, Display, TEXT("[gun] done: %d frames, %d pictures"), Frame, Shot);
     }
