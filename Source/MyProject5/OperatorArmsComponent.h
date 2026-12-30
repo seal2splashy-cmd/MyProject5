@@ -784,6 +784,7 @@ private:
 		float FingerR = 1.15f;
 		bool bThickness = false;             // use FingerThickness (guns)
 		float ThumbTip = 0.f;                // degrees
+		float Open = 0.f;                    // degrees the fingers are held off what's in the hand
 		float Slip = 0.f;                    // degrees the gun has turned in the hand
 		FVector SlipAxis = FVector::ZeroVector;
 		bool bTrigger = false;

@@ -1078,6 +1078,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     {
         SetActorTransform(EquippedCamera->GetComponentTransform() * CurrentRelativeTransform);
     }
+    if (bHasMechParts) WorkMagazine(bReloading ? GetReloadProgress() : -1.f);
 }
 
 bool AGun::GetHandTargets(FVector& OutRightGrip, FVector& OutLeftGrip, FVector& OutAxis) const
@@ -1193,82 +1194,96 @@ void AGun::UpdateMechanics(float DeltaSeconds)
     const float Pull = (LastFireTime > -100.f) ? FMath::Clamp(1.f - (static_cast<float>(W->GetTimeSeconds()) - LastFireTime) / 0.15f, 0.f, 1.f) : 0.f;
     TriggerComp->SetRelativeRotation(FRotator(-TriggerPullDegrees * Pull, 0.f, 0.f));
 
-    // Magazine. Timeline matches the support hand's reload path (UOperatorArmsComponent): hand at the magwell
-    // at 0.40 and 0.70, at the pouch at 0.55.
-    //   empty:    released and falls free at 0.12-0.18 (a real physics mag on the floor), new one in the hand
-    //             from 0.52, handed to the magwell 0.66-0.72, seated 0.72-0.80
-    //   tactical: pulled 6 cm out 0.12-0.30, taken by the hand 0.36-0.42, stowed at the pouch 0.53, new one
-    //             from 0.56, seated as above
-    const FVector Ax = GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-    const float OutCm = FMath::Min(6.f, MagDropCm);
-    auto Slot = [&](float DropCm) { return MagRestLocation - Ax * DropCm; };
-    const bool bHand = (W->GetTimeSeconds() - SupportHandTime) < 0.25;
-    const FVector HoldPoint = GripOffset - Ax * 2.f;   // where the palm closes on the magazine (mesh frame)
-    const FVector HandRel = bHand ? MeshComp->GetComponentTransform().InverseTransformPosition(SupportHandWorld) - HoldPoint
-                                  : Slot(OutCm);
-    FVector Rel = MagRestLocation;
-    bool bMagVisible = true;
-    if (bReloading)
+}
+
+bool AGun::GetHandWork(FHandWork& Out) const
+{
+    if (!bWorking || !EquippedCamera) return false;
+    const FTransform& Eye = EquippedCamera->GetComponentTransform();
+    Out = Work;
+    Out.P = Eye.TransformPosition(Work.P);
+    Out.Axis = Eye.TransformVectorNoScale(Work.Axis);
+    Out.Fwd = Eye.TransformVectorNoScale(Work.Fwd);
+    Out.ThumbAim = Eye.TransformVectorNoScale(Work.ThumbAim);
+    return true;
+}
+
+void AGun::WorkMagazine(float P)
+{
+    if (P < 0.f)
     {
-        const float P = GetReloadProgress();
-        const float Seat = FMath::SmoothStep(0.72f, 0.80f, P);
-        const float ToWell = FMath::SmoothStep(0.66f, 0.72f, P);
-        if (bEmptyReload)
+        bWorking = bDroppedThisReload = false;
+        MagComp->SetRelativeTransform(FTransform(MagRestLocation));
+        MagComp->SetHiddenInGame(false);
+        return;
+    }
+    // Everything below is in the gun's frame (the mesh's own: X down the barrel, Y right, Z up).
+    //   hand to the magazine, straight out along the grip until it's clear, away to the belt, a full one, back to the mouth of the
+    //   grip, stop, straight in, the heel of the hand drives it home, hand back round the grip.
+    const FVector Ax = GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector), Right = FVector::RightVector;
+    const FVector Fw = FVector::CrossProduct(Right, Ax).GetSafeNormal();
+    const float Clear = MagClearCm;
+    auto Span = [P](float From, float To) { return FMath::Clamp((P - From) / (To - From), 0.f, 1.f); };
+    auto Ease = [&Span](float From, float To) { const float T = Span(From, To); return T * T * T * (T * (6.f * T - 15.f) + 10.f); };   // starts and stops like a hand does
+
+    // where the belt is, seen from the gun as it's held right now
+    const FTransform Gun = CurrentRelativeTransform;                                     // gun -> eye
+    const FVector Belt = Gun.InverseTransformPosition(BeltFromEye);
+    const FQuat BeltTurn = Gun.GetRotation().Inverse() * FRotator(-28.f, 38.f, -24.f).Quaternion();
+
+    const bool bOut = !bEmptyReload;
+    const float Off = bOut ? 0.10f : 0.02f;                                              // off the grip
+    float Out = 0.f;                                                                      // how far down the grip's line it is (cm)
+    float Away = 0.f;                                                                     // 0 = on that line, 1 = at the belt
+    bool bSeen = true;
+    if (bOut && P < 0.46f)
+    {
+        Out = Clear * FMath::Pow(Span(0.12f, 0.27f), 1.7f);                               // it sticks, then comes
+        Away = Ease(0.27f, 0.46f);
+    }
+    else if (!bOut && P < 0.44f)
+    {
+        // it falls out by itself while the hand's already on its way down
+        Out = 5.f * FMath::Square(Span(0.10f, 0.16f));
+        if (P >= 0.16f)
         {
-            if (P < 0.18f)
-            {
-                Rel = Slot(OutCm * FMath::SmoothStep(0.12f, 0.18f, P));
-            }
-            else if (P < 0.52f)
-            {
-                if (!bDroppedThisReload)
-                {
-                    DropMagazine();
-                    bDroppedThisReload = true;
-                }
-                bMagVisible = false;
-            }
-            else if (P < 0.72f)
-            {
-                Rel = FMath::Lerp(HandRel, Slot(OutCm), ToWell);
-                bMagVisible = bHand || P > 0.66f;
-            }
-            else
-            {
-                Rel = Slot(OutCm * (1.f - Seat));
-            }
+            if (!bDroppedThisReload) { MagComp->SetRelativeLocation(MagRestLocation - Ax * Out); DropMagazine(); bDroppedThisReload = true; }
+            bSeen = false;
         }
-        else
-        {
-            if (P < 0.36f)
-            {
-                Rel = Slot(OutCm * FMath::SmoothStep(0.12f, 0.30f, P));
-            }
-            else if (P < 0.53f)
-            {
-                Rel = FMath::Lerp(Slot(OutCm), HandRel, FMath::SmoothStep(0.36f, 0.42f, P));
-            }
-            else if (P < 0.56f)
-            {
-                bMagVisible = false;               // into the pouch, the fresh one out
-            }
-            else if (P < 0.72f)
-            {
-                Rel = FMath::Lerp(HandRel, Slot(OutCm), ToWell);
-                bMagVisible = bHand || P > 0.66f;
-            }
-            else
-            {
-                Rel = Slot(OutCm * (1.f - Seat));
-            }
-        }
+        Away = Ease(0.02f, 0.36f);
     }
     else
     {
-        bDroppedThisReload = false;
+        Away = 1.f - Ease(bOut ? 0.51f : 0.46f, 0.635f);
+        // up to the mouth of the grip, a breath while it finds the edge, in, and the last of it with the heel of the hand
+        Out = Clear * (1.f - Ease(0.645f, 0.715f) * 0.80f) - Clear * 0.20f * FMath::Square(Span(0.735f, 0.765f));
+        if (P > 0.765f) Out = 0.f;
+        bSeen = Away < 0.985f;
     }
-    MagComp->SetRelativeLocation(Rel);
-    MagComp->SetHiddenInGame(!bMagVisible);
+    // the magazine: on the line, or in the hand on its way to and from the belt (a curve, not a straight line)
+    const FVector OnLine = MagRestLocation - Ax * Out;
+    const float HoldAt = FMath::Lerp(HandOnMag, MagBaseAt - 2.6f, FMath::SmoothStep(0.62f * Clear, 0.22f * Clear, Out));     // the hand gives way as it goes in
+    const FVector HoldIn = GripOffset + Ax * HoldAt;                                      // on the magazine, in its own frame
+    const FQuat Turn = FQuat::Slerp(FQuat::Identity, BeltTurn, Away).GetNormalized();
+    const bool bHeld = bOut || P >= 0.44f;
+    const FVector Hand = FMath::Lerp(OnLine + HoldIn, Belt, Away) + (Fw * 3.f - Ax * 2.5f) * FMath::Sin(UE_PI * Away);
+    MagComp->SetRelativeTransform(bHeld && Away > 0.f ? FTransform(Turn, Hand - Turn.RotateVector(HoldIn)) : FTransform(OnLine));
+    MagComp->SetHiddenInGame(!bSeen);
+
+    // and the hand
+    const float Home = 0.80f;
+    bWorking = P > Off && P < Home;
+    const float Cup = bHeld ? FMath::SmoothStep(0.30f * Clear, 0.12f * Clear, Out) * (P > 0.5f ? 1.f : 0.f) : 0.f;
+    const FVector CupAxis = FQuat(Fw, FMath::DegreesToRadians(-78.f * Cup)).RotateVector(Ax);      // palm turned up under the base
+    auto Dir = [&](const FVector& D) { return Gun.TransformVectorNoScale(Turn.RotateVector(D)).GetSafeNormal(); };      // (seen from the eye)
+    Work = FHandWork();
+    Work.P = Gun.TransformPosition(Hand);
+    Work.Axis = Dir(CupAxis);
+    Work.Fwd = Dir((Fw + Right * 0.18f).GetSafeNormal());
+    Work.ThumbAim = Dir(Ax * 0.80f + Fw * 0.55f - Right * 0.10f);
+    // open on the way to it, shut on it, flat for the slap
+    const float Reach = bOut ? 1.f - Span(0.10f, 0.135f) : 0.f, Grab = !bOut && P < 0.44f ? 1.f : 0.f;
+    Work.Open = 26.f * FMath::Max(Reach, 0.7f * Grab) + 34.f * Cup;
 }
 
 void AGun::SetSupportHandForMag(const FVector& HandWorld)

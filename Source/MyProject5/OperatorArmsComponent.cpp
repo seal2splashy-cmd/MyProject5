@@ -1278,7 +1278,29 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					? FMath::Clamp((IndexCurl - TriggerFingerCurl) / PullSpan, 0.f, 1.f) : 0.f;
 				for (int32 Side = 0; Side < 2; ++Side)
 				{
-					if (Side == 1 && G->IsReloading())
+					if (AGun::FHandWork W; Side == 1 && G->GetHandWork(W))
+					{
+						// off the grip and on something else: the gun says what, and where it is this moment
+						FHandTarget& T = OutTargets[1];
+						T.bContact = T.bThickness = T.bElbowSearch = true;
+						T.Grip = ToCam(W.P);
+						T.Axis = ToCamDir(W.Axis);
+						T.SecFwd = ToCamDir(W.Fwd);
+						T.SecA = W.A;
+						T.SecB = W.B;
+						T.SecN = W.N;
+						T.PalmAngle = W.Palm;
+						T.PalmPad = W.Pad;
+						T.PalmRoll = W.Roll;
+						T.Knuckle = W.Knuckle;
+						T.FingerR = SupportFingerRadius;
+						T.ThumbBase = W.ThumbBase;
+						T.ThumbAim = ToCamDir(W.ThumbAim);
+						T.ThumbTip = 6.f;
+						T.Open = W.Open;
+						continue;
+					}
+					if (Side == 1 && G->IsReloading() && !G->HasMovingParts())
 					{
 						continue;   // the old wrap carries the support hand to the pouch and back
 					}
@@ -2120,6 +2142,7 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].bThickness = Targets[i].bThickness;
 			Out[i].ThumbTip = Targets[i].ThumbTip;
 			Out[i].Slip = Targets[i].Slip;
+			Out[i].Open = Targets[i].Open;
 			Out[i].SlipAxis = Targets[i].SlipAxis;
 			Out[i].bTrigger = Targets[i].bTrigger;
 			Out[i].TriggerPull = Targets[i].TriggerPull;
@@ -2995,6 +3018,14 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				for (int32 j = 0; j < 3; ++j)
 				{
 					Bend[j] = FMath::Max(0.f, Bend[j] - FMath::DegreesToRadians(RegripLiftDegrees) * JointShare[j] * Lift);
+				}
+			}
+			if (T.Open > 0.f && !bTrig)
+			{
+				static const float OffIt[3] = { 1.f, 0.9f, 0.5f };
+				for (int32 j = 0; j < 3; ++j)
+				{
+					Bend[j] = FMath::Max(FMath::Min(Bend[j], 0.f), Bend[j] - FMath::DegreesToRadians(T.Open) * OffIt[j]);
 				}
 			}
 			if (T.Slip > 0.f && !bTrig)

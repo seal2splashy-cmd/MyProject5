@@ -41,6 +41,7 @@ public:
     bool IsReloading() const { return bReloading; }
     /** Progress is read from the authoritative reload timer, never an animation clock. */
     float GetReloadProgress() const;
+    bool HasMovingParts() const { return bHasMechParts; }
     bool IsEmptyReload() const { return bReloading && bEmptyReload; }
     /** 0..1: how far into the working-on-it pose a reload is (the head goes down to look). */
     float GetReloadPose() const;
@@ -53,6 +54,22 @@ public:
     void Nudge(float How) { TakeGripAgain(How); }
     /** What the last shots are doing further back: the arms (pitch, yaw, roll, deg), the buzz in them, and how far it's being shoved (cm). */
     FVector GetArmTip() const { return ArmTip; }
+    /** What the left hand's doing when it isn't on the grip: everything it needs to close on the thing it's working (world space; Work keeps it as seen from the eye). */
+    struct FHandWork
+    {
+        FVector P = FVector::ZeroVector;            // centre of what it's holding
+        FVector Axis = FVector::UpVector;           // along it, towards the thumb
+        FVector Fwd = FVector::ForwardVector;       // where the knuckles point
+        FVector ThumbAim = FVector::ZeroVector;
+        float A = 1.15f, B = 1.75f, N = 4.f;        // half width, half depth, how square
+        float Palm = -97.f, Pad = 1.81f, Roll = 8.f;
+        FVector2D Knuckle = FVector2D(-0.2f, 1.2f);
+        FVector ThumbBase = FVector(-0.4f, 3.2f, 2.8f);
+        float Open = 0.f;                           // degrees the fingers are held off it
+    };
+    /** False while it's on the gun where it belongs. */
+    bool GetHandWork(FHandWork& Out) const;
+
     /** Degrees the muzzle's been thrown up, all of it. */
     float GetTossed() const { return static_cast<float>(Flip.X + ArmTip.X + Buzz.X); }
     FVector GetBuzz() const { return Buzz; }
@@ -276,6 +293,16 @@ private:
     void DropMagazine();
     float SlideLockAlpha = 0.f;
     FVector MagRestLocation = FVector::ZeroVector;
+    /** Along the grip from GripOffset (cm): where its base is, where the hand has it, and how far it has to come to be clear. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    float MagBaseAt = -5.6f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    float HandOnMag = -2.6f;
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    float MagClearCm = 11.5f;
+    /** Where the spare ones are, from the eye (forward, right, up). */
+    UPROPERTY(EditAnywhere, Category = "Gun|Reload")
+    FVector BeltFromEye = FVector(17.f, -17.f, -46.f);
     FVector TriggerRestLocation = FVector::ZeroVector;
     void UpdateMechanics(float DeltaSeconds);
 
@@ -349,9 +376,9 @@ private:
     /** Where the gun goes for the mag change (camera-space cm offset and extra rotation): brought in and up into
      *  the workspace in front of the chest, muzzle a little up, canted so the mag well faces the support hand. */
     UPROPERTY(EditAnywhere, Category = "Gun|Reload")
-    FVector ReloadPoseOffset = FVector(-7.f, -6.f, 2.f);
+    FVector ReloadPoseOffset = FVector(-9.f, -6.f, 5.f);
     UPROPERTY(EditAnywhere, Category = "Gun|Reload")
-    FRotator ReloadPoseRotation = FRotator(8.f, -6.f, 24.f);
+    FRotator ReloadPoseRotation = FRotator(20.f, -9.f, 32.f);
 
     /** 9 mm from a pistol barrel: ~360 m/s. */
     UPROPERTY(EditAnywhere, Category = "Gun|Projectile")
@@ -516,6 +543,11 @@ private:
     float LastShotRecoilYaw = 0.f;
     float LastShotScale = 1.f;
     float MuzzleFlashTimeLeft = 0.f, MuzzleFlashPeak = 0.f;
+
+    FHandWork Work;
+    bool bWorking = false;
+    /** One frame carries the magazine AND the hand that's got it, so neither can be anywhere the other isn't. Worked out in the gun's own frame. */
+    void WorkMagazine(float P);
 
     // What the pawn last told us (SetHandling)
     float AimAlpha = 0.f;

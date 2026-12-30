@@ -52,7 +52,7 @@ void AHLights::Chill(UWorld* World)
         {
             const FString T = Tag.ToString();
             if (T == TEXT("Day")) bDay = true;
-            else if (T != TEXT("Always") && !T.StartsWith(TEXT("Bad_")) && !T.StartsWith(TEXT("Was_"))) bMine = false;
+            else if (T != TEXT("Always") && !T.StartsWith(TEXT("AH_")) && !T.StartsWith(TEXT("Bad_")) && !T.StartsWith(TEXT("Was_"))) bMine = false;
         }
         const FLinearColor C = Light->GetLightColor();
         if (!bMine || C.GetMax() - C.GetMin() > 0.45f * FMath::Max(C.GetMax(), 0.01f)) continue;
