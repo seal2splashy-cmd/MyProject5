@@ -347,6 +347,30 @@ static FAutoConsoleCommandWithWorld CmdJoints(TEXT("ah.Joints"), TEXT("Says how 
     }
 }));
 
+/** Nothing in it that pulls: the joints only drag, this hard. The muscles pull every joint to the middle of what it can do, and on somebody dead that's
+ *  elbows and knees bent, lying there with everything in the air. */
+void AEnemy::SlackenJoints(float Drag)
+{
+    USkeletalMeshComponent* Skel = GetMesh();
+    if (!Skel) return;
+    if (Muscles)
+    {
+        Muscles->DestroyComponent();
+        Muscles = nullptr;
+    }
+    for (FConstraintInstance* C : Skel->Constraints)
+    {
+        if (!C) continue;
+        C->SetAngularDriveMode(EAngularDriveMode::SLERP);
+        C->SetOrientationDriveTwistAndSwing(false, false);
+        C->SetOrientationDriveSLERP(false);
+        C->SetAngularVelocityDriveTwistAndSwing(false, false);
+        C->SetAngularVelocityDriveSLERP(true);
+        C->SetAngularVelocityTarget(FVector::ZeroVector);
+        C->SetAngularDriveParams(0.f, Drag, 0.f);
+    }
+}
+
 void AEnemy::GiveMuscles()
 {
     USkeletalMeshComponent* Skel = GetMesh();
@@ -358,7 +382,7 @@ void AEnemy::GiveMuscles()
         if (Part)
         {
             Part->LinearDamping = 0.15f;
-            Part->AngularDamping = bDead ? 6.f : 3.f;
+            Part->AngularDamping = bDead ? 2.f : 3.f;
             if (bDead)
             {
                 // it comes down on its own shins, and they used to come out from under it like springs
@@ -368,14 +392,19 @@ void AEnemy::GiveMuscles()
             Part->UpdateDampingProperties();
         }
     }
+    if (bDead)
+    {
+        Dying = 0.f;
+        SlackenJoints(26.f);
+        return;
+    }
     Muscles = NewObject<UPhysicalAnimationComponent>(this);
     Muscles->RegisterComponent();
     Muscles->SetSkeletalMeshComponent(Skel);
     FPhysicalAnimationData Drive;
     Drive.bIsLocalSimulation = true;         // joint against joint, like muscles - nothing holds it up from outside
-    // dying, it goes over half stiff: slack at the hips straight off and it sat down and rolled on its back with its feet in the air
-    Drive.OrientationStrength = MuscleStrength * (bDead ? 3.f : 1.f);
-    Drive.AngularVelocityStrength = MuscleStrength * (bDead ? 0.25f : 0.1f);
+    Drive.OrientationStrength = MuscleStrength;
+    Drive.AngularVelocityStrength = MuscleStrength * 0.1f;
     Drive.PositionStrength = 0.f;
     Drive.VelocityStrength = 0.f;
     Drive.MaxLinearForce = 0.f;
@@ -554,28 +583,23 @@ void AEnemy::TickBody(float DeltaTime)
 {
     if (BodyState == EAHBodyState::Animated)
     {
-        if (bDead && bBodyPhysics && Muscles && MuscleTone > 0.f)
+        if (bDead && bBodyPhysics && Dying < 1.6f)
         {
-            // it goes out of them, it isn't switched off: the knees first, and the rest folds over them
-            SetMuscleTone(MuscleTone - DeltaTime * (MuscleTone > 0.6f ? 0.55f : 1.1f));
-            USkeletalMeshComponent* Body = GetMesh();
-            if (MuscleTone <= 0.f && Body)
+            // it goes out of them, it isn't switched off: joints that give slowly, and then don't hold anything
+            const float Was = Dying;
+            Dying += DeltaTime;
+            const float Left = 1.f - FMath::SmoothStep(0.15f, 1.05f, Dying);
+            SlackenJoints(FMath::Lerp(1.2f, 26.f, Left * Left));
+            if (Was < 1.05f && Dying >= 1.05f && GetMesh())
             {
-                // nothing left holding anything: whatever's still stuck up in the air comes down
-                for (FBodyInstance* Part : Body->Bodies)
+                for (FBodyInstance* Part : GetMesh()->Bodies)
                 {
                     if (!Part) continue;
-                    Part->AngularDamping = 1.6f;
-                    Part->LinearDamping = 0.1f;
+                    Part->AngularDamping = 1.2f;
+                    Part->LinearDamping = 0.08f;
                     Part->UpdateDampingProperties();
                 }
-                Body->WakeAllRigidBodies();
-                for (const TCHAR* Name : { TEXT("hand_l"), TEXT("hand_r"), TEXT("foot_l"), TEXT("foot_r") })
-                {
-                    const FName Bone = FindBodyBone(FName(Name));
-                    if (Bone.IsNone() || Body->GetBoneLocation(Bone).Z < GetActorLocation().Z - 60.) continue;
-                    Body->AddImpulse(FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * 70.f - FVector(0.f, 0.f, 40.f), Bone, true);
-                }
+                GetMesh()->WakeAllRigidBodies();
             }
         }
         return;

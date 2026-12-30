@@ -739,6 +739,9 @@ protected:
     void ReactToBlow(EAHHitZone Zone, float Amount, const FVector& Dir, bool bMelee);
     bool StartBodyPhysics();
     void GiveMuscles();
+    void SlackenJoints(float Drag);
+    /** Seconds since it went. */
+    float Dying = 10.f;
     /** How it was going when it died. */
     FVector DyingWay = FVector::ZeroVector;
     void BeginGetUp(bool bStanding);
