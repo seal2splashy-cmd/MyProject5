@@ -120,7 +120,7 @@ public:
      * instead, and this matched copy of the beam - channel 1 only, scaled by FirstPersonScale^2 - lights them.
      */
     UPROPERTY(EditAnywhere, Category = "Torch|First Person", meta = (ClampMin = "0", ClampMax = "1"))
-    float FirstPersonSpillScale = 0.12f;
+    float FirstPersonSpillScale = 0.204f;
 
     UPROPERTY(Transient)
     TObjectPtr<USpotLightComponent> FirstPersonSpill;
@@ -137,7 +137,7 @@ public:
      * over his left shoulder, so there's a lit side and a dark side to an arm, and it's no brighter on them than the other is on the floor.
      */
     UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "5"))
-    float DarkHandsCandelas = 0.55f;
+    float DarkHandsCandelas = 0.99f;
 
     UPROPERTY(EditAnywhere, Category = "Torch|Dark")
     FVector DarkHandsFrom = FVector(38.f, -78.f, 62.f);

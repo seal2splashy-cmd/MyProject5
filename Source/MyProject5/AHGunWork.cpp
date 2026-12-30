@@ -174,13 +174,13 @@ void AGun::SightDots()
         if (!SlideComp->GetStaticMesh() || TriggerRestLocation.X < 2.2f) return;    // only the one these were measured on
         // its own front blade's two millimetres wide and vanishes at arm's length: a night sight's is nearer four
         SightDot(SlideComp, FVector(11.40f, 0.f, 1.165f), FVector(0.80f, 0.36f, 0.31f), 0.f, true);
-        SightDot(SlideComp, FVector(10.99f, 0.f, 1.165f), FVector(0.04f, 0.20f, 0.20f), 1.f);
-        SightDot(SlideComp, FVector(-5.10f, -0.43f, 1.40f), FVector(0.04f, 0.17f, 0.17f), 0.35f);
-        SightDot(SlideComp, FVector(-5.10f, 0.43f, 1.40f), FVector(0.04f, 0.17f, 0.17f), 0.35f);
+        SightDot(SlideComp, FVector(10.99f, 0.f, 1.165f), FVector(0.05f, 0.24f, 0.24f), 7.f);
+        SightDot(SlideComp, FVector(-5.10f, -0.43f, 1.40f), FVector(0.05f, 0.20f, 0.20f), 2.2f);
+        SightDot(SlideComp, FVector(-5.10f, 0.43f, 1.40f), FVector(0.05f, 0.20f, 0.20f), 2.2f);
     }
     else if (GetSpec().FrontX > 0.f)
     {
-        SightDot(MeshComp, FVector(GetSpec().FrontX - 0.19f, 0.f, GetSpec().SightZ - 0.14f), FVector(0.04f, 0.17f, 0.17f), 1.f);
+        SightDot(MeshComp, FVector(GetSpec().FrontX - 0.19f, 0.f, GetSpec().SightZ - 0.14f), FVector(0.05f, 0.22f, 0.22f), 7.f);
     }
 }
 

@@ -671,6 +671,8 @@ def bake(o, name, out):
     sc.render.bake.normal_g = 'NEG_Y'                    # DirectX, which is what Unreal reads
     files = {}
     for key, kind, spp in (('D', 'EMIT', 4), ('ORM', 'EMIT', 6), ('N', 'NORMAL', 8)):
+        if key not in os.environ.get('BAKE_ONLY', 'D,ORM,N').split(','):
+            files[key] = bpy.data.images.new('none', 4, 4); continue
         img = bpy.data.images.new('T_AH_%s_%s' % (name, key), SIZE, SIZE, alpha=False, float_buffer=False)
         img.colorspace_settings.name = 'sRGB' if key == 'D' else 'Non-Color'
         for slot in o.material_slots:

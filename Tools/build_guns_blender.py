@@ -22,7 +22,7 @@ _src = open(os.path.join(HERE, 'build_melee_weapons_blender.py'), encoding='utf-
 exec(compile(_src[:_src.rindex('main()')], 'melee', 'exec'))          # the lofts, the shader helpers, the unwrap and the bake
 
 GUNS = ('Pump', 'Revolver', 'SMG', 'Sawn', 'Carbine')
-WHICH = [a for a in ARGS if a in GUNS] or list(GUNS)
+WHICH = [a for a in ARGS if a in GUNS + ('Shell', 'Case')] or list(GUNS)
 SIZE = int(opt('--size', '4096'))
 OUT = opt('--out', os.path.join(HERE, '..', 'Assets', 'Weapons', 'Guns'))
 LOOK = '--look' in ARGS

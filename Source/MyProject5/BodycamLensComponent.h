@@ -293,7 +293,7 @@ public:
 
     /** Everything's this many stops darker than the maps were lit for. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "-3", ClampMax = "1"))
-    float NightEV = -0.62f;
+    float NightEV = -0.50f;
 
     /** Exposure adaptation speed, bright -> dark. Lower = eyes take longer in the dark. (UE default 1) */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0.02", ClampMax = "20"))
