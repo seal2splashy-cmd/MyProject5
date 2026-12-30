@@ -330,6 +330,25 @@ bool AEnemy::IsBodyUpright() const
 }
 
 /** What every joint of the nearest body will do, for when one's stuck somewhere it shouldn't be. */
+static FAutoConsoleCommandWithWorldAndArgs CmdDieTest(TEXT("ah.DieTest"), TEXT("Kills a row of them, each with something different left out: ah.DieTest <class path>"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    APawn* You = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+    UClass* What = Args.Num() ? LoadClass<AEnemy>(nullptr, *Args[0]) : AEnemy::StaticClass();
+    if (!You || !What) return;
+    static const int32 Without[] = { 0, 1, 2, 3, 4, 8, 16, 31 };
+    for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(Without)); ++i)
+    {
+        const FVector At = You->GetActorLocation() + You->GetActorForwardVector() * (260. + 170. * (i / 4)) + You->GetActorRightVector() * (170. * (i % 4) - 255.);
+        FActorSpawnParameters How;
+        How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+        AEnemy* One = World->SpawnActor<AEnemy>(What, At, (You->GetActorLocation() - At).GetSafeNormal2D().Rotation(), How);
+        if (!One) continue;
+        One->DieWithout = Without[i];
+        FTimerHandle Later;
+        World->GetTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(One, [One, You]() { UGameplayStatics::ApplyDamage(One, 5000.f, You->GetController(), You, nullptr); }), 1.6f, false);
+    }
+}));
+
 static FAutoConsoleCommandWithWorld CmdJoints(TEXT("ah.Joints"), TEXT("Says how far each joint of whoever's nearest can go"), FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
 {
     for (TActorIterator<AEnemy> It(World); It; ++It)
@@ -387,7 +406,7 @@ void AEnemy::GiveMuscles()
             {
                 // it comes down on its own shins, and they used to come out from under it like springs
                 Part->SetMaxDepenetrationVelocity(45.f);
-                Part->SetMaxAngularVelocityInRadians(6.5f, false);
+                if (!(DieWithout & 1)) Part->SetMaxAngularVelocityInRadians(6.5f, false);
             }
             Part->UpdateDampingProperties();
         }
@@ -395,7 +414,12 @@ void AEnemy::GiveMuscles()
     if (bDead)
     {
         SlackFor = 0.f;
-        SlackenJoints(16.f);
+        SlackenJoints(DieWithout & 4 ? 0.f : 16.f);
+        // his shins and feet don't push against the rest of him: he sits down on them, and they were squeezed out from under him into the air
+        if (!(DieWithout & 16)) for (const TCHAR* Name : { TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r"), TEXT("ball_l"), TEXT("ball_r") })
+        {
+            if (FBodyInstance* Part = Skel->GetBodyInstance(FName(Name))) Part->SetResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+        }
         return;
     }
     Muscles = NewObject<UPhysicalAnimationComponent>(this);
@@ -589,14 +613,20 @@ void AEnemy::TickBody(float DeltaTime)
             const float Was = SlackFor;
             SlackFor += DeltaTime;
             const float Left = 1.f - FMath::SmoothStep(0.05f, 0.65f, SlackFor);     // (any longer and it goes over like a plank, feet in the air)
-            SlackenJoints(FMath::Lerp(1.2f, 16.f, Left * Left));
+            if (!(DieWithout & 4)) SlackenJoints(FMath::Lerp(1.2f, 16.f, Left * Left));
             // dead legs are a third of him and nothing's lifting them: thrown on his back they don't follow him over
             if (USkeletalMeshComponent* Skel = GetMesh(); Skel && !PelvisBone.IsNone())
             {
                 const double Hips = Skel->GetBoneLocation(PelvisBone).Z;
                 FVector Middle = Skel->GetPhysicsLinearVelocity(PelvisBone);
-                if (Middle.Z > 25.) { Middle.Z = 25.; Skel->SetPhysicsLinearVelocity(Middle, false, PelvisBone); }
-                for (const TCHAR* Name : { TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r") })
+                if (FMath::FloorToInt(Was * 10.f) != FMath::FloorToInt(SlackFor * 10.f))
+                {
+                    const double Floor = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+                    UE_LOG(LogTemp, Log, TEXT("[die] %s without %d, %.1f s: middle %.0f off the floor, hips %.0f, head %.0f, feet %.0f %.0f, hands %.0f %.0f"), *GetName(), DieWithout, SlackFor, Skel->GetSkeletalCenterOfMass().Z - Floor, Hips - Floor,
+                        Skel->GetBoneLocation(TEXT("head")).Z - Floor, Skel->GetBoneLocation(TEXT("foot_l")).Z - Floor, Skel->GetBoneLocation(TEXT("foot_r")).Z - Floor, Skel->GetBoneLocation(TEXT("hand_l")).Z - Floor, Skel->GetBoneLocation(TEXT("hand_r")).Z - Floor);
+                }
+                if (Middle.Z > 25. && !(DieWithout & 2)) { Middle.Z = 25.; Skel->SetPhysicsLinearVelocity(Middle, false, PelvisBone); }
+                if (!(DieWithout & 2)) for (const TCHAR* Name : { TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r"), TEXT("foot_l"), TEXT("foot_r") })
                 {
                     const FName Bone = FindBodyBone(FName(Name));
                     if (Bone.IsNone() || Bone == PelvisBone) continue;

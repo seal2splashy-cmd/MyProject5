@@ -184,7 +184,7 @@ void AMyFPSPawn::Wrestle(AActor* By, float Seconds)
     if (!bToldWriggle)
     {
         bToldWriggle = true;
-        Suggest(TEXT("Left and right to get loose. Or hit it. Or turn, and let something else hit it"), 5.f);
+        Suggest(TEXT("Left, right: get loose"), 3.f);
     }
 }
 

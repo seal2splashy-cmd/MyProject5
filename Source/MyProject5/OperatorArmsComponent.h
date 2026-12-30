@@ -503,7 +503,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
 	TArray<FVector> FingerThickness = { FVector(1.18, 0.89, 0.85), FVector(1.16, 0.81, 0.69), FVector(1.13, 0.75, 0.61), FVector(0.85, 0.69, 0.70) };
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.6))
-	float GunPadCompress = 0.235f;
+	float GunPadCompress = 0.27f;
+	/** Firing hand: how much further the last joints of the three holding fingers bend than lying along the grip (deg). */
+	UPROPERTY(EditAnywhere, Category = "Operator Arms|Grip")
+	float GunTipPress = 15.f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
 	float SupportKnuckleDeviation = 31.2f;
 	/** The end joint of each thumb, bent back a little by what it's pressing on (deg). */
@@ -815,7 +818,7 @@ private:
 	float ShotSlip = 0.f, TossedLate = 0.f;
 	/** The meat on his forearms is hung on the bone, not nailed to it: a shot sets it going (degrees about the bone, about 14 times a second). */
 	UPROPERTY(EditAnywhere, Category = "OperatorArms|Muscle", meta = (ClampMin = "0", ClampMax = "2"))
-	float FleshShake = 1.f;
+	float FleshShake = 1.8f;
 	float Shaken[2] = { 0.f, 0.f }, ShakenV[2] = { 0.f, 0.f }, TossedWas = 0.f, TossedV = 0.f;
 	bool bHandBusy = false, bJobChanged = false;
 	float WristMiss[2] = {}, PadGap[2][4] = {};

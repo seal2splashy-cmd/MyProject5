@@ -1308,7 +1308,7 @@ void AEnemy::EnableRagdoll()
         bBodyPhysics = true;
         if (bDead && !IsFrozen())
         {
-            Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(115.f));     // it was going somewhere. (No more than this: a bullet doesn't throw anybody, and thrown, it went over its own feet)
+            if (!(DieWithout & 8)) Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(115.f));     // it was going somewhere. (No more than this: a bullet doesn't throw anybody, and thrown, it went over its own feet)
             MuscleTone = 0.f;
             GiveMuscles();
             // over, not down: the top half goes the way it was hit, and the feet are where they were
@@ -1318,7 +1318,7 @@ void AEnemy::EnableRagdoll()
             for (const TCHAR* Name : { TEXT("head"), TEXT("spine_05"), TEXT("spine_04"), TEXT("spine_03"), TEXT("spine_02") })
             {
                 const FName Bone = FindBodyBone(FName(Name));
-                if (!Bone.IsNone() && Bone != PelvisBone) Skel->AddImpulse(Over * 80.f, Bone, true);
+                if (!Bone.IsNone() && Bone != PelvisBone && !(DieWithout & 8)) Skel->AddImpulse(Over * 80.f, Bone, true);
             }
         }
         ApplyMissingLimbs();

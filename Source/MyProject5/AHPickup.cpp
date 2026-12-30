@@ -149,7 +149,7 @@ void AAHPickup::LayDownGun()
     Body->SetRelativeTransform(Way);
     if (!GetWorld() || !GetWorld()->IsGameWorld() || bHung) return;
     bHung = true;
-    for (const TCHAR* Name : { TEXT("Pump"), TEXT("Bolt"), TEXT("Saddle"), TEXT("Cylinder"), TEXT("Crane"), TEXT("Hammer"), TEXT("HammerL"), TEXT("HammerR"), TEXT("Barrels"), TEXT("Charge"), TEXT("Mag"), TEXT("Trigger") })
+    for (const TCHAR* Name : { TEXT("Pump"), TEXT("Bolt"), TEXT("Saddle"), TEXT("Rear"), TEXT("Cylinder"), TEXT("Crane"), TEXT("Hammer"), TEXT("HammerL"), TEXT("HammerR"), TEXT("Barrels"), TEXT("Charge"), TEXT("Mag"), TEXT("Trigger") })
     {
         UStaticMesh* Bit = PickupMesh(FString::Printf(TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_%s_%s"), GunNames[K], Name));
         if (!Bit) continue;

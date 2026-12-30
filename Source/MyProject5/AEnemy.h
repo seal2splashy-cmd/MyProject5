@@ -742,6 +742,10 @@ protected:
     void SlackenJoints(float Drag);
     /** Seconds since it went. */
     float SlackFor = 10.f;
+public:
+    /** For ah.DieTest: which of the things that happen to the dead are left out (1 the speed limit on turning, 2 what's done to the legs, 4 the drag, 8 the push, 16 shins that don't collide). */
+    int32 DieWithout = 0;
+protected:
     /** How it was going when it died. */
     FVector DyingWay = FVector::ZeroVector;
     void BeginGetUp(bool bStanding);

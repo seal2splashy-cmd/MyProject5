@@ -299,7 +299,7 @@ void AEnemy::StartBlow(const FAHSwing& Swing)
     Hitting.How = FMath::FRandRange(0.75f, 1.3f);
     switch (FMath::RandRange(0, 4))
     {
-    case 0: break;                                                                                                                  // stands its ground
+    case 0: Hitting.After = FVector2D(-FMath::FRandRange(25.f, 45.f), FMath::FRandRange(-30.f, 30.f)); break;                       // gives a bit of ground. (It never just stands there: four tenths of a second of that and it's a statue)
     case 1: Hitting.After = FVector2D(-FMath::FRandRange(55.f, 95.f), 0.f); break;                                                  // out of your reach again
     case 2: Hitting.After = FVector2D(FMath::FRandRange(20.f, 50.f), 0.f); break;                                                   // still coming
     default: Hitting.After = FVector2D(FMath::FRandRange(-35.f, 10.f), FMath::FRandRange(45.f, 80.f) * (FMath::RandBool() ? 1.f : -1.f)); break;       // round you
@@ -926,8 +926,8 @@ void AEnemy::Hover(float DeltaTime, float Dist, bool bWaiting)
     const FVector Side = FVector::CrossProduct(FVector::UpVector, Out) * SideWay;
     if (Now > SideUntil)
     {
-        SideUntil = Now + FMath::FRandRange(0.7f, 2.2f);
-        bSideStill = FMath::FRand() < 0.35f;
+        bSideStill = !bSideStill && FMath::FRand() < 0.15f;
+        SideUntil = Now + (bSideStill ? FMath::FRandRange(0.2f, 0.4f) : FMath::FRandRange(0.7f, 1.9f));
         if (FMath::FRand() < 0.5f) SideWay = -SideWay;
     }
     else if (!bSideStill && GetVelocity().Size2D() < 18. && SideUntil - Now < 0.6f)
@@ -942,7 +942,7 @@ void AEnemy::Hover(float DeltaTime, float Dist, bool bWaiting)
         // it's got somewhere to be: round the edge of you, not through the middle
         const float Off = static_cast<float>(FMath::FindDeltaAngleDegrees(Out.Rotation().Yaw, (Place - PlayerPawn->GetActorLocation()).Rotation().Yaw));
         Round = FVector::CrossProduct(FVector::UpVector, Out) * FMath::Sign(Off);
-        Sideways = FMath::Abs(Off) > 14.f ? 1.f : 0.f;
+        Sideways = FMath::Abs(Off) > 14.f ? 1.f : 0.35f;
         Brisk = 1.7f;
         Want = 240.f * Big();
     }

@@ -3076,6 +3076,11 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			else
 			{
 				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.bThickness && FingerThickness.IsValidIndex(d) ? FingerThickness[d] : FVector(T.FingerR), Sign, MaxBend, T.bThickness ? GunPadCompress : ContactPadCompress, Bend);
+				if (bRight && T.bThickness)
+				{
+					// the last joint digs in: pads pressed flat to it, not lying along it
+					Bend[2] = FMath::Min(Bend[2] + FMath::DegreesToRadians(GunTipPress), MaxBend[2]);
+				}
 			}
 			if (const float Lift = RegripLift(SideIdx, d); Lift > 0.f)
 			{
@@ -3097,7 +3102,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			if (T.Slip > 0.f && !bTrig)
 			{
 				// the butt swings forward into the lower fingers and prises them open; they shut again as the hand catches up
-				static const float Prise[4] = { 0.8f, 2.4f, 4.2f, 6.f };
+				static const float Prise[4] = { 1.6f, 4.4f, 7.2f, 9.5f };
 				for (int32 j = 0; j < 3; ++j)
 				{
 					Bend[j] = FMath::Max(FMath::Min(Bend[j], 0.f), Bend[j] - FMath::DegreesToRadians(Prise[FMath::Min(d, 3)] * T.Slip) * (j == 0 ? 1.f : 0.8f));
