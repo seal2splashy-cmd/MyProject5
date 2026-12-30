@@ -7,7 +7,7 @@ Makes the two assets the bodycam look uses (C++ skips them silently if they're m
        Distortion  barrel bulge
        Fringe      how far red and blue come apart towards the edge
        Soft        how soft the edge goes
-       Corners     the flesh round the edge of the picture (0..1); Grow how far it has closed in, Beat his heart
+       Corners     the blood round the edge of the picture (0..1); Grow how far it has closed in, Beat his heart
        BlowOut     the sensor giving up on anything bright (0..1)
        Skew        rolling shutter: rows are read top to bottom, so a fast pan shears the picture
        Squash      rolling shutter on a fast tilt: the picture stretches / squashes vertically
@@ -73,51 +73,57 @@ float lum = dot(col, float3(0.299, 0.587, 0.114));
 float over = saturate((lum - 0.58) / 0.36);
 col = lerp(col, float3(1.0, 1.0, 0.985), over * over * BlowOut);
 
-// What he sees it all through: the edge of the picture is alive. A lip of wet flesh all the way round, thickest in the corners,
-// lit by whatever is in the picture just inside it (so it's black in the dark and flares when he fires). It swells with his
-// heart (Beat) and closes in when he's hurt or frightened (Grow).
-float2 q = abs(a) - float2(0.5 * aspect, 0.5) * 1.07 + 0.39;
-float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.39;
-float angle = atan2(a.y, a.x);
-float swell = 0.5 + 0.5 * sin(angle * 3.0 + 1.3) * cos(angle * 5.0 - 0.7);
-float2 tu = float2(a.x * 0.7 + 0.31, a.y * 1.25 + 0.17);
-tu = 1.0 - abs(1.0 - 2.0 * frac(tu * 0.5));                      // (folded over, so there's no seam)
-float3 G3 = float3(0.3, 0.59, 0.11);
-float2 su = float2(a.x * 0.33 + 0.11, a.y * 0.55 + 0.6);
-float n1 = 0.0;
-for (int g = 0; g < 8; ++g)
+// What he sees it all through: blood, soaked in from the edges. Flat, not a frame: ragged where it has wicked in, thin enough to see
+// through at the front and black where it's thick, dried darkest along its edge, with a few runs from the top and flecks thrown off it.
+// It swells with his heart (Beat) and closes in when he's hurt or frightened (Grow).
+#define H1(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
+#define VN(o, p) { float2 c_ = floor(p), f_ = frac(p); f_ = f_ * f_ * (3.0 - 2.0 * f_); o = lerp(lerp(H1(c_), H1(c_ + float2(1, 0)), f_.x), lerp(H1(c_ + float2(0, 1)), H1(c_ + float2(1, 1)), f_.x), f_.y); }
+#define FB(o, p, n) { float2 q_ = (p); float w_ = 0.5; o = 0.0; for (int i_ = 0; i_ < n; ++i_) { float v_; VN(v_, q_); o += w_ * v_; q_ = q_ * 2.03 + 17.3; w_ *= 0.5; } }
+float2 qq = abs(a) - float2(0.5 * aspect, 0.5) * 1.07 + 0.39;
+float d = length(max(qq, 0.0)) + min(max(qq.x, qq.y), 0.0) - 0.39;
+if (Corners > 0.0 && (d > -0.24 - Grow || UV.y < 0.36))
 {
-    float2 at1 = su + float2(cos(g * 2.39996), sin(g * 2.39996)) * sqrt(g * 0.125) * 0.022;
-    n1 += 0.125 * dot(Texture2DSampleLevel(Flesh, FleshSampler, 1.0 - abs(1.0 - 2.0 * frac(at1 * 0.5)), 2.0).rgb, G3);
-}
-float3 meat = Texture2DSampleLevel(Flesh, FleshSampler, tu, 0.0).rgb;
-float n2 = dot(Texture2DSampleLevel(Flesh, FleshSampler, tu, 2.0).rgb, G3);
-float deep = d + 0.040 * swell + (n1 - 0.10) * 0.30 + (n2 - 0.12) * 0.05 + 0.040 + Grow + 0.006 * Beat;
-float2 slope = float2(ddx(deep), ddy(deep)) * Size.y;
-if (deep > -0.08 && Corners > 0.0)
-{
-    float m = smoothstep(-0.004, 0.010, deep) * Corners;
-    float hh = saturate(deep / 0.085);
-    float hx = dot(Texture2DSampleLevel(Flesh, FleshSampler, tu + float2(0.004, 0.0), 1.5).rgb - Texture2DSampleLevel(Flesh, FleshSampler, tu - float2(0.004, 0.0), 1.5).rgb, G3);
-    float hy = dot(Texture2DSampleLevel(Flesh, FleshSampler, tu + float2(0.0, 0.004), 1.5).rgb - Texture2DSampleLevel(Flesh, FleshSampler, tu - float2(0.0, 0.004), 1.5).rgb, G3);
-    float3 N = normalize(float3(-slope * (1.0 - hh) * 0.9 - float2(hx, hy) * 3.2, 0.62));
+    float big, mid, fine;
+    FB(big, a * 2.6 + 3.1, 3); FB(mid, a * 9.0 + 11.0, 4); FB(fine, a * float2(46.0, 30.0) + 5.0, 3);
+    float k2 = d + 0.055 + Grow + 0.004 * Beat + (big - 0.44) * 0.17 + (mid - 0.47) * 0.075 + (fine - 0.44) * 0.020;
+
+    float cx = a.x * 13.0, ci = floor(cx), wander;
+    float r1 = H1(float2(ci, 7.0)), r2 = H1(float2(ci, 19.0)), r3 = H1(float2(ci, 31.0));
+    VN(wander, float2(ci * 3.0, a.y * 9.0));
+    float x = (cx - ci - 0.5 - (r2 - 0.5) * 0.6 + (wander - 0.5) * 0.22) / 13.0;
+    float ln = r1 > 0.52 ? ((r1 - 0.52) * 0.52 + 0.03) * (1.0 + Grow * 5.0) : 0.0;
+    float top = UV.y, wide = 0.0022 + 0.0030 * r3;
+    float runs = ln > 0.0 ? max(top < ln ? wide * (1.0 - 0.35 * top / ln) - abs(x) : -1.0, wide * 1.9 - length(float2(x, (top - ln) * 0.62))) : -1.0;
+
+    float2 gg = a * 24.0 + float2(3.0, 8.0), gi = floor(gg), gp = gg - gi - 0.5;
+    float hx = H1(gi + 1.7), hy = H1(gi + 9.1), hs = H1(gi + 4.4), rough;
+    VN(rough, gg * 7.0);
+    float fleck = ((hs > 0.62 ? (hs - 0.62) * 0.62 : 0.0) * smoothstep(-0.15, 0.0, k2) - length(float2(gp.x - (hx - 0.5) * 0.55, (gp.y - (hy - 0.5) * 0.55) * (0.75 + 0.5 * hx))) + (rough - 0.5) * 0.05) / 24.0;
+
+    float m = smoothstep(-0.004, 0.004, k2), m2 = smoothstep(-0.0008, 0.0012, max(runs, fleck)), thick = smoothstep(-0.006, 0.055, k2);
+    float pool, clot, wet;
+    FB(pool, a * 5.0 + 21.0, 3); FB(clot, a * 13.0 + 40.0, 4); FB(wet, a * float2(7.0, 16.0) + 2.0, 4);
+    float t2 = max(saturate(thick * (0.55 + 0.9 * pool)), m2 * 0.55 * (1.0 - m));
+    t2 = saturate(t2 + 0.35 * smoothstep(0.42, 0.66, clot) * thick);
+
+    // how light it is on the other side of it
     float3 room = 0;
-    for (int j = 0; j < 10; ++j)
+    for (int j = 0; j < 8; ++j)
     {
-        float2 o = float2(cos(j * 2.39996) / aspect, sin(j * 2.39996)) * sqrt((j + 0.5) / 10.0) * 0.17;
-        float3 there = SceneTextureLookup(ViewportUVToSceneTextureUV(saturate(0.5 + c * 0.62 + o), 14), 14, true).rgb;
-        room += there * there;
+        float2 o = float2(cos(j * 2.39996) / aspect, sin(j * 2.39996)) * sqrt((j + 0.5) / 8.0) * 0.12;
+        float3 there = SceneTextureLookup(ViewportUVToSceneTextureUV(saturate(UV + o), 14), 14, true).rgb;
+        room += there * there * 0.125;
     }
-    room *= 0.1;
-    room = dot(room, 0.2) + room * 0.4;
-    float3 Ld = normalize(float3(-a, 0.42));
-    float nl = saturate(dot(N, Ld) * 0.75 + 0.25);
-    float sp = pow(saturate(dot(N, normalize(Ld + float3(0.0, 0.0, 1.0)))), 38.0);
-    float dark = 1.0 - 0.78 * hh;
-    float3 al = meat * float3(1.5, 0.93, 0.82) + float3(0.05, 0.006, 0.004);
-    float3 wet = al * nl * room * 3.4 * dark + exp(-hh * 7.0) * float3(0.85, 0.10, 0.05) * room * 0.55 + sp * room * 1.7 * dark * (0.3 + n2 * 3.0) + al * 0.010 * dark;
-    float3 lin = col * col * (1.0 - 0.65 * smoothstep(-0.075, 0.0, deep) * (1.0 - m));      // it shades what's behind it
-    col = sqrt(max(lerp(lin, wet, m), 0.0));
+    room = dot(room, 0.25) + room * 0.25;
+
+    float3 lin = col * col;
+    float3 body = float3(0.105, 0.0035, 0.003) * (1.0 - 0.88 * t2) * (0.55 + 0.9 * fine);
+    float3 red = lin * exp(-float3(0.75, 4.2, 4.6) * (0.30 + 3.4 * t2)) * 0.8 + body * room * 2.4 + body * 0.016;
+    float dry = (k2 - 0.002) / 0.0045;
+    red *= 1.0 - 0.45 * exp(-dry * dry) * m;
+    red += smoothstep(0.62, 0.80, wet) * t2 * 0.035 * room * float3(1.0, 0.55, 0.5);
+    lin *= 1.0 - smoothstep(-0.05, 0.0, k2) * (1.0 - m) * 0.35 * float3(0.3, 1.0, 1.0) * Corners;
+    col = sqrt(max(lerp(lin, red, max(m, m2) * Corners), 0.0));
 }
 
 return col + Src.rgb * 0.0;
@@ -168,7 +174,7 @@ def build_lens_material():
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     custom.set_editor_property("code", LENS_HLSL.strip())
     inputs = []
-    for name in ["UV", "Size", "Src", "Flesh"] + [p[0] for p in params]:
+    for name in ["UV", "Size", "Src"] + [p[0] for p in params]:
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", name)
         inputs.append(ci)
@@ -178,9 +184,6 @@ def build_lens_material():
     ok &= mel.connect_material_expressions(screen, "ViewportUV", custom, "UV")
     ok &= mel.connect_material_expressions(size, "", custom, "Size")
     ok &= mel.connect_material_expressions(scene, "Color", custom, "Src")
-    flesh = mel.create_material_expression(mat, unreal.MaterialExpressionTextureObject, -900, 380)
-    try_set(flesh, "texture", eal.load_asset("/Game/AnomalyHunter/UI/T_AH_UI_FleshWall") or eal.load_asset("/Engine/EngineResources/Black"))
-    ok &= mel.connect_material_expressions(flesh, "", custom, "Flesh")
     for i, (pin, name, default) in enumerate(params):
         p = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -900, 480 + i * 100)
         p.set_editor_property("parameter_name", name)
