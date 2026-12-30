@@ -223,7 +223,7 @@ bool AMyFPSPawn::IsTorchShiningAt(const FVector& Point) const
         return false;
     }
     const float CosAngle = FVector::DotProduct(Torch->GetForwardVector(), To / Dist);
-    return CosAngle >= FMath::Cos(FMath::DegreesToRadians(Torch->OuterConeAngle));
+    return CosAngle >= FMath::Cos(FMath::DegreesToRadians(Torch->BeamHalfAngle));
 }
 
 void AMyFPSPawn::UpdateVisibility(float DeltaTime)

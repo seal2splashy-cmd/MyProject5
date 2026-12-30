@@ -52,6 +52,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0"))
     float OnIntensity = 12000.f;
 
+    /** How far off its middle it really lights something up (degrees). What's lit by the torch goes by this, not by the faint light round it. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torch", meta = (ClampMin = "1", ClampMax = "80"))
+    float BeamHalfAngle = 32.f;
+
     /** Real reflector beam profile (TextureLightProfile imported from Assets/IES). Missing = plain cone. */
     UPROPERTY(EditAnywhere, Category = "Torch|Beam")
     TSoftObjectPtr<UTextureLightProfile> BeamProfile;

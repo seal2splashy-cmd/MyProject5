@@ -69,8 +69,8 @@ void UBodycamTorchComponent::BeginPlay()
         FirstPersonSpill->SetIntensity(0.f);
         FirstPersonSpill->SetUseTemperature(true);
         FirstPersonSpill->SetTemperature(Temperature);
-        FirstPersonSpill->SetInnerConeAngle(InnerConeAngle);
-        FirstPersonSpill->SetOuterConeAngle(OuterConeAngle);
+        FirstPersonSpill->SetInnerConeAngle(BeamHalfAngle - 6.f);
+        FirstPersonSpill->SetOuterConeAngle(BeamHalfAngle);
         FirstPersonSpill->SetAttenuationRadius(400.f);
         FirstPersonSpill->SetSourceRadius(SourceRadius);
         FirstPersonSpill->SetCastShadows(false);
@@ -121,8 +121,9 @@ void UBodycamTorchComponent::ApplyBeamProfile()
     {
         SetIESTexture(Profile);
         IntensityScale = 1.f;
-        // the profile already rolls off to nothing by ~31 deg; the cone edge just tidies the cut
-        SetInnerConeAngle(26.f);
+        // the profile rolls off by itself: the beam's gone by ~31 deg, and what comes straight off the LED by ~54. The cone only has to be wider
+        SetInnerConeAngle(54.f);
+        SetOuterConeAngle(58.f);
     }
     else
     {
@@ -130,6 +131,7 @@ void UBodycamTorchComponent::ApplyBeamProfile()
         SetIESTexture(nullptr);
         IntensityScale = NoProfileIntensityScale;
         SetInnerConeAngle(10.f);
+        SetOuterConeAngle(BeamHalfAngle);
         UE_LOG(LogTemp, Log, TEXT("Torch: no beam profile at %s (run Tools/setup_realistic_lighting_ue59.py), using a plain cone"),
             *BeamProfile.ToString());
     }

@@ -32,6 +32,6 @@ def film(s, floor):
     k = LOOK[floor]
     V = lambda r, g, b, w: X.Vector4(r, g, b, w)
     for n, v in (("white_temp", float(k["white"])), ("auto_exposure_min_brightness", k["least"]), ("auto_exposure_max_brightness", k["most"]), ("auto_exposure_bias", k["bias"]), ("local_exposure_highlight_contrast_scale", .72), ("local_exposure_shadow_contrast_scale", .92),
-                 ("color_contrast", V(1, 1, 1, k["contrast"])), ("color_saturation", V(1, 1, 1, k["colour"])), ("color_gain_shadows", V(*k["dark"], 1.)), ("color_gain_highlights", V(*k["light"], 1.)), ("film_toe", .60), ("film_slope", .90), ("film_shoulder", .28), ("vignette_intensity", .30), ("film_grain_intensity", .12)):
+                 ("color_contrast", V(1, 1, 1, k["contrast"])), ("color_contrast_shadows", V(1, 1, 1, .93)), ("color_saturation", V(1, 1, 1, k["colour"])), ("color_gain_shadows", V(*k["dark"], 1.)), ("color_gain_highlights", V(*k["light"], 1.)), ("film_toe", .54), ("film_slope", .90), ("film_shoulder", .28), ("vignette_intensity", .30), ("film_grain_intensity", .12)):
         if not (put(s, "override_" + n, True) and put(s, n, v)):
             X.log_error("[camera] " + n)
