@@ -54,7 +54,7 @@ public:
     float ShotVolume = 1.f;
     /** The bang against the room. The bang shuts the gain, so too much of it and there's no room left to hear. */
     UPROPERTY(EditAnywhere, Category = "Microphone")
-    float CloseVolume = 0.46f;
+    float CloseVolume = 0.62f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float RoomVolume = 1.f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
@@ -72,10 +72,13 @@ public:
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float GainRelease = 420.f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
-    float GainMakeup = 6.5f;
+    float GainMakeup = 3.5f;
     /** The next shot takes the last one's echo down to this much of itself. Otherwise five quick shots are five echoes deep. */
     UPROPERTY(EditAnywhere, Category = "Microphone", meta = (ClampMin = 0, ClampMax = 1))
     float EchoUnder = 0.3f;
+    /** ...and it sinks to this much of itself in the half second after the shot, by itself, or the next one's got nothing to stand out from. */
+    UPROPERTY(EditAnywhere, Category = "Microphone", meta = (ClampMin = 0, ClampMax = 1))
+    float EchoSinks = 0.42f;
 
 protected:
     virtual void BeginPlay() override;

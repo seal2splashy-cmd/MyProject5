@@ -193,7 +193,7 @@ bool UAHMicComponent::Shot(EAHGun Which, float Volume)
 
     FPart Parts[5];
     Spaces(*Room, Parts);
-    for (const TWeakObjectPtr<UAudioComponent>& Echo : Echoes) if (Echo.IsValid()) Echo->AdjustVolume(0.1f, FMath::Max(EchoUnder, 0.001f));
+    for (const TWeakObjectPtr<UAudioComponent>& Echo : Echoes) if (Echo.IsValid()) Echo->AdjustVolume(0.1f, FMath::Max(EchoUnder * EchoSinks, 0.001f));
     Echoes.Reset();
     for (const FPart& P : Parts)
     {
@@ -201,6 +201,7 @@ bool UAHMicComponent::Shot(EAHGun Which, float Volume)
         if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
         {
             Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * RoomVolume * Much, Tail * FMath::FRandRange(0.96f, 1.04f)));
+            if (UAudioComponent* Echo = Echoes.Last().Get()) Echo->AdjustVolume(0.55f, EchoSinks);
         }
     }
     if (CVarShowShot.GetValueOnGameThread()) Say(*Room, Parts);
