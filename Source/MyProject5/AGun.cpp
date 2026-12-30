@@ -727,6 +727,7 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
             Part->SetLightingChannels(!bFirstPersonRendering, bFirstPersonRendering, false);
         }
     }
+    for (UStaticMeshComponent* One : Flames) One->SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
 
     if (RelativeTransform.Equals(FTransform::Identity))
     {

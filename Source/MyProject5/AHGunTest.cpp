@@ -3,10 +3,14 @@
 #include "AHGunTest.h"
 #include "AGun.h"
 #include "AudioMixerBlueprintLibrary.h"
+#include "BodycamLensComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "OperatorArmsComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -23,6 +27,7 @@ namespace AHGunTestLocal
             AAHGunTest* Test = World ? World->SpawnActorDeferred<AAHGunTest>(AAHGunTest::StaticClass(), FTransform::Identity) : nullptr;
             if (!Test) return;
             Test->bFilm = !(Args.Num() && Args[0] == TEXT("0"));
+            Test->bClose = Args.Num() && Args[0] == TEXT("2");
             Test->FinishSpawning(FTransform::Identity);
         }));
 
@@ -40,10 +45,28 @@ namespace AHGunTestLocal
     const float Shots[] = { 10.0f, 10.6f, 10.9f, 11.2f, 12.6f, 12.95f };
     constexpr float AimFrom = 7.0f, AimTo = 12.0f, WalkAt = 13.6f, RunAt = 15.4f, StopAt = 17.2f, ReloadAt = 18.2f, CheckFrom = 21.0f, CheckTo = 22.4f, KnockAt = 23.9f, BackAt = 24.4f, End = 29.f;
 
+    // the same again for the close look
+    const float CloseShots[] = { 1.0f, 2.5f, 4.0f, 5.5f, 11.1f, 12.6f, 14.1f };
+    constexpr float CloseReloadAt = 6.2f, CloseAimFrom = 10.0f, CloseEnd = 14.8f;
+    struct FView { float Until; FVector From, At; };         // from the gun, which is held about (38, 9, -11) out from the eye
+    const FView Views[] = {
+        { 1.5f, FVector(-4., -34., 4.), FVector(-2., 0., -5.) }, { 3.0f, FVector(-4., 36., 2.), FVector(-2., 0., -5.) },
+        { 4.5f, FVector(34., -7., -4.), FVector(-2., 0., -6.) }, { 6.0f, FVector(4., -12., -40.), FVector(-2., 0., -6.) },
+        { 10.f, FVector(8., -44., -4.), FVector(-4., -5., -10.) },
+        { 11.6f, FVector(-4., -34., 4.), FVector(-2., 0., -5.) }, { 13.1f, FVector(-26., -13., 12.), FVector(-2., 0., -4.) }, { 99.f, FVector(34., -7., -4.), FVector(-2., 0., -6.) } };
+
     void Move(float How)
     {
         if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("ah.TestMove"))) Var->Set(How, ECVF_SetByConsole);
     }
+}
+
+void UAHGunLook::ModifyCamera(float DeltaTime, FVector ViewLocation, FRotator ViewRotation, float FOV, FVector& NewViewLocation, FRotator& NewViewRotation, float& NewFOV)
+{
+    const FTransform Eye(ViewRotation, ViewLocation);
+    NewViewLocation = Eye.TransformPosition(From);
+    NewViewRotation = (Eye.TransformPosition(At) - NewViewLocation).Rotation();
+    NewFOV = Wide;
 }
 
 AAHGunTest::AAHGunTest()
@@ -66,7 +89,7 @@ void AAHGunTest::BeginPlay()
     You->AddTickPrerequisiteActor(this);
     // (Unreal goes silent behind another window: Editor Preferences > Allow Background Audio, or keep it in front)
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
-    Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch\n");
+    Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch,miss_r,miss_l,r_middle,r_ring,r_pinky,l_index,l_middle,l_ring,l_pinky\n");
     // A steady 60 a second, for this world only. (Not FApp's fixed time step: that belongs to the whole editor, it stayed on
     // afterwards, and everything you played next ran as fast as the frame rate.)
     // Without the pictures it runs in real time and keeps the sound instead: the two go together afterwards.
@@ -78,6 +101,7 @@ void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
     using namespace AHGunTestLocal;
     if (You)
     {
+        if (Look) if (APlayerController* PC = Cast<APlayerController>(You->GetController()); PC && PC->PlayerCameraManager) PC->PlayerCameraManager->RemoveCameraModifier(Look);
         Move(0.f);
         if (AWorldSettings* World = GetWorldSettings())
         {
@@ -112,6 +136,14 @@ void AAHGunTest::Tick(float DeltaTime)
     }
     Mouse += By;
     bool bFire = false;
+    if (bClose)
+    {
+        By = FVector2D::ZeroVector;
+        for (const float At : CloseShots) bFire |= Now(At);
+        You->TestHands(By, Clock >= CloseAimFrom, bFire, Now(CloseReloadAt), false);
+    }
+    else
+    {
     for (const float At : Shots) bFire |= Now(At);
     if (Now(WalkAt)) Move(1.f);
     if (Now(RunAt)) Move(2.f);
@@ -119,6 +151,7 @@ void AAHGunTest::Tick(float DeltaTime)
     if (Now(BackAt)) Move(1.f);
     if (Now(KnockAt)) You->TestKnock(9.f);       // the camera's been hit: he'll want to put it straight
     You->TestHands(By, Clock >= AimFrom && Clock < AimTo, bFire, Now(ReloadAt), Clock >= CheckFrom && Clock < CheckTo);
+    }
 
     AGun* Gun = nullptr;
     for (TActorIterator<AGun> It(GetWorld()); It && !Gun; ++It) Gun = *It;
@@ -127,13 +160,32 @@ void AAHGunTest::Tick(float DeltaTime)
     {
         const FRotator G = Gun->GetBarrelDirection().Rotation(), V = You->GetController()->GetControlRotation(), C = Cam->GetComponentRotation();
         const FVector At = Gun->GetPose().GetLocation();
-        Track += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n"), Clock, Mouse.X, Mouse.Y, G.Yaw, FRotator::NormalizeAxis(G.Pitch),
+        const UOperatorArmsComponent* Arms = You->FindComponentByClass<UOperatorArmsComponent>();
+        auto Pad = [Arms](int32 Side, int32 Finger) { return Arms ? Arms->GetPadGap(Side, Finger) : 0.f; };
+        if (bClose)
+        {
+            if (!Look)
+            {
+                if (APlayerController* PC = Cast<APlayerController>(You->GetController()); PC && PC->PlayerCameraManager)
+                    Look = Cast<UAHGunLook>(PC->PlayerCameraManager->AddNewCameraModifier(UAHGunLook::StaticClass()));
+                if (UBodycamLensComponent* Lens = You->FindComponentByClass<UBodycamLensComponent>()) Lens->SetBodycamLook(false);
+            }
+            for (const FView& One : Views)
+            {
+                if (Clock > One.Until) continue;
+                const FVector Mid = Cam->GetComponentTransform().InverseTransformPosition(Gun->GetActorLocation());
+                if (Look) { Look->From = Mid + One.From; Look->At = Mid + One.At; }
+                break;
+            }
+        }
+        Track += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n"), Clock, Mouse.X, Mouse.Y, G.Yaw, FRotator::NormalizeAxis(G.Pitch),
             V.Yaw, FRotator::NormalizeAxis(V.Pitch), C.Yaw, FRotator::NormalizeAxis(C.Pitch), You->GetAimAlpha(),
-            At.X, At.Y, At.Z, You->GetGunOffCentre().X, You->GetGunOffCentre().Y);
+            At.X, At.Y, At.Z, You->GetGunOffCentre().X, You->GetGunOffCentre().Y,
+            Arms ? Arms->GetWristMiss(0) : 0.f, Arms ? Arms->GetWristMiss(1) : 0.f, Pad(0, 1), Pad(0, 2), Pad(0, 3), Pad(1, 0), Pad(1, 1), Pad(1, 2), Pad(1, 3));
     }
-    if (bFilm && (Frame & 1))
+    if (bFilm && (bClose || (Frame & 1)))
     {
         FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("f_%04d.jpg"), Shot++), false, false);
     }
-    if (Clock > End) Destroy();
+    if (Clock > (bClose ? CloseEnd : End)) Destroy();
 }

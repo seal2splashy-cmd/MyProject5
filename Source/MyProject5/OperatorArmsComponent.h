@@ -447,6 +447,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
 	bool bPistolContactGrip = true;
 
+	/** Measured this frame: how far a wrist fell short of the hold it was asked for (deg), and each fingertip's distance off what it holds (cm). 0 = right hand. */
+	float GetWristMiss(int32 Side) const { return WristMiss[Side & 1]; }
+	float GetPadGap(int32 Side, int32 Finger) const { return PadGap[Side & 1][Finger & 3]; }
+
 	/** Firing palm: direction of its normal round the section (deg; 90 = flat on the right panel, more =
 	 *  wrapping round towards the backstrap), skin thickness under the knuckles, and where the middle
 	 *  knuckle sits (section X, height H). Roll tilts the palm along the grip so the wrist drops below
@@ -807,6 +811,7 @@ private:
 	FArmRig Arms[2];                // 0 = right, 1 = left
 	float LongerWanted = 0.f, LongerNow = 0.f;
 	float ShotSlip = 0.f, TossedLate = 0.f;
+	float WristMiss[2] = {}, PadGap[2][4] = {};
 	FArmRig ShortArm;               // the left one as it was measured
 	bool bShortKept = false;
 	void Lengthen();

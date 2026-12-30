@@ -2878,6 +2878,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		QHandSafe = ClampWrist(QFore, QHand, SafeTwist);
 	}
 
+	WristMiss[SideIdx] = FMath::RadiansToDegrees(static_cast<float>(QHand.AngularDistance(QHandSafe)));
 	SetBoneRotationCS(A.Upper, QUpper * A.RUpper);
 	SetBoneRotationCS(A.Lower, QFore * A.RLower);
 	ForeDirCam[SideIdx] = GetRelativeTransform().GetRotation().RotateVector((Wrist - Elbow).GetSafeNormal(UE_SMALL_NUMBER, MeshFwd));
@@ -3047,11 +3048,23 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			}
 			float Cum = 0.f;
 			FQuat Qs[3];
+			FVector Really = Wrist + QHandSafe.RotateVector(A.DigitPos[d][0] - A.W0);
 			for (int32 j = 0; j < 3; ++j)
 			{
 				Cum += Bend[j] - (j == 0 ? 0.f : A.DigitRestBend[d][j]);
 				Qs[j] = Qf * FQuat(A.DigitAxis[d], Cum);
 				PoseFinger(A, SideIdx, d, j, QHandSafe, QBack * Qs[j]);
+				if (j < 2)
+				{
+					Really += (QBack * Qs[j]).RotateVector(A.DigitPos[d][j + 1] - A.DigitPos[d][j]);
+				}
+				else if (T.bThickness && FingerThickness.IsValidIndex(d))
+				{
+					// how far the pad really is from what it's supposed to be pressing on (AHGunTest writes it down)
+					float Hq = 0.f;
+					const FVector Pad = Really + (QBack * Qs[2]).RotateVector(A.DigitPos[d][2] - A.DigitPos[d][1]) * 0.45f;
+					PadGap[SideIdx][d] = Hull.Sd(To2(Pad, Hq)) - static_cast<float>(FingerThickness[d].Z) + GunPadCompress;
+				}
 			}
 			if (bRight && d != Index)
 			{
