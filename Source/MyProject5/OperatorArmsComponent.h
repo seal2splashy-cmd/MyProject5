@@ -467,23 +467,23 @@ public:
 	/** Firing thumb: its MCP joint goes here (section X, Y, H - left of the frame, under the beavertail) and
 	 *  the thumb points along FireThumbAim (gun frame: X fwd, Y right, Z up). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector FireThumbBase = FVector(-0.09f, -4.16f, 4.24f);
+	FVector FireThumbBase = FVector(-2.876f, -3.414f, 4.250f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector FireThumbAim = FVector(0.97f, 0.086f, 0.088f);
+	FVector FireThumbAim = FVector(0.970f, 0.004f, 0.217f);
 
 	/** Support palm (left panel + the firing fingertips), knuckles, roll, thumb - as above. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float SupportPalmAngle = -95.7f;
+	float SupportPalmAngle = -81.6f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float SupportPalmPadCm = 1.07f;
+	float SupportPalmPadCm = 0.83f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector2D SupportKnuckle = FVector2D(3.36f, 0.78f);
+	FVector2D SupportKnuckle = FVector2D(3.47f, -0.15f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float SupportPalmRoll = 0.f;
+	float SupportPalmRoll = 37.5f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector SupportThumbBase = FVector(0.17f, -2.86f, 4.35f);
+	FVector SupportThumbBase = FVector(0.016f, -4.199f, 4.625f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector SupportThumbAim = FVector(0.97f, 0.179f, 0.181f);
+	FVector SupportThumbAim = FVector(0.970f, 0.188f, 0.486f);
 
 	/** Finger bone-to-skin radius (MetaHuman fingers: ~1.2 cm palmar), how much the pads squash, and
 	 *  the radius the firing fingers count as for the support hand that wraps over them. */
@@ -494,7 +494,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.6))
 	float ContactPadCompress = 0.15f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0.3, ClampMax = 2))
-	float FiringFingerHullRadius = 0.456f;
+	float FiringFingerHullRadius = 0.451f;
 
 	/** How thick each finger is under its three bones (cm, bone to skin on the palm side: index, middle, ring, pinky), measured on
 	 *  the MetaHuman's own skin, and how much of that a hard grip squashes. All the numbers in this section were solved together
@@ -504,12 +504,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.6))
 	float GunPadCompress = 0.214f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
-	float SupportKnuckleDeviation = 26.2f;
+	float SupportKnuckleDeviation = 25.3f;
 	/** The end joint of each thumb, bent back a little by what it's pressing on (deg). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float FireThumbTipDegrees = -9.9f;
+	float FireThumbTipDegrees = -9.5f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float SupportThumbTipDegrees = -9.7f;
+	float SupportThumbTipDegrees = -8.9f;
 
 	/** A shot: the hands are this far behind the gun (s), and this much of that is skin sliding on the grip. */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.1))

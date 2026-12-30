@@ -317,7 +317,7 @@ void AGun::Flame()
 
 int32 AGun::GetReserveAmmo() const
 {
-    int32 Total = Loose;
+    int32 Total = LooseLeft;
     for (const int32 Rounds : SpareMags)
     {
         Total += Rounds;
@@ -327,8 +327,8 @@ int32 AGun::GetReserveAmmo() const
 
 int32 AGun::AddLoose(int32 Many)
 {
-    const int32 Took = FMath::Clamp(GetSpec().MostSpare - Loose, 0, FMath::Max(0, Many));
-    Loose += Took;
+    const int32 Took = FMath::Clamp(GetSpec().MostSpare - LooseLeft, 0, FMath::Max(0, Many));
+    LooseLeft += Took;
     return Took;
 }
 
@@ -661,7 +661,7 @@ void AGun::StartReload()
     if (GetSpec().bLoose)
     {
         // by hand: is there room, and is there anything to put in it?
-        if (Loose <= 0 || GetAmmoInMag() >= GetSpec().Holds + (GetSpec().Action == EAHAction::Pump && bRoundChambered ? 1 : 0)) return;
+        if (LooseLeft <= 0 || GetAmmoInMag() >= GetSpec().Holds + (GetSpec().Action == EAHAction::Pump && bRoundChambered ? 1 : 0)) return;
         bReloading = true;
         bEmptyReload = !bRoundChambered;
         bFirstIn = !bClosing;
@@ -715,8 +715,8 @@ void AGun::FinishReload()
         const FAHGunSpec& Is = GetSpec();
         if (Is.Action == EAHAction::Pump)
         {
-            if (Loose > 0 && AmmoInMag < Is.Holds) { ++AmmoInMag; --Loose; }
-            if (!bStopLoading && Loose > 0 && AmmoInMag < Is.Holds)
+            if (LooseLeft > 0 && AmmoInMag < Is.Holds) { ++AmmoInMag; --LooseLeft; }
+            if (!bStopLoading && LooseLeft > 0 && AmmoInMag < Is.Holds)
             {
                 bClosing = true;            // his hand's still down there
                 StartReload();
@@ -733,9 +733,9 @@ void AGun::FinishReload()
         }
         else
         {
-            const int32 Put = FMath::Min(Loose, Is.Holds - GetAmmoInMag());
+            const int32 Put = FMath::Min(LooseLeft, Is.Holds - GetAmmoInMag());
             const int32 All = GetAmmoInMag() + Put;
-            Loose -= Put;
+            LooseLeft -= Put;
             bRoundChambered = All > 0;
             AmmoInMag = FMath::Max(0, All - 1);
         }
@@ -980,7 +980,7 @@ float AGun::GetReloadPose() const
 {
     if (!bReloading) return 0.f;
     const float Progress = GetReloadProgress();
-    const bool bMore = GetSpec().Action == EAHAction::Pump && !bStopLoading && Loose > 1 && AmmoInMag + 1 < GetSpec().Holds;
+    const bool bMore = GetSpec().Action == EAHAction::Pump && !bStopLoading && LooseLeft > 1 && AmmoInMag + 1 < GetSpec().Holds;
     return (bFirstIn || !GetSpec().bLoose ? FMath::SmoothStep(0.f, 0.15f, Progress) : 1.f) * (bMore ? 1.f : 1.f - FMath::SmoothStep(0.9f, 1.f, Progress));
 }
 

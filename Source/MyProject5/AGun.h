@@ -45,8 +45,8 @@ public:
     bool IsHandWorking() const { return bWorking; }
     /** Loose rounds for it (shells, cartridges): there's room for more? and how many it took. */
     int32 AddLoose(int32 Many);
-    int32 GetLoose() const { return Loose; }
-    void SetLoose(int32 Many) { Loose = FMath::Clamp(Many, 0, GetSpec().MostSpare); }
+    int32 GetLoose() const { return LooseLeft; }
+    void SetLoose(int32 Many) { LooseLeft = FMath::Clamp(Many, 0, GetSpec().MostSpare); }
 
     bool Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AController* InstigatorController, APawn* OwningPawn);
     void StartReload();
@@ -119,7 +119,7 @@ public:
     /** Rounds in the spare magazines. */
     int32 GetReserveAmmo() const;
     int32 GetSpareMagCount() const { return SpareMags.Num(); }
-    bool CanAddSpareMag() const { return GetSpec().bLoose ? Loose < GetSpec().MostSpare : SpareMags.Num() < MaxSpareMags; }
+    bool CanAddSpareMag() const { return GetSpec().bLoose ? LooseLeft < GetSpec().MostSpare : SpareMags.Num() < MaxSpareMags; }
     /** A magazine found in the world goes in the pouch. False if the pouch is full. */
     bool AddSpareMag(int32 Rounds);
     /** What's in it, and on you for it. */
@@ -565,7 +565,7 @@ private:
     EAHGun Kind = EAHGun::Pistol;
     UPROPERTY(Transient)
     TMap<FName, TObjectPtr<UStaticMeshComponent>> Parts;
-    int32 Loose = 0;                                // shells or cartridges in his pocket
+    int32 LooseLeft = 0;                                // shells or cartridges in his pocket
     float WorkedAt = -100.f;                        // when he last worked the action
     bool bEmptied = false, bStopLoading = false, bFirstIn = true, bClosing = false, bLetGo = false, bHullIn = false;
     float CylinderTurn = 0.f, CylinderTo = 0.f;

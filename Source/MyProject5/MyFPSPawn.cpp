@@ -517,8 +517,8 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
         const FVector Vel = PlanarVelocity * 0.85f + Blow * FMath::Lerp(190.f, 320.f, BreathLevel) * (0.6f + 0.6f * BreathOut);
         // what light there is on it where it's going: the torch's, and the room's. A cloud's about as bright as a grey wall would be there
         const float Lux = FMath::Min(Torch ? Torch->LuxAt(Mouth + Vel * 0.16f) * MistInTorch : 0.f, 90.f) + 0.6f + 9.f * GetVisibility01();
-        BreathFx->Puff(Mouth, Vel, 4.f, FMath::Lerp(27.f, 40.f, BreathLevel) * FMath::FRandRange(0.8f, 1.2f), FMath::Lerp(2.1f, 1.3f, BreathLevel) * FMath::FRandRange(0.85f, 1.2f),
-            MistOpacity * ColdNow * BreathOut * (0.75f + 0.5f * BreathLevel), FLinearColor(0.97f, 0.98f, 1.f) * (Lux * 0.21f));
+        BreathFx->Puff(Mouth, Vel, 7.f, FMath::Lerp(44.f, 62.f, BreathLevel) * FMath::FRandRange(0.8f, 1.2f), FMath::Lerp(2.1f, 1.3f, BreathLevel) * FMath::FRandRange(0.85f, 1.2f),
+            0.5f * MistOpacity * ColdNow * BreathOut * (0.75f + 0.5f * BreathLevel), FLinearColor(1.f, 0.98f, 0.95f) * (Lux * 0.12f));       // (big, thin and grey: it was a small blue flame down by his wrist)
     }
 
     // Panting gives you away to anything close

@@ -1,5 +1,5 @@
 import sys; ARG=list(sys.argv); W=ARG[1]
-import perbone, fit, grip3, grip_sim as G, numpy as np, json, os
+import wrist, perbone, fit, grip3, grip_sim as G, numpy as np, json, os
 from grip3 import *
 from scipy.optimize import differential_evolution
 from scipy.spatial import cKDTree
@@ -26,6 +26,12 @@ def normals(P,t):
     for k in range(3): np.add.at(n,t[:,k],f)
     return n/np.maximum(np.linalg.norm(n,axis=1),1e-9)[:,None]
 SG={}
+ARMS={k:wrist.Arm(RG[k]) for k in 'rl'}
+def body(S,k):
+    c=0; o=[]
+    for w,P in wrist.HELD.items():
+        _,Qh,Wp=S['bones'][k][('hand',0)]; p=np.array(wrist.POLE[w],float)*[1,-1 if k=='l' else 1,1]; b=ARMS[k].best(wrist.SH[k],Wp+P,Qh,G.unit(p)); t=np.degrees(b[1]); c+=.012*b[2][3]**2+2.5*max(0,b[2][4]-.75)+.0022*max(0,abs(t)-15)**2; o.append('%s f%.0f d%.0f r%.0f o%.1f e%.0f'%((w,)+tuple(b[2][:4])+(t,)))
+    return c,o
 def nrm(K,s,P):
     n=normals(P,RG[s].tris)
     if s not in SG: SG[s]=1. if (n*(P-P.mean(0))).sum()>0 else -1.
@@ -36,6 +42,7 @@ def cost_fire(P):
         for j in (0,1,2):
             g,h=sec.sd(Q[K['r'].pads[(d,j)]]); v=np.sort(g)[:max(4,len(g)//8)].mean(); o[d+str(j)]=v; c+=(3 if j==2 else 1)*max(0,abs(v)-.04)**2*40+20*max(0,-.12-g.min())**2
     g,h=sec.sd(Q[K['r'].palm]); m=(h>-6)&(h<2.2); o['palm']=np.percentile(g[m],25); o['palmin']=g[m].min(); c+=30*max(0,o['palm']-.05)**2+3*max(0,-.55-o['palmin'])**2
+    b,o['body']=body(S,'r'); c+=b
     return c,o,S
 def cost_sup(P,full=False):
     S=solve(P); K=fit.skins(S); sec=fit.Sec(S['fr'],S['hf']); QR=K['r'].pose(S['bones']['r']); QL=K['l'].pose(S['bones']['l']); nR=nrm(K,'r',QR); t=cKDTree(QR)
@@ -48,21 +55,21 @@ def cost_sup(P,full=False):
     gp=g[K['l'].palm]; o['heel_on_grip']=np.sort(gp)[:25].mean(); c+=10*max(0,abs(o['heel_on_grip'])-.05)**2
     dp=np.minimum(a[hand]+.18,0); o['deep']=a[hand].min(); o['inside']=(a[hand]<-.25).mean(); c+=.05*np.sum(dp**2)
     # wrists apart, forearm not bent past what a wrist can do
-    Qh=S['bones']['l'][('hand',0)][1]; Qf=S['bones']['l'][('fore',0)][1]; w=np.degrees(np.arccos(np.clip((np.trace(Qh@Qf.T)-1)/2,-1,1))); o['c']=c
+    Qh=S['bones']['l'][('hand',0)][1]; Qf=S['bones']['l'][('fore',0)][1]; w=np.degrees(np.arccos(np.clip((np.trace(Qh@Qf.T)-1)/2,-1,1))); b,bo=body(S,'l'); c+=b; o['c']=c; o['b']=b; S['body']=bo
     return (c,o,S) if full else c
 if W=='fire':
-    N=['fire_phi','fire_pad','fire_mcp_x','fire_h','fire_roll','compress']; B=[(92,116),(1.7,2.7),(-.4,1.4),(.6,1.8),(14,30),(.05,.3)]
+    N=['fire_phi','fire_pad','fire_mcp_x','fire_h','fire_roll','compress']; B=[(78,116),(1.5,2.7),(-1.2,1.6),(.2,2.0),(4,38),(.05,.3)]
     f=lambda v:cost_fire(dict(BASE,**dict(zip(N,v))))[0]
-    print('now',[round(x,2) if not isinstance(x,dict) else {k:round(float(y),2) for k,y in x.items()} for x in cost_fire(BASE)[:2]])
-    r=differential_evolution(f,B,maxiter=22,popsize=7,seed=1,polish=False); v=dict(zip(N,map(float,r.x))); json.dump(v,open('fire.json','w')); c,o,S=cost_fire(dict(BASE,**v)); print(c,v,{k:round(float(y),2) for k,y in o.items()})
+    print('now',[round(x,2) if not isinstance(x,dict) else {k:(round(float(y),2) if k!='body' else y) for k,y in x.items()} for x in cost_fire(BASE)[:2]])
+    r=differential_evolution(f,B,maxiter=22,popsize=7,seed=1,polish=False); v=dict(zip(N,map(float,r.x))); json.dump(v,open('fire.json','w')); c,o,S=cost_fire(dict(BASE,**v)); print(c,v,{k:(round(float(y),2) if k!='body' else y) for k,y in o.items()})
 if W=='sup':
-    N=['sup_phi','sup_pad','sup_mcp_x','sup_h','sup_roll','hull_r','sup_dev','tx','ty','tz','ax','az']; B=[(-140,-80),(.2,2.6),(-.5,3.4),(-2.5,1.5),(-15,25),(.35,.9),(10,32),(-1.5,2.5),(-4.,-1.8),(1.,3.4),(-.5,.1),(-.35,.2)]
+    N=['sup_phi','sup_pad','sup_mcp_x','sup_h','sup_roll','hull_r','sup_dev','tx','ty','tz','ax','az']; B=[(-130,-48),(.2,2.6),(-.5,4.0),(-2.8,1.8),(-28,38),(.35,.9),(10,32),(-1.5,2.5),(-4.,-1.8),(1.,3.4),(-.5,.1),(-.35,.2)]
     def un(v): d=dict(zip(N,map(float,v))); d['sup_thumb_base']=(d.pop('tx'),d.pop('ty'),d.pop('tz')); d['sup_thumb_aim']=(.97,-d.pop('ax'),d.pop('az')); return d
     def f(v):
         try: return cost_sup(dict(BASE,**un(v)))
         except AssertionError: return 1e3
     print('now',{k:round(float(y),2) for k,y in cost_sup(BASE,True)[1].items()},flush=True)
-    r=differential_evolution(f,B,maxiter=int(ARG[2]),popsize=6,seed=2,polish=False,workers=1); v=un(r.x); json.dump(v,open('sup.json','w')); c,o,S=cost_sup(dict(BASE,**v),True); print(v,{k:round(float(y),2) for k,y in o.items()})
+    r=differential_evolution(f,B,maxiter=int(ARG[2]),popsize=6,seed=2,polish=False,workers=1); v=un(r.x); json.dump(v,open('sup.json','w')); c,o,S=cost_sup(dict(BASE,**v),True); print(S['body'],v,{k:round(float(y),2) for k,y in o.items()})
 if W=='pic':
     c,o,S=cost_sup(BASE,True); fit.show(S,ARG[2])
 
@@ -85,3 +92,5 @@ if W in('thumbl','thumbr'):
     N0=list(BASE.get(pre+'thumb_base',DEF[pre+'thumb_base']))+list(BASE.get(pre+'thumb_aim',DEF[pre+'thumb_aim'])[1:])+[12]
     print('now',ev(N0,True)[1]); r=differential_evolution(ev,[(-4,3),(-4.8,-1.6),(.5,5.),(-.5,.8),(-.9,.6),(-10,45)],maxiter=30,popsize=7,seed=3,polish=False); c,o,S,P=ev(r.x,True); print(o,{k:P[k] for k in(pre+'thumb_base',pre+'thumb_aim','thumb_ip')})
     F='sup.json' if sd=='l' else 'fire.json'; j=json.load(open(F)); j[pre+'thumb_base']=P[pre+'thumb_base']; j[pre+'thumb_aim']=P[pre+'thumb_aim']; j[pre+'thumb_ip_']=P['thumb_ip']; json.dump(j,open(F,'w'))
+if W=='wrist':
+    import wrist; c,o,S=cost_sup(BASE,True); A_={k:wrist.Arm(RG[k]) for k in 'rl'}; wrist.look(RG,S['bones'],A_,True)
