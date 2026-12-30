@@ -96,10 +96,18 @@ def slerp(a, b, t):
     d = (a * b).sum(-1, keepdims=True); b = np.where(d < 0, -b, b); d = np.clip(np.abs(d), 0, 1); w = np.arccos(d); s = np.sin(w); t = np.broadcast_to(np.asarray(t, float).reshape(-1, 1) if np.ndim(t) else np.full((len(a), 1), t), (len(a), 1))
     k = np.where(s < 1e-5, 1 - t, np.sin((1 - t) * w) / np.maximum(s, 1e-9)); j = np.where(s < 1e-5, t, np.sin(t * w) / np.maximum(s, 1e-9)); return unit(a * k + b * j)
 
+def even(R, s):                                                          # the tremble of the cameras out of it
+    M = gf(R, s, axis=0, mode="nearest"); U, _, V = np.linalg.svd(M); return U @ V
+def part(A, B, most, how=1.):                                             # what it takes to get from A to B, but no more than a joint has
+    q = quat(B @ np.swapaxes(A, 1, 2)); q = np.where(q[:, 3:] < 0, -q, q); an = 2 * np.arccos(np.clip(q[:, 3], -1, 1)) * how; m = math.radians(most); an = m * np.tanh(an / m)
+    h = unit(q[:, :3]) * np.sin(an / 2)[:, None]; return mat(np.concatenate([h, np.cos(an / 2)[:, None]], 1))
+
 def people(path):
     """one clip as points: x their left at the start, -y where they faced, z up, metres"""
     P, R, dt = G.load(path); C = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1) / 100.
-    q = {k: C(v) for k, v in P.items()}; X = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.]]); o = dict(hips=q["Hips"], spine=q["LowerBack"], chest=q["Neck"], head=q["Head"], face=np.einsum("ij,tjk,lk->til", X, R["Head"], X), dt=dt)
+    q = {k: C(v) for k, v in P.items()}; X = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.]]); o = dict(hips=q["Hips"], chest=q["Neck"], head=q["Head"], face=np.einsum("ij,tjk,lk->til", X, R["Head"], X), dt=dt)
+    # How every joint's turned from standing straight. Not to be worked out from where they are: LowerBack is AT Hips and Neck is AT Spine1 in these files, so that way nobody's got a spine
+    for b in "Hips LowerBack Spine Spine1 LeftShoulder RightShoulder LeftForeArm RightForeArm LeftHand RightHand LeftFoot RightFoot LeftToeBase RightToeBase".split(): o["R_" + b] = even(np.einsum("ij,tjk,lk->til", X, R[b], X), .025 / dt)
     for s, L in (("l", "Left"), ("r", "Right")): o.update({"sh_" + s: q[L + "Arm"], "el_" + s: q[L + "ForeArm"], "wr_" + s: q[L + "Hand"], "hp_" + s: q[L + "UpLeg"], "kn_" + s: q[L + "Leg"], "an_" + s: q[L + "Foot"], "to_" + s: q[L + "ToeBase"]})
     return o
 
@@ -109,21 +117,19 @@ class Body:
     def turns(s, o):
         """points -> how far every bone's turned (n,3,3), world"""
         a = s.at; n = len(o["hips"]); X = np.tile([1., 0, 0], (n, 1)); one = lambda v: np.tile(v, (n, 1)); D = {}; T = lambda M: np.swapaxes(M, 1, 2)
-        def torso(up, lat, ra, rb): return frame(up, lat) @ T(frame(one(rb - ra), X))
-        low = o["spine"] - o["hips"]; low = np.where(np.linalg.norm(low, axis=1, keepdims=True) > .02, unit(low), unit(o["chest"] - o["hips"])); Rp = torso(.45 * low + .55 * unit(o["chest"] - o["hips"]), o["hp_l"] - o["hp_r"], a["pelvis"], a["neck_01"]); Rc = torso(o["chest"] - o["spine"], o["sh_l"] - o["sh_r"], a["spine_01"], a["neck_01"])
-        qp, qc, qh = quat(Rp), quat(Rc), quat(o["face"]); D["pelvis"] = Rp
-        for k, b in enumerate(("spine_01", "spine_02", "spine_03", "spine_04")): D[b] = mat(slerp(qp, qc, (k + 1) / 4.))
+        Rp, Rl, Rs, Rc = (o["R_" + b] for b in ("Hips", "LowerBack", "Spine", "Spine1")); qp, ql, qs, qc, qh = quat(Rp), quat(Rl), quat(Rs), quat(Rc), quat(o["face"]); D["pelvis"] = Rp
+        # most of a bend is low down, most of a twist is higher up; the captured back has three pieces and ours has five
+        for b, x, y, t in (("spine_01", qp, ql, .55), ("spine_02", ql, qs, .15), ("spine_03", ql, qs, .7), ("spine_04", qs, qc, .4)): D[b] = mat(slerp(x, y, t))
         D["spine_05"] = Rc
         for b, t in (("neck_01", .3), ("neck_02", .6), ("head", 1.)): D[b] = mat(slerp(qc, qh, t))
         for t in "lr":
-            # the shoulder goes with the arm, a bit
-            d0 = one(unit(a["upperarm_" + t] - a["neck_01"])); d1 = unit(o["sh_" + t] - o["chest"]); was = np.einsum("nij,nj->ni", Rc, d0); ax = np.cross(was, d1); an = np.arccos(np.clip((was * d1).sum(1), -1, 1)); an = np.clip(an, 0, math.radians(24)) * .7; h = unit(ax) * np.sin(an / 2)[:, None]; D["clavicle_" + t] = mat(np.concatenate([h, np.cos(an / 2)[:, None]], 1)) @ Rc
+            L = {"l": "Left", "r": "Right"}[t]; D["clavicle_" + t] = part(Rc, o["R_" + L + "Shoulder"], 24., .8) @ Rc
             up, lo = o["el_" + t] - o["sh_" + t], o["wr_" + t] - o["el_" + t]; w = np.cross(up, lo); f = np.clip(np.linalg.norm(w, axis=1) / np.maximum(1e-9, np.linalg.norm(up, axis=1) * np.linalg.norm(lo, axis=1)) / .35, 0, 1)[:, None]
             g = np.cross(unit(up), np.einsum("nij,j->ni", Rc, np.array([0, -1., 0]))); g = np.where(np.linalg.norm(g, axis=1, keepdims=True) > .2, unit(g), np.einsum("nij,j->ni", Rc, np.array([1., 0, 0]))); w = unit(w) * f + g * (1 - f); r = np.cross(unit(a["lowerarm_" + t] - a["upperarm_" + t]), np.array([0, -1., 0]))
-            D["upperarm_" + t] = frame(up, w) @ T(frame(one(a["lowerarm_" + t] - a["upperarm_" + t]), one(r))); D["lowerarm_" + t] = frame(lo, w) @ T(frame(one(a["hand_" + t] - a["lowerarm_" + t]), one(r))); D["hand_" + t] = D["lowerarm_" + t]
+            D["upperarm_" + t] = frame(up, w) @ T(frame(one(a["lowerarm_" + t] - a["upperarm_" + t]), one(r))); D["lowerarm_" + t] = frame(lo, w) @ T(frame(one(a["hand_" + t] - a["lowerarm_" + t]), one(r))); D["hand_" + t] = part(o["R_" + L + "ForeArm"], o["R_" + L + "Hand"], 42., .9) @ D["lowerarm_" + t]
             side = np.einsum("nij,j->ni", Rp, np.array([1., 0, 0])); L1, L2 = o["kn_" + t] - o["hp_" + t], o["an_" + t] - o["kn_" + t]; k = np.cross(L2, L1); f = np.clip(np.linalg.norm(k, axis=1) / np.maximum(1e-9, np.linalg.norm(L1, axis=1) * np.linalg.norm(L2, axis=1)) / .30, 0, 1)[:, None]; k = np.where((k * side).sum(1, keepdims=True) < 0, -k, k); w = side * (1 - .75 * f) + unit(k) * .75 * f
             for b, d, c in (("thigh_" + t, L1, "calf_" + t), ("calf_" + t, L2, "foot_" + t), ("foot_" + t, o["to_" + t] - o["an_" + t], "ball_" + t)): D[b] = frame(d, w) @ T(frame(one(a[c] - a[b]), X))
-            D["ball_" + t] = D["foot_" + t]
+            D["ball_" + t] = part(o["R_" + L + "Foot"], o["R_" + L + "ToeBase"], 38., .9) @ D["foot_" + t]
         return D
     def where(s, D):
         """the hips at nought"""
@@ -132,7 +138,7 @@ class Body:
         return P
 
 def cut(name, o, t0, t1, opt, body):
-    dt = o["dt"]; n = len(o["hips"]); o = {k: (gf(v, .012 / dt, axis=0, mode="nearest") if k not in ("dt", "face") else v) for k, v in o.items()}
+    dt = o["dt"]; n = len(o["hips"]); o = {k: (gf(v, .012 / dt, axis=0, mode="nearest") if k != "dt" and k != "face" and k[:2] != "R_" else v) for k, v in o.items()}
     lat = o["hp_l"] - o["hp_r"]; f = np.stack([lat[:, 1], -lat[:, 0]], 1); f = gf(unit(f), .40 / dt, axis=0, mode="nearest"); head = np.unwrap(np.arctan2(f[:, 0], -f[:, 1])); c, s_ = np.cos(-head), np.sin(-head)
     legs = np.linalg.norm(o["hp_l"][0] - o["kn_l"][0]) + np.linalg.norm(o["kn_l"][0] - o["an_l"][0]); K = body.leg / legs
     path = gf(o["hips"][:, :2], .16 / dt, axis=0, mode="nearest"); v = np.gradient(path, axis=0) / dt
@@ -140,8 +146,8 @@ def cut(name, o, t0, t1, opt, body):
         far = gf(o["hips"][:, :2], .55 / dt, axis=0, mode="nearest"); far = np.gradient(far, axis=0); head = np.unwrap(np.arctan2(far[:, 0], -far[:, 1])); c, s_ = np.cos(-head), np.sin(-head)
     fast = (v[:, 0] * np.sin(head) - v[:, 1] * np.cos(head)) * K                   # how fast the floor goes by
     def turn(p): x, y = p[:, 0], p[:, 1]; return np.stack([x * c - y * s_, x * s_ + y * c, p[:, 2]], 1)
-    mid = np.concatenate([path, np.zeros((n, 1))], 1); q = {k: turn(p - mid) for k, p in o.items() if k not in ("dt", "face")}
-    Z = np.zeros((n, 3, 3)); Z[:, 0, 0] = c; Z[:, 0, 1] = -s_; Z[:, 1, 0] = s_; Z[:, 1, 1] = c; Z[:, 2, 2] = 1; q["face"] = Z @ o["face"]
+    mid = np.concatenate([path, np.zeros((n, 1))], 1); q = {k: turn(p - mid) for k, p in o.items() if k != "dt" and k != "face" and k[:2] != "R_"}
+    Z = np.zeros((n, 3, 3)); Z[:, 0, 0] = c; Z[:, 0, 1] = -s_; Z[:, 1, 0] = s_; Z[:, 1, 1] = c; Z[:, 2, 2] = 1; q.update({k: Z @ v for k, v in o.items() if k == "face" or k[:2] == "R_"})
     toes = np.minimum(q["to_l"][:, 2], q["to_r"][:, 2]); floor = np.percentile(toes, 3); a, b = max(0, int(t0 / dt)), min(n - 1, int(t1 / dt)); step = int(round(1 / FPS / dt)); info = {}
     if opt.get("loop"):
         lo, hi = opt["loop"]; w = int(.20 / dt); J = np.stack([q[k] for k in ("hips", "chest", "head", "el_l", "el_r", "wr_l", "wr_r", "kn_l", "kn_r", "an_l", "an_r", "to_l", "to_r")], 1); V = np.gradient(J, axis=0) / dt; best = (1e9, a, b); wait = opt.get("still")
