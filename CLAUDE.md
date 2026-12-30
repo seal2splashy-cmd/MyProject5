@@ -26,6 +26,7 @@
   muzzle flash light, gunshot noise; first-person offset, GetMuzzleAimPoint (crosshair + bullets share it).
   Mesh, first one imported wins: SM_AH_Pistol (Meshy), SM_AH_ServicePistol (Tools/build_pistol_blender.py),
   the field sidearm prop, the old Fab pistol; BeginPlay sets grip/muzzle offsets to match
+- Gun handling is Bodycam's way round (Docs/GUNPLAY.md): the mouse moves the gun, the view follows late, bullets go down the barrel. `ah.GunTest` films it (AAHGunTest).
 - ABullet - manual gravity + quadratic drag, sphere-swept collision, penetration (wood/sheet metal/glass/leaves),
   ricochets, hit zones, per-surface impact sounds + noise
 - AEnemy - ACharacter, FSM Patrol/Chase/Attack/Search/Dead, vision cone + lighting + awareness meter, hearing
@@ -207,7 +208,7 @@
 
 ## Controls
 WASD move, Shift sprint, Ctrl crouch (slide while sprinting), Space jump (or climb what's in front of you), Q/E head tilt, Z/C lean,
-1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload. Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
+1 gun, 2 melee (press 2 again to cycle pipe/crowbar/machete/axe/fists). Gun: LMB fire, RMB aim, R reload (hold: feel what's left; there's no counter). Melee: LMB swing (flick the mouse to choose the side), hold LMB heavy overhead, hold RMB + move mouse to steer, LMB then jabs.
 V / middle mouse (hold) grab an enemy with the free hand; holding: RMB + mouse swing, LMB while swinging slam, LMB hit, release drop/throw. Bare hands on an arm or a leg: hold LMB to pull it off;
 then F eats it, letting go throws it. V on a crawling arm: hold LMB to crush it. F stamps on whatever's at your feet. X (hold) tears off your own left arm and throws it. Test: ah.Tear uarm_l|farm_l|thigh_l|shin_l|..._r
 F use (doors, pickups, mission devices; G also works on mission devices), T torch. Esc pause (P in PIE).

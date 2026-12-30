@@ -43,6 +43,11 @@ public:
     bool IsEmptyReload() const { return bReloading && bEmptyReload; }
     /** 0..1: how far into the working-on-it pose a reload is (the head goes down to look). */
     float GetReloadPose() const;
+    /** Turned over to feel what's left in it (R held). */
+    void SetChecking(bool bLook) { bChecking = bLook; }
+    bool IsChecked() const { return bChecking && CheckNow > 0.75f; }
+    /** What the weight of it tells him. */
+    FString Feel() const;
     /** Running: carried in at the chest. */
     void SetCarry(bool bRunning) { bCarry = bRunning; }
     /** Which way the barrel points, in the world. */
@@ -540,6 +545,13 @@ private:
     FRotator CarryRotation = FRotator(-24.f, -20.f, 7.f);
     bool bCarry = false;
     float CarryNow = 0.f, CarryRate = 0.f;
+    /** Checking it: in close and canted over, so the magazine's towards him. */
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FVector CheckOffset = FVector(-9.f, -3.f, 3.5f);
+    UPROPERTY(EditAnywhere, Category = "Gun|Hold")
+    FRotator CheckRotation = FRotator(16.f, -10.f, 40.f);
+    bool bChecking = false;
+    float CheckNow = 0.f, CheckRate = 0.f;
 
     /** Each reload's own hand-held angle and place. */
     FVector ReloadShift = FVector::ZeroVector, ReloadTurn = FVector::ZeroVector;
@@ -555,7 +567,7 @@ private:
     UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
     FVector2D FreeAimHz = FVector2D(3.4f, 4.6f);
     UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")
-    FVector2D FreeAimDamping = FVector2D(0.68f, 0.85f);
+    FVector2D FreeAimDamping = FVector2D(0.76f, 0.88f);
     /** What it swings round (camera space): between the shoulders from the hip, the eye itself down the sights - so
      *  the sights stay lined up wherever on the screen they're pointed. */
     UPROPERTY(EditAnywhere, Category = "Gun|FreeAim")

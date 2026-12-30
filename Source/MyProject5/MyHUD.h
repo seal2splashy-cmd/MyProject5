@@ -99,5 +99,5 @@ private:
     float HurtFlash = 0.f;
     float BodyAlpha = 0.f, BodyHold = 6.f;
     float HeldAlpha = 0.f, HeldHold = 0.f;
-    FString LastHeld;
+    FString LastHeld, LastNote;
 };

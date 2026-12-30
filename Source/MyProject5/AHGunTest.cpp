@@ -56,6 +56,8 @@ void AAHGunTest::BeginPlay()
         Destroy();
         return;
     }
+    if (!You->HasGun()) You->TakeGun(14);
+    for (int32 i = 0; i < 2; ++i) You->TakeMagazine(13);
     You->AddTickPrerequisiteActor(this);
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
     Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim\n");

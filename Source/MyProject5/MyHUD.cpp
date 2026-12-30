@@ -492,18 +492,37 @@ void AMyHUD::DrawHeld(const AMyFPSPawn* Pawn)
     }
     else if (Gun)
     {
-        Name = Gun->IsReloading() ? FString(TEXT("Reloading")) : FString::Printf(TEXT("%d"), Gun->GetAmmoInMag());
+        // Nobody's counting for you: hold R and he feels the weight of it. (With the crosshair switched on in the settings, the number too.)
         const int32 Mags = Gun->GetSpareMagCount();
-        Note = Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+        const AAHPlayerController* Menu = Cast<AAHPlayerController>(GetOwningPlayerController());
+        if (Menu && Menu->ShowCrosshair())
+        {
+            Name = Gun->IsReloading() ? FString(TEXT("Reloading")) : FString::Printf(TEXT("%d"), Gun->GetAmmoInMag());
+            Note = Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+        }
+        else if (Gun->IsChecked())
+        {
+            Name = Gun->Feel();
+            Note = Mags == 0 ? FString(TEXT("no more magazines")) : FString::Printf(TEXT("%d more magazine%s"), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+            HeldHold = FMath::Max(HeldHold, 0.8f);
+        }
+        else if (!LastHeld.IsEmpty())
+        {
+            HeldHold = FMath::Min(HeldHold, 0.8f);      // what he said last, going
+            Name = LastHeld;
+            Note = LastNote;
+        }
     }
     const float Delta = FMath::Min(static_cast<float>(GetWorld()->GetDeltaSeconds()), 0.1f);
     if (Name != LastHeld)
     {
         LastHeld = Name;
-        HeldHold = 3.5f;
+        HeldHold = Name.IsEmpty() ? 0.f : 3.5f;
     }
+    LastNote = Note;
     HeldHold -= Delta;
     HeldAlpha = FMath::FInterpTo(HeldAlpha, HeldHold > 0.f ? 1.f : 0.f, Delta, HeldHold > 0.f ? 8.f : 1.5f);
+    if (HeldAlpha < 0.01f && HeldHold <= 0.f && !Pawn->IsMeleeEquipped()) LastHeld.Reset();
     const float S = AHType::Scale(Canvas);
     const float Right = Canvas->SizeX - 60.f * S;
     AHType::Draw(Canvas, Name, Right, Canvas->SizeY - 112.f * S, 40.f, AHType::EFace::SemiBold, AHType::Bone.CopyWithNewOpacity(HeldAlpha), AHType::EAlign::Right);

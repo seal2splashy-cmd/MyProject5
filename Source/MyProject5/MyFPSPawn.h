@@ -662,7 +662,12 @@ private:
 
     void OnFirePressed();
     void OnFireReleased();
+    /** R: let go of it quickly and he reloads; hold it and he turns the gun over to feel what's left. */
     void OnReloadPressed();
+    void OnReloadReleased();
+    void Reload();
+    bool bReloadHeld = false;
+    float ReloadHeldFor = 0.f;
     void OnAimPressed();
     void OnAimReleased();
 
@@ -1135,7 +1140,7 @@ private:
     AGun* CurrentGun = nullptr;
 
     UPROPERTY(EditAnywhere, Category = "Weapon|ADS")
-    float AimFOVAdd = 5.f;         // eyes don't zoom
+    float AimFOVAdd = 8.f;         // eyes don't zoom
 
     /** Up to the eye / back down: seconds to settle, near enough. */
     UPROPERTY(EditAnywhere, Category = "Weapon|ADS")

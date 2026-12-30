@@ -47,10 +47,10 @@ heavier and lower, it sees better in the dark (11 m) and hears 30% better.
   fullest one. HUD: `rounds ready | in spare mags (N mags)`.
 - **Chamber**: 12+1 with a round chambered. Firing the last one locks the slide back; a reload
   from empty takes 2.2 s (releasing the slide) against 1.6 s for a tactical reload.
-- **Accuracy cone**: 1.4 degrees from the hip, 0.3 aimed, plus up to 2.2 moving, 4 in the air and
-  1 out of breath. Crouched x0.8. The crosshair opens to match and fades out as the sights come up.
+- **Accuracy**: shots go where the barrel points, so the wobble you see is the spread. On top of it a small cone: 0.5 degrees from
+  the hip, 0.15 aimed, plus up to 0.8 moving, 2.5 in the air and 0.4 out of breath. How the gun's held and moved: GUNPLAY.md. Crouched x0.8. The crosshair opens to match and fades out as the sights come up.
 - **Recoil** flips the muzzle **up** (it used to kick the view down). Quick follow-up shots stack
-  up to x1.8 and drift slightly right, a quarter of the climb stays, and aimed or crouched is steadier.
+  up to x1.8 and drift slightly right, some of the climb stays in the gun, and aimed or crouched is steadier.
 - **ADS** brings the gun up to the eye line, and the arms follow. You walk at 60% speed and can't sprint.
 - **Breathing sway**: the sights rise and fall with each breath, bigger and faster when you're tired.
 - **Muzzle flash** lights the room for about 45 ms.

@@ -2703,6 +2703,8 @@ void AMyFPSPawn::Tick(float DeltaTime)
             !bIsOnGround,
             FMath::Max(1.f - Stamina / FMath::Max(MaxStamina, 1.f), Fear * 0.7f),   // shaking hands count too
             bIsCrouching);
+        if (bReloadHeld) ReloadHeldFor += DeltaTime;
+        CurrentGun->SetChecking(bReloadHeld && ReloadHeldFor >= 0.28f && !bIsDead && !bSprinting && !bIsAiming);
         CurrentGun->SetCarry(bSprinting);
         CurrentGun->ApplyFirstPersonOffset(SwayCurrentLoc, SwayCurrentRot);
     }
@@ -2741,12 +2743,14 @@ void AMyFPSPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
     PlayerInputComponent->BindAction("Crouch", IE_Pressed,  this, &AMyFPSPawn::ToggleCrouch);
     PlayerInputComponent->BindAction("Fire",   IE_Pressed,  this, &AMyFPSPawn::OnFirePressed);
     PlayerInputComponent->BindAction("Reload", IE_Pressed,  this, &AMyFPSPawn::OnReloadPressed);
+    PlayerInputComponent->BindAction("Reload", IE_Released, this, &AMyFPSPawn::OnReloadReleased);
     PlayerInputComponent->BindAction("Aim",    IE_Pressed,  this, &AMyFPSPawn::OnAimPressed);
     PlayerInputComponent->BindAction("Aim",    IE_Released, this, &AMyFPSPawn::OnAimReleased);
 
     PlayerInputComponent->BindKey(EKeys::LeftMouseButton,  IE_Pressed,  this, &AMyFPSPawn::OnFirePressed);
     PlayerInputComponent->BindKey(EKeys::LeftMouseButton,  IE_Released, this, &AMyFPSPawn::OnFireReleased);
     PlayerInputComponent->BindKey(EKeys::R,                IE_Pressed,  this, &AMyFPSPawn::OnReloadPressed);
+    PlayerInputComponent->BindKey(EKeys::R,                IE_Released, this, &AMyFPSPawn::OnReloadReleased);
     PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed,  this, &AMyFPSPawn::OnAimPressed);
     PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &AMyFPSPawn::OnAimReleased);
     PlayerInputComponent->BindKey(EKeys::Q,                IE_Pressed,  this, &AMyFPSPawn::TiltLeftPressed);
@@ -2914,7 +2918,7 @@ void AMyFPSPawn::TestHands(const FVector2D& Degrees, bool bAim, bool bFire, bool
     if (Degrees.Y != 0.) LookUp(static_cast<float>(-Degrees.Y) / K * (bInvertLookY ? -1.f : 1.f));
     if (bAim != bIsAiming) { if (bAim) OnAimPressed(); else OnAimReleased(); }
     if (bFire) { OnFirePressed(); OnFireReleased(); }
-    if (bReload) OnReloadPressed();
+    if (bReload) Reload();
 }
 
 void AMyFPSPawn::TiltLeftPressed()   { bTiltLeftHeld  = true;  }
@@ -3155,6 +3159,20 @@ void AMyFPSPawn::OnFireReleased()
 }
 
 void AMyFPSPawn::OnReloadPressed()
+{
+    if (bReloadHeld) return;
+    bReloadHeld = true;
+    ReloadHeldFor = 0.f;
+}
+
+void AMyFPSPawn::OnReloadReleased()
+{
+    if (!bReloadHeld) return;
+    bReloadHeld = false;
+    if (ReloadHeldFor < 0.28f) Reload();
+}
+
+void AMyFPSPawn::Reload()
 {
     if ((Grapple && Grapple->IsBusy()) || !ArmWorks(true)) return;   // no hand free for the magazine
     if (!bIsDead && !IsMeleeEquipped() && CurrentGun) CurrentGun->StartReload();

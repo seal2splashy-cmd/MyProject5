@@ -154,7 +154,7 @@ void AGun::BeginPlay()
         SupportAxisTiltDeg = 15.f;
         SlideTravelCm = 3.26f;
         MuzzleOffsetLocal = FVector(12.59f, 0.f, -0.47f);
-        AimLocation = FVector(37.f, 0.f, -1.32f);   // front sight post on the eye line
+        AimLocation = FVector(32.f, 0.f, -1.32f);   // front sight post on the eye line
         UE_LOG(LogTemp, Log, TEXT("AGun: Glock 21 (frame/slide/trigger/mag) loaded."));
     }
     // 1. Meshy pistol (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py).
@@ -759,6 +759,18 @@ void AGun::UpdateHold(float Dt)
     HoldRot = FMath::VInterpTo(HoldRot, HoldRotTo, Dt, 1.6f);
 }
 
+FString AGun::Feel() const
+{
+    const int32 All = GetAmmoInMag();
+    if (All == 0) return TEXT("Empty");
+    if (AmmoInMag == 0) return TEXT("One in the chamber");
+    const float Full = static_cast<float>(AmmoInMag) / static_cast<float>(FMath::Max(MagSize, 1));
+    if (Full > 0.95f) return TEXT("Full");
+    if (Full > 0.7f) return TEXT("Nearly full");
+    if (Full > 0.38f) return TEXT("About half");
+    return TEXT("A few left");
+}
+
 float AGun::GetReloadPose() const
 {
     if (!bReloading) return 0.f;
@@ -790,7 +802,7 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
         FreeAimVel = FVector2D::ZeroVector;
         Flip = FlipVel = RecoilOffset = RecoilOffsetVel = FVector::ZeroVector;
         CarryNow = bCarry ? 1.f : 0.f;
-        CarryRate = 0.f;
+        CarryRate = CheckNow = CheckRate = 0.f;
     }
     else
     {
@@ -811,6 +823,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
             Aim += FreeAimVel * H;
             CarryRate += (((bCarry ? 1.f : 0.f) - CarryNow) * WC * WC - CarryRate * 2.f * WC) * H;
             CarryNow += CarryRate * H;
+            CheckRate += (((bChecking && !bReloading ? 1.f : 0.f) - CheckNow) * WC * WC - CheckRate * 2.f * WC) * H;
+            CheckNow += CheckRate * H;
         }
         RecoilOffset = RecoilOffset.GetClampedToMaxSize(7.f);
         Flip = Flip.BoundToBox(FVector(-10., -15., -15.), FVector(25., 15., 15.));
@@ -824,9 +838,9 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     const float Arc = 4.f * AimAlpha * (1.f - AimAlpha);
     const float Loose = FMath::Lerp(1.f, HoldShiftAimed, AimAlpha);
     const FVector DesiredLoc = FMath::Lerp(HipLoc, AimLocation, AimAlpha) + CameraLocalPosOffset + HoldLoc * Loose
-        + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow;
+        + FVector(-2.f, 0.f, -0.8f) * Arc + CarryOffset * CarryNow + CheckOffset * CheckNow;
     const FRotator DesiredTurn = CameraLocalRotOffset + FRotator(static_cast<float>(HoldRot.X), static_cast<float>(HoldRot.Y), static_cast<float>(HoldRot.Z)) * Loose
-        + FRotator(3.f, 0.f, -5.f) * Arc + CarryRotation * CarryNow;
+        + FRotator(3.f, 0.f, -5.f) * Arc + CarryRotation * CarryNow + CheckRotation * CheckNow;
     const float Alpha = bReset ? 1.f : FMath::Clamp(FPInterpSpeed * Dt, 0.f, 1.f);
     const FVector NewLoc = FMath::Lerp(UnobstructedRelativeTransform.GetLocation(), DesiredLoc, Alpha);
     const FQuat NewQ = FQuat::Slerp(UnobstructedRelativeTransform.GetRotation(), DesiredTurn.Quaternion() * BaseQ, Alpha).GetNormalized();

@@ -159,7 +159,7 @@ void AFacilityMissionDirector::Initialise()
     if (Stage == 0 && bShowPrototypeHUD)
     {
         PushMessage(TEXT("R.S.U. SITE A-17  |  Recording started"), ColInfo, 3.f);
-        PushMessage(TEXT("F use   |   T torch   |   R reload"), ColLog, 4.f);
+        PushMessage(TEXT("F use   |   T torch   |   R reload (hold: check it)"), ColLog, 4.f);
     }
 }
 
