@@ -75,10 +75,14 @@ For a packaged build, add `+DirectoriesToAlwaysStageAsUFS=(Path="Moves")` to `Co
   rod for a spine. `make_moves.py` uses how the joints are *turned* now: spine, shoulders, wrists and toes. If somebody ever walks like a plank again, look there.
 - **Weight** (`AEnemy::GetWeight`, `Sense` in `AHMetaHumanBodyComponent.cpp`): -1 is all of it drawn back, 1 is all of it thrown at you. Hips, shoulders and knees follow
   that on top of the clip, a bit differently every time (`FBlow::How`).
-- **After a blow** it plays out at its own speed and then it's over (`IsSwingSpent`): they back off, go round, come on or stand there (`FBlow::After`), still unable to
+- **After a blow** it plays out at its own speed and then it's over (`IsSwingSpent`): they back off, give ground, go round or come on (`FBlow::After`; nobody stands there longer than 0.4 s, here or in `Hover`), still unable to
   hit you till `Open` is up. It used to be stretched over all of `Open`, which was a statue.
 - **After you**, they lean into it (`Keen`), less if the clip's stooped already (`FAHMotion::Stoop`). Each of them stands a bit crooked in its own way.
-- **Dying**: it keeps the speed it had and falls the way it was hit. Every drive on every joint is switched off (`SlackenJoints`), so nothing holds a pose; all that's left is a drag that starts stiff and is gone in a second (`SlackFor`), so it folds instead of dropping like a rag. `ah.Joints` writes out what each joint is doing.
+- **Dying**: the clip has the knees going and the backside hitting the floor, and that's all that's used of it. The man they filmed rolled over backwards on a mat, feet in the
+  air, so as soon as the hips are down or a foot comes up it's handed over to physics (`FallFrom`, in `AEnemy::Tick`). From there every drive on every joint is off (`SlackenJoints`),
+  there's a drag that's gone in half a second (`SlackFor`), the shins don't push against the rest of him, and nothing dead goes up faster than 35 cm/s. `ah.DieTest <class path>` kills
+  eight side by side with something different left out of each and writes it down; `ah.Joints` says what each joint is doing.
+- **Holding you**: they bring their face down to yours and your head's pulled round to it (`HoldDown`).
 - **Can see you, can't get to you** (`AEnemy::Barge`, `Scramble`): swings from there if it reaches, shoves straight at you, or goes over whatever's in the way (28-148 cm).
 - **The one nearest you** has a cold edge of light on it (`UBodycamTorchComponent::TickEdge`), on lighting channel 2, so nothing else gets it.
 

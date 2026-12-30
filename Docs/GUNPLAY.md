@@ -69,3 +69,17 @@ The arm hair's hidden while there's a flash: it needs a few frames to add up to 
 | too heavy | `FreeAimHz` up (4.5, 6), `ViewChase` up |
 | making you seasick | `ViewChase` up (10), `GunViewSmoothing` up (18), `FreeAimYawDeg` down (4) |
 | not loose enough | `FreeAimEdgeDeg` up (20 x 12), `ViewChase` down (5) |
+
+## Shooting and loading, 30 December
+
+- **The shotgun's loaded off its own side** (`SideLeft`, `AHGuns::SideShell`). Six in loops, front one first, brass down, because that way round the hand that pulls one has it lying the way
+  the gate wants it. When they're gone it's his pocket. They're filled up again while the gun's away.
+- **The sawn-off's loaded at arm's length**, tipped back. Close to, his arm was across the whole picture.
+- **Ring sights** on the three long guns (`SM_AH_<Gun>_Rear`): 1.1 cm to look through. The front dot's brighter than anything behind it.
+- **The flame lasts 0.042 s** and dims half way. At a sixtieth of a second half of them were never seen. An automatic's flash glows from shot to shot (`MuzzleFlashLasts`): hard on and off
+  thirteen times a second and the picture never finishes drawing one before the next.
+- **Fingertips dig in** (`GunTipPress`). Lying along the grip measured fine and looked like pegs.
+- **The mic** (`UAHMicComponent`) takes 11 ms to shut, so the crack gets by, and the echo sinks to 0.42 in half a second (`EchoSinks`). A second shot stands 7 to 11 dB out of the first
+  one's echo; it was 4 to 9.
+- **TSR's anti-flicker is off** (`AAHPlayerController::ApplySettings`): it held on to pictures of the last flash and the floor came apart in flakes.
+- **Bars** only when he's hurt, hungry or out of breath.
