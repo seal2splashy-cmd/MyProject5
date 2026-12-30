@@ -259,6 +259,7 @@ void AGun::WorkParts(float Dt)
             H.N = 2.6f;
         }
         else H = Under(Is.Support, static_cast<float>(Is.SupportHalf.X), static_cast<float>(Is.SupportHalf.Y));
+        H.Easy = FMath::Clamp(FMath::Max3(CheckNow, CarryNow, AimAlpha), 0.f, 1.f);         // tipped over, at a run, up at his eye: the hand rolls round it before the wrist breaks
         Hold = H;
     }
 
@@ -311,7 +312,7 @@ void AGun::WorkPump(float P, float Since)
     Put(TEXT("Pump"), FTransform(PivotOf(TEXT("Pump")) + Slid));
     Put(TEXT("Bolt"), FTransform(PivotOf(TEXT("Bolt")) + Slid));
     Hold.P += Slid;
-    Hold.Easy = FMath::Min(1.f, 1.6f * Back);      // (right back against his ribs: the hand rolls round it)
+    Hold.Easy = FMath::Max(Hold.Easy, FMath::Min(1.f, 1.6f * Back));      // (right back against his ribs: the hand rolls round it)
     if (bHullIn && Since > 0.27f)
     {
         bHullIn = false;
@@ -506,7 +507,7 @@ void AGun::WorkBreak(float P, float Since)
     // his left hand never lets go of them unless it has to
     const FVector Fore = Hinge + Open.RotateVector(Is.Support - Hinge);
     Hold = Under(Fore, static_cast<float>(Is.SupportHalf.X), static_cast<float>(Is.SupportHalf.Y), Open);
-    Hold.Easy = FMath::Max(Drop, AimAlpha);         // (it goes round them as they drop, or they'd break his wrist)
+    Hold.Easy = FMath::Clamp(FMath::Max3(Drop, AimAlpha, FMath::Max(CheckNow, CarryNow)), 0.f, 1.f);         // (it goes round them as they drop, or they'd break his wrist)
     bWorking = false;
     if (P < 0.f)
     {
