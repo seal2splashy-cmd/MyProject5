@@ -118,7 +118,7 @@ public:
      * instead, and this matched copy of the beam - channel 1 only, scaled by FirstPersonScale^2 - lights them.
      */
     UPROPERTY(EditAnywhere, Category = "Torch|First Person", meta = (ClampMin = "0", ClampMax = "1"))
-    float FirstPersonSpillScale = 0.25f;
+    float FirstPersonSpillScale = 0.12f;
 
     UPROPERTY(Transient)
     TObjectPtr<USpotLightComponent> FirstPersonSpill;
@@ -167,7 +167,8 @@ private:
     float StutterTimer = 0.f;     // >0 while a low-battery dropout is happening
     float StutterLevel = 1.f;
     FQuat AimRotation = FQuat::Identity;
-    float DarkSeen = 0.3f;        // how used to it they are
+    float DarkSeen = 0.3f;
+    float BackLit = 0.f;        // how used to it they are
     float NearDim = 1.f;          // turned down against something close, as an eye (or a camera) would
     float IntensityScale = 1.f;   // NoProfileIntensityScale when the IES profile is missing
 };

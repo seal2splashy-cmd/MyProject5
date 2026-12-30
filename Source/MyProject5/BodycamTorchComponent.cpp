@@ -77,8 +77,7 @@ void UBodycamTorchComponent::BeginPlay()
         FirstPersonSpill->SetOuterConeAngle(BeamHalfAngle);
         FirstPersonSpill->SetAttenuationRadius(400.f);
         FirstPersonSpill->SetSourceRadius(SourceRadius);
-        FirstPersonSpill->SetCastShadows(true);          // the gun on his hand, a thumb on a wrist (r.FirstPerson.SelfShadow)
-        FirstPersonSpill->bAllowMegaLights = false;      // which MegaLights hasn't got: these two are lit the old way
+        FirstPersonSpill->SetCastShadows(false);         // his own chest would be in the way of it
         FirstPersonSpill->SetVolumetricScatteringIntensity(0.f);
         FirstPersonSpill->SetIESTexture(IESTexture);
         FirstPersonSpill->bUseIESBrightness = false;
@@ -113,7 +112,7 @@ void UBodycamTorchComponent::BeginPlay()
         DarkHands->SetAttenuationRadius(260.f);
         DarkHands->SetSourceRadius(9.f);
         DarkHands->SetCastShadows(true);
-        DarkHands->bAllowMegaLights = false;
+        DarkHands->bAllowMegaLights = false;             // r.FirstPerson.SelfShadow is something MegaLights hasn't got: this one's lit the old way
         DarkHands->SetVolumetricScatteringIntensity(0.f);
         DarkHands->SetIndirectLightingIntensity(0.f);
         DarkHands->SetLightingChannels(false, true, false);
@@ -405,7 +404,11 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         DarkEyes->SetIntensity(DarkEyesCandelas * DarkSeen);
         if (DarkHands)
         {
-            DarkHands->SetIntensity(DarkHandsCandelas * DarkSeen);
+            // with the torch on it's what comes back off the walls, and there's more of that, and it isn't blue
+            const float Back = bTorchOn ? 1.f : 0.f;
+            BackLit = FMath::FInterpTo(BackLit, Back, DeltaTime, 7.f);
+            DarkHands->SetIntensity(DarkHandsCandelas * FMath::Lerp(DarkSeen, 1.7f, BackLit));
+            DarkHands->SetLightColor(FMath::Lerp(FLinearColor(0.72f, 0.86f, 1.f), FLinearColor(1.f, 0.93f, 0.84f), BackLit));
         }
     }
 

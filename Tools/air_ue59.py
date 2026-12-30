@@ -13,7 +13,7 @@ import torn_face_ue59 as tf
 DST = "/Game/AnomalyHunter/Surfaces/Air"
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 eal, mel = u.EditorAssetLibrary, u.MaterialEditingLibrary
-BOX = 500.
+BOX = 300.                      # the mesh is five metres of it, folded up into three: thick where you can see it, none where you couldn't
 
 # where a speck is, from where you are (cm). Pure numbers, so the vertices and the pixels get the same answer
 WHERE = """float3 rnd = VC.rgb, v = (rnd - .5) * float3(9., 9., 3.4) + float3(1.6, -1.1, -.7);
@@ -28,13 +28,13 @@ def motes(e, code, noise, out):
     raw = e("TransformPosition", transform_source_type=u.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD, transform_type=u.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
     mel.connect_material_expressions(e("WorldPosition"), "", raw, "")
     mel.connect_material_expressions(raw, "", local, "")
-    uv, now, size = e("TextureCoordinate"), e("Time"), num("Size", .055)
-    out(code(WHERE + """float2 c = (UV - .5) * 2.; float s = Size * lerp(.45, 1.5, rnd.x * rnd.x) * (1. + length(p) * .0022);
+    uv, now, size = e("TextureCoordinate"), e("Time"), num("Size", .085)
+    out(code(WHERE + """float2 c = (UV - .5) * 2.; float s = Size * lerp(.45, 1.5, rnd.x * rnd.x) * (1. + length(p) * .011);
 return p + (ResolvedView.ViewRight * c.x + ResolvedView.ViewUp * c.y) * s - L;""", dict(VC=e("VertexColor"), L=raw, T=now, At=vec("At"), UV=uv, Size=size)), "WORLD_POSITION_OFFSET")
     # the torch, as the IES has it: a hot spot, a rim, and the wide faint part. Candelas over metres squared is lux, and that much of it comes back to you
     out(code(WHERE + """float2 c = (UV - .5) * 2.; float r2 = dot(c, c), dotty = smoothstep(1., .15, r2);
 float3 d = p - From.xyz; float m2 = max(dot(d, d) * 1e-4, .06), a = degrees(acos(clamp(dot(normalize(d), Way.xyz), -1., 1.)));
-float beam = exp(-a * a / 32.) * .94 + .057 * smoothstep(31., 12., a) + .0025 * smoothstep(54., 38., a);
+float beam = exp(-a * a / 32.) * .94 + .057 * smoothstep(31., 12., a) + .011 * smoothstep(54., 34., a);
 float lux = Way.w * beam / m2; float away = length(p), near = smoothstep(22., 55., away) * smoothstep(%f, %f, away);
 float glint = .35 + 1.3 * pow(saturate(.5 + .5 * sin(T * (1.1 + 2.3 * rnd.y) + rnd.z * 6.283)), 4.);     // they turn over
 return lerp(float3(1., .97, .92), float3(.86, .93, 1.), rnd.y) * lux * glint * near * dotty * Bright * .16;""" % (BOX * .5, BOX * .36), dict(VC=e("VertexColor"), L=local, T=now, At=vec("At"), UV=uv, From=vec("From"), Way=vec("Way"), Bright=num("Bright", 1.))), "EMISSIVE_COLOR")

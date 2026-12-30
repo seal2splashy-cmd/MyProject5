@@ -67,7 +67,9 @@ def gloom(floor):
             if not m or "Glow" not in [str(k) for k in mel.get_scalar_parameter_names(m)]:
                 continue
             LOOKS[base] = m
-            c.set_material(i, m if how == "fine" else LOOKS.setdefault(base + how, None) or LOOKS.__setitem__(base + how, look(m, how, .0 if how == "dead" else .20)) or LOOKS[base + how])
+            if how != "fine" and base + how not in LOOKS:
+                LOOKS[base + how] = look(m, how, 0. if how == "dead" else .20)
+            c.set_material(i, m if how == "fine" else LOOKS[base + how])
     u.log("[gloom] %s: %s of %d" % (floor, n, len(lamps)))
     if floor == "quarters":
         ripples(A)
@@ -82,7 +84,7 @@ def ripples(A):
             sub.destroy_actor(a)
     if not m:
         return
-    for k, (x, y, lumens) in enumerate(((14.5, 13.2, 1500.), (20.5, 18.8, 1500.))):
+    for k, (x, y, lumens) in enumerate(((14.5, 13.2, 5200.), (20.5, 18.8, 5200.))):
         a = sub.spawn_actor_from_class(u.SpotLight, u.Vector(100. * x, -100. * y, 6.), u.Rotator())
         a.set_actor_label("Ripples_%d" % k)
         a.set_folder_path(u.Name("Lights"))
@@ -92,6 +94,7 @@ def ripples(A):
         c.set_mobility(u.ComponentMobility.MOVABLE)
         c.set_editor_property("intensity_units", u.LightUnits.LUMENS)
         c.set_intensity(lumens)
+        c.set_editor_property("allow_mega_lights", False)                   # they don't do light functions
         c.set_attenuation_radius(1500.)
         c.set_outer_cone_angle(72.)
         c.set_inner_cone_angle(50.)
