@@ -325,7 +325,7 @@ void AGun::Flame()
     {
         return;
     }
-    FlameLeft = 0.024f;
+    FlameLeft = 0.042f;            // two frames of a camera, or half of them are never seen
     const float Turn = FMath::FRandRange(0.f, 360.f);
     for (int32 i = 0; i < Flames.Num() && i < 3; ++i)
     {
@@ -890,6 +890,7 @@ void AGun::UpdateMuzzleFlash(float DeltaTime)
     {
         FlameLeft -= DeltaTime;
         if (FlameLeft <= 0.f) for (UStaticMeshComponent* One : Flames) One->SetVisibility(false);
+        else if (FlameLeft < 0.026f) for (int32 i = 0; i < Flames.Num() && i < 3; ++i) if (FlameLooks[i]) FlameLooks[i]->SetScalarParameterValue(TEXT("Power"), 0.42f);     // going out
     }
     if (!MuzzleLight || MuzzleFlashTimeLeft <= 0.f)
     {
