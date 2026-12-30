@@ -442,17 +442,13 @@ void AMyHUD::DrawBody(const AMyFPSPawn* Pawn)
     BodyHold = bNews ? 2.f : BodyHold - Delta;
     BodyAlpha = FMath::FInterpTo(BodyAlpha, BodyHold > 0.f ? 1.f : 0.f, Delta, BodyHold > 0.f ? 6.f : 1.2f);
     WindAlpha = FMath::FInterpTo(WindAlpha, FMath::GetMappedRangeValueClamped(FVector2f(0.52f, 0.36f), FVector2f(0.f, 1.f), Stamina), Delta, 3.5f);
-    if (BodyAlpha < 0.01f && WindAlpha < 0.01f)
-    {
-        return;
-    }
     // beats harder the less there is of it
     const float Beat = FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * FMath::Lerp(12.f, 6.5f, ShownHealth)), 6.f);
     const float Swell = Beat * FMath::Lerp(5.f, 1.f, ShownHealth);
-    DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
-    DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, WindAlpha, 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
+    if (BodyAlpha > 0.01f) DrawFlesh(0, ShownHealth, 52.f - Swell * 0.5f, 912.f - Swell * 0.5f, 400.f + Swell, 50.f + Swell, BodyAlpha, Beat, HurtFlash);
+    if (WindAlpha > 0.01f) DrawFlesh(1, ShownStamina, 52.f, 968.f, 292.f, 27.f, WindAlpha, 0.f, FMath::Clamp(0.25f - ShownStamina, 0.f, 0.25f) * 4.f);
 
-    if (FoodAlpha > 0.02f)
+    if (FoodAlpha > 0.02f && BodyAlpha > 0.01f)
     {
         // it knots when there's nothing in it
         const float Knot = Food < 0.2f ? FMath::Pow(0.5f + 0.5f * FMath::Sin(static_cast<float>(GetWorld()->GetTimeSeconds()) * 1.9f), 3.f) : 0.f;
