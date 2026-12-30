@@ -78,7 +78,7 @@ For a packaged build, add `+DirectoriesToAlwaysStageAsUFS=(Path="Moves")` to `Co
 - **After a blow** it plays out at its own speed and then it's over (`IsSwingSpent`): they back off, go round, come on or stand there (`FBlow::After`), still unable to
   hit you till `Open` is up. It used to be stretched over all of `Open`, which was a statue.
 - **After you**, they lean into it (`Keen`), less if the clip's stooped already (`FAHMotion::Stoop`). Each of them stands a bit crooked in its own way.
-- **Dying**: it keeps the speed it had and falls the way it was hit. Every drive on every joint is switched off (`SlackenJoints`), so nothing holds a pose; all that's left is a drag that starts stiff and is gone in a second (`Dying`), so it folds instead of dropping like a rag. `ah.Joints` writes out what each joint is doing.
+- **Dying**: it keeps the speed it had and falls the way it was hit. Every drive on every joint is switched off (`SlackenJoints`), so nothing holds a pose; all that's left is a drag that starts stiff and is gone in a second (`SlackFor`), so it folds instead of dropping like a rag. `ah.Joints` writes out what each joint is doing.
 - **Can see you, can't get to you** (`AEnemy::Barge`, `Scramble`): swings from there if it reaches, shoves straight at you, or goes over whatever's in the way (28-148 cm).
 - **The one nearest you** has a cold edge of light on it (`UBodycamTorchComponent::TickEdge`), on lighting channel 2, so nothing else gets it.
 

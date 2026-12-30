@@ -394,7 +394,7 @@ void AEnemy::GiveMuscles()
     }
     if (bDead)
     {
-        Dying = 0.f;
+        SlackFor = 0.f;
         SlackenJoints(26.f);
         return;
     }
@@ -583,14 +583,14 @@ void AEnemy::TickBody(float DeltaTime)
 {
     if (BodyState == EAHBodyState::Animated)
     {
-        if (bDead && bBodyPhysics && Dying < 1.6f)
+        if (bDead && bBodyPhysics && SlackFor < 1.6f)
         {
             // it goes out of them, it isn't switched off: joints that give slowly, and then don't hold anything
-            const float Was = Dying;
-            Dying += DeltaTime;
-            const float Left = 1.f - FMath::SmoothStep(0.15f, 1.05f, Dying);
+            const float Was = SlackFor;
+            SlackFor += DeltaTime;
+            const float Left = 1.f - FMath::SmoothStep(0.15f, 1.05f, SlackFor);
             SlackenJoints(FMath::Lerp(1.2f, 26.f, Left * Left));
-            if (Was < 1.05f && Dying >= 1.05f && GetMesh())
+            if (Was < 1.05f && SlackFor >= 1.05f && GetMesh())
             {
                 for (FBodyInstance* Part : GetMesh()->Bodies)
                 {
