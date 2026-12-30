@@ -1318,7 +1318,7 @@ void AEnemy::EnableRagdoll()
             for (const TCHAR* Name : { TEXT("head"), TEXT("spine_05"), TEXT("spine_04"), TEXT("spine_03"), TEXT("spine_02") })
             {
                 const FName Bone = FindBodyBone(FName(Name));
-                if (!Bone.IsNone() && Bone != PelvisBone) Skel->AddImpulse(Over * 95.f, Bone, true);
+                if (!Bone.IsNone() && Bone != PelvisBone) Skel->AddImpulse(Over * 80.f, Bone, true);
             }
         }
         ApplyMissingLimbs();
