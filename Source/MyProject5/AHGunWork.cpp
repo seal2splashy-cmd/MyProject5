@@ -108,8 +108,8 @@ void AGun::SetUpModel()
         // a long gun: it stays in the shoulder and comes over on its side
         ReloadPoseOffset = FVector(-1.f, -3.f, 3.f);
         ReloadPoseRotation = FRotator(9.f, -7.f, 30.f);
-        CarryOffset = FVector(-4.f, -5.f, -9.f);
-        CarryRotation = FRotator(-20.f, -38.f, 14.f);
+        CarryOffset = FVector(-2.f, -1.5f, -10.f);
+        CarryRotation = FRotator(-14.f, -38.f, 0.f);    // laid flatter than it was: rolled in at a run his right wrist was ten degrees past where one goes
         CheckOffset = FVector(-3.f, -2.f, 3.f);
         CheckRotation = FRotator(10.f, -10.f, 42.f);
         MaxRetractionCm = 22.f;
