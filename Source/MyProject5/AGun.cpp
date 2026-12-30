@@ -356,6 +356,7 @@ int32 AGun::AddLoose(int32 Many)
 {
     const int32 Took = FMath::Clamp(GetSpec().MostSpare - LooseLeft, 0, FMath::Max(0, Many));
     LooseLeft += Took;
+    if (!bReloading) SideLeft = FMath::Min(AHGuns::SideShells, LooseLeft);
     return Took;
 }
 
@@ -825,6 +826,7 @@ void AGun::FinishReload()
 
 void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTransform)
 {
+    SideLeft = FMath::Min(AHGuns::SideShells, LooseLeft);      // (filled up again while it was away)
     if (!Camera) return;
 
     EquippedCamera = Camera;

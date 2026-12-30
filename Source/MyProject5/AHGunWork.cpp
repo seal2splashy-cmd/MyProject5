@@ -139,6 +139,18 @@ void AGun::SetUpModel()
         P->SetHiddenInGame(bShell);
         Parts.Add(Name, P);
     }
+    UStaticMesh* Side = Part(TEXT("Saddle")) ? Model(TEXT("Shell"), TEXT("Shell")) : nullptr;
+    for (int32 i = 0; Side && i < AHGuns::SideShells; ++i)
+    {
+        UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(this);
+        P->SetStaticMesh(Side);
+        P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        P->SetCastShadow(false);
+        P->SetupAttachment(MeshComp);
+        P->SetRelativeTransform(AHGuns::SideShell(i));
+        P->RegisterComponent();
+        Parts.Add(AHGuns::SideName(i), P);
+    }
     for (int32 i = 0; i < MeshComp->GetNumMaterials(); ++i) if (UMaterialInterface* Look = MeshComp->GetMaterial(i)) Look->SetForceMipLevelsToBeResident(true, true, 1.e6f);
     UE_LOG(LogTemp, Log, TEXT("AGun: %s, %d parts%s"), Is.Name, Parts.Num(), bHasMechParts ? TEXT("") : TEXT(" (NOT IMPORTED: Tools/import_guns_ue59.py)"));
 }
@@ -313,6 +325,8 @@ void AGun::WorkPump(float P, float Since)
         FlipVel += FVector(24.f, -5.f, FMath::FRandRange(-20.f, -6.f));
     }
 
+    for (int32 i = 0; i < AHGuns::SideShells; ++i) Put(AHGuns::SideName(i), AHGuns::SideShell(i), i < SideLeft);
+
     bWorking = false;
     if (P < 0.f)
     {
@@ -320,10 +334,25 @@ void AGun::WorkPump(float P, float Since)
         return;
     }
 
-    // One at a time: down to his pocket, up under it, nose first into the gate, and the thumb sees it home.
+    // One at a time: off the side of the gun, or out of his pocket when those are gone; round under it, nose first into the gate, and the thumb sees it home.
     const float Lead = bFirstIn ? 0.31f : 0.f, Q = Span(P, Lead, 1.f);
     FQuat BeltTurn;
-    const FVector Belt = BeltInGun(BeltTurn);
+    FVector Belt = BeltInGun(BeltTurn);
+    const float Taken = Lead + (1.f - Lead) * (bFirstIn ? 0.03f : 0.39f);
+    if (P < Taken) SideAt = Part(AHGuns::SideName(0)) ? SideLeft - 1 : -1;
+    if (Reached(Taken, P) && SideAt >= 0)
+    {
+        SideLeft = FMath::Max(0, SideLeft - 1);
+        if (!Noise(TEXT("SW_Gun_Handle"), 8, 0.35f, 1.5f)) Noise(TEXT("SW_Mag_Out"), 4, 0.2f, 1.7f);
+    }
+    const bool bSide = SideAt >= 0;
+    if (bSide)
+    {
+        const FTransform There = AHGuns::SideShell(SideAt);
+        Belt = There.GetLocation();
+        BeltTurn = There.GetRotation();
+    }
+    const FVector Swing = bSide ? FVector(0.f, 5.f, 1.f) : FVector(0.f, 2.f, 2.f);
     const FVector Gate = Is.Mouth + FVector(-2.f, 0.f, -1.6f), Before = Gate + FVector(-3.5f, -1.5f, -5.5f), Home = Is.Mouth + FVector(6.5f, 0.f, 0.9f);
     const FQuat Nose = FRotator(16.f, 0.f, 0.f).Quaternion();
     FVector At;
@@ -344,14 +373,16 @@ void AGun::WorkPump(float P, float Since)
     if (Q < 0.36f && !bFirstIn)
     {
         const float A = Ease(Q, 0.f, 0.36f);                            // back down for the next
-        At = FMath::Lerp(Gate, Belt, A) - FVector(0.f, 2.f, 2.f) * FMath::Sin(UE_PI * A);
+        At = FMath::Lerp(Gate, Belt, A) - Swing * FMath::Sin(UE_PI * A);
         Turn = FQuat::Slerp(Nose, BeltTurn, A);
     }
     else
     {
-        const float A = Ease(Q, bFirstIn ? 0.04f : 0.40f, 0.72f);
+        const float Off = bFirstIn ? 0.04f : 0.40f, Slip = bSide ? Ease(Q, Off, Off + 0.13f) : 0.f;       // down out of its loop first
+        const float A = Ease(Q, bSide ? Off + 0.09f : Off, 0.72f);
+        Belt.Z -= 5.2f * Slip;
         const float In = Ease(Q, 0.70f, 0.80f), Up = Shove(Q, 0.79f, 0.95f);
-        At = FMath::Lerp(FMath::Lerp(FMath::Lerp(Belt, Before, A), Gate, In), Home, Up) - FVector(0.f, 2.f, 2.f) * FMath::Sin(UE_PI * A);
+        At = FMath::Lerp(FMath::Lerp(FMath::Lerp(Belt, Before, A), Gate, In), Home, Up) - Swing * FMath::Sin(UE_PI * A);
         Turn = FQuat::Slerp(FQuat::Slerp(BeltTurn, Nose, A), FQuat::Identity, Up);
         bSeen = Q > (bFirstIn ? 0.02f : 0.38f) && Q < 0.97f;
     }

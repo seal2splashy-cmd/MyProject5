@@ -162,6 +162,16 @@ void AAHPickup::LayDownGun()
         C->SetRelativeLocation(At);
         C->RegisterComponent();
     }
+    UStaticMesh* Side = static_cast<EAHGun>(K) == EAHGun::Pump ? PickupMesh(TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_Shell_Shell")) : nullptr;
+    for (int32 i = 0; Side && i < AHGuns::SideShells; ++i)
+    {
+        UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+        C->SetStaticMesh(Side);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetupAttachment(Body);
+        C->SetRelativeTransform(AHGuns::SideShell(i));
+        C->RegisterComponent();
+    }
 }
 
 void AAHPickup::LayDown()

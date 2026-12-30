@@ -587,6 +587,8 @@ private:
     void SetUpModel();
     void WorkParts(float Dt);
     void WorkPump(float P, float Since);
+    /** On the side of the shotgun: how many are left, and which one he's going for (-1: his pocket). */
+    int32 SideLeft = 6, SideAt = -1;
     void WorkCylinder(float P, float Since);
     void WorkBreak(float P, float Since);
     UStaticMeshComponent* Part(const TCHAR* Name) const;

@@ -4,6 +4,19 @@
 
 namespace AHGuns
 {
+    FTransform SideShell(int32 i)
+    {
+        // thumb up, fingers forward, palm to the gun: the shell lies in the hand along X the way it does at the gate
+        const FQuat Lie(FMatrix(FVector(0., 0., 1.), FVector(1., 0., 0.), FVector(0., 1., 0.), FVector::ZeroVector));
+        return FTransform(Lie, FVector(-0.9 + 2.32 * i, -2.98, 0.19 + 0.22 * FMath::Sin(i * 2.4)));
+    }
+
+    const TCHAR* SideName(int32 i)
+    {
+        static const TCHAR* Names[SideShells] = { TEXT("Side0"), TEXT("Side1"), TEXT("Side2"), TEXT("Side3"), TEXT("Side4"), TEXT("Side5") };
+        return Names[FMath::Clamp(i, 0, SideShells - 1)];
+    }
+
     static TArray<FAHGunSpec> Write()
     {
         TArray<FAHGunSpec> G;

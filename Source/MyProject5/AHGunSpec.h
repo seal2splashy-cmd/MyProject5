@@ -97,4 +97,8 @@ namespace AHGuns
     MYPROJECT5_API const FAHGunSpec& Get(EAHGun Which);
     /** Where a moving part's own origin is on the gun (AHGunParts.h, written by Tools/build_guns_blender.py). */
     MYPROJECT5_API bool Pivot(EAHGun Which, const TCHAR* Part, FVector& Out);
+    /** The six on the side of the shotgun, front one last: brass down, so the hand that pulls one has it the right way round for the gate. */
+    inline constexpr int32 SideShells = 6;
+    MYPROJECT5_API FTransform SideShell(int32 i);
+    MYPROJECT5_API const TCHAR* SideName(int32 i);
 }
