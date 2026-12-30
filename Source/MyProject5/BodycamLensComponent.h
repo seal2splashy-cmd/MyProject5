@@ -70,7 +70,7 @@ public:
     /** The blood round the edge of the picture closes in as he's hurt, and swells with his heart. */
     void SetHurt(float Hurt01)
     {
-        if (Hurt01 > HurtTo + 0.02f) Splat = FMath::FMod(Splat + FMath::FRandRange(1.1f, 2.7f), 40.f);      // fresh blood lands somewhere else
+        if (Hurt01 > HurtTo + 0.02f) Splat = FMath::Fmod(Splat + FMath::FRandRange(1.1f, 2.7f), 40.f);      // fresh blood lands somewhere else
         HurtTo = FMath::Clamp(Hurt01, 0.f, 1.f);
     }
 
