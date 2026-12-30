@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import zoom
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from bake_surfaces import G, S, mix, grid, noise, cells, relief, shade
+from bake_surfaces import G, S, mix, grid, noise, cells, relief, shade, low
 TEX = os.path.join(HERE, "..", "..", "Assets", "Textures")
 
 def picture(where, n):
@@ -113,5 +113,5 @@ def _(n, m, a, l): return noise(n, 12, 200, 1.1, 129, 3., .5) * .00006 + S(.2, .
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for k in sys.argv[2:] or R:
-        where, m, n, g = R[k]; a, l = picture(where, n); h, r = g(n, m, a, l); h = np.asarray(h, np.float32); N = relief(h, m); o = shade(h, m, .02); lo, hi = np.percentile(h, (1, 99)); o = np.clip(o * (.55 + .45 * np.clip((h - lo) / max(1e-9, hi - lo), 0, 1)), 0, 1)
+        where, m, n, g = R[k]; a, l = picture(where, n); h, r = g(n, m, a, l); h = np.asarray(h, np.float32); N = relief(h, m); o = shade(h, m, .02); lo, hi = np.percentile(h, (1, 99)); o = np.clip(o * low(h, m, .45), 0, 1)
         p = np.stack([N[..., 0] * .5 + .5, N[..., 1] * .5 + .5, np.clip(np.broadcast_to(r, h.shape), 0, 1), o], -1); Image.fromarray(np.clip(np.round(p * 255), 0, 255).astype(np.uint8), "RGBA").save(os.path.join(out, "T_R_%s.png" % k), optimize=True); print("%-12s %4d px %.2f m  relief %5.1f mm" % (k, n, m, 1000 * (hi - lo)), flush=True)

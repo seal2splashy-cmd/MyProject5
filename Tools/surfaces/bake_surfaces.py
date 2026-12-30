@@ -40,11 +40,15 @@ def shade(h, metres, r=.03):
     for s in (r / 4, r / 2, r): o -= np.clip((G(h, s / metres * n) - h) / s * 1.1, 0, .5)
     return np.clip(o, .25, 1)
 
+def low(h, metres, much=.4):
+    """what's in a hollow, against what's within a hand's breadth and in real millimetres: a wall that's a shade out of true hasn't got shadows on it"""
+    d = h - G(h, .045 / metres * h.shape[0]); return 1. - much * np.clip(-d / max(.0012, -np.percentile(d, 1)), 0, 1)
+
 def srgb(c): c = np.clip(c, 0, 1); return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 def put(out, name, a, mode): a = np.clip(np.round(a * 255), 0, 255).astype(np.uint8); Image.fromarray(a, mode).save(os.path.join(out, "T_S_%s.png" % name), optimize=True)
 def save(out, name, colour, h, rough, metres, k=1., ao=None):
     """rough: .5 = as the look says"""
-    N = relief(h, metres, k); lo, hi = np.percentile(h, (1, 99)); o = (shade(h, metres) if ao is None else ao) * (.6 + .4 * np.clip((h - lo) / max(1e-9, hi - lo), 0, 1)); o = np.clip(o / np.percentile(o, 90), 0, 1)
+    N = relief(h, metres, k); lo, hi = np.percentile(h, (1, 99)); o = (shade(h, metres) if ao is None else ao) * low(h, metres); o = np.clip(o / np.percentile(o, 90), 0, 1)
     put(out, name + "_C", srgb(colour), "RGB"); put(out, name + "_R", np.stack([N[..., 0] * .5 + .5, N[..., 1] * .5 + .5, np.clip(rough, 0, 1), o], -1), "RGBA")
     m = colour.reshape(-1, 3).mean(0); print("%-10s %4d px %.2f m  mean colour %.3f %.3f %.3f  relief %.1f mm" % (name, h.shape[0], metres, *m, 1000 * (hi - lo)), flush=True)
 rgb = lambda *c: np.array(c, np.float32)
