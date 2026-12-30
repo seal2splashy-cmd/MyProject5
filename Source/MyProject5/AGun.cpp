@@ -579,6 +579,8 @@ void AGun::EjectCasing()
     UStaticMeshComponent* Case = nullptr;
     if (Casings.Num() < MaxCasings)
     {
+        // a real one: rim, groove, a mouth you can see into (Tools/build_guns_blender.py Case). If it's not there, a cylinder the same size
+        UStaticMesh* Brass = FPackageName::DoesPackageExist(TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_Case_Case")) ? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_Case_Case.SM_AH_Case_Case")) : nullptr;
         UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
         if (!Cyl)
         {
@@ -598,13 +600,26 @@ void AGun::EjectCasing()
         Case->SetLinearDamping(0.05f);
         Case->SetAngularDamping(0.4f);
         Case->CastShadow = false;
-        if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+        if (UMaterialInterface* Base = Brass ? nullptr : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
         {
             UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Case);
             MID->SetVectorParameterValue(TEXT("Color"), CasingColor);
             Case->SetMaterial(0, MID);
         }
         Case->RegisterComponent();
+        if (Brass)
+        {
+            // the cylinder does the bouncing, this is what you see
+            UStaticMeshComponent* Vis = NewObject<UStaticMeshComponent>(this);
+            Vis->SetStaticMesh(Brass);
+            Vis->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Vis->SetCastShadow(false);
+            Vis->SetupAttachment(Case);
+            Vis->SetUsingAbsoluteScale(true);
+            Vis->SetWorldScale3D(FVector::OneVector);
+            Vis->RegisterComponent();
+            Case->SetVisibility(false, false);
+        }
         Casings.Add(Case);
     }
     else
@@ -1386,17 +1401,17 @@ void AGun::WorkMagazine(float P)
     {
         if (!Reached(When, P1)) return;
         const float How = FMath::FRandRange(0.75f, 1.3f);
-        FlipVel += Turned * How + FVector(0.f, FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(-22.f, 22.f));
+        FlipVel += Turned * How + FVector(0.f, FMath::FRandRange(-9.f, 9.f), FMath::FRandRange(-12.f, 12.f));
         RecoilOffsetVel += Moved * How;
     };
     if (bOut)
     {
-        Knock(0.13f, P, FVector(-85.f, 8.f, 25.f), FVector(4.f, 0.f, -26.f));
-        Knock(0.225f, P, FVector(70.f, 0.f, -20.f), FVector(0.f, 0.f, 16.f));
+        Knock(0.13f, P, FVector(-40.f, 5.f, 14.f), FVector(4.f, 0.f, -22.f));
+        Knock(0.225f, P, FVector(30.f, 0.f, -12.f), FVector(0.f, 0.f, 14.f));
     }
-    else Knock(0.11f, P, FVector(-34.f, 0.f, 12.f), FVector(0.f, 0.f, -6.f));
-    Knock(0.665f, P, FVector(38.f, -26.f, -40.f), FVector(-3.f, 6.f, 8.f));
-    Knock(0.755f, P, FVector(185.f, 10.f, -45.f), FVector(-6.f, 0.f, 62.f));
+    else Knock(0.11f, P, FVector(-16.f, 0.f, 8.f), FVector(0.f, 0.f, -6.f));
+    Knock(0.665f, P, FVector(13.f, -14.f, -20.f), FVector(-3.f, 6.f, 8.f));
+    Knock(0.755f, P, FVector(56.f, 6.f, -22.f), FVector(-6.f, 0.f, 38.f));
 
     // and the hand
     const float Home = 0.80f;

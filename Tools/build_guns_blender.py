@@ -447,7 +447,15 @@ def build_carbine():
         dict(muzzle=(50.2, 0, z), sight_z=zs, port=(5.0, 1.7, z), support=(22.0, 0, z - .35), support_half=(2.12, 2.05), travel=6.5)
 
 
-BUILDS = dict(Shell=shell, Pump=build_pump, Revolver=build_revolver, SMG=build_smg, Sawn=build_sawn, Carbine=build_carbine)
+def case():
+    """what comes out of the pistol: rim, groove, a wall you can see the thickness of, black inside"""
+    B, K = mat('brass', brass), mat('black', black)
+    o = lathe('case', [(-1.14, .02), (-1.14, .26), (-1.12, .28), (-1.12, .52), (-1.10, .60), (-1.02, .60), (-.99, .515), (-.93, .515), (-.88, .60), (1.10, .598), (1.14, .585), (1.14, .555), (1.08, .545), (.95, .54)], B, (0, 0, 0), 'z', 40)
+    i = lathe('in', [(.97, .543), (-.80, .53), (-.84, .02)], K, (0, 0, 0), 'z', 40)
+    return dict(Case=([o, i], (0, 0, 0))), dict(muzzle=(0, 0, 0))
+
+
+BUILDS = dict(Shell=shell, Case=case, Pump=build_pump, Revolver=build_revolver, SMG=build_smg, Sawn=build_sawn, Carbine=build_carbine)
 
 
 

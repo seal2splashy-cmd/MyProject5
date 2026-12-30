@@ -304,13 +304,13 @@ void AGun::WorkPump(float P, float Since)
         bShut = false;
         if (!Noise(TEXT("SW_Pump"), 4, 1.f)) { Noise(TEXT("SW_Mag_Out"), 4, 1.f, 0.72f); }
         RecoilOffsetVel += FVector(-46.f, FMath::FRandRange(-6.f, 6.f), -12.f);
-        FlipVel += FVector(-70.f, FMath::FRandRange(-10.f, 22.f), FMath::FRandRange(14.f, 45.f));
+        FlipVel += FVector(-34.f, FMath::FRandRange(-8.f, 14.f), FMath::FRandRange(10.f, 28.f));
     }
     if (Since > 0.44f && Since < 1.f && WorkedAt == LastShotTime && !bShut)
     {
         bShut = true;                                   // ...and home again
         RecoilOffsetVel += FVector(34.f, 0.f, 6.f);
-        FlipVel += FVector(46.f, -8.f, FMath::FRandRange(-34.f, -8.f));
+        FlipVel += FVector(24.f, -5.f, FMath::FRandRange(-20.f, -6.f));
     }
 
     bWorking = false;

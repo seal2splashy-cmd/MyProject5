@@ -1,5 +1,6 @@
 #include "BodycamTorchComponent.h"
 #include "AEnemy.h"
+#include "EngineUtils.h"
 #include "CollisionQueryParams.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -392,6 +393,15 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
             {
                 Far = FMath::Min(Far, Hit.Distance * (i == 0 ? 1.f : i < 5 ? 1.15f : 1.7f));
             }
+        }
+        // and anybody's face that's in it at all, however small a part of the beam it is: that's the one thing he's looking at
+        for (TActorIterator<AEnemy> It(GetWorld()); It; ++It)
+        {
+            const FVector Face = It->GetFaceAt() - From;
+            const float Off = static_cast<float>(Face.Size());
+            if (Off > 420.f || Off < 5.f) continue;
+            const float Mid = static_cast<float>(FVector::DotProduct(Face / Off, AimRotation.GetForwardVector()));
+            if (Mid > 0.82f) Far = FMath::Min(Far, Off * FMath::GetMappedRangeValueClamped(FVector2f(0.97f, 0.82f), FVector2f(1.f, 2.2f), Mid));
         }
         // no more light on it close to than there'd be at three and a half metres, near enough
         NearDim = FMath::FInterpTo(NearDim, FMath::Clamp(FMath::Pow(Far / 350.f, 1.8f), 0.012f, 1.f), DeltaTime, Far < 200.f ? 12.f : 6.f);

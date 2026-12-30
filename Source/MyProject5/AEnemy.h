@@ -159,7 +159,7 @@ public:
     /** Where its face is, or whatever it's got there. */
     FVector GetFaceAt() const;
     /** You're dead, and it did it: how far down it's got, having a look at you (0..1). AHDying.h. */
-    float GetBentOver() const { return BentOver; }
+    float GetBentOver() const { return FMath::Max(BentOver, OverLean); }
     /** The last thing that hit it: where, which way that was going, how hard. */
     EAHHitZone HurtZone = EAHHitZone::None;
     FVector HurtDir = FVector::ZeroVector;
@@ -349,6 +349,10 @@ protected:
     float RestUntil = -1.f;
     /** Eyes on you, going round you or out of the way. */
     void Hover(float DeltaTime, float Dist, bool bWaiting);
+    /** It can see you and it can't get to you: whatever you're behind isn't going to save you. True = it's dealing with it. */
+    bool Barge(const FVector& Target, float DeltaTime, float StopDist);
+    bool Scramble(const FVector& Dir);
+    float HeldUp = 0.f, PushedFor = 0.f, StraightUntil = -1.f, OverUntil = -1.f, OverLean = 0.f;
     void Sidle(const FVector& Dir, float Speed, float DeltaTime);
     void FaceAt(const FVector& Where, float DegreesPerSecond, float DeltaTime);
     /** There you are, on the floor. Whoever did it comes over and has a look; everybody else stops where they are. */

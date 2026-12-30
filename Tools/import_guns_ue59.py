@@ -39,4 +39,4 @@ def guns(which):
     unreal.log("[guns] done")
 
 
-guns([a for a in sys.argv[1:] if a in ("Pump", "Revolver", "SMG", "Sawn", "Carbine", "Shell")] or ("Pump", "Revolver", "SMG", "Sawn", "Carbine", "Shell"))
+guns([a for a in sys.argv[1:] if a in ("Pump", "Revolver", "SMG", "Sawn", "Carbine", "Shell", "Case")] or ("Pump", "Revolver", "SMG", "Sawn", "Carbine", "Shell", "Case"))

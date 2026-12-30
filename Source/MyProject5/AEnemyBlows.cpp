@@ -781,6 +781,93 @@ void AEnemy::Sidle(const FVector& Dir, float Speed, float DeltaTime)
     AddMovementInput(Dir.GetSafeNormal2D());
 }
 
+// Somebody backed up against a crate isn't standing anywhere the NavMesh knows about. It used to walk to the nearest place it did know,
+// call that arriving, and stand there twitching two metres off for as long as you liked.
+bool AEnemy::Barge(const FVector& Target, float DeltaTime, float StopDist)
+{
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    if (!Move || !PlayerPawn || (State != EAIState::Chase && State != EAIState::Attack) || FVector::Dist2D(Target, PlayerPawn->GetActorLocation()) > 260.)
+    {
+        HeldUp = 0.f;
+        return false;
+    }
+    const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+    const FVector Me = GetActorLocation(), You = PlayerPawn->GetActorLocation();
+    const float Dist = static_cast<float>(FVector::Dist2D(Me, You));
+    const FVector Dir = (You - Me).GetSafeNormal2D();
+    const bool bStopped = GetVelocity().Size2D() < 30.;
+    if (Move->IsFalling() && Now < OverUntil)
+    {
+        AddMovementInput(Dir);
+        return true;
+    }
+    if (Now < StraightUntil)
+    {
+        if (Dist <= StopDist)
+        {
+            StraightUntil = -1.f;
+            return false;
+        }
+        AddMovementInput(Dir);
+        Move->MaxWalkSpeed = FMath::Max(60.f, SpeedFor(1.f) * WorldPace);
+        PushedFor = bStopped ? PushedFor + DeltaTime : 0.f;
+        if (PushedFor > 0.28f)
+        {
+            PushedFor = 0.f;
+            if (!Scramble(Dir))
+            {
+                StraightUntil = -1.f;                   // a wall: go back to looking for the way round, and don't try this again for a bit
+                HeldUp = -1.6f;
+            }
+        }
+        return true;
+    }
+    if (HeldUp < 0.f) HeldUp = FMath::Min(0.f, HeldUp + DeltaTime);
+    else HeldUp = bStopped && Dist > StopDist + 45.f && Dist < 800.f ? HeldUp + DeltaTime : FMath::Max(0.f, HeldUp - 2.f * DeltaTime);
+    if (HeldUp < 0.45f) return false;
+    HeldUp = 0.f;
+    // from here, then, if there's anything it can do from here
+    if (const FAHManners* Ways = GetManners(); Ways && HasLineOfSightToPlayer() && IsWayClear(Me + FVector(0.f, 0.f, 35.f), You + FVector(0.f, 0.f, 20.f)))
+    {
+        for (const TCHAR* Name : Ways->Swings)
+        {
+            const FAHSwing* S = Name ? AHMoves::Swing(FName(Name)) : nullptr;
+            if (!S || Dist > S->Far * Big() || Dist < S->Near * Big() || FMath::FRand() < 0.25f) continue;
+            NextSwing = S;
+            if (State != EAIState::Attack) SwitchState(EAIState::Attack);
+            return true;
+        }
+    }
+    StraightUntil = Now + 2.2f;
+    PushedFor = 0.f;
+    return true;
+}
+
+bool AEnemy::Scramble(const FVector& Dir)
+{
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    const UCapsuleComponent* Capsule = GetCapsuleComponent();
+    if (!Move || !Capsule || Move->IsFalling() || bLegBroken[0] || bLegBroken[1]) return false;
+    const float Half = Capsule->GetScaledCapsuleHalfHeight(), Round = Capsule->GetScaledCapsuleRadius();
+    const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Half);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(Scramble), false, this);
+    Params.AddIgnoredActor(PlayerPawn);
+    const FCollisionShape Slim = FCollisionShape::MakeSphere(FMath::Min(Round * 0.7f, 26.f));
+    FHitResult Top;
+    const FVector Over = Feet + Dir * (Round + 34.f);
+    if (!GetWorld()->SweepSingleByChannel(Top, Over + FVector(0.f, 0.f, 190.f), Over + FVector(0.f, 0.f, 30.f), FQuat::Identity, ECC_Pawn, Slim, Params) || Top.bStartPenetrating) return false;
+    const float High = static_cast<float>(Top.ImpactPoint.Z - Feet.Z);
+    if (High < 28.f || High > 148.f || Top.ImpactNormal.Z < 0.6f) return false;
+    // hands on it and over: up as far as it needs, forward the whole way
+    LaunchCharacter(Dir * 235.f + FVector(0.f, 0.f, FMath::Sqrt(2.f * 980.f * (High + 16.f))), true, true);
+    OverUntil = static_cast<float>(GetWorld()->GetTimeSeconds()) + 1.3f;
+    StraightUntil = OverUntil + 0.8f;
+    AHRealism::PlayAt(this, AHRealism::RandomVariant(TEXT("SW_Impact_Wood"), 3), Top.ImpactPoint, 0.8f, FMath::FRandRange(0.6f, 0.8f), 2600.f);
+    ReportNoise(this, Top.ImpactPoint, 1200.f, this);
+    Voice(TEXT("SW_Enemy_Attack"), 0.8f, 2200.f, false);
+    return true;
+}
+
 void AEnemy::Hover(float DeltaTime, float Dist, bool bWaiting)
 {
     // round you, not at you: it's looking for a way in

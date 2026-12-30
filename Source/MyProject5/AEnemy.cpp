@@ -143,6 +143,7 @@ void AEnemy::Tick(float DeltaTime)
         return;
     }
     const float Now = GetWorld()->GetTimeSeconds();
+    OverLean = FMath::FInterpTo(OverLean, Now < OverUntil && GetCharacterMovement() && GetCharacterMovement()->IsFalling() ? 0.5f : 0.f, DeltaTime, 9.f);
     TickCold(DeltaTime);
     if (IsFrozen())
     {
@@ -777,6 +778,7 @@ void AEnemy::MoveTowards(const FVector& Target, float DeltaTime, float StopDist,
             Move->Velocity = FMath::VInterpTo(Move->Velocity, FVector::ZeroVector, DeltaTime, 8.f);
         return;
     }
+    if (Barge(Target, DeltaTime, StopDist)) return;
 
     // Re-plan when the target has moved enough or there's no path yet - but no more often than
     // MinRepathInterval (the chase target moves every tick, and a target with no route mustn't
