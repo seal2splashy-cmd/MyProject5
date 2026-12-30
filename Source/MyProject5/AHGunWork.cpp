@@ -115,6 +115,12 @@ void AGun::SetUpModel()
         MaxRetractionCm = 22.f;
         FreeAimPivot = FVector(-4.f, 12.f, -20.f);
     }
+    if (Is.Action == EAHAction::Break)
+    {
+        // at arm's length and tipped back: the shells go in from this side of it, and close to his arm was across the whole picture
+        ReloadPoseOffset = FVector(8.f, 1.5f, -4.5f);
+        ReloadPoseRotation = FRotator(25.f, -8.f, 18.f);
+    }
 
     // the parts. The slide, trigger and magazine are the same three everybody has; the rest are made here.
     bHasMechParts = MeshComp->GetStaticMesh() != nullptr;
@@ -499,6 +505,7 @@ void AGun::WorkBreak(float P, float Since)
     // his left hand never lets go of them unless it has to
     const FVector Fore = Hinge + Open.RotateVector(Is.Support - Hinge);
     Hold = Under(Fore, static_cast<float>(Is.SupportHalf.X), static_cast<float>(Is.SupportHalf.Y), Open);
+    Hold.Easy = FMath::Max(Drop, 0.45f * AimAlpha);         // (it goes round them as they drop, or they'd break his wrist)
     bWorking = false;
     if (P < 0.f)
     {
