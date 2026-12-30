@@ -305,6 +305,27 @@ void AAHMirror::Draw(const AMyFPSPawn* Player, const FVector& Eye)
     GlassLook->SetVectorParameterValue(TEXT("PicRight"), FLinearColor(GetActorRightVector() / Size.X));
     GlassLook->SetVectorParameterValue(TEXT("PicUp"), FLinearColor(GetActorUpVector() / Size.Y));
 
+    // As many pixels as it's given on the screen, and a few over: across the room it's a quarter of what it wants when you lean in
+    if (Picture)
+    {
+        int32 ScreenX = 1920, ScreenY = 1080;
+        float Half = 1.2f;
+        if (PC)
+        {
+            PC->GetViewportSize(ScreenX, ScreenY);
+            if (PC->PlayerCameraManager) Half = FMath::Tan(FMath::DegreesToRadians(PC->PlayerCameraManager->GetFOVAngle() * 0.5f));
+        }
+        const float Wants = 1.35f * ScreenX * static_cast<float>(Size.X) / (2.f * Half * Dist);
+        const int32 Best = Leaning != ELean::No ? Sharpness : Wants < 900.f ? Sharpness / 2 : Wants < 1350.f ? Sharpness * 3 / 4 : Sharpness;
+        // up at once, down only when it's well clear: every change starts the light in it settling again
+        if (Best > Picture->SizeX || (Best < Picture->SizeX && Wants < 0.8f * Picture->SizeX && ++Smaller > 40))
+        {
+            Smaller = 0;
+            Picture->ResizeTarget(Best, FMath::RoundToInt(Best * GlassSize.Y / GlassSize.X));
+        }
+        else if (Best == Picture->SizeX) Smaller = 0;
+    }
+
     // That rectangle as the eye behind sees it. The near plane is the glass itself, so the wall it hangs on
     // and whatever is behind it are never drawn.
     const float Near = Dist;

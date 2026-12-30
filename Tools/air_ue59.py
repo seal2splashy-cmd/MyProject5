@@ -104,7 +104,7 @@ float2 n = p / r * slope * .62; return float3(n, sqrt(saturate(1. - dot(n, n))))
 
 def breath(e, code, noise, out):
     """a puff of it. How much light's on it is worked out by whoever breathed it (AMyFPSPawn): Tint's that, in nits"""
-    out((e("VectorParameter", parameter_name="Tint", default_value=u.LinearColor(1, 1, 1, 1)), "RGB"), "EMISSIVE_COLOR")
+    out(code("return T;", dict(T=(e("VectorParameter", parameter_name="Tint", default_value=u.LinearColor(1, 1, 1, 1)), "RGB"))), "EMISSIVE_COLOR")
     s, op = e("ScalarParameter", parameter_name="Seed", default_value=0.), e("ScalarParameter", parameter_name="Opacity", default_value=.3)
     near = e("PixelDepth")
     out(code("""float2 p = (UV - .5) * 2.; float r = length(p + (N.rg - .5) * .55);

@@ -127,6 +127,7 @@ private:
     // ---- leaning in
     enum class ELean : uint8 { No, In, Looking, Scream, After, Out };
     ELean Leaning = ELean::No;
+    int32 Smaller = 0;
     float LeanTime = 0.f;
     TWeakObjectPtr<AMyFPSPawn> Leaner;
     FVector FromEyes = FVector::ZeroVector, FromFeet = FVector::ZeroVector;
