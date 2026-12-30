@@ -230,6 +230,8 @@ protected:
 
 private:
 	enum class EPhase : uint8 { Idle, Reaching, Holding, Carrying };
+	/** Somebody whole: after three of them he isn't told how any more. */
+	int32 TimesGrabbed = 0;
 	EPhase Phase = EPhase::Idle;
 
 	struct FGrab

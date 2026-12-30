@@ -484,6 +484,7 @@ void UGrappleComponent::Latch()
 	{
 		return;
 	}
+	++TimesGrabbed;
 	HeldBody = Enemy->FindBodyBone(Grab.Bone);
 	const FBodyInstance* Body = HeldBody.IsNone() ? nullptr : Skel->GetBodyInstance(HeldBody);
 	if (!Body)
@@ -1004,7 +1005,7 @@ FString UGrappleComponent::GetPrompt() const
 	{
 		return AHLimbs::IsArm(Candidate.Limb->GetLimb()) ? TEXT("[V]  Pick up the arm") : TEXT("[V]  Pick up the leg");
 	}
-	if (Phase == EPhase::Idle && Candidate.Enemy.IsValid())
+	if (Phase == EPhase::Idle && Candidate.Enemy.IsValid() && TimesGrabbed < 3)       // you know by now
 	{
 		return FString::Printf(TEXT("[V]  Grab %s"), AEnemy::ZoneName(Candidate.Zone));
 	}
