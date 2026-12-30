@@ -72,7 +72,7 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
     struct FFoot
     {
         FVector Held = FVector::ZeroVector, Last = FVector::ZeroVector, Off = FVector::ZeroVector, Shown = FVector::ZeroVector;
-        float Lifted = 0.f;
+        float Behind = 0.f, Lifted = 0.f;
         bool bDown = false, bSeen = false, bWasLow = false;
     } Feet[2];
     std::atomic<int32> Steps[2] = { 0, 0 };
@@ -500,12 +500,15 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         else if (High > 5.5f || FVector::Dist2D(At, F.Held) > 24. + 0.035 * BodySpeed || Speed > FMath::Max(260., 0.85 * BodySpeed))
         {
             F.bDown = false;
+            F.Behind = High < 4.5f ? static_cast<float>(F.Off.Size2D()) : 0.f;          // left behind: it has to come along, and not along the floor
         }
         if (F.bDown) F.Off = FVector(F.Held.X - At.X, F.Held.Y - At.Y, 0.);
         else F.Off *= FMath::Exp(-14.f * Step);
         // down, and still going: that's a shoe being dragged
         const FVector Shown = At + F.Off * Feel.Plant;
-        const bool bLow = High < 2.6f;
+        const double Yet = !F.bDown && F.Behind > 3.f ? FMath::Clamp(F.Off.Size2D() / F.Behind, 0., 1.) : 0.;
+        const double Up = 4. * Yet * (1. - Yet) * FMath::Clamp(0.32 * F.Behind, 2., 8.) + (Yet > 0.5 ? 1.2 : 0.);
+        const bool bLow = High + Up < 2.6;
         if (bLow && F.bWasLow && Step > 1.e-4f)
         {
             const double Going = FVector::Dist2D(Shown, F.Shown) / Step;
@@ -515,7 +518,7 @@ struct FGauntAnimInstanceProxy final : public FAnimInstanceProxy
         F.Shown = Shown;
         if (F.Off.SizeSquared() > 0.05 || Feel.Sag > 0.05f)
         {
-            const FVector To = Clip + ToWorld.InverseTransformVectorNoScale(F.Off) * Feel.Plant;
+            const FVector To = Clip + ToWorld.InverseTransformVectorNoScale(F.Off) * Feel.Plant + FVector(0., 0., Up * Feel.Plant);
             Reach(P, J.Thigh[s], J.Calf[s], J.Foot[s], To, 1.f, Front, true);
         }
     }
