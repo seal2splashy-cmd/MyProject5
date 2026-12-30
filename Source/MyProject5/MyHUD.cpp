@@ -499,12 +499,12 @@ void AMyHUD::DrawHeld(const AMyFPSPawn* Pawn)
         if (Menu && Menu->ShowCrosshair())
         {
             Name = Gun->IsReloading() ? FString(TEXT("Reloading")) : FString::Printf(TEXT("%d"), Gun->GetAmmoInMag());
-            Note = Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+            Note = Gun->GetSpec().bLoose ? FString::Printf(TEXT("%d spare"), Gun->GetLoose()) : Mags == 0 ? FString(TEXT("nothing spare")) : FString::Printf(TEXT("%d spare, %d magazine%s"), Gun->GetReserveAmmo(), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
         }
         else if (Gun->IsChecked())
         {
             Name = Gun->Feel();
-            Note = Mags == 0 ? FString(TEXT("no more magazines")) : FString::Printf(TEXT("%d more magazine%s"), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
+            Note = Gun->GetSpec().bLoose ? (Gun->GetLoose() ? FString::Printf(TEXT("%d more %s"), Gun->GetLoose(), Gun->GetSpec().Rounds) : FString::Printf(TEXT("no more %s"), Gun->GetSpec().Rounds)) : Mags == 0 ? FString(TEXT("no more magazines")) : FString::Printf(TEXT("%d more magazine%s"), Mags, Mags == 1 ? TEXT("") : TEXT("s"));
             HeldHold = FMath::Max(HeldHold, 0.8f);
         }
         else if (!LastHeld.IsEmpty())

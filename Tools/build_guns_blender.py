@@ -447,7 +447,7 @@ def build_carbine():
         dict(muzzle=(50.2, 0, z), sight_z=zs, port=(5.0, 1.7, z), support=(22.0, 0, z - .35), support_half=(2.12, 2.05), travel=6.5)
 
 
-BUILDS = dict(Pump=build_pump, Revolver=build_revolver, SMG=build_smg, Sawn=build_sawn, Carbine=build_carbine)
+BUILDS = dict(Shell=shell, Pump=build_pump, Revolver=build_revolver, SMG=build_smg, Sawn=build_sawn, Carbine=build_carbine)
 
 
 

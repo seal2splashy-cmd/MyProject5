@@ -2101,6 +2101,11 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			continue;
 		}
 		bHoldChanged[i] = Sources[i] != Source[i];
+		if (const bool bBusy = i == 1 && Sources[1] == 2 && Gun.IsValid() && Gun->IsHandWorking(); i == 1 && bBusy != bHandBusy)
+		{
+			bHandBusy = bBusy;
+			bJobChanged = true;             // (nothing to blend: the gun says where it is. But it gets there like a hand)
+		}
 		if (bHoldChanged[i])
 		{
 			From[i] = Out[i];
@@ -2699,7 +2704,9 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	const FVector HoldPos = WristTarget + QHand.RotateVector(A.H0 - A.W0);
 
 	// A new hold (gun -> magazine, swinging -> wall, wrap -> contact grip): the hand glides over, it never jumps
-	EaseHand(SideIdx, QHand, WristTarget, bHoldChanged[SideIdx] || bContact != bWasContact[SideIdx] || bWrap != bWasWrap[SideIdx]);
+	const bool bNewJob = SideIdx == 1 && bJobChanged;
+	if (SideIdx == 1) bJobChanged = false;
+	EaseHand(SideIdx, QHand, WristTarget, bNewJob || bHoldChanged[SideIdx] || bContact != bWasContact[SideIdx] || bWrap != bWasWrap[SideIdx]);
 	bWasContact[SideIdx] = bContact;
 	bWasWrap[SideIdx] = bWrap;
 	WristSlack[SideIdx] = FMath::FInterpTo(WristSlack[SideIdx], bContact ? 1.f : 0.f, LastDt, 8.f);
@@ -2787,6 +2794,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		return N;
 	};
 	float WristFlexDeg = 0.f;   // + = palm-wards
+	float WristStrain = 0.f;    // 1 = as far as it goes
 	auto ClampWrist = [&](const FQuat& Fore, const FQuat& Desired, FQuat& OutTwist) -> FQuat
 	{
 		FQuat Swing, Twist;
@@ -2805,6 +2813,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		const float FlexLimit = FMath::DegreesToRadians((Flex >= 0.f ? WristFlexDegrees : WristExtendDegrees) + Extra);
 		const float DevLimit = FMath::DegreesToRadians((Dev >= 0.f ? WristUlnarDegrees : WristRadialDegrees) + Extra);
 		const float Ellipse = FMath::Square(Flex / FMath::Max(FlexLimit, 0.01f)) + FMath::Square(Dev / FMath::Max(DevLimit, 0.01f));
+		WristStrain = FMath::Sqrt(Ellipse);
 		if (Ellipse > 1.f)
 		{
 			const float K = 1.f / FMath::Sqrt(Ellipse);
@@ -2843,7 +2852,17 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			const float Align = static_cast<float>(FVector::DotProduct((WristAt - E).GetSafeNormal(), HandDir));
 			const float Natural = static_cast<float>(FVector::DotProduct(PD, P0));
 			const float Up = static_cast<float>(FVector::DotProduct(PD, -MeshDown));
-			return Align + ContactElbowNaturalWeight * Natural - (Up > 0.2f ? 2.f * (Up - 0.2f) : 0.f);
+			if (!T.bThickness || !bHingeElbow || A.HingeRest.IsNearlyZero())
+			{
+				return Align + ContactElbowNaturalWeight * Natural - (Up > 0.2f ? 2.f * (Up - 0.2f) : 0.f);
+			}
+			// ...and wherever that is, the wrist has to be able to do the rest (Tools/handsim/wrist.py is the same sum)
+			const FVector U = (E - S).GetSafeNormal(), F = (WristAt - E).GetSafeNormal();
+			const FVector Hinge = (FVector::CrossProduct(U, F) + 0.05f * FVector::CrossProduct(U, -PD)).GetSafeNormal();
+			const FQuat Fore = FRotationMatrix::MakeFromXY(F, Hinge).ToQuat() * FRotationMatrix::MakeFromXY((A.W0 - A.E0).GetSafeNormal(), A.HingeRest).ToQuat().Inverse();
+			FQuat Roll = FQuat::Identity;
+			const float Over = FMath::RadiansToDegrees(static_cast<float>(ClampWrist(Fore, QHand, Roll).AngularDistance(QHand)));
+			return ContactElbowNaturalWeight * Natural - 0.1f * Over - 0.6f * FMath::Max(0.f, WristStrain - 0.8f) - (Up > 0.2f ? 6.f * (Up - 0.2f) : 0.f);
 		};
 		const float Step = FMath::DegreesToRadians(7.5f);
 		float BestScore = -1.e9f, BestAng = 0.f;

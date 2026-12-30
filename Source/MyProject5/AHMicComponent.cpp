@@ -176,13 +176,20 @@ void UAHMicComponent::Spaces(const UAHAcousticsComponent& Room, FPart (&Parts)[5
     for (int32 i = 0; i < 5; ++i) Parts[i] = Got[i];
 }
 
-bool UAHMicComponent::Shot(float Volume)
+bool UAHMicComponent::Shot(EAHGun Which, float Volume)
 {
-    USoundBase* Close = AHRealism::RandomVariant(TEXT("SW_Shot_Close"), 8);
+    // its own bang if it's got one; if not the pistol's, made bigger or smaller. The room does the same to all of them, lower down for the big ones.
+    static const TCHAR* const Own[] = { TEXT("SW_Shot_Close"), TEXT("SW_Shot_Revolver"), TEXT("SW_Shot_Pump"), TEXT("SW_Shot_SMG"), TEXT("SW_Shot_Sawn"), TEXT("SW_Shot_Carbine") };
+    static const float Deep[] = { 1.f, 0.90f, 0.72f, 1.10f, 0.66f, 0.95f }, Loud[] = { 1.f, 1.12f, 1.25f, 0.85f, 1.35f, 1.15f };
+    const int32 Gun = FMath::Clamp(static_cast<int32>(Which), 0, 5);
+    USoundBase* Close = Gun ? AHRealism::RandomVariant(Own[Gun], 6) : nullptr;
+    const float Pitch = Close ? 1.f : Deep[Gun], Tail = FMath::Lerp(1.f, Deep[Gun], 0.7f);
+    if (!Close) Close = AHRealism::RandomVariant(Own[0], 8);
+    Volume *= Loud[Gun];
     const UAHAcousticsComponent* Room = GetOwner() ? GetOwner()->FindComponentByClass<UAHAcousticsComponent>() : nullptr;
     if (!Close || !Room) return false;
     const float V = Volume * ShotVolume;
-    UGameplayStatics::PlaySound2D(this, Close, V * CloseVolume, FMath::FRandRange(0.97f, 1.03f));
+    UGameplayStatics::PlaySound2D(this, Close, V * CloseVolume, Pitch * FMath::FRandRange(0.97f, 1.03f));
 
     FPart Parts[5];
     Spaces(*Room, Parts);
@@ -193,7 +200,7 @@ bool UAHMicComponent::Shot(float Volume)
         // equal power: two halves are as loud as one whole
         if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
         {
-            Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, FMath::FRandRange(0.96f, 1.04f)));
+            Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, Tail * FMath::FRandRange(0.96f, 1.04f)));
         }
     }
     if (CVarShowShot.GetValueOnGameThread()) Say(*Room, Parts);

@@ -456,13 +456,13 @@ public:
 	 *  knuckle sits (section X, height H). Roll tilts the palm along the grip so the wrist drops below
 	 *  the beavertail (forearm behind the bore, high grip). */
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float FirePalmAngle = 97.2f;
+	float FirePalmAngle = 92.9f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float FirePalmPadCm = 1.81f;
+	float FirePalmPadCm = 1.90f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	FVector2D FireKnuckle = FVector2D(-0.26f, 1.53f);
+	FVector2D FireKnuckle = FVector2D(-0.15f, 0.60f);
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
-	float FirePalmRoll = 24.6f;
+	float FirePalmRoll = 37.9f;
 
 	/** Firing thumb: its MCP joint goes here (section X, Y, H - left of the frame, under the beavertail) and
 	 *  the thumb points along FireThumbAim (gun frame: X fwd, Y right, Z up). */
@@ -502,7 +502,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip")
 	TArray<FVector> FingerThickness = { FVector(1.18, 0.89, 0.85), FVector(1.16, 0.81, 0.69), FVector(1.13, 0.75, 0.61), FVector(0.85, 0.69, 0.70) };
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 0.6))
-	float GunPadCompress = 0.23f;
+	float GunPadCompress = 0.214f;
 	UPROPERTY(EditAnywhere, Category = "Operator Arms|Pistol Grip", meta = (ClampMin = 0, ClampMax = 40))
 	float SupportKnuckleDeviation = 26.2f;
 	/** The end joint of each thumb, bent back a little by what it's pressing on (deg). */
@@ -811,6 +811,7 @@ private:
 	FArmRig Arms[2];                // 0 = right, 1 = left
 	float LongerWanted = 0.f, LongerNow = 0.f;
 	float ShotSlip = 0.f, TossedLate = 0.f;
+	bool bHandBusy = false, bJobChanged = false;
 	float WristMiss[2] = {}, PadGap[2][4] = {};
 	FArmRig ShortArm;               // the left one as it was measured
 	bool bShortKept = false;

@@ -118,6 +118,7 @@ void AGun::PlayGunSound(const TSoftObjectPtr<USoundBase>& Sound, float Volume, f
 void AGun::BeginPlay()
 {
     Super::BeginPlay();
+    if (Kind != EAHGun::Pistol) SetUpModel();
 
     // Visual mesh, best available first. None of these are hard dependencies: whichever
     // is imported wins, otherwise the constructor's mesh and offsets stay as they are.
@@ -133,7 +134,7 @@ void AGun::BeginPlay()
     //    trigger + magazine, real size (205 mm), all numbers measured by that script (g21_report.json).
     //    Grip: 2.8 cm wide x 5.4 cm deep, raked 22 deg; pivot puts the grip axis at middle-finger height
     //    (1 cm under the trigger guard) on GripOffset; sights 1.8 cm above the bore.
-    UStaticMesh* G21Frame = LoadOptionalMesh(
+    UStaticMesh* G21Frame = Kind != EAHGun::Pistol ? nullptr : LoadOptionalMesh(
             TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Frame"),
             TEXT("/Game/AnomalyHunter/Weapons/Glock21/SM_AH_G21_Frame.SM_AH_G21_Frame"));
     if (G21Frame)
@@ -172,6 +173,7 @@ void AGun::BeginPlay()
         SightTiltDeg = 1.15f;
         UE_LOG(LogTemp, Log, TEXT("AGun: Glock 21 (frame/slide/trigger/mag) loaded."));
     }
+    else if (Kind != EAHGun::Pistol) {}
     // 1. Meshy pistol (Tools/prepare_meshy_weapons_blender.py -> Tools/import_meshy_weapons_ue58.py).
     //    18.7 cm, pivot placed so the grip centre is at GripOffset; numbers measured by that script.
     else if (UStaticMesh* MeshyPistol = LoadOptionalMesh(
@@ -245,7 +247,7 @@ void AGun::BeginPlay()
     // 4. Otherwise: the old Fab pistol from the constructor, if it's in the project.
 
     // Optional material override (only when that asset exists - no load warnings otherwise)
-    if (MeshComp && !PistolMaterialOverride.IsNull()
+    if (Kind == EAHGun::Pistol && MeshComp && !PistolMaterialOverride.IsNull()
         && FPackageName::DoesPackageExist(PistolMaterialOverride.ToSoftObjectPath().GetLongPackageName()))
     {
         if (UMaterialInterface* Override = PistolMaterialOverride.LoadSynchronous())
@@ -285,11 +287,12 @@ void AGun::BeginPlay()
 void AGun::Flame()
 {
     // Most of it burns inside the barrel. What's left is a ball a hand's width across with a few tongues in it; some shots show nothing.
-    const float Size = FMath::FRand() < 0.22f ? 0.f : FMath::FRandRange(0.55f, 1.15f);
+    const float Big = GetSpec().Flash;
+    const float Size = FMath::FRand() < 0.22f / Big ? 0.f : FMath::FRandRange(0.55f, 1.15f) * FMath::Sqrt(Big);
     if (MuzzleLight)
     {
         MuzzleLight->SetVisibility(true);
-        MuzzleFlashPeak = MuzzleFlashIntensity * (0.35f + 0.75f * Size);
+        MuzzleFlashPeak = MuzzleFlashIntensity * (0.35f + 0.75f * Size) * FMath::Sqrt(Big);
         MuzzleLight->SetIntensity(MuzzleFlashPeak);
     }
     if (Size <= 0.f || !FlameLooks[0])
@@ -303,7 +306,7 @@ void AGun::Flame()
         const float Long = (i == 2 ? 11.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 11.f : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
         const FQuat Q = i == 2 ? FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn)) * FRotator(-90.f, 0.f, 0.f).Quaternion()
             : FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn + 90.f * i));
-        Flames[i]->SetRelativeLocationAndRotation(MuzzleOffsetLocal + FVector(i == 2 ? 1.5f : 0.5f * Long - 0.3f, 0.f, 0.f), Q);
+        Flames[i]->SetRelativeLocationAndRotation(MuzzleOffsetLocal + FVector(0.f, GetSpec().Barrels * (AmmoInMag > 0 || bRoundChambered ? 1.f : -1.f), 0.f) + FVector(i == 2 ? 1.5f : 0.5f * Long - 0.3f, 0.f, 0.f), Q);
         const FVector Whole = MeshComp->GetComponentScale();
         Flames[i]->SetWorldScale3D(FVector(Long * 0.01f, Wide * 0.01f, 0.01f) * FMath::Sign(Whole.X));
         FlameLooks[i]->SetScalarParameterValue(TEXT("Seed"), FMath::FRandRange(0.f, 50.f));
@@ -314,7 +317,7 @@ void AGun::Flame()
 
 int32 AGun::GetReserveAmmo() const
 {
-    int32 Total = 0;
+    int32 Total = Loose;
     for (const int32 Rounds : SpareMags)
     {
         Total += Rounds;
@@ -322,8 +325,16 @@ int32 AGun::GetReserveAmmo() const
     return Total;
 }
 
+int32 AGun::AddLoose(int32 Many)
+{
+    const int32 Took = FMath::Clamp(GetSpec().MostSpare - Loose, 0, FMath::Max(0, Many));
+    Loose += Took;
+    return Took;
+}
+
 bool AGun::AddSpareMag(int32 Rounds)
 {
+    if (GetSpec().bLoose) return AddLoose(Rounds) > 0;
     if (!CanAddSpareMag() || Rounds <= 0)
     {
         return false;
@@ -374,7 +385,8 @@ bool AGun::GetMuzzleTransform(FVector& OutLoc, FRotator& OutRot) const
     if (MeshComp)
     {
         const FTransform T = MeshComp->GetComponentTransform();
-        OutLoc = T.TransformPosition(MuzzleOffsetLocal);
+        // (two barrels: the right one first)
+        OutLoc = T.TransformPosition(MuzzleOffsetLocal + FVector(0.f, GetSpec().Barrels * (bRoundChambered && AmmoInMag > 0 ? 1.f : -1.f), 0.f));
         OutRot = T.Rotator();
         return true;
     }
@@ -383,7 +395,11 @@ bool AGun::GetMuzzleTransform(FVector& OutLoc, FRotator& OutRot) const
 
 bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, AController* /*InstigatorController*/, APawn* OwningPawn)
 {
-    if (bReloading) return false;
+    if (bReloading)
+    {
+        bStopLoading = true;        // (one at a time: that's enough of them)
+        return false;
+    }
     if (MeshComp && !MeshComp->IsVisible()) return false; // holstered
 
     UWorld* W = GetWorld();
@@ -393,6 +409,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     const float Cooldown = SafeCooldownFromRate(FireRate);
     if ((Now - LastFireTime) < Cooldown)
         return false;
+    const FAHGunSpec& Is = GetSpec();
 
     if (!bRoundChambered)
     {
@@ -425,16 +442,18 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     LastFireTime = Now;
     if (!bRoundChambered)
     {
-        bSlideLocked = true;        // last round: the follower pushes the slide stop up, slide stays open
+        bSlideLocked = Is.Action == EAHAction::Slide;        // last round: the follower pushes the slide stop up, slide stays open
     }
     {
         UAHMicComponent* Mic = OwningPawn ? OwningPawn->FindComponentByClass<UAHMicComponent>() : nullptr;
-        if (!Mic || !Mic->Shot()) PlayGunSound(FireSound, 1.f, 0.04f);
+        if (!Mic || !Mic->Shot(Kind)) PlayGunSound(FireSound, 1.f, 0.04f);
     }
-    Strain = FMath::Min(1.f, Strain + 0.085f);
+    Strain = FMath::Min(1.f, Strain + Is.Tires);
+    bHullIn = Is.Action != EAHAction::Slide;
+    CylinderTo += 60.f;
     Wanted = Now;
-    AHRealism::DullHearing(this, 0.75f);   // a pistol indoors with no ear protection
-    EjectCasing();
+    AHRealism::DullHearing(this, FMath::Min(1.f, 0.75f * FMath::Sqrt(Is.Kick.Momentum / 4.3f)));   // indoors, with nothing in his ears
+    if (Is.Action == EAHAction::Slide) EjectCasing();
 
     // Everything within ~45 m hears that (half that through walls).
     AEnemy::ReportNoise(this, MuzzleWorldLoc, GunshotNoiseRange, OwningPawn);
@@ -446,19 +465,18 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     const FVector AimPoint = GetMuzzleAimPoint(8000.f);
     FVector BulletDir = (AimPoint - SpawnLoc).GetSafeNormal(UE_SMALL_NUMBER, Down);
     BulletDir = FMath::VRandCone(BulletDir, FMath::DegreesToRadians(FMath::Max(CurrentSpreadDeg, 0.01f)));
-    const FRotator SpawnRot = BulletDir.Rotation();
 
     FActorSpawnParameters Params;
     Params.Owner = this;
     Params.Instigator = OwningPawn;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-    if (BulletClass)
+    for (int32 i = 0; BulletClass && i < FMath::Max(1, Is.Pellets); ++i)
     {
-        ABullet* Bullet = W->SpawnActor<ABullet>(BulletClass, SpawnLoc, SpawnRot, Params);
-        if (Bullet)
+        // (shot spreads: most of it near the middle)
+        const FVector Way = Is.Scatter > 0.f ? FMath::VRandCone(BulletDir, FMath::DegreesToRadians(Is.Scatter) * FMath::Sqrt(FMath::FRand())) : BulletDir;
+        if (ABullet* Bullet = W->SpawnActor<ABullet>(BulletClass, SpawnLoc, Way.Rotation(), Params))
         {
-            Bullet->Init(BulletDir * MuzzleVelocity, Damage);
+            Bullet->Init(Way * MuzzleVelocity * (Is.Pellets > 1 ? FMath::FRandRange(0.93f, 1.03f) : 1.f), Damage);
         }
     }
 
@@ -640,6 +658,22 @@ bool AGun::IsReloadFumbling() const
 void AGun::StartReload()
 {
     if (bReloading || !GetWorld()) return;
+    if (GetSpec().bLoose)
+    {
+        // by hand: is there room, and is there anything to put in it?
+        if (Loose <= 0 || GetAmmoInMag() >= GetSpec().Holds + (GetSpec().Action == EAHAction::Pump && bRoundChambered ? 1 : 0)) return;
+        bReloading = true;
+        bEmptyReload = !bRoundChambered;
+        bFirstIn = !bClosing;
+        bClosing = bStopLoading = bLetGo = false;
+        WorkP = NoisesAt = 0.f;
+        ReloadCleanDuration = GetSpec().Reload * (bFirstIn && GetSpec().Action == EAHAction::Pump ? 1.45f : 1.f) * FMath::FRandRange(1.f - ReloadSpeedJitter, 1.f + ReloadSpeedJitter) * (1.f + ReloadStressSlowdown * Fatigue01);
+        ReloadFumbleDuration = 0.f;
+        if (bFirstIn) { Noise(TEXT("SW_Gun_Handle"), 8, 0.7f); ReloadShift = FVector::ZeroVector; ReloadTurn = FVector(FMath::FRandRange(-4.f, 4.f), FMath::FRandRange(-4.f, 4.f), FMath::FRandRange(-6.f, 6.f)); }
+        AEnemy::ReportNoise(this, GetActorLocation(), ReloadNoiseRange, GetOwner());
+        GetWorld()->GetTimerManager().SetTimer(TimerHandle_Reload, this, &AGun::FinishReload, ReloadCleanDuration, false);
+        return;
+    }
 
     // Anything worth loading? (A mag with more rounds than the one in the gun.)
     int32 Best = INDEX_NONE;
@@ -654,6 +688,7 @@ void AGun::StartReload()
     if (SpareMags[Best] <= AmmoInMag && bRoundChambered) return;   // already as full as it gets
 
     bReloading = true;
+    bLetGo = false;
     bEmptyReload = !bRoundChambered;
     // Every reload is a little different; stress makes it slower and sometimes the mag misses the well
     const float Base = bEmptyReload ? EmptyReloadTime : ReloadTime;
@@ -675,6 +710,38 @@ void AGun::StartReload()
 void AGun::FinishReload()
 {
     bReloading = false;
+    if (GetSpec().bLoose)
+    {
+        const FAHGunSpec& Is = GetSpec();
+        if (Is.Action == EAHAction::Pump)
+        {
+            if (Loose > 0 && AmmoInMag < Is.Holds) { ++AmmoInMag; --Loose; }
+            if (!bStopLoading && Loose > 0 && AmmoInMag < Is.Holds)
+            {
+                bClosing = true;            // his hand's still down there
+                StartReload();
+                return;
+            }
+            if (!bRoundChambered && AmmoInMag > 0)
+            {
+                // one of them's no use till it's in the chamber
+                --AmmoInMag;
+                bRoundChambered = true;
+                WorkedAt = static_cast<float>(GetWorld()->GetTimeSeconds());
+                LastFireTime = WorkedAt - 0.25f;
+            }
+        }
+        else
+        {
+            const int32 Put = FMath::Min(Loose, Is.Holds - GetAmmoInMag());
+            const int32 All = GetAmmoInMag() + Put;
+            Loose -= Put;
+            bRoundChambered = All > 0;
+            AmmoInMag = FMath::Max(0, All - 1);
+        }
+        bHullIn = bEmptyReload = false;
+        return;
+    }
 
     int32 Best = INDEX_NONE;
     for (int32 i = 0; i < SpareMags.Num(); ++i)
@@ -703,7 +770,7 @@ void AGun::FinishReload()
     }
     if (bRoundChambered)
     {
-        if (bSlideLocked || bEmptyReload) Noise(TEXT("SW_Slide_Release"), 4, 1.f);
+        if (!bLetGo && (bSlideLocked || bEmptyReload)) Noise(TEXT("SW_Slide_Release"), 4, 1.f);
         bSlideLocked = false;       // slide release: it slams forward and chambers
     }
     bEmptyReload = false;
@@ -717,7 +784,9 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
     AttachToComponent(Camera, FAttachmentTransformRules::KeepRelativeTransform);
 
     // Held by a first-person camera: render it as first person (scaled towards the eye, no wall clipping)
-    for (UStaticMeshComponent* Part : { MeshComp, SlideComp, TriggerComp, MagComp })
+    TArray<UStaticMeshComponent*> Whole = { MeshComp, SlideComp, TriggerComp, MagComp };
+    for (const TPair<FName, TObjectPtr<UStaticMeshComponent>>& One : Parts) Whole.Add(One.Value);
+    for (UStaticMeshComponent* Part : Whole)
     {
         if (Part)
         {
@@ -887,6 +956,7 @@ void AGun::Noises()
         const float Was = NoisesAt;
         NoisesAt = FMath::Max(NoisesAt, GetReloadProgress());
         auto At = [&](float When) { return Was < When && NoisesAt >= When; };
+        if (GetSpec().Action != EAHAction::Slide) return;      // (the others make theirs where they do it: AHGunWork.cpp)
         if (At(0.10f)) Noise(TEXT("SW_Mag_Release"), 4, 0.9f);
         if (At(0.14f)) Noise(TEXT("SW_Mag_Out"), 4, 0.9f);
         if (At(0.50f)) Noise(TEXT("SW_Gun_Raise"), 4, 1.f);
@@ -910,7 +980,8 @@ float AGun::GetReloadPose() const
 {
     if (!bReloading) return 0.f;
     const float Progress = GetReloadProgress();
-    return FMath::SmoothStep(0.f, 0.15f, Progress) * (1.f - FMath::SmoothStep(0.9f, 1.f, Progress));
+    const bool bMore = GetSpec().Action == EAHAction::Pump && !bStopLoading && Loose > 1 && AmmoInMag + 1 < GetSpec().Holds;
+    return (bFirstIn || !GetSpec().bLoose ? FMath::SmoothStep(0.f, 0.15f, Progress) : 1.f) * (bMore ? 1.f : 1.f - FMath::SmoothStep(0.9f, 1.f, Progress));
 }
 
 void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRotator& CameraLocalRotOffset)
@@ -1079,7 +1150,8 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     {
         SetActorTransform(EquippedCamera->GetComponentTransform() * CurrentRelativeTransform);
     }
-    if (bHasMechParts) WorkMagazine(bReloading ? GetReloadProgress() : -1.f);
+    if (Kind != EAHGun::Pistol) WorkParts(Dt);
+    else if (bHasMechParts) WorkMagazine(bReloading ? GetReloadProgress() : -1.f);
 }
 
 bool AGun::GetHandTargets(FVector& OutRightGrip, FVector& OutLeftGrip, FVector& OutAxis) const
@@ -1141,6 +1213,12 @@ FVector AGun::GetBarrelDirection() const
 
 void AGun::SetGunHidden(bool bShouldHide)
 {
+    if (bShouldHide && bReloading)
+    {
+        // put away half way through: it's as it was
+        if (UWorld* W = GetWorld()) W->GetTimerManager().ClearTimer(TimerHandle_Reload);
+        bReloading = bClosing = bWorking = false;
+    }
     SetActorHiddenInGame(bShouldHide);
     if (MeshComp)
     {
@@ -1199,9 +1277,9 @@ void AGun::UpdateMechanics(float DeltaSeconds)
 
 bool AGun::GetHandWork(FHandWork& Out) const
 {
-    if (!bWorking || !EquippedCamera) return false;
+    if (!EquippedCamera || (!bWorking && GetSpec().Support.IsNearlyZero())) return false;
     const FTransform& Eye = EquippedCamera->GetComponentTransform();
-    Out = Work;
+    Out = bWorking ? Work : Hold;
     Out.P = Eye.TransformPosition(Work.P);
     Out.Axis = Eye.TransformVectorNoScale(Work.Axis);
     Out.Fwd = Eye.TransformVectorNoScale(Work.Fwd);
@@ -1221,9 +1299,12 @@ void AGun::WorkMagazine(float P)
     // Everything below is in the gun's frame (the mesh's own: X down the barrel, Y right, Z up).
     //   hand to the magazine, straight out along the grip until it's clear, away to the belt, a full one, back to the mouth of the
     //   grip, stop, straight in, the heel of the hand drives it home, hand back round the grip.
-    const FVector Ax = GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector), Right = FVector::RightVector;
+    // (On the long ones it hangs out of the bottom of its own well, so the hand can stay on it all the way in.)
+    const bool bWell = Kind != EAHGun::Pistol;
+    const FVector Ax = (bWell ? GetSpec().MagAxis : GripAxis).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector), Right = FVector::RightVector;
     const FVector Fw = FVector::CrossProduct(Right, Ax).GetSafeNormal();
     const float Clear = MagClearCm;
+    const FVector OnMag = bWell ? GetSpec().Mouth : GripOffset;
     auto Span = [P](float From, float To) { return FMath::Clamp((P - From) / (To - From), 0.f, 1.f); };
     auto Ease = [&Span](float From, float To) { const float T = Span(From, To); return T * T * T * (T * (6.f * T - 15.f) + 10.f); };   // starts and stops like a hand does
 
@@ -1263,8 +1344,8 @@ void AGun::WorkMagazine(float P)
     }
     // the magazine: on the line, or in the hand on its way to and from the belt (a curve, not a straight line)
     const FVector OnLine = MagRestLocation - Ax * Out;
-    const float HoldAt = FMath::Lerp(HandOnMag, MagBaseAt - 2.6f, FMath::SmoothStep(0.62f * Clear, 0.22f * Clear, Out));     // the hand gives way as it goes in
-    const FVector HoldIn = GripOffset + Ax * HoldAt;                                      // on the magazine, in its own frame
+    const float HoldAt = bWell ? HandOnMag : FMath::Lerp(HandOnMag, MagBaseAt - 2.6f, FMath::SmoothStep(0.62f * Clear, 0.22f * Clear, Out));     // the hand gives way as it goes in
+    const FVector HoldIn = OnMag + Ax * HoldAt;                                      // on the magazine, in its own frame
     const FQuat Turn = FQuat::Slerp(FQuat::Identity, BeltTurn, Away).GetNormalized();
     const bool bHeld = bOut || P >= 0.44f;
     const FVector Hand = FMath::Lerp(OnLine + HoldIn, Belt, Away) + (Fw * 3.f - Ax * 2.5f) * FMath::Sin(UE_PI * Away);
@@ -1274,7 +1355,7 @@ void AGun::WorkMagazine(float P)
     // and the hand
     const float Home = 0.80f;
     bWorking = P > Off && P < Home;
-    const float Cup = bHeld ? FMath::SmoothStep(0.30f * Clear, 0.12f * Clear, Out) * (P > 0.5f ? 1.f : 0.f) : 0.f;
+    const float Cup = bHeld && !bWell ? FMath::SmoothStep(0.30f * Clear, 0.12f * Clear, Out) * (P > 0.5f ? 1.f : 0.f) : 0.f;
     const FVector CupAxis = FQuat(Fw, FMath::DegreesToRadians(-78.f * Cup)).RotateVector(Ax);      // palm turned up under the base
     auto Dir = [&](const FVector& D) { return Gun.TransformVectorNoScale(Turn.RotateVector(D)).GetSafeNormal(); };      // (seen from the eye)
     Work = FHandWork();
@@ -1285,6 +1366,32 @@ void AGun::WorkMagazine(float P)
     // open on the way to it, shut on it, flat for the slap
     const float Reach = bOut ? 1.f - Span(0.10f, 0.135f) : 0.f, Grab = !bOut && P < 0.44f ? 1.f : 0.f;
     Work.Open = 26.f * FMath::Max(Reach, 0.7f * Grab) + 34.f * Cup;
+    if (bWell)
+    {
+        Work.A = static_cast<float>(GetSpec().MagHalf.X) + 0.1f;
+        Work.B = static_cast<float>(GetSpec().MagHalf.Y);
+        if (!GetSpec().Handle.IsNearlyZero() && bEmptyReload && P > 0.775f)
+        {
+            // an empty one: up to the handle, back with it, and let it go
+            const float To = Ease(0.775f, 0.85f), Pull = Ease(0.855f, 0.90f) * (P < 0.905f ? 1.f : 0.f), Off2 = Span(0.905f, 0.93f);
+            FHandWork H;
+            H.P = FMath::Lerp(OnLine + HoldIn, GetSpec().Handle + FVector(-Pull * FMath::Min(GetSpec().Travel, 5.f) - 2.f * Off2, -1.2f - 1.5f * Off2, 0.f), To) - Right * (5.f * FMath::Sin(UE_PI * To));
+            H.Axis = FMath::Lerp(Ax, FVector(0.35f, -0.25f, 0.9f), To).GetSafeNormal();
+            H.Fwd = FMath::Lerp(Fw, FVector(0.75f, 0.65f, 0.f), To).GetSafeNormal();
+            H.ThumbAim = FVector(0.6f, 0.3f, 0.7f).GetSafeNormal();
+            H.A = H.B = FMath::Lerp(Work.A, 0.8f, To);
+            H.N = 2.4f;
+            H.Open = 18.f * Off2;
+            bWorking = P < 0.93f;
+            HandTo(H);
+            if (P >= 0.90f && !bLetGo)
+            {
+                bLetGo = true;
+                bSlideLocked = false;
+                Noise(TEXT("SW_Slide_Release"), 4, 1.f);
+            }
+        }
+    }
 }
 
 void AGun::SetSupportHandForMag(const FVector& HandWorld)

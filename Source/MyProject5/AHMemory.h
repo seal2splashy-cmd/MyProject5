@@ -21,8 +21,18 @@ class AMyFPSPawn;
 using FAHSoFar = TMap<FName, int32>;
 
 /** What's on you (AMyFPSPawn::Pack, Unpack). */
+/** One of his guns, and what's in it. */
+struct FAHGunHad
+{
+    int32 Which = 0, InGun = 0, Loose = 0;
+    bool bRound = true;
+    TArray<int32> Mags;
+};
+
 struct FAHKit
 {
+    TArray<FAHGunHad> Guns;        // the others, if he's got any
+    int32 InHand = 0;
     bool bGun = true, bTorch = true, bRound = true;
     int32 InGun = 0, Fuses = 0;
     TArray<int32> Mags;

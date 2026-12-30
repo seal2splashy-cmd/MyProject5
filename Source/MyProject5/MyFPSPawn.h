@@ -111,9 +111,14 @@ public:
     int32 TakeSceneClicks() { const int32 Was = SceneClicks; SceneClicks = 0; return Was; }
     /** Bare hands and nothing else, until a gun is found (GiveGun). */
     void StartUnarmed();
-    void GiveGun() { bHasGun = true; }
+    void GiveGun() { bHasGun = true; bHasPistol = true; }
     /** One you found: it's in your hands, with that much in it. False if you've got one. */
-    bool TakeGun(int32 Rounds);
+    bool TakeGun(int32 Rounds, int32 Which = 0);
+    /** Has he got that one (EAHGun)? */
+    bool HasGunOf(int32 Which) const { return Which == 0 ? bHasPistol && bHasGun : GunOf(Which) != nullptr; }
+    AGun* GunOf(int32 Which) const;
+    bool CanTakeAmmo(int32 Which) const;
+    bool TakeAmmo(int32 Which, int32 Rounds);
     bool HasGun() const { return bHasGun; }
     /** Something to hit with. False if you've got one. */
     bool TakeWeapon(TSubclassOf<class AMeleeWeapon> Kind);
@@ -944,7 +949,7 @@ private:
     FString ScenePrompt;
     int32 Ending = 0;
     double EndingAt = 0.;
-    bool bHasGun = true;
+    bool bHasGun = true, bHasPistol = true, bTriggerDown = false;
     bool bHasTorch = true;
     FVector2D SceneLook = FVector2D::ZeroVector;
     int32 SceneClicks = 0;
@@ -1144,6 +1149,13 @@ private:
     TSubclassOf<AGun> GunClass;
 
     AGun* CurrentGun = nullptr;
+
+    /** All of them: the pistol first, then whatever he's picked up, in the order he found it. Key 1 goes round them. */
+    UPROPERTY()
+    TArray<TObjectPtr<AGun>> Guns;
+    AGun* MakeGun(int32 Which);
+    void HoldGun(AGun* Next);
+    void PullTrigger();
 
     UPROPERTY(EditAnywhere, Category = "Weapon|ADS")
     float AimFOVAdd = 8.f;         // eyes don't zoom

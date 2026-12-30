@@ -76,33 +76,35 @@ col = lerp(col, float3(1.0, 1.0, 0.985), over * over * BlowOut);
 // What he sees it all through: blood, soaked in from the edges. Flat, not a frame: ragged where it has wicked in, thin enough to see
 // through at the front and black where it's thick, dried darkest along its edge, with a few runs from the top and flecks thrown off it.
 // It swells with his heart (Beat) and closes in when he's hurt or frightened (Grow).
-#define H1(p) frac(sin(dot((p), float2(127.1, 311.7))) * 43758.5453)
-#define VN(o, p) { float2 c_ = floor(p), f_ = frac(p); f_ = f_ * f_ * (3.0 - 2.0 * f_); o = lerp(lerp(H1(c_), H1(c_ + float2(1, 0)), f_.x), lerp(H1(c_ + float2(0, 1)), H1(c_ + float2(1, 1)), f_.x), f_.y); }
-#define FB(o, p, n) { float2 q_ = (p); float w_ = 0.5; o = 0.0; for (int i_ = 0; i_ < n; ++i_) { float v_; VN(v_, q_); o += w_ * v_; q_ = q_ * 2.03 + 17.3; w_ *= 0.5; } }
+// (The hash is one without a sine in it: next door's corner has to come out the same however the sum is rounded, or there's a step.)
+struct FSoak
+{
+    float H(float2 p) { float3 q = frac(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float N(float2 p) { float2 c = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(H(c), H(c + float2(1, 0)), f.x), lerp(H(c + float2(0, 1)), H(c + float2(1, 1)), f.x), f.y); }
+    float F(float2 p, int n) { float o = 0.0, w = 0.5; for (int i = 0; i < n; ++i) { o += w * N(p); p = p * 2.03 + 17.3; w *= 0.5; } return o; }
+} Soak;
 float2 qq = abs(a) - float2(0.5 * aspect, 0.5) * 1.07 + 0.39;
 float d = length(max(qq, 0.0)) + min(max(qq.x, qq.y), 0.0) - 0.39;
 if (Corners > 0.0 && (d > -0.24 - Grow || UV.y < 0.36))
 {
-    float big, mid, fine;
-    FB(big, a * 2.6 + 3.1, 3); FB(mid, a * 9.0 + 11.0, 4); FB(fine, a * float2(46.0, 30.0) + 5.0, 3);
+    float big = Soak.F(a * 2.6 + 33.1, 3), mid = Soak.F(a * 9.0 + 61.0, 4), fine = Soak.F(a * float2(46.0, 30.0) + 105.0, 3);
     float k2 = d + 0.055 + Grow + 0.004 * Beat + (big - 0.44) * 0.17 + (mid - 0.47) * 0.075 + (fine - 0.44) * 0.020;
 
-    float cx = a.x * 13.0, ci = floor(cx), wander;
-    float r1 = H1(float2(ci, 7.0)), r2 = H1(float2(ci, 19.0)), r3 = H1(float2(ci, 31.0));
-    VN(wander, float2(ci * 3.0, a.y * 9.0));
+    float cx = a.x * 13.0, ci = floor(cx);
+    float r1 = Soak.H(float2(ci + 40.0, 7.0)), r2 = Soak.H(float2(ci + 40.0, 19.0)), r3 = Soak.H(float2(ci + 40.0, 31.0));
+    float wander = Soak.N(float2(ci * 3.0 + 90.0, a.y * 9.0 + 20.0));
     float x = (cx - ci - 0.5 - (r2 - 0.5) * 0.6 + (wander - 0.5) * 0.22) / 13.0;
     float ln = r1 > 0.52 ? ((r1 - 0.52) * 0.52 + 0.03) * (1.0 + Grow * 5.0) : 0.0;
     float top = UV.y, wide = 0.0022 + 0.0030 * r3;
     float runs = ln > 0.0 ? max(top < ln ? wide * (1.0 - 0.35 * top / ln) - abs(x) : -1.0, wide * 1.9 - length(float2(x, (top - ln) * 0.62))) : -1.0;
 
     float2 gg = a * 24.0 + float2(3.0, 8.0), gi = floor(gg), gp = gg - gi - 0.5;
-    float hx = H1(gi + 1.7), hy = H1(gi + 9.1), hs = H1(gi + 4.4), rough;
-    VN(rough, gg * 7.0);
+    float hx = Soak.H(gi + 80.0 + 1.7), hy = Soak.H(gi + 80.0 + 9.1), hs = Soak.H(gi + 80.0 + 4.4);
+    float rough = Soak.N(gg * 7.0 + 200.0);
     float fleck = ((hs > 0.62 ? (hs - 0.62) * 0.62 : 0.0) * smoothstep(-0.15, 0.0, k2) - length(float2(gp.x - (hx - 0.5) * 0.55, (gp.y - (hy - 0.5) * 0.55) * (0.75 + 0.5 * hx))) + (rough - 0.5) * 0.05) / 24.0;
 
     float m = smoothstep(-0.004, 0.004, k2), m2 = smoothstep(-0.0008, 0.0012, max(runs, fleck)), thick = smoothstep(-0.006, 0.055, k2);
-    float pool, clot, wet;
-    FB(pool, a * 5.0 + 21.0, 3); FB(clot, a * 13.0 + 40.0, 4); FB(wet, a * float2(7.0, 16.0) + 2.0, 4);
+    float pool = Soak.F(a * 5.0 + 41.0, 3), clot = Soak.F(a * 13.0 + 70.0, 4), wet = Soak.F(a * float2(7.0, 16.0) + 52.0, 4);
     float t2 = max(saturate(thick * (0.55 + 0.9 * pool)), m2 * 0.55 * (1.0 - m));
     t2 = saturate(t2 + 0.35 * smoothstep(0.42, 0.66, clot) * thick);
 

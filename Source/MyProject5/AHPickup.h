@@ -41,6 +41,7 @@ public:
     AAHPickup();
 
     virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
 
     virtual FString GetPrompt(const AMyFPSPawn* User) const override;
     virtual void Interact(AMyFPSPawn* User) override;
@@ -52,6 +53,10 @@ public:
 protected:
     UPROPERTY(EditAnywhere, Category = "Pickup")
     EAHPickupType Type = EAHPickupType::Magazine;
+
+    /** Which gun, or whose rounds: 0 the pistol, 1 revolver, 2 shotgun, 3 submachine gun, 4 sawn-off, 5 carbine (EAHGun). */
+    UPROPERTY(EditAnywhere, Category = "Pickup", meta = (ClampMin = 0, ClampMax = 5))
+    int32 GunKind = 0;
 
     /** Rounds in the magazine. */
     UPROPERTY(EditAnywhere, Category = "Pickup", meta = (EditCondition = "Type == EAHPickupType::Magazine", ClampMin = 1))
@@ -70,6 +75,8 @@ protected:
     float FoodAmount = -1.f;
 
 private:
+    void LayDownGun();
+    bool bHung = false;
     float GetFood() const;
     bool IsWeapon() const { return Type >= EAHPickupType::Pipe; }
     void LayDown();

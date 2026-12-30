@@ -39,6 +39,8 @@ public:
     bool bFilm = true;
     /** ah.GunTest 2: the hands from the left, the right, in front and underneath, a shot at each, then a reload; every frame. */
     bool bClose = false;
+    /** ...and with which gun (ah.GunTest 1 2 = the film, with the shotgun). */
+    int32 Which = 0;
 
 private:
     int32 Frame = 0, Shot = 0;

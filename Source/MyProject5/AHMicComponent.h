@@ -14,6 +14,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AHGunSpec.h"
 #include "Components/ActorComponent.h"
 #include "AHMicComponent.generated.h"
 
@@ -41,7 +42,7 @@ public:
     static void Say(const UAHAcousticsComponent& Room, const FPart (&Parts)[5]);
 
     /** Your own gun, this instant, in this room. False if those sounds aren't there (use the old one). */
-    bool Shot(float Volume = 1.f);
+    bool Shot(EAHGun Which = EAHGun::Pistol, float Volume = 1.f);
     /** A heel. Hard: running or landing, 0..1. */
     void Step(float Hard);
     /** Fingers on the housing for this long. */

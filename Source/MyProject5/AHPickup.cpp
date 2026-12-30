@@ -1,6 +1,8 @@
 // AHPickup.cpp
 
 #include "AHPickup.h"
+#include "AGun.h"
+#include "AHGunSpec.h"
 #include "AEnemy.h"
 #include "AHFxComponent.h"
 #include "AHLimbs.h"
@@ -113,8 +115,62 @@ void AAHPickup::OnConstruction(const FTransform& Transform)
     BuildLook();
 }
 
+namespace
+{
+    const TCHAR* const GunNames[] = { TEXT("Pistol"), TEXT("Revolver"), TEXT("Pump"), TEXT("SMG"), TEXT("Sawn"), TEXT("Carbine") };
+    const TCHAR* const GunSaid[] = { TEXT("pistol"), TEXT("revolver"), TEXT("shotgun"), TEXT("submachine gun"), TEXT("sawn-off"), TEXT("carbine") };
+    const TCHAR* const AmmoSaid[] = { TEXT("9mm magazine"), TEXT("revolver rounds"), TEXT("shells"), TEXT("submachine gun magazine"), TEXT("shells"), TEXT("carbine magazine") };
+}
+
+void AAHPickup::BeginPlay()
+{
+    Super::BeginPlay();
+    if (Type == EAHPickupType::Gun && GunKind > 0) LayDownGun();        // (the bits are only hung on it once the game's running)
+}
+
+void AAHPickup::LayDownGun()
+{
+    // On its side, its middle where this is; and everything that isn't the body hung off the body where it goes on the gun
+    const int32 K = FMath::Clamp(GunKind, 1, 5);
+    UStaticMesh* Whole = PickupMesh(FString::Printf(TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_%s_Body"), GunNames[K]));
+    Detail->SetStaticMesh(nullptr);
+    Third->SetStaticMesh(nullptr);
+    if (!Whole)
+    {
+        Body->SetStaticMesh(CylinderMesh);
+        Body->SetRelativeTransform(FTransform(FRotator(90.f, 0.f, 0.f), FVector(0.f, 0.f, 2.f), FVector(0.04f, 0.04f, K == 1 ? 0.28f : 0.8f)));
+        return;
+    }
+    FTransform Way(FRotator(0.f, 0.f, 90.f));
+    const FBox All = Whole->GetBoundingBox().TransformBy(Way);
+    Way.SetTranslation(-FVector(All.GetCenter().X, All.GetCenter().Y, All.Min.Z));
+    Body->SetStaticMesh(Whole);
+    Body->EmptyOverrideMaterials();
+    Body->SetRelativeTransform(Way);
+    if (!GetWorld() || !GetWorld()->IsGameWorld() || bHung) return;
+    bHung = true;
+    for (const TCHAR* Name : { TEXT("Pump"), TEXT("Bolt"), TEXT("Saddle"), TEXT("Cylinder"), TEXT("Crane"), TEXT("Hammer"), TEXT("HammerL"), TEXT("HammerR"), TEXT("Barrels"), TEXT("Charge"), TEXT("Mag"), TEXT("Trigger") })
+    {
+        UStaticMesh* Bit = PickupMesh(FString::Printf(TEXT("/Game/AnomalyHunter/Weapons/Guns/SM_AH_%s_%s"), GunNames[K], Name));
+        if (!Bit) continue;
+        FVector At = FVector::ZeroVector;
+        AHGuns::Pivot(static_cast<EAHGun>(K), Name, At);
+        UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+        C->SetStaticMesh(Bit);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetupAttachment(Body);
+        C->SetRelativeLocation(At);
+        C->RegisterComponent();
+    }
+}
+
 void AAHPickup::LayDown()
 {
+    if (Type == EAHPickupType::Gun && GunKind > 0)
+    {
+        LayDownGun();
+        return;
+    }
     // They're modelled the way they're held: the grip at the origin, along +X, the edge upwards. Down here it's on its side, with its middle where this is
     UStaticMesh* Parts[3] = { PickupMesh(ToolOf(Type).Mesh), nullptr, nullptr };
     if (Type == EAHPickupType::Gun)
@@ -262,6 +318,8 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
     switch (Type)
     {
     case EAHPickupType::Magazine:
+        if (GunKind > 0) return User && !User->GunOf(GunKind) ? FString::Printf(TEXT("%s (nothing to put it in)"), *FString(AmmoSaid[FMath::Clamp(GunKind, 0, 5)]).Left(1).ToUpper().Append(FString(AmmoSaid[FMath::Clamp(GunKind, 0, 5)]).Mid(1)))
+            : User && !User->CanTakeAmmo(GunKind) ? FString(TEXT("Can't carry any more")) : FString::Printf(TEXT("Take the %s (%d)"), AmmoSaid[FMath::Clamp(GunKind, 0, 5)], Rounds);
         if (User && !User->CanTakeMagazine()) return TEXT("Mag pouch full");
         return FString::Printf(TEXT("Take 9mm magazine (%d)"), Rounds);
     case EAHPickupType::Bandage:
@@ -281,7 +339,8 @@ FString AAHPickup::GetPrompt(const AMyFPSPawn* User) const
     case EAHPickupType::Organ:
         return User && User->GetHunger01() > 0.97f ? TEXT("Somebody's kidney (you're full)") : TEXT("Eat it");
     case EAHPickupType::Gun:
-        if (User && User->HasGun()) return User->CanTakeMagazine() ? TEXT("Another one. Take the magazine") : ToolOf(Type).Again;
+        if (GunKind > 0) return User && User->HasGunOf(GunKind) ? FString(User->CanTakeAmmo(GunKind) ? TEXT("Another one. Take what's in it") : TEXT("You've got one")) : FString::Printf(TEXT("Take the %s"), GunSaid[FMath::Clamp(GunKind, 0, 5)]);
+        if (User && User->HasGunOf(0)) return User->CanTakeMagazine() ? TEXT("Another one. Take the magazine") : ToolOf(Type).Again;
         return ToolOf(Type).Take;
     default:
         break;
@@ -300,12 +359,12 @@ void AAHPickup::Interact(AMyFPSPawn* User)
     const TCHAR* Sound = TEXT("SW_Pickup_Gear");
     switch (Type)
     {
-    case EAHPickupType::Magazine: bUsed = User->TakeMagazine(Rounds); Sound = TEXT("SW_Pickup_Mag"); break;
+    case EAHPickupType::Magazine: bUsed = User->TakeAmmo(GunKind, Rounds); Sound = TEXT("SW_Pickup_Mag"); break;
     case EAHPickupType::Bandage:  bUsed = User->UseBandage(HealAmount); Sound = TEXT("SW_Pickup_Bandage"); break;
     case EAHPickupType::Battery:  bUsed = User->TakeBattery(BatteryAmount); break;
     case EAHPickupType::Torch:    User->GiveTorch(); bUsed = true; break;
     case EAHPickupType::Fuse:     User->TakeFuse(); bUsed = true; break;
-    case EAHPickupType::Gun:      bUsed = User->TakeGun(Rounds); Sound = TEXT("SW_Pickup_Mag"); break;
+    case EAHPickupType::Gun:      bUsed = User->TakeGun(Rounds, GunKind); Sound = TEXT("SW_Pickup_Mag"); break;
     case EAHPickupType::Pipe:
     case EAHPickupType::Crowbar:
     case EAHPickupType::Machete:

@@ -28,6 +28,7 @@ namespace AHGunTestLocal
             if (!Test) return;
             Test->bFilm = !(Args.Num() && Args[0] == TEXT("0"));
             Test->bClose = Args.Num() && Args[0] == TEXT("2");
+            Test->Which = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 0;
             Test->FinishSpawning(FTransform::Identity);
         }));
 
@@ -84,8 +85,8 @@ void AAHGunTest::BeginPlay()
         Destroy();
         return;
     }
-    if (!You->HasGun()) You->TakeGun(14);
-    for (int32 i = 0; i < 2; ++i) You->TakeMagazine(13);
+    if (!You->HasGunOf(Which)) You->TakeGun(Which ? 30 : 14, Which);
+    for (int32 i = 0; i < 2; ++i) You->TakeAmmo(Which, Which ? 28 : 13);
     You->AddTickPrerequisiteActor(this);
     // (Unreal goes silent behind another window: Editor Preferences > Allow Background Audio, or keep it in front)
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
@@ -154,7 +155,7 @@ void AAHGunTest::Tick(float DeltaTime)
     }
 
     AGun* Gun = nullptr;
-    for (TActorIterator<AGun> It(GetWorld()); It && !Gun; ++It) Gun = *It;
+    Gun = You->GetCurrentGun();
     const UCameraComponent* Cam = You->FindComponentByClass<UCameraComponent>();
     if (Gun && Cam && You->GetController())
     {

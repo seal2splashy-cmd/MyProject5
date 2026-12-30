@@ -36,6 +36,18 @@ public:
     /** Moving parts only (slide, trigger, magazine); everything else is driven by the pawn. */
     virtual void Tick(float DeltaSeconds) override;
 
+    /** Which gun it is: before it begins play. */
+    void SetKind(EAHGun Which) { Kind = Which; }
+    EAHGun GetKind() const { return Kind; }
+    /** Something else is coming up: this one's swung up from where the last one went. */
+    void BringUp() { CarryNow = 1.f; CarryRate = 0.f; }
+    /** The left hand has let go of the gun to do something with it. */
+    bool IsHandWorking() const { return bWorking; }
+    /** Loose rounds for it (shells, cartridges): there's room for more? and how many it took. */
+    int32 AddLoose(int32 Many);
+    int32 GetLoose() const { return Loose; }
+    void SetLoose(int32 Many) { Loose = FMath::Clamp(Many, 0, GetSpec().MostSpare); }
+
     bool Fire(const FVector& EyeLocation, const FRotator& EyeRotation, AController* InstigatorController, APawn* OwningPawn);
     void StartReload();
     bool IsReloading() const { return bReloading; }
@@ -67,7 +79,7 @@ public:
         FVector ThumbBase = FVector(-0.4f, 3.2f, 2.8f);
         float Open = 0.f;                           // degrees the fingers are held off it
     };
-    /** False while it's on the gun where it belongs. */
+    /** On a long gun it always has something of its own to hold. False while it's round the right hand, on a pistol. */
     bool GetHandWork(FHandWork& Out) const;
 
     /** Degrees the muzzle's been thrown up, all of it. */
@@ -107,7 +119,7 @@ public:
     /** Rounds in the spare magazines. */
     int32 GetReserveAmmo() const;
     int32 GetSpareMagCount() const { return SpareMags.Num(); }
-    bool CanAddSpareMag() const { return SpareMags.Num() < MaxSpareMags; }
+    bool CanAddSpareMag() const { return GetSpec().bLoose ? Loose < GetSpec().MostSpare : SpareMags.Num() < MaxSpareMags; }
     /** A magazine found in the world goes in the pouch. False if the pouch is full. */
     bool AddSpareMag(int32 Rounds);
     /** What's in it, and on you for it. */
@@ -548,6 +560,31 @@ private:
     bool bWorking = false;
     /** One frame carries the magazine AND the hand that's got it, so neither can be anywhere the other isn't. Worked out in the gun's own frame. */
     void WorkMagazine(float P);
+
+    // ---- the other guns (AHGunWork.cpp): their own models, put together from parts, and what the left hand does with each
+    EAHGun Kind = EAHGun::Pistol;
+    UPROPERTY(Transient)
+    TMap<FName, TObjectPtr<UStaticMeshComponent>> Parts;
+    int32 Loose = 0;                                // shells or cartridges in his pocket
+    float WorkedAt = -100.f;                        // when he last worked the action
+    bool bEmptied = false, bStopLoading = false, bFirstIn = true, bClosing = false, bLetGo = false, bHullIn = false;
+    float CylinderTurn = 0.f, CylinderTo = 0.f;
+    FHandWork Hold;                                 // the left hand's place on it
+    void SetUpModel();
+    void WorkParts(float Dt);
+    void WorkPump(float P, float Since);
+    void WorkCylinder(float P, float Since);
+    void WorkBreak(float P, float Since);
+    UStaticMeshComponent* Part(const TCHAR* Name) const;
+    FVector PivotOf(const TCHAR* Name) const;
+    void Put(const TCHAR* Name, const FTransform& Where, bool bSeen = true);
+    /** The hand on something round lying along the barrel, from underneath. Gun's frame; turned into the eye's. */
+    FHandWork Under(const FVector& At, float HalfWide, float HalfHigh, const FQuat& Turn = FQuat::Identity) const;
+    void HandTo(const FHandWork& InGun);
+    FVector BeltInGun(FQuat& OutTurn) const;
+    void Throw(const FVector& From, const FVector& Way, float Speed, const FQuat& Lie);
+    bool Reached(float When, float P) const { return WorkP < When && P >= When; }
+    float WorkP = 0.f;                              // where the job had got to last frame
 
     // What the pawn last told us (SetHandling)
     float AimAlpha = 0.f;

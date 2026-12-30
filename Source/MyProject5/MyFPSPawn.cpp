@@ -173,6 +173,7 @@ void AMyFPSPawn::BeginPlay()
         {
             CurrentGun->EquipToCamera(CameraComponent);
             CurrentGun->SetOwner(this);
+            Guns.Add(CurrentGun);
         }
     }
 
@@ -759,12 +760,53 @@ FString AMyFPSPawn::GetInteractPrompt() const
 
 bool AMyFPSPawn::CanTakeMagazine() const
 {
-    return CurrentGun && CurrentGun->CanAddSpareMag();
+    return CanTakeAmmo(0);
 }
 
 bool AMyFPSPawn::TakeMagazine(int32 Rounds)
 {
-    return CurrentGun && CurrentGun->AddSpareMag(Rounds);
+    return TakeAmmo(0, Rounds);
+}
+
+AGun* AMyFPSPawn::GunOf(int32 Which) const
+{
+    for (const TObjectPtr<AGun>& One : Guns) if (One && static_cast<int32>(One->GetKind()) == Which) return One;
+    return nullptr;
+}
+
+bool AMyFPSPawn::CanTakeAmmo(int32 Which) const
+{
+    const AGun* For = GunOf(Which);
+    return For && For->CanAddSpareMag();
+}
+
+bool AMyFPSPawn::TakeAmmo(int32 Which, int32 Rounds)
+{
+    AGun* For = GunOf(Which);
+    return For && For->AddSpareMag(Rounds);
+}
+
+AGun* AMyFPSPawn::MakeGun(int32 Which)
+{
+    if (AGun* Had = GunOf(Which)) return Had;
+    AGun* New = GetWorld() ? GetWorld()->SpawnActorDeferred<AGun>(GunClass ? GunClass.Get() : AGun::StaticClass(), FTransform::Identity, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn) : nullptr;
+    if (!New) return nullptr;
+    New->SetKind(static_cast<EAHGun>(FMath::Clamp(Which, 0, static_cast<int32>(EAHGun::Count) - 1)));
+    New->FinishSpawning(FTransform::Identity);
+    New->EquipToCamera(CameraComponent);
+    New->SetGunHidden(true);
+    Guns.Add(New);
+    return New;
+}
+
+void AMyFPSPawn::HoldGun(AGun* Next)
+{
+    if (!Next || Next == CurrentGun) return;
+    if (CurrentGun) CurrentGun->SetGunHidden(true);
+    CurrentGun = Next;
+    CurrentGun->BringUp();
+    bIsAiming = false;
+    if (OperatorArms) OperatorArms->SetSources(CurrentGun, Melee);
 }
 
 bool AMyFPSPawn::CanUseBandage() const
@@ -1968,7 +2010,7 @@ void AMyFPSPawn::StartUnarmed()
         Torch->SetTorchOn(false, false);
         Torch->SetVisibility(false);
     }
-    bHasGun = false;
+    bHasGun = bHasPistol = false;
     bIsAiming = false;
     if (CurrentGun)
     {
@@ -1978,12 +2020,17 @@ void AMyFPSPawn::StartUnarmed()
     if (Melee) Melee->OnlyFists();
 }
 
-bool AMyFPSPawn::TakeGun(int32 Rounds)
+bool AMyFPSPawn::TakeGun(int32 Rounds, int32 Which)
 {
-    if (bHasGun) return TakeMagazine(Rounds);
+    if (HasGunOf(Which)) return TakeAmmo(Which, Rounds);
+    AGun* New = MakeGun(Which);
+    if (!New) return false;
+    if (Which == 0) bHasPistol = true;
+    New->Refill(FMath::Max(0, Rounds - 1), Rounds > 0, {});
     bHasGun = true;
-    if (CurrentGun) CurrentGun->Refill(FMath::Max(0, Rounds - 1), Rounds > 0, {});
-    EquipGun();
+    HoldGun(New);
+    if (Melee) Melee->SetMeleeActive(false);
+    if (!bIsDead && !bInScene) New->SetGunHidden(false);
     return true;
 }
 
@@ -2010,7 +2057,18 @@ void AMyFPSPawn::Pack(FAHKit& Kit) const
     Kit.Food = Food;
     Kit.Fuses = Fuses;
     Kit.Battery = Torch ? Torch->GetBattery01() : 1.f;
-    if (CurrentGun) CurrentGun->Count(Kit.InGun, Kit.bRound, Kit.Mags);
+    if (const AGun* Pistol = GunOf(0)) Pistol->Count(Kit.InGun, Kit.bRound, Kit.Mags);
+    Kit.bGun = bHasGun && bHasPistol;
+    Kit.Guns.Reset();
+    for (const TObjectPtr<AGun>& One : Guns)
+    {
+        if (!One || One->GetKind() == EAHGun::Pistol) continue;
+        FAHGunHad& Had = Kit.Guns.AddDefaulted_GetRef();
+        Had.Which = static_cast<int32>(One->GetKind());
+        Had.Loose = One->GetLoose();
+        One->Count(Had.InGun, Had.bRound, Had.Mags);
+    }
+    Kit.InHand = CurrentGun ? static_cast<int32>(CurrentGun->GetKind()) : 0;
     if (Melee) Kit.Weapons = Melee->GetWeapons();
 }
 
@@ -2028,13 +2086,20 @@ void AMyFPSPawn::Unpack(const FAHKit& Kit)
         Torch->SetTorchOn(bHasTorch && Kit.Battery > 0.05f, false);
     }
     if (Melee && Kit.Weapons.Num()) Melee->SetWeapons(Kit.Weapons);
-    bHasGun = Kit.bGun;
+    bHasPistol = Kit.bGun;
+    bHasGun = Kit.bGun || Kit.Guns.Num() > 0;
     bIsAiming = false;
-    if (CurrentGun)
+    if (AGun* Pistol = GunOf(0)) Pistol->Refill(Kit.InGun, Kit.bRound, Kit.Mags);
+    for (const FAHGunHad& Had : Kit.Guns)
     {
-        CurrentGun->Refill(Kit.InGun, Kit.bRound, Kit.Mags);
-        CurrentGun->SetGunHidden(true);
+        if (AGun* One = MakeGun(Had.Which))
+        {
+            One->Refill(Had.InGun, Had.bRound, Had.Mags);
+            One->SetLoose(Had.Loose);
+        }
     }
+    if (AGun* Held = GunOf(Kit.InHand); Held && HasGunOf(Kit.InHand)) HoldGun(Held);
+    if (CurrentGun) CurrentGun->SetGunHidden(true);
     if (bHasGun) EquipGun();
     else if (Melee) Melee->SetMeleeActive(true);
 }
@@ -2047,6 +2112,20 @@ FVector AMyFPSPawn::GetFeetLocation() const
 void AMyFPSPawn::EquipGun()
 {
     if (bIsDead || bInScene || !bHasGun) return;
+    if (!IsMeleeEquipped() && CurrentGun && HasGunOf(static_cast<int32>(CurrentGun->GetKind())) && CurrentGun->GetGunMesh() && CurrentGun->GetGunMesh()->IsVisible())
+    {
+        // it's in his hand already: the next one, then
+        const int32 At = Guns.IndexOfByPredicate([this](const TObjectPtr<AGun>& One) { return One == CurrentGun; });
+        for (int32 i = 1; i < Guns.Num(); ++i)
+        {
+            AGun* Next = Guns[(At + i) % Guns.Num()];
+            if (Next && HasGunOf(static_cast<int32>(Next->GetKind()))) { HoldGun(Next); break; }
+        }
+    }
+    else if (CurrentGun && !HasGunOf(static_cast<int32>(CurrentGun->GetKind())))
+    {
+        for (const TObjectPtr<AGun>& One : Guns) if (One && HasGunOf(static_cast<int32>(One->GetKind()))) { HoldGun(One); break; }
+    }
     if (Melee) Melee->SetMeleeActive(false);
     if (CurrentGun) CurrentGun->SetGunHidden(false);
 }
@@ -2658,6 +2737,7 @@ void AMyFPSPawn::Tick(float DeltaTime)
     }
 
     RecoilCurrent = FMath::RInterpTo(RecoilCurrent, FRotator::ZeroRotator, DeltaTime, RecoilRecoverSpeed);
+    if (bTriggerDown && CurrentGun && CurrentGun->GetSpec().bAuto && !IsMeleeEquipped() && !bIsDead && !bInScene) PullTrigger();     // it goes on for as long as he holds it
     TickClimb(DeltaTime);
     FOVAdd = FMath::FInterpTo(FOVAdd, 0.f, DeltaTime, FOVRecoverSpeed);
 
@@ -3236,6 +3316,12 @@ void AMyFPSPawn::OnFirePressed()
         return;
     }
 
+    bTriggerDown = true;
+    PullTrigger();
+}
+
+void AMyFPSPawn::PullTrigger()
+{
     if (!CurrentGun) return;
 
     APlayerController* PC = Cast<APlayerController>(GetController());
@@ -3262,7 +3348,7 @@ void AMyFPSPawn::OnFirePressed()
 
 void AMyFPSPawn::OnFireReleased()
 {
-    bMouseL = false;
+    bMouseL = bTriggerDown = false;
     DropFromChoir();
     if (Grapple) Grapple->ReleasePull();
     if (Melee) Melee->ReleaseAttack();     // a wound-up blow is let go
