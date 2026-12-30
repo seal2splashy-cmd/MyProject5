@@ -130,6 +130,19 @@ public:
     UPROPERTY(Transient)
     TObjectPtr<class UPointLightComponent> DarkEyes;
 
+    /**
+     * The same, for his own hands. It can't be the light above: that's at his eye, and a light at your eye is a flash photograph. This one is
+     * over his left shoulder, so there's a lit side and a dark side to an arm, and it's no brighter on them than the other is on the floor.
+     */
+    UPROPERTY(EditAnywhere, Category = "Torch|Dark", meta = (ClampMin = "0", ClampMax = "5"))
+    float DarkHandsCandelas = 0.55f;
+
+    UPROPERTY(EditAnywhere, Category = "Torch|Dark")
+    FVector DarkHandsFrom = FVector(38.f, -78.f, 62.f);
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UPointLightComponent> DarkHands;
+
     /** Dust in the air round you (Tools/air_ue59.py): you see it where the beam goes through it. 0: clean air. */
     UPROPERTY(EditAnywhere, Category = "Torch|Dust", meta = (ClampMin = "0", ClampMax = "10"))
     float DustBright = 1.f;

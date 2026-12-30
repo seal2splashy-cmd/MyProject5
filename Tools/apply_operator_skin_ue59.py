@@ -18,6 +18,9 @@ import unreal
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 SRC_DIR = os.path.join(PROJECT, "Assets", "Characters", "OperatorSkin")
+LIVED_IN = os.path.join(PROJECT, "Saved", "dev", "skin")                 # Tools/skin_bake/lived_in.py: the same arms, four floors later. Not in the repo
+if os.path.exists(os.path.join(LIVED_IN, "T_Body_BC_AH.png")):
+    SRC_DIR = LIVED_IN
 DST = "/Game/AnomalyHunter/Characters/OperatorSkin"
 MH_ROOT = "/Game/AnomalyHunter/Characters/MetaHumans"
 MAPS = {  # new texture -> (material parameter, original texture name)
@@ -107,6 +110,13 @@ def main():
     mel.set_material_instance_scalar_parameter_value(mi, "Scatter Distance Global Multiply Post-Bake", 1.25)
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi)
+    # and the one the first-person arms are drawn with, if that's another
+    for path in ("/Game/AnomalyHunter/Characters/Parts/SKM_AH_BodyParts",):
+        mesh = unreal.load_asset(path)
+        for m in (mesh.get_editor_property("materials") if mesh else []):
+            other = m.get_editor_property("material_interface")
+            if other:
+                log("parts: %s = %s, colour %s" % (m.get_editor_property("material_slot_name"), other.get_path_name(), mel.get_material_instance_texture_parameter_value(other, "Basecolor Baked VT") if isinstance(other, unreal.MaterialInstanceConstant) else "-"))
     log("done - Operator now has the rugged veteran skin")
 
 

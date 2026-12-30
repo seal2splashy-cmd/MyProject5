@@ -352,7 +352,7 @@ void UOperatorArmsComponent::ApplyFirstPersonRendering()
 			{
 				ULightComponent* Light = *It;
 				if (Light && Light->GetWorld() == World && !Light->IsA<UBodycamTorchComponent>()
-					&& Light->GetName() != TEXT("TorchFirstPersonSpill"))
+					&& !Light->GetName().StartsWith(TEXT("TorchFirstPerson")) && Light->GetName() != TEXT("DarkEyes"))
 				{
 					Light->SetLightingChannels(true, true, Light->LightingChannels.bChannel2);
 				}

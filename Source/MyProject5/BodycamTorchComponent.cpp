@@ -10,6 +10,7 @@
 #include "Sound/SoundBase.h"
 #include "RealismUtils.h"
 #include "Engine/TextureLightProfile.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
 
 UBodycamTorchComponent::UBodycamTorchComponent()
@@ -76,7 +77,8 @@ void UBodycamTorchComponent::BeginPlay()
         FirstPersonSpill->SetOuterConeAngle(BeamHalfAngle);
         FirstPersonSpill->SetAttenuationRadius(400.f);
         FirstPersonSpill->SetSourceRadius(SourceRadius);
-        FirstPersonSpill->SetCastShadows(false);
+        FirstPersonSpill->SetCastShadows(true);          // the gun on his hand, a thumb on a wrist (r.FirstPerson.SelfShadow)
+        FirstPersonSpill->bAllowMegaLights = false;      // which MegaLights hasn't got: these two are lit the old way
         FirstPersonSpill->SetVolumetricScatteringIntensity(0.f);
         FirstPersonSpill->SetIESTexture(IESTexture);
         FirstPersonSpill->bUseIESBrightness = false;
@@ -98,8 +100,33 @@ void UBodycamTorchComponent::BeginPlay()
         DarkEyes->SetSpecularScale(0.f);
         DarkEyes->SetVolumetricScatteringIntensity(0.f);
         DarkEyes->SetIndirectLightingIntensity(0.f);
-        DarkEyes->SetLightingChannels(true, true, false);
+        DarkEyes->SetLightingChannels(true, false, false);
         DarkEyes->RegisterComponent();
+
+        DarkHands = NewObject<UPointLightComponent>(Owner, TEXT("TorchFirstPersonDark"));
+        DarkHands->SetupAttachment(GetAttachParent());
+        DarkHands->SetRelativeLocation(DarkHandsFrom);
+        DarkHands->SetMobility(EComponentMobility::Movable);
+        DarkHands->SetIntensityUnits(ELightUnits::Candelas);
+        DarkHands->SetIntensity(0.f);
+        DarkHands->SetLightColor(FLinearColor(0.72f, 0.86f, 1.f));
+        DarkHands->SetAttenuationRadius(260.f);
+        DarkHands->SetSourceRadius(9.f);
+        DarkHands->SetCastShadows(true);
+        DarkHands->bAllowMegaLights = false;
+        DarkHands->SetVolumetricScatteringIntensity(0.f);
+        DarkHands->SetIndirectLightingIntensity(0.f);
+        DarkHands->SetLightingChannels(false, true, false);
+        DarkHands->RegisterComponent();
+
+        // arms and gun throw shadows on each other. It's traced on the screen, and only where a light reaches them
+        for (const TPair<const TCHAR*, int32>& Set : { TPair<const TCHAR*, int32>(TEXT("r.FirstPerson.SelfShadow"), 1), TPair<const TCHAR*, int32>(TEXT("r.FirstPerson.SelfShadow.LightTypes"), 1) })
+        {
+            if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Set.Key))
+            {
+                Var->Set(Set.Value, ECVF_SetByProjectSetting);
+            }
+        }
     }
     UpdateAim(0.f, /*bSnap*/ true);
     SetTorchOn(bStartOn, /*bPlayClick*/ false);
@@ -376,6 +403,10 @@ void UBodycamTorchComponent::TickComponent(float DeltaTime, ELevelTick TickType,
         const float Want = bTorchOn ? 0.35f : 1.f;
         DarkSeen = FMath::FInterpTo(DarkSeen, Want, DeltaTime, Want > DarkSeen ? 0.35f : 6.f);
         DarkEyes->SetIntensity(DarkEyesCandelas * DarkSeen);
+        if (DarkHands)
+        {
+            DarkHands->SetIntensity(DarkHandsCandelas * DarkSeen);
+        }
     }
 
     // Fully off: hide it so it costs nothing (no shadow pass).
