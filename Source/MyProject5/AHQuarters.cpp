@@ -24,7 +24,7 @@ namespace AHQuartersLocal
     const FName TagDay(TEXT("Day"));
     const FName TagNight(TEXT("Night"));
     const FName TagResident(TEXT("Resident"));
-    const FName TagSpeaker(TEXT("Speaker"));
+    const FName TagTannoy(TEXT("Speaker"));
 
     template <typename T>
     T* LoadQuarters(const TCHAR* Folder, const TCHAR* Name)
@@ -135,7 +135,7 @@ void AAHRoutine::BeginPlay()
             West = FMath::Min(West, Lamp.Where.X);
             East = FMath::Max(East, Lamp.Where.X);
         }
-        if (Actor->ActorHasTag(TagSpeaker))
+        if (Actor->ActorHasTag(TagTannoy))
         {
             Speakers.Add(Actor->GetActorLocation());
         }

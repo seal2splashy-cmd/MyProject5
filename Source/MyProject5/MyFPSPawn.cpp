@@ -403,10 +403,10 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
 
     // The chest itself. At rest it's a breath every four seconds: in, out, and a wait. Blown, it's one a second and there's no wait
     {
-        const float Heard = (0.92f + 0.2f * BreathLevel) * HeardBreathsPerSecond;
-        HeardPhase = FMath::Frac(HeardPhase + Heard * DeltaTime);
+        const float Aloud = (0.92f + 0.2f * BreathLevel) * HeardBreathsPerSecond;
+        HeardPhase = FMath::Frac(HeardPhase + Aloud * DeltaTime);
         const bool bWithIt = BreathComponent && BreathLevel > 0.14f;
-        const float Usual = bWithIt ? Heard : FMath::Lerp(0.24f, 0.45f, BreathLevel / 0.14f);
+        const float Usual = bWithIt ? Aloud : FMath::Lerp(0.24f, 0.45f, BreathLevel / 0.14f);
         BreathRate = FMath::FInterpTo(BreathRate, Usual, DeltaTime, 1.1f);
         float Rate = BreathRate;
         if (bWithIt)
