@@ -338,7 +338,13 @@ void AEnemy::GiveMuscles()
         if (Part)
         {
             Part->LinearDamping = 0.15f;
-            Part->AngularDamping = bDead ? 8.f : 3.f;
+            Part->AngularDamping = bDead ? 6.f : 3.f;
+            if (bDead)
+            {
+                // it comes down on its own shins, and they used to come out from under it like springs
+                Part->SetMaxDepenetrationVelocity(45.f);
+                Part->SetMaxAngularVelocityInRadians(6.5f, false);
+            }
             Part->UpdateDampingProperties();
         }
     }
@@ -531,6 +537,25 @@ void AEnemy::TickBody(float DeltaTime)
         {
             // it goes out of them, it isn't switched off: the knees first, and the rest folds over them
             SetMuscleTone(MuscleTone - DeltaTime * 0.95f);
+            USkeletalMeshComponent* Body = GetMesh();
+            if (MuscleTone <= 0.f && Body)
+            {
+                // nothing left holding anything: whatever's still stuck up in the air comes down
+                for (FBodyInstance* Part : Body->Bodies)
+                {
+                    if (!Part) continue;
+                    Part->AngularDamping = 1.6f;
+                    Part->LinearDamping = 0.1f;
+                    Part->UpdateDampingProperties();
+                }
+                Body->WakeAllRigidBodies();
+                for (const TCHAR* Name : { TEXT("hand_l"), TEXT("hand_r"), TEXT("foot_l"), TEXT("foot_r") })
+                {
+                    const FName Bone = FindBodyBone(FName(Name));
+                    if (Bone.IsNone() || Body->GetBoneLocation(Bone).Z < GetActorLocation().Z - 60.) continue;
+                    Body->AddImpulse(FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * 70.f - FVector(0.f, 0.f, 40.f), Bone, true);
+                }
+            }
         }
         return;
     }

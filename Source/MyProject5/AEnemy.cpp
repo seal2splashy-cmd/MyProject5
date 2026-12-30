@@ -1310,6 +1310,15 @@ void AEnemy::EnableRagdoll()
             Skel->SetAllPhysicsLinearVelocity(DyingWay.GetClampedToMaxSize(260.f));     // it was going somewhere
             MuscleTone = 0.62f;
             GiveMuscles();
+            // over, not down: the top half goes the way it was hit, and the feet are where they were
+            FVector Over = HurtDir.GetSafeNormal2D();
+            if (Over.IsNearlyZero()) Over = GetActorForwardVector() * (FMath::RandBool() ? 1. : -1.);
+            Over = Over.RotateAngleAxis(FMath::FRandRange(-28.f, 28.f), FVector::UpVector);
+            for (const TCHAR* Name : { TEXT("head"), TEXT("spine_05"), TEXT("spine_04"), TEXT("spine_03"), TEXT("spine_02") })
+            {
+                const FName Bone = FindBodyBone(FName(Name));
+                if (!Bone.IsNone() && Bone != PelvisBone) Skel->AddImpulse(Over * 95.f, Bone, true);
+            }
         }
         ApplyMissingLimbs();
     }
