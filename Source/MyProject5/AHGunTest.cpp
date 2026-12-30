@@ -2,6 +2,7 @@
 
 #include "AHGunTest.h"
 #include "AGun.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -16,10 +17,13 @@
 
 namespace AHGunTestLocal
 {
-    FAutoConsoleCommandWithWorldAndArgs CmdGunTest(TEXT("ah.GunTest"), TEXT("Moves the gun about by itself and films it (0 = just the numbers)"),
+    FAutoConsoleCommandWithWorldAndArgs CmdGunTest(TEXT("ah.GunTest"), TEXT("Moves the gun about by itself and films it (0 = just the numbers and the sound, in real time)"),
         FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
         {
-            if (AAHGunTest* Test = World ? World->SpawnActor<AAHGunTest>() : nullptr) Test->bFilm = !(Args.Num() && Args[0] == TEXT("0"));
+            AAHGunTest* Test = World ? World->SpawnActorDeferred<AAHGunTest>(AAHGunTest::StaticClass(), FTransform::Identity) : nullptr;
+            if (!Test) return;
+            Test->bFilm = !(Args.Num() && Args[0] == TEXT("0"));
+            Test->FinishSpawning(FTransform::Identity);
         }));
 
     // from, to (s), and how far the mouse goes in that time (deg: right, up)
@@ -31,9 +35,10 @@ namespace AHGunTestLocal
         { 5.0f, 5.5f, FVector2D(4., 14.) },         // up, and down
         { 5.8f, 6.3f, FVector2D(-4., -14.) },
         { 8.0f, 8.7f, FVector2D(14., 0.) },         // down the sights
-        { 8.9f, 9.5f, FVector2D(-14., 0.) } };
+        { 8.9f, 9.5f, FVector2D(-14., 0.) },
+        { 23.4f, 24.1f, FVector2D(176., 0.) } };    // about face
     const float Shots[] = { 10.0f, 10.6f, 10.9f, 11.2f, 12.6f, 12.95f };
-    constexpr float AimFrom = 7.0f, AimTo = 12.0f, WalkAt = 13.6f, RunAt = 15.4f, StopAt = 17.2f, ReloadAt = 18.2f, CheckFrom = 21.0f, CheckTo = 22.4f, End = 23.4f;
+    constexpr float AimFrom = 7.0f, AimTo = 12.0f, WalkAt = 13.6f, RunAt = 15.4f, StopAt = 17.2f, ReloadAt = 18.2f, CheckFrom = 21.0f, CheckTo = 22.4f, KnockAt = 23.9f, BackAt = 24.4f, End = 29.f;
 
     void Move(float How)
     {
@@ -63,7 +68,8 @@ void AAHGunTest::BeginPlay()
     Track = TEXT("t,mouse_x,mouse_y,gun_yaw,gun_pitch,view_yaw,view_pitch,cam_yaw,cam_pitch,aim,x,y,z,off_yaw,off_pitch\n");
     // A steady 60 a second, for this world only. (Not FApp's fixed time step: that belongs to the whole editor, it stayed on
     // afterwards, and everything you played next ran as fast as the frame rate.)
-    if (AWorldSettings* World = GetWorldSettings()) World->MinUndilatedFrameTime = World->MaxUndilatedFrameTime = 1.f / 60.f;
+    // Without the pictures it runs in real time and keeps the sound instead: the two go together afterwards.
+    if (AWorldSettings* World = GetWorldSettings(); World && bFilm) World->MinUndilatedFrameTime = World->MaxUndilatedFrameTime = 1.f / 60.f;
 }
 
 void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
@@ -78,6 +84,7 @@ void AAHGunTest::EndPlay(const EEndPlayReason::Type Reason)
             World->MinUndilatedFrameTime = Usual->MinUndilatedFrameTime;
             World->MaxUndilatedFrameTime = Usual->MaxUndilatedFrameTime;
         }
+        if (!bFilm) UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, TEXT("gun_sound"), Folder);
         FFileHelper::SaveStringToFile(Track, *(Folder / TEXT("track.csv")));
         UE_LOG(LogTemp, Display, TEXT("[gun] done: %d frames, %d pictures"), Frame, Shot);
     }
@@ -90,6 +97,7 @@ void AAHGunTest::Tick(float DeltaTime)
     Super::Tick(DeltaTime);
     if (!You) return;
     const float Was = Clock;
+    if (!bFilm && Frame == 0) UAudioMixerBlueprintLibrary::StartRecordingOutput(this, End + 2.f);
     Clock += DeltaTime;
     ++Frame;
     auto Now = [&](float At) { return Was < At && Clock >= At; };
@@ -107,6 +115,8 @@ void AAHGunTest::Tick(float DeltaTime)
     if (Now(WalkAt)) Move(1.f);
     if (Now(RunAt)) Move(2.f);
     if (Now(StopAt)) Move(0.f);
+    if (Now(BackAt)) Move(1.f);
+    if (Now(KnockAt)) You->TestKnock(9.f);       // the camera's been hit: he'll want to put it straight
     You->TestHands(By, Clock >= AimFrom && Clock < AimTo, bFire, Now(ReloadAt), Clock >= CheckFrom && Clock < CheckTo);
 
     AGun* Gun = nullptr;

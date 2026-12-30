@@ -548,7 +548,7 @@ private:
 
     // ---- Running: in to the chest, muzzle down and across ----
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    FVector CarryOffset = FVector(-9.f, -4.f, -5.f);
+    FVector CarryOffset = FVector(-8.f, -2.f, -10.f);
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
     FRotator CarryRotation = FRotator(-26.f, -24.f, 9.f);
     bool bCarry = false;
@@ -566,7 +566,7 @@ private:
     FVector LowOffset = FVector(-3.f, -1.f, -8.5f);
     /** It stays up this long after a shot or an aim (s). */
     UPROPERTY(EditAnywhere, Category = "Gun|Hold")
-    float LowAfter = 2.2f;
+    float LowAfter = 1.5f;
     float LowNow = 0.f, LowRate = 0.f, Wanted = -100.f;
 
     // ---- The grip works loose with shooting, and he takes it again when it's quiet ----

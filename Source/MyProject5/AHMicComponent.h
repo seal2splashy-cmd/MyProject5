@@ -46,6 +46,9 @@ public:
 
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float ShotVolume = 1.f;
+    /** The bang against the room. The bang shuts the gain, so too much of it and there's no room left to hear. */
+    UPROPERTY(EditAnywhere, Category = "Microphone")
+    float CloseVolume = 0.38f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float StepVolume = 0.55f;
     UPROPERTY(EditAnywhere, Category = "Microphone")

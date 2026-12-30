@@ -117,7 +117,7 @@ def outside(sec=3.):
     y += filt(noise(n * 2).reshape(n, 2), 60, 900) * (np.exp(-t / .55) * np.clip(t / .05, 0, 1))[:, None] * .012; return y
 # How loud each band is in the first quarter second (dB). Read off a real camera's idea of it: a corridor rasps, a tiled
 # toilet is nearly all pressure, and there's hardly anything over 6 kHz anywhere.
-TONE = dict(Tiny=(-12, -14, -18, -28, -41), Room=(-18, -17, -17, -27, -40), Corridor=(-20, -17, -16.5, -26, -38.5), Hall=(-20, -18, -17, -28, -42), Out=(-22, -18, -16.5, -28, -42))
+TONE = dict(Tiny=(-12, -10, -14, -22, -35), Room=(-18, -12, -12.5, -20, -33), Corridor=(-20, -12, -12, -19.5, -31.5), Hall=(-20, -13, -12.5, -21.5, -35), Out=(-22, -14, -13, -22, -36))
 # How far each band has dropped by then (s, dB), once the recorder's gain has been riding it: the loudness hardly falls for a second,
 # the top goes first and what's left is a groan. STRETCH: how much quicker or slower that is in each space.
 HANG = [((0, .4, .75, 1.25, 1.8, 2.6), (-3, 2, 5, 1, -9, -26)), ((0, .4, .75, 1.25, 1.8, 2.6), (0, -2, -5, -7, -17, -34)), ((0, .4, .75, 1.25, 1.8, 2.6), (0, -3.5, -5.5, -9, -21, -40)),

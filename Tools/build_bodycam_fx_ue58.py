@@ -74,8 +74,8 @@ float lum = dot(col, float3(0.299, 0.587, 0.114));
 float over = saturate((lum - 0.58) / 0.36);
 col = lerp(col, float3(1.0, 1.0, 0.985), over * over * BlowOut);
 
-float2 q = abs(a) - float2(0.5 * aspect, 0.5) * 1.03 + 0.34;
-float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.34;
+float2 q = abs(a) - float2(0.5 * aspect, 0.5) * 1.07 + 0.39;
+float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.39;
 float3 open = 1.0 - smoothstep(-0.030, 0.012, d + float3(-0.008, 0.001, 0.008));
 col *= lerp(float3(1.0, 1.0, 1.0), open, Corners);
 

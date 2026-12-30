@@ -134,7 +134,7 @@ bool UAHMicComponent::Shot(float Volume)
     const UAHAcousticsComponent* Room = GetOwner() ? GetOwner()->FindComponentByClass<UAHAcousticsComponent>() : nullptr;
     if (!Close || !Room) return false;
     const float V = Volume * ShotVolume;
-    UGameplayStatics::PlaySound2D(this, Close, V, FMath::FRandRange(0.97f, 1.03f));
+    UGameplayStatics::PlaySound2D(this, Close, V * CloseVolume, FMath::FRandRange(0.97f, 1.03f));
 
     // What it's fired in. By size, in steps of the ear's: 12, 95 and 1500 cubic metres are a closet, a room and a hall.
     const float Size = FMath::Loge(FMath::Max(Room->GetVolume(), 4.f));
@@ -156,7 +156,7 @@ bool UAHMicComponent::Shot(float Volume)
         // equal power: two halves are as loud as one whole
         if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
         {
-            UGameplayStatics::PlaySound2D(this, AHRealism::RandomVariant(P.Name, 4), V * Much, FMath::FRandRange(0.96f, 1.04f));
+            UGameplayStatics::PlaySound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, FMath::FRandRange(0.96f, 1.04f));
         }
     }
     if (CVarShowShot.GetValueOnGameThread())
