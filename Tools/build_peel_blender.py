@@ -104,8 +104,8 @@ def patch(name, rx, ry, cell, seed, hang=0., tight=1.):
         w = -g + r.normal(0, .45, 2) + ([0, 0] if hang else [0, -.10]); w = w / np.linalg.norm(w)      # the free side's the one by the hole
         s = P @ w; at = P[s.argmin()] + w * np.ptp(s) * r.uniform(.02, .30); L = np.ptp(s)
         if b < -.16: full = r.uniform(.02, .35)                                # one that's still on, by itself, in the middle of nowhere
-        else: k = np.clip((.30 - b) / .46, 0, 1); full = (k ** 1.6 * r.uniform(.7, 2.6) + .03) * tight * (1. + .35 * hang)
-        full = min(full, 3.6); q = r.uniform(.9, 1.9)
+        else: k = np.clip((.30 - b) / .46, 0, 1); full = (k ** 1.35 * r.uniform(1.3, 3.7) + .05) * tight * (1. + .25 * hang)      # more than you'd think: with the torch by your eye it's only what turns right over that shows
+        full = min(full, 4.4); q = r.uniform(.9, 1.9)
         M.sheet(bend(P, at, w, lambda S: full * (S / L) ** q + (.10 + .35 * hang) * full * np.clip(S / .004, 0, 1) * .5, .0012 + THICK, r.uniform(-2.5, 3.5) * full, r.normal(0, .05) * min(full, 1)), P, T)
     M.save(name)
 

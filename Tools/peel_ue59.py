@@ -15,7 +15,7 @@ importlib.reload(peel)
 eal, mel, tools = X.EditorAssetLibrary, X.MaterialEditingLibrary, X.AssetToolsHelpers.get_asset_tools()
 SRC, DST, TAG = os.path.join(PROJECT, "Assets", "Surfaces", "Peel"), "/Game/AnomalyHunter/Surfaces/Peel", "AH_Peel"
 MAPS = dict(hospital="AH_Hospital_F1", quarters="AH_Quarters", farm="AH_Farm", archive="AH_Archive", lockdown="AH_Lockdown")
-UNDER = dict(q_concrete=(.135, .130, .116), q_ceiling=(.24, .225, .19))
+UNDER = dict(q_concrete=(.100, .094, .080), q_ceiling=(.17, .150, .115), h_plaster=(.150, .118, .082), q_plaster=(.135, .105, .072), q_white=(.150, .118, .082), l_block=(.105, .098, .082), q_paper_a=(.205, .160, .105), q_paper_b=(.205, .160, .105))
 BACK = dict(q_paper_a=(.37, .31, .215), q_paper_b=(.37, .31, .215))
 def world(p): return X.Vector(100. * p[0], -100. * p[1], 100. * p[2])
 def way(v): return X.Vector(float(v[0]), -float(v[1]), float(v[2]))
@@ -86,6 +86,15 @@ def looks(look):
         num = lambda q, v: mel.set_material_instance_scalar_parameter_value(mi, q, float(v))
         for q, v in (("LowDirt", 0), ("Hands", 0), ("Runs", .35), ("Edge", 0), ("Wet", 0), ("Dust", .35), ("Scratch", 0), ("Chips", 0 if k == "paint" else 9.), ("UnderRough", .93)):
             num(q, v)
+        # some walls are a picture of paint coming off. The real thing's got to be plainer than that, or you can't tell it from the picture
+        if look not in peel.PAPER:
+            num("Tint", .22 if k == "paint" else .75)
+            num("Relief", .30 if k == "paint" else 1.)
+        if k == "bare" and eal.does_asset_exist("/Game/AnomalyHunter/Surfaces/Textures/T_S_Concrete_C") and look not in peel.PAPER:
+            for q, t in (("SetColour", "C"), ("SetRelief", "R")):
+                mel.set_material_instance_texture_parameter_value(mi, q, eal.load_asset("/Game/AnomalyHunter/Surfaces/Textures/T_S_Concrete_" + t))
+            num("SetSize", 1.1)
+            mel.set_material_instance_vector_parameter_value(mi, "SetMean", X.LinearColor(.213, .203, .182, 1.))
         c = UNDER.get(look) if k == "bare" else BACK.get(look, (.36, .335, .28)) if k == "back" else None
         if c:
             mel.set_material_instance_vector_parameter_value(mi, "Under", X.LinearColor(c[0], c[1], c[2], 1.))
@@ -96,13 +105,27 @@ def looks(look):
     return o
 
 
-def hit(w, p, z, front=22., behind=9.):
+BLIND = []
+
+
+def hit(w, p, z, front=22., behind=9., look=None):
     """what's really there: where it is along z from p (cm), if it's flat on to us"""
     h = X.SystemLibrary.line_trace_single(w, p + z * front, p - z * behind, X.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], X.DrawDebugTrace.NONE, True)
     if not h:
         return None
     t = h.to_tuple()
-    return (t[5] - p).dot(z) if t[0] and t[7].dot(z) > .97 else None
+    if not t[0] or t[7].dot(z) < .97:
+        return None
+    if look:                                                                 # is it that wall, or have they tiled it?
+        try:
+            m = t[10].get_material_from_collision_face_index(t[-3])
+            m = m[0] if isinstance(m, tuple) else m
+        except Exception as e:
+            BLIND.append(str(e))
+            m = None
+        if m and look not in str(m.get_name()).replace("MI_AH_Hosp_", "MI_AH_h_"):
+            return None
+    return (t[5] - p).dot(z)
 
 
 def place(floor):
@@ -129,9 +152,10 @@ def place(floor):
         elif k.startswith("Paper"):
             W, H = peel.WIDE[k]
             D = [hit(w, p + x * (100. * W * s * i) - y * (100. * H * s * j), z) for i, j in ((-.9, .04), (.9, .04), (-.9, .5), (.9, .5), (0., 1.), (-.9, 1.), (.9, 1.))]
+            D[4] = hit(w, p - y * (50. * H * s), z, look=o["look"])
         else:
             B = m.get_bounding_box()
-            D = [hit(w, p + x * (s * i) + y * (s * j), z) for i in (B.min.x * .92, 0., B.max.x * .92) for j in (B.min.y * .92, 0., B.max.y * .92)]
+            D = [hit(w, p + x * (s * i) + y * (s * j), z, look=o["look"]) for i in (B.min.x * .92, 0., B.max.x * .92) for j in (B.min.y * .92, 0., B.max.y * .92)]
         lumpy = floor == "hospital" and not litter                           # its plaster's really got lumps in it: small ones only, and they sit on the high spots
         if lumpy:
             D = [d for d in D if d is not None] if D.count(None) < 3 and m.get_bounding_box().max.x * s < 40. else [None]
@@ -157,6 +181,8 @@ def place(floor):
         put(c, "affect_distance_field_lighting", False)
         put(c, "can_character_step_up_on", X.CanBeCharacterBase.ECB_NO)
         n += 1
+    if BLIND:
+        X.log_warning("[peel] can't tell what a wall's made of: " + BLIND[0])
     X.log("[peel] %s: %d put up, not put up %s" % (floor, n, why))
 
 

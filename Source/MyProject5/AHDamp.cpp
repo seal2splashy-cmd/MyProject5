@@ -53,16 +53,13 @@ UDecalComponent* AAHDrip::Mark(const TCHAR* Name, const FVector& At, bool bCeili
     Out = UMaterialInstanceDynamic::Create(Mat, this);
     Out->SetScalarParameterValue(TEXT("Radius"), Radius);
     Out->SetScalarParameterValue(TEXT("Seed"), Look);
-    UDecalComponent* D = NewObject<UDecalComponent>(this, NAME_None, RF_Transient);
-    D->SetUsingAbsoluteLocation(true);
-    D->SetUsingAbsoluteRotation(true);
-    D->DecalSize = FVector(4.f, Radius, Radius);
-    D->SortOrder = Order;
-    D->FadeScreenSize = 0.004f;
-    D->SetDecalMaterial(Out);
-    D->SetupAttachment(RootComponent);
-    D->RegisterComponent();
-    D->SetWorldLocationAndRotation(At, FRotator(bCeiling ? 90.f : -90.f, 0.f, FMath::Fmod(Look * 77.f, 360.f)));
+    UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(this, Out, FVector(6.f, Radius, Radius), At,
+        FVector(0.f, 0.f, bCeiling ? 1.f : -1.f).Rotation() + FRotator(0.f, 0.f, FMath::Fmod(Look * 77.f, 360.f)), 0.f);
+    if (D)
+    {
+        D->SetSortOrder(Order);
+        D->SetFadeScreenSize(0.002f);
+    }
     return D;
 }
 
@@ -77,7 +74,12 @@ void AAHDrip::BeginPlay()
     FCollisionQueryParams Q(SCENE_QUERY_STAT(AHDrip), true, this);
     FHitResult Up, Down;
     const FVector Mid = Here - FVector(0.f, 0.f, 60.f);
-    if (!GetWorld()->LineTraceSingleByChannel(Down, Mid, Mid - FVector(0.f, 0.f, 1600.f), ECC_Visibility, Q)) { SetActorTickEnabled(false); return; }
+    if (!GetWorld()->LineTraceSingleByChannel(Down, Mid, Mid - FVector(0.f, 0.f, 1600.f), ECC_Visibility, Q))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("%s: nothing under it"), *GetName());
+        SetActorTickEnabled(false);
+        return;
+    }
     From = GetWorld()->LineTraceSingleByChannel(Up, Mid, Mid + FVector(0.f, 0.f, 200.f), ECC_Visibility, Q) ? Up.ImpactPoint : Here;
     To = Down.ImpactPoint;
     Mark(TEXT("M_AH_Wet"), To, false, Puddle * 1.7f, -90, Stain);
@@ -88,6 +90,7 @@ void AAHDrip::BeginPlay()
     SprayAt.SetNumZeroed(Spray.Num());
     SprayVel.SetNumZeroed(Spray.Num());
     bReady = true;
+    UE_LOG(LogTemp, Log, TEXT("%s: %.0f cm onto %s, wet %d, rings %d"), *GetName(), From.Z - To.Z, *GetNameSafe(Down.GetActor()), Stain != nullptr, Rings != nullptr);
 }
 
 void AAHDrip::Land()
