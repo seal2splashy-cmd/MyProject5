@@ -208,6 +208,9 @@ class Hospital(Floor):
         for r, v in s.P.ROOMS.items():
             s.room(r, *v)
         s.style.kind = lambda r: "hosp"
+        for q in s.all:                                                    # what came down made a cloud, and it settled
+            if q[0].startswith("debris"):
+                t = s.r.uniform(0, 6.28); w = s.r.uniform(2.3, 3.); s.decal("dust", (q[1], q[2], 0.), UP, (math.cos(t), math.sin(t), 0), w, w * s.r.uniform(.8, 1.), s.r.uniform(.55, .8))
         fittings.floor(s)
 
     def holes(s, r, *a): return s.gaps[r]

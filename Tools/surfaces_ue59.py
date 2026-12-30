@@ -41,7 +41,7 @@ TIMBER = of(PLAIN, set="Wood", tint=1.2, relief=2.2, scratch=.3)
 GLAZED = of(PLAIN, set="Glaze", size=.8, tint=.7, relief=.7, scratch=.25, under=(.19, .165, .125), hands=.35)
 CONCRETE = of(PLAIN, set="X_WallFresh", size=2., tint=1., scratch=.2)
 PLASTER = of(PLAIN, set="X_Plaster09", size=2.2, tint=.9, relief=1.1, chips=.025, under=(.27, .245, .20), urough=.93, scratch=.2, hands=.6)
-PAPER = of(PLASTER, set="X_Plaster13", tint=.35, relief=.5, chips=.05, under=(.30, .265, .205), hands=.7)
+PAPER = of(PLASTER, set="X_Plaster13", tint=.35, relief=.5, chips=.05, under=(.25, .195, .125), hands=.7)
 BLOCK = of(PLAIN, set="Block", size=2.4, tint=.0, chips=.055, under=(.21, .20, .175), urough=.95, scratch=.25, hands=.8)
 LOOSE = of(PLAIN, tint=.2, relief=.3, scratch=0)
 FLESH = of(PLAIN, set="Hide", size=.22, tint=.5, relief=.8, scratch=0)
@@ -130,14 +130,15 @@ def files(k):
 # ------------------------------------------------------------------------------------------------ the masters
 MASKS = """
 // VC: r dirt, g rust, b blood as painted per vertex. S*: T_S_Grime at 5.9, 2.3 and .53 m (red wet, green grit, blue runs, alpha mould). L: where on the thing, from its own floor up (cm)
-float wet = S0.r, mould = S0.a, runs = S1.b, med = S1.a, fine = S2.g, up = step(-3., L.z), crack = 1. - Op;
+float wet = S0.r, mould = S0.a, runs = S1.b, med = S1.a, fine = S2.g, mixed = S1.r * .72 + S1.a * .28, up = step(-3., L.z), crack = 1. - Op;
 float over = Flat * step(Nz, 0.);                                 // a ceiling
 // how much there is hereabouts, and then where it's stuck: it breaks up at its edges, it doesn't fade out like spray
-float bits = saturate((.50 * med + .30 * fine + .20 * S0.g - .5) * 1.45 + .5);
+// big stains, small ones and clean wall between: all one size, it looks like leopard skin
+float bits = saturate((.40 * mixed + .24 * fine + .12 * S0.g + .24 * mould - .5) * 1.7 + .5), here = lerp(.22, 1.55, smoothstep(.25, .80, Far.r * .6 + wet * .4));
 float low = pow(saturate((70. - L.z) / 70.), 1.7) * up * (1. - Flat), hand = smoothstep(62., 98., L.z) * smoothstep(156., 118., L.z) * up * (1. - Flat);
-float much = Grime * (.04 + .80 * VC.r + .40 * smoothstep(.55, 1., wet)) + LowDirt * low * .80 + Hands * hand * .45 * smoothstep(.4, .95, mould);
+float much = Grime * (.04 + .80 * VC.r * here + .40 * smoothstep(.55, 1., wet)) + LowDirt * low * .80 + Hands * hand * .45 * smoothstep(.4, .95, mould);
 float k = .84 * (1. - exp(-1.45 * (much + crack * .30 * Grime)));                                    // never solid: however bad it is there's something showing through
-float dirt = (smoothstep(.55 - k, 1.45 - k, bits) * k * .62 + smoothstep(.90 - k, 1.16 - k, bits) * .42 * smoothstep(.2, .8, mould * .5 + fine * .5)) * (.70 + .5 * fine);
+float dirt = (smoothstep(.72 - k, 1.30 - k, bits) * k * .50 + smoothstep(.92 - k, 1.10 - k, bits) * .44 * smoothstep(.2, .8, mould * .5 + fine * .5)) * (.70 + .5 * fine);
 // what ran down it. Nothing runs down a floor, and on a ceiling it comes through and dries in rings
 float run = lerp((smoothstep(.72, .96, runs) * .95 + smoothstep(.35, 1., runs) * .16) * smoothstep(.35, .85, wet * .5 + mould * .5) * lerp(1., .55, fine), 0., Flat);
 run = lerp(run, smoothstep(.58, .98, wet) * (.35 + .65 * bits), over);
@@ -200,6 +201,7 @@ def master(H, pattern=False):
     def pair(a, b): return g.op("AppendVector", g.mask(m, a), g.mask(m, b))
     uv = g.lerp(g.lerp(pair("r", "b"), pair("g", "b"), side), pair("r", "g"), flat)
     S = [(g.sample(g.mul(uv, k), pic("T_S_Grime") or noise, LIN), "RGBA") for k in (.17, .43, 1.9)]
+    far = (g.sample(g.mul(uv, .047), pic("T_S_Grime") or noise, LIN), "RGBA")                                                    # which end of the building's worse
     still = [(g.sample(g.mul(uv, k), noise, LIN), "RGBA") for k in (.17, .43)]                                                  # smooth: water has an edge like that, dirt hasn't
     # its own picture and what goes with it; what it's made of; the paint
     tc = g.e("TextureCoordinate")
@@ -226,7 +228,7 @@ float2 e = min(f, 1. - f); float pool = pow(saturate(min(e.x, e.y) / .22), .6);
 float t = (1. + .20 * (h.x - .5) + .07 * step(.93, h.y) - .16 * step(.955, h.z)) * (.88 + .12 * pool + .10 * (S2.r - .5) * .6 + .05 * (S2.a - .5));
 return float4(t * (1. + (h.y - .5) * float3(.050, .004, -.085)), lerp(.75, 1.5, h.z));""", dict(Size=g.mask(g.vec("Each", (0, 0, 0)), "rg"), L=here, Flat=flat, At=g.e("ObjectPositionWS"), S2=S[2]), 4)
     vc, wet, chips = g.e("VertexColor"), g.num("Wet", 0), g.num("Chips", 0)
-    M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), Spared=g.e("ScalarParameter", parameter_name="Spared", default_value=0., use_custom_primitive_data=True, primitive_data_index=0), S0=S[0], S1=S[1], S2=S[2]), 4)
+    M = g.code(MASKS, dict(Flat=flat, Nz=g.mask(g.e("VertexNormalWS"), "b"), VC=vc, L=here, Op=op, Grime=g.num("Grime", 1), Runs=g.num("Runs", 1), LowDirt=g.num("LowDirt", 0), RustOn=g.num("RustOn", 0), Hands=g.num("Hands", 0), Spared=g.e("ScalarParameter", parameter_name="Spared", default_value=0., use_custom_primitive_data=True, primitive_data_index=0), S0=S[0], S1=S[1], S2=S[2], Far=far), 4)
     K = g.code(WEAR, dict(Flat=flat, VC=vc, L=here, Op=op, Chips=chips, Wet=wet, Ch=ch, S0=still[0], S1=still[1]), 4)
     scratch = g.num("Scratch", 0)
     lost = "float lost = smoothstep(.80, .92, Pr.b);" if pattern else "float lost = 0.;"                                      # a tile that isn't there any more

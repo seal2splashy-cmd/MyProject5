@@ -390,14 +390,22 @@ def ceiling_light():
 def tile_wall(name, W=2.0, H=2.1, holes=(), loose=.02, seed=1, bloods=()):
     """real tiles with grout behind and plaster where they've come off. Wall face at y = 0, facing +y; from x = 0 to W"""
     p = Prop(name, seed); t = .15; nx, nz = int(round(W / t)), int(round(H / t)); tx, tz = W / nx, H / nz; r = p.rng; p.box((W / 2, -.012, H / 2), (W, .012, H), "grout", 0, cuts=26)
+    # what they were stuck on with: a bed of mortar for each, with the trowel's ridges in it. Some of it came away with its tile
+    def bed(x, z):
+        a, s, whole = r.choice((0, pi / 2)) + r.gauss(0, .16), r.uniform(0, 9), r.uniform(-.22, .30)
+        def f(u, v):
+            X, Z = x + (u - .5) * (tx - .001), z + (v - .5) * (tz - .001); q = noise.fractal(Vector((X * 13, Z * 13, seed + s)), .8, 2, 6) + whole; e = min(u, v, 1 - u, 1 - v)
+            up = min(max((q + .06) / .07, 0), 1) * min(1, .35 + e / .06); ridge = .5 + .5 * math.sin((X * math.cos(a) + Z * math.sin(a)) * 2 * pi / .0125 + .6 * noise.noise(Vector((X * 9, Z * 9, s))))
+            return (X, -.0072 + up * (.0032 + .0022 * ridge + .0008 * noise.noise(Vector((X * 160, Z * 160, s)))), Z)
+        p.sheet(f, 40, 40, "plaster", .0004)
     b = bmesh.new()
     for i in range(nx):
         for j in range(nz):
             x, z = (i + .5) * tx, (j + .5) * tz; d = min([math.hypot((x - a) * 1.0, (z - c)) / rr + .22 * noise.noise(Vector((x * 6, z * 6, seed))) for a, c, rr in holes] or [9])
-            if d < .85 or r.random() < loose * .4: continue
+            if d < .85 or r.random() < loose * .4: bed(x, z); continue
             q = bmesh.new(); bmesh.ops.create_cube(q, size=1); bmesh.ops.scale(q, vec=(tx - .003, .008, tz - .003), verts=q.verts); bmesh.ops.bevel(q, geom=[e for e in q.edges if all(v.co.y > 0 for v in e.verts)], offset=.0016, segments=2, affect="EDGES", profile=.6)
             broke = d < 1.12 or r.random() < loose
-            if broke: n = Vector((r.uniform(-1, 1), 0, r.uniform(-1, 1))).normalized(); bmesh.ops.bisect_plane(q, geom=q.verts[:] + q.edges[:] + q.faces[:], plane_co=n * r.uniform(-.02, .05), plane_no=n + Vector((0, .25, 0)), clear_outer=True); bmesh.ops.holes_fill(q, edges=q.edges[:])
+            if broke: bed(x, z); n = Vector((r.uniform(-1, 1), 0, r.uniform(-1, 1))).normalized(); bmesh.ops.bisect_plane(q, geom=q.verts[:] + q.edges[:] + q.faces[:], plane_co=n * r.uniform(-.02, .05), plane_no=n + Vector((0, .25, 0)), clear_outer=True); bmesh.ops.holes_fill(q, edges=q.edges[:])
             M = Matrix.Translation((x, .000 + r.uniform(-.0006, .0006) + (.003 if broke else 0), z)) @ Matrix.Rotation(r.gauss(0, .004), 4, "X") @ Matrix.Rotation(r.gauss(0, .004), 4, "Z") @ Matrix.Rotation(r.gauss(0, .05 if broke else .002), 4, "Y"); bmesh.ops.transform(q, matrix=M, verts=q.verts); m = bpy.data.meshes.new("t"); q.to_mesh(m); q.free(); b.from_mesh(m); bpy.data.meshes.remove(m)
     p._take(b, "tile"); return p.done(.75, 0, bloods)
 
@@ -467,8 +475,10 @@ def debris(name, seed):
         for k in range(n): b.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k]))
         bmesh.ops.recalc_face_normals(b, faces=b.faces[:]); bmesh.ops.bevel(b, geom=b.edges[:], offset=.0018, segments=1, affect="EDGES"); p._take(b, "plaster", Matrix.Translation((cx, cy, z)) @ Matrix.Rotation(r.uniform(0, 6), 4, "Z") @ Matrix.Rotation(tilt, 4, "X"))
     h = lambda x, y: .075 * math.exp(-(x * x + y * y) / .09)
-    def dust(u, v): a, q = u * 2 * pi, v * (.62 + .16 * noise.noise(Vector((math.cos(u * 2 * pi) * 2, math.sin(u * 2 * pi) * 2, seed)))); x, y = q * math.cos(a), q * math.sin(a); return (x, y, max(.0006, h(x, y) * .8 + .010 * (1 - v) * (1 + noise.fractal(Vector((x * 14, y * 14, seed)), 1, 2, 4)) - .0002))
-    p.sheet(dust, 72, 26, "plaster", .0004)
+    def dust(u, v):                                                       # it goes down through the floor where it runs out, so its edge is wherever that happens to be
+        x, y = (u - .5) * 1.7, (v - .5) * 1.7; q = math.hypot(x, y) / (.50 + .20 * noise.noise(Vector((x * 1.6, y * 1.6, seed)))); n = noise.fractal(Vector((x * 5, y * 5, seed + 3)), .75, 2.1, 7)
+        return (x, y, max(-.004, h(x, y) * .8 + .0125 * (1 - q) + .0065 * n + .0012 * noise.noise(Vector((x * 90, y * 90, seed)))))
+    p.sheet(dust, 150, 150, "plaster", .0004)
     for k in range(9): q, a = r.uniform(0, .42), r.uniform(0, 6.28); x, y = q * math.cos(a), q * math.sin(a); shard(x, y, h(x, y) + .004 + .010 * r.random(), r.uniform(.10, .26), r.gauss(0, .16))
     for k in range(150):
         q, a, s = abs(r.gauss(0, .34)), r.uniform(0, 6.28), .004 + .022 * r.random() ** 2.4; x, y = q * math.cos(a), q * math.sin(a); b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=1, radius=s)
