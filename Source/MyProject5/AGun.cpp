@@ -1145,14 +1145,16 @@ void AGun::ApplyFirstPersonOffset(const FVector& CameraLocalPosOffset, const FRo
     // (one hand holding a kilo out in front of him: it's never still)
     const float ReloadClock = static_cast<float>(W->GetTimeSeconds());
     auto Drift = [ReloadClock](float Hz, float Seed) { return FMath::PerlinNoise1D(ReloadClock * Hz * 2.f + Seed * 17.3f) + 0.35f * FMath::PerlinNoise1D(ReloadClock * Hz * 7.f + Seed * 5.1f); };
+    const bool bUnderneath = GetSpec().Action == EAHAction::Pump;            // it's loaded from below: canted right over, the shells on its side would hide the hand
+    const FVector ReloadTo = ReloadPoseOffset - FVector(0.f, 0.f, bUnderneath ? 2.5f : 0.f);
     const FQuat ReloadQ = FRotator((ReloadPoseRotation.Pitch + static_cast<float>(ReloadTurn.X) + 1.3f * Drift(0.53f, 1.f)) * ReloadPose,
         (ReloadPoseRotation.Yaw + static_cast<float>(ReloadTurn.Y) + 0.9f * Drift(0.61f, 3.f)) * ReloadPose,
-        (ReloadPoseRotation.Roll + static_cast<float>(ReloadTurn.Z) + 1.6f * Drift(0.47f, 9.f)) * ReloadPose).Quaternion();
+        (ReloadPoseRotation.Roll * (bUnderneath ? 0.62f : 1.f) + static_cast<float>(ReloadTurn.Z) + 1.6f * Drift(0.47f, 9.f)) * ReloadPose).Quaternion();
 
     // Free aim: the arms swing the gun round to where the mouse says
     const FQuat FreeQ = FRotator(FreeAimCurrent.Pitch + Swing.Pitch, FreeAimCurrent.Yaw + Swing.Yaw, 0.f).Quaternion();
     const FVector Round = FreeAimPivot * (1.f - AimAlpha);
-    FVector Loc = Round + FreeQ.RotateVector(NewLoc + (ReloadPoseOffset + ReloadShift) * ReloadPose - Round);
+    FVector Loc = Round + FreeQ.RotateVector(NewLoc + (ReloadTo + ReloadShift) * ReloadPose - Round);
     FQuat Turn = (FreeQ * ReloadQ * NewQ * BaseQ.Inverse()).GetNormalized();
 
     // The kick: up about the wrists, back into the arms

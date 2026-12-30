@@ -33,7 +33,7 @@ namespace AHGuns
             S.Reload = S.ReloadEmpty = 0.78f; S.Heard = 7000.f; S.Flash = 2.2f; S.Tires = 0.16f;
             S.Muzzle = FVector(61., 0., 1.35); S.Port = FVector(6.2, 1.9, 1.55); S.SightZ = 5.35f; S.FrontX = 58.2f;
             S.Support = FVector(28., 0., -1.65); S.SupportHalf = FVector2D(2.24, 2.16); S.Travel = 8.2f; S.Mouth = FVector(5.6, 0., -3.25);
-            S.Bore = 0.925f; S.Case = FVector2D(2.04, 6.9); S.HeldAt = FVector(26., 10., -15.); S.AimedAt = 21.f;
+            S.Bore = 0.925f; S.Case = FVector2D(2.04, 6.9); S.HeldAt = FVector(26., 10., -15.); S.AimedAt = 16.5f;
         }
         {
             // 9 mm, 13 a second
