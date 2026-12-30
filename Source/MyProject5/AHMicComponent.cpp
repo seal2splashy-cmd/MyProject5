@@ -30,6 +30,19 @@ void UAHMicComponent::BeginPlay()
     Super::BeginPlay();
     Gain = NewObject<USubmixEffectDynamicsProcessorPreset>(this);
     Shape = NewObject<USubmixEffectSubmixEQPreset>(this);
+    Stop = NewObject<USubmixEffectDynamicsProcessorPreset>(this);
+    FSubmixEffectDynamicsProcessorSettings S;
+    S.DynamicsProcessorType = ESubmixEffectDynamicsProcessorType::Limiter;
+    S.PeakMode = ESubmixEffectDynamicsPeakMode::Peak;
+    S.LookAheadMsec = 4.f;
+    S.AttackTimeMsec = 1.f;
+    S.ReleaseTimeMsec = 70.f;
+    S.ThresholdDb = -3.f;
+    S.Ratio = 20.f;
+    S.KneeBandwidthDb = 0.f;
+    S.InputGainDb = S.OutputGainDb = 0.f;
+    Stop->Settings = S;
+    Stop->SetSettings(S);
 }
 
 void UAHMicComponent::EndPlay(const EEndPlayReason::Type Reason)
@@ -48,11 +61,14 @@ void UAHMicComponent::PutOn(bool bWant)
         Tone();
         UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, Shape);     // the hole in the case first,
         UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, Gain);      // then the electronics
+        UAudioMixerBlueprintLibrary::AddMasterSubmixEffect(this, Stop);
+        SureFor = 1.f;
     }
     else
     {
         UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Shape);
         UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Gain);
+        UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Stop);
         if (WindL) WindL->Stop();
         if (WindR) WindR->Stop();
     }
@@ -60,7 +76,7 @@ void UAHMicComponent::PutOn(bool bWant)
 
 void UAHMicComponent::Tone()
 {
-    if (FMath::Abs(ToneHand - Hand) < 0.03f && FMath::Abs(ToneAmount - Amount) < 0.01f) return;
+    if (SureFor <= 0.f && FMath::Abs(ToneHand - Hand) < 0.03f && FMath::Abs(ToneAmount - Amount) < 0.01f) return;
     ToneHand = Hand;
     ToneAmount = Amount;
 
@@ -83,6 +99,7 @@ void UAHMicComponent::Tone()
     Band(4200.f, 1.4f, FMath::Lerp(-0.5f * A, -20.f, Hand));
     Band(8500.f, 1.3f, FMath::Lerp(-4.5f * A, -26.f, Hand));
     Band(14500.f, 1.2f, FMath::Lerp(-9.f * A, -30.f, Hand));
+    Shape->Settings = Q;
     Shape->SetSettings(Q);
 
     FSubmixEffectDynamicsProcessorSettings D;
@@ -96,6 +113,7 @@ void UAHMicComponent::Tone()
     D.KneeBandwidthDb = 9.f;
     D.InputGainDb = 0.f;
     D.OutputGainDb = GainMakeup * A;
+    Gain->Settings = D;
     Gain->SetSettings(D);
 }
 
@@ -151,12 +169,14 @@ bool UAHMicComponent::Shot(float Volume)
         { TEXT("SW_Shot_Corridor"), Long * In * Hardness },
         { TEXT("SW_Shot_Hall"), Hall * (1.f - Long) * In * Hardness },
         { TEXT("SW_Shot_Out"), Out } };
+    for (const TWeakObjectPtr<UAudioComponent>& Echo : Echoes) if (Echo.IsValid()) Echo->AdjustVolume(0.1f, FMath::Max(EchoUnder, 0.001f));
+    Echoes.Reset();
     for (const FPart& P : Parts)
     {
         // equal power: two halves are as loud as one whole
         if (const float Much = FMath::Sqrt(FMath::Clamp(P.Much, 0.f, 1.3f)); Much > 0.18f)
         {
-            UGameplayStatics::PlaySound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, FMath::FRandRange(0.96f, 1.04f));
+            Echoes.Add(UGameplayStatics::SpawnSound2D(this, AHRealism::RandomVariant(P.Name, 4), V * 1.2f * Much, FMath::FRandRange(0.96f, 1.04f)));
         }
     }
     if (CVarShowShot.GetValueOnGameThread())
@@ -173,6 +193,7 @@ void UAHMicComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActor
     PutOn(Amount > 0.01f && CVarMic.GetValueOnGameThread() != 0);
     if (!bOn) return;
 
+    SureFor -= DeltaTime;
     HandLeft -= DeltaTime;
     Hand = FMath::FInterpTo(Hand, HandLeft > 0.f ? 1.f : 0.f, DeltaTime, HandLeft > 0.f ? 22.f : 9.f);
     Tone();

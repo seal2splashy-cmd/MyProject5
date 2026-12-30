@@ -23,7 +23,6 @@ public:
     virtual void Tick(float DeltaTime) override;
 
     bool bFilm = true;
-    float QuietBefore = 0.f;
 
 private:
     int32 Frame = 0, Shot = 0;

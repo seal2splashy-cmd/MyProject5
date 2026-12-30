@@ -995,7 +995,7 @@ bool AGun::GetHandTargets(FVector& OutRightGrip, FVector& OutLeftGrip, FVector& 
 
     OutRightGrip = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset));
     const FVector Slip = RegripSlip * FMath::Square(FMath::Sin(UE_PI * Regrip));      // off, and back on
-    OutLeftGrip  = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset + SupportHandOffset + Slip + FVector(0.f, SupportPress * AimAlpha, 0.f)));
+    OutLeftGrip  = Cam.TransformPosition(Pivot + SwayDelta.RotateVector(GripOffset + SupportHandOffset + Slip));
     OutAxis      = Cam.TransformVectorNoScale(SwayDelta.RotateVector(GripAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector)));
     return true;
 }

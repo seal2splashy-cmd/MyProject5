@@ -60,11 +60,14 @@ public:
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float GainThreshold = -21.f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
-    float GainRatio = 3.2f;
+    float GainRatio = 2.4f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
     float GainRelease = 420.f;
     UPROPERTY(EditAnywhere, Category = "Microphone")
-    float GainMakeup = 4.5f;
+    float GainMakeup = 6.5f;
+    /** The next shot takes the last one's echo down to this much of itself. Otherwise five quick shots are five echoes deep. */
+    UPROPERTY(EditAnywhere, Category = "Microphone", meta = (ClampMin = 0, ClampMax = 1))
+    float EchoUnder = 0.3f;
 
 protected:
     virtual void BeginPlay() override;
@@ -80,6 +83,8 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<USubmixEffectSubmixEQPreset> Shape;
     UPROPERTY(Transient)
+    TObjectPtr<USubmixEffectDynamicsProcessorPreset> Stop;      // nothing gets past this: no digital crackle
+    UPROPERTY(Transient)
     TObjectPtr<UAudioComponent> WindL;
     UPROPERTY(Transient)
     TObjectPtr<UAudioComponent> WindR;
@@ -88,5 +93,7 @@ private:
     bool bOn = false;
     float Hand = 0.f, HandLeft = 0.f;           // over the microphone: 0..1, and for how much longer
     float ToneHand = -1.f, ToneAmount = -1.f;   // what the effects were last told
+    float SureFor = 0.f;                        // the effects take the preset's defaults when they start: tell them again for a moment
+    TArray<TWeakObjectPtr<UAudioComponent>> Echoes;
     float Yaw = 0.f, Going = 0.f, Gust = 0.f, BlowL = 0.f, BlowR = 0.f;
 };
