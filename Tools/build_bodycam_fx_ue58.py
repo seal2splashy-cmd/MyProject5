@@ -253,6 +253,31 @@ def build_flame_material():
     log("built " + path)
 
 
+def build_dot_material():
+    """night sights (AGun::SightDots): paint, and what's shining behind it"""
+    name, path = "M_AH_SightDot", PP_DST + "/M_AH_SightDot"
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    mat = asset_tools.create_asset(name, PP_DST, unreal.Material, unreal.MaterialFactoryNew())
+    p = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -500, -100)
+    p.set_editor_property("parameter_name", "Paint")
+    g = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -700, 150)
+    g.set_editor_property("parameter_name", "Glow")
+    t = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -700, 250)
+    t.set_editor_property("constant", unreal.LinearColor(0.10, 0.62, 0.22, 1.0))
+    m = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 180)
+    mel.connect_material_expressions(g, "", m, "A")
+    mel.connect_material_expressions(t, "", m, "B")
+    mel.connect_material_property(p, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(m, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 60)
+    r.set_editor_property("r", 0.6)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    log("built " + path)
+
+
 def import_click():
     if not os.path.isfile(CLICK_WAV):
         warn("missing %s - run: python Tools/generate_assets.py" % CLICK_WAV)
@@ -270,6 +295,7 @@ def import_click():
 def main():
     build_lens_material()
     build_flame_material()
+    build_dot_material()
     import_click()
     log("done - press Play. F toggles the torch; tune it all on the pawn's BodycamLens / Torch components.")
 

@@ -325,6 +325,15 @@ private:
     /** Burning gas at the muzzle: two blades of it down the barrel's line and one facing you. A new shape every shot, one frame long, and not on every shot. */
     UPROPERTY(VisibleAnywhere, Category = "Gun|FX")
     TArray<TObjectPtr<UStaticMeshComponent>> Flames;
+    /** The same flash on his own hands: they're on their own lighting channel, and a shadow map that close is all scales. */
+    UPROPERTY(VisibleAnywhere)
+    UPointLightComponent* HandsFlash;
+
+    /** Night sights: a speck of tritium in a ring of paint. Black on black in a cellar is no sight at all. */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> Dots;
+    void SightDot(USceneComponent* On, const FVector& At, const FVector& SizeCm, float Glow, bool bBlade = false);
+    void SightDots();
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> FlameLooks[3];
     float FlameLeft = 0.f;

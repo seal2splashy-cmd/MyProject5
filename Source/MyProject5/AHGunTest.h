@@ -41,6 +41,8 @@ public:
     bool bClose = false;
     /** ...and with which gun (ah.GunTest 1 2 = the film, with the shotgun). */
     int32 Which = 0;
+    /** ah.GunTest 3 20: hands off, just twenty seconds of film of whatever's going on. */
+    bool bJustFilm = false;
 
 private:
     int32 Frame = 0, Shot = 0;

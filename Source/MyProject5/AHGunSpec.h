@@ -82,6 +82,7 @@ struct FAHGunSpec
     float MagLong = 12.f;
     /** The handle or catch the left hand works after an empty magazine. Zero = none. */
     FVector Handle = FVector::ZeroVector;
+    float FrontX = 0.f;                                     // the front post, if it has a night sight in it
     float Bore = 0.5f;                                      // half the calibre, for what it throws out
     FVector2D Case = FVector2D(1.2, 2.3);                   // the brass: across, long
     float Barrels = 0.f;                                    // side by side: half the distance between them

@@ -79,13 +79,23 @@ AGun::AGun()
     MuzzleLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleLight"));
     MuzzleLight->SetupAttachment(MeshComp);
     MuzzleLight->SetIntensityUnits(ELightUnits::Candelas);
-    MuzzleLight->LightingChannels.bChannel1 = true;   // the flash lights the first-person hands too
     MuzzleLight->SetIntensity(0.f);
     MuzzleLight->SetLightColor(FLinearColor(1.f, 0.72f, 0.42f));
     MuzzleLight->SetAttenuationRadius(1100.f);
     MuzzleLight->SetCastShadows(true);     // the hands and the gun stand in its way
     MuzzleLight->SetSourceRadius(2.5f);
     MuzzleLight->SetVisibility(false);
+    HandsFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("HandsFlash"));
+    HandsFlash->SetupAttachment(MuzzleLight);
+    HandsFlash->SetIntensityUnits(ELightUnits::Candelas);
+    HandsFlash->LightingChannels.bChannel0 = false;
+    HandsFlash->LightingChannels.bChannel1 = true;
+    HandsFlash->SetIntensity(0.f);
+    HandsFlash->SetLightColor(FLinearColor(1.f, 0.72f, 0.42f));
+    HandsFlash->SetAttenuationRadius(160.f);
+    HandsFlash->SetCastShadows(false);
+    HandsFlash->SetSourceRadius(4.f);
+    HandsFlash->SetVisibility(false);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sheet(TEXT("/Engine/BasicShapes/Plane.Plane"));
     for (int32 i = 0; i < 3; ++i)
     {
@@ -282,6 +292,7 @@ void AGun::BeginPlay()
             Flames[i]->SetMaterial(0, FlameLooks[i]);
         }
     }
+    SightDots();
 }
 
 void AGun::Flame()
@@ -294,6 +305,8 @@ void AGun::Flame()
         MuzzleLight->SetVisibility(true);
         MuzzleFlashPeak = MuzzleFlashIntensity * (0.35f + 0.75f * Size) * FMath::Sqrt(Big);
         MuzzleLight->SetIntensity(MuzzleFlashPeak);
+        HandsFlash->SetVisibility(true);
+        HandsFlash->SetIntensity(0.18f * MuzzleFlashPeak);
     }
     if (Size <= 0.f || !FlameLooks[0])
     {
@@ -303,7 +316,8 @@ void AGun::Flame()
     const float Turn = FMath::FRandRange(0.f, 360.f);
     for (int32 i = 0; i < Flames.Num() && i < 3; ++i)
     {
-        const float Long = (i == 2 ? 11.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 11.f : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
+        // the one facing him has to come out past the slide, or he never sees it: a real one's as wide as a fist
+        const float Long = (i == 2 ? 21.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 21.f : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
         const FQuat Q = i == 2 ? FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn)) * FRotator(-90.f, 0.f, 0.f).Quaternion()
             : FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn + 90.f * i));
         Flames[i]->SetRelativeLocationAndRotation(MuzzleOffsetLocal + FVector(0.f, GetSpec().Barrels * (AmmoInMag > 0 || bRoundChambered ? 1.f : -1.f), 0.f) + FVector(i == 2 ? 1.5f : 0.5f * Long - 0.3f, 0.f, 0.f), Q);
@@ -797,6 +811,11 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
         }
     }
     for (UStaticMeshComponent* One : Flames) One->SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+    for (UStaticMeshComponent* One : Dots)
+    {
+        One->SetFirstPersonPrimitiveType(bFirstPersonRendering ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None);
+        One->SetLightingChannels(!bFirstPersonRendering, bFirstPersonRendering, false);
+    }
 
     if (RelativeTransform.Equals(FTransform::Identity))
     {
@@ -846,10 +865,13 @@ void AGun::UpdateMuzzleFlash(float DeltaTime)
     {
         MuzzleLight->SetIntensity(0.f);
         MuzzleLight->SetVisibility(false);
+        HandsFlash->SetIntensity(0.f);
+        HandsFlash->SetVisibility(false);
     }
     else
     {
         // fades over its short life
+        HandsFlash->SetIntensity(0.18f * MuzzleFlashPeak * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
         MuzzleLight->SetIntensity(MuzzleFlashPeak * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
     }
 }
@@ -1280,10 +1302,10 @@ bool AGun::GetHandWork(FHandWork& Out) const
     if (!EquippedCamera || (!bWorking && GetSpec().Support.IsNearlyZero())) return false;
     const FTransform& Eye = EquippedCamera->GetComponentTransform();
     Out = bWorking ? Work : Hold;
-    Out.P = Eye.TransformPosition(Work.P);
-    Out.Axis = Eye.TransformVectorNoScale(Work.Axis);
-    Out.Fwd = Eye.TransformVectorNoScale(Work.Fwd);
-    Out.ThumbAim = Eye.TransformVectorNoScale(Work.ThumbAim);
+    Out.P = Eye.TransformPosition(Out.P);
+    Out.Axis = Eye.TransformVectorNoScale(Out.Axis);
+    Out.Fwd = Eye.TransformVectorNoScale(Out.Fwd);
+    Out.ThumbAim = Eye.TransformVectorNoScale(Out.ThumbAim);
     return true;
 }
 

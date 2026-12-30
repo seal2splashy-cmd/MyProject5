@@ -31,7 +31,7 @@ namespace AHGuns
             S.Kick = { 15.5f, 3.3f, 0.055f, 0.75f, 1.f, 0.f, 0.90f, 2.4f, 0.50f, 2.6f, 0.45f, 0.5f, 0.25f };
             S.Holds = 6; S.bLoose = true; S.MostSpare = 30; S.Rate = 1.25f; S.Pellets = 9; S.Damage = 17.f; S.Speed = 40000.f; S.Hip = 0.5f; S.Aimed = 0.1f; S.Scatter = 1.5f;
             S.Reload = S.ReloadEmpty = 0.78f; S.Heard = 7000.f; S.Flash = 2.2f; S.Tires = 0.16f;
-            S.Muzzle = FVector(61., 0., 1.35); S.Port = FVector(6.2, 1.9, 1.55); S.SightZ = 5.35f;
+            S.Muzzle = FVector(61., 0., 1.35); S.Port = FVector(6.2, 1.9, 1.55); S.SightZ = 5.35f; S.FrontX = 58.2f;
             S.Support = FVector(28., 0., -1.65); S.SupportHalf = FVector2D(2.24, 2.16); S.Travel = 8.2f; S.Mouth = FVector(5.6, 0., -3.25);
             S.Bore = 0.925f; S.Case = FVector2D(2.04, 6.9); S.HeldAt = FVector(26., 10., -15.); S.AimedAt = 21.f;
         }
@@ -42,7 +42,7 @@ namespace AHGuns
             S.Kick = { 2.9f, 2.9f, 0.06f, 0.30f, 0.9f, 0.070f, 0.90f, 4.0f, 0.50f, 0.42f, 0.5f, 0.35f, 0.12f };
             S.Holds = 30; S.MostSpare = 5; S.Rate = 13.f; S.bAuto = true; S.Damage = 21.f; S.Speed = 37000.f; S.Hip = 0.6f; S.Aimed = 0.2f;
             S.Reload = 2.1f; S.ReloadEmpty = 2.9f; S.Heard = 4500.f; S.Flash = 0.7f; S.Tires = 0.02f;
-            S.Muzzle = FVector(34., 0., 1.15); S.Port = FVector(7.7, 1.7, 1.35); S.SightZ = 5.25f; S.Support = FVector(22.35, 0., -7.); S.SupportHalf = FVector2D(1.52, 1.72); S.bForegrip = true;
+            S.Muzzle = FVector(34., 0., 1.15); S.Port = FVector(7.7, 1.7, 1.35); S.SightZ = 5.25f; S.FrontX = 24.2f; S.Support = FVector(22.35, 0., -7.); S.SupportHalf = FVector2D(1.52, 1.72); S.bForegrip = true;
             S.Travel = 5.f; S.Mouth = FVector(10.75, 0., -8.2); S.MagAxis = FVector(0., 0., 1.); S.MagHalf = FVector2D(0.86, 1.8); S.MagLong = 12.5f; S.Handle = FVector(13.4, -2.3, 1.96);
             S.Case = FVector2D(0.98, 1.9); S.HeldAt = FVector(27., 9., -14.); S.AimedAt = 23.f;
         }
@@ -63,7 +63,7 @@ namespace AHGuns
             S.Kick = { 5.6f, 3.2f, 0.05f, 0.62f, 1.f, 0.075f, 0.90f, 3.8f, 0.50f, 0.62f, 0.55f, 0.3f, 0.12f };
             S.Holds = 28; S.MostSpare = 4; S.Rate = 11.5f; S.bAuto = true; S.Damage = 40.f; S.Speed = 88000.f; S.Hip = 0.5f; S.Aimed = 0.06f;
             S.Reload = 2.3f; S.ReloadEmpty = 2.9f; S.Heard = 8000.f; S.Flash = 1.4f; S.Tires = 0.03f;
-            S.Muzzle = FVector(50.2, 0., 2.05); S.Port = FVector(5., 1.7, 2.05); S.SightZ = 7.05f; S.Support = FVector(22., 0., 1.7); S.SupportHalf = FVector2D(2.16, 2.2);
+            S.Muzzle = FVector(50.2, 0., 2.05); S.Port = FVector(5., 1.7, 2.05); S.SightZ = 7.05f; S.FrontX = 30.2f; S.Support = FVector(22., 0., 1.7); S.SupportHalf = FVector2D(2.16, 2.2);
             S.Travel = 6.5f; S.Mouth = FVector(7.4, 0., -9.); S.MagAxis = FVector(0.02, 0., 1.); S.MagHalf = FVector2D(0.92, 2.5); S.MagLong = 12.5f; S.Handle = FVector(2.6, -1.6, -0.6);
             S.Case = FVector2D(0.95, 4.5); S.HeldAt = FVector(26., 9.5, -16.); S.AimedAt = 21.f;
         }

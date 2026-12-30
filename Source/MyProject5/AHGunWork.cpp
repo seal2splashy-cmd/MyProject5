@@ -143,6 +143,47 @@ void AGun::SetUpModel()
     UE_LOG(LogTemp, Log, TEXT("AGun: %s, %d parts%s"), Is.Name, Parts.Num(), bHasMechParts ? TEXT("") : TEXT(" (NOT IMPORTED: Tools/import_guns_ue59.py)"));
 }
 
+void AGun::SightDot(USceneComponent* On, const FVector& At, const FVector& SizeCm, float Glow, bool bBlade)
+{
+    static const TCHAR* Look = TEXT("/Game/Generated/PostProcess/M_AH_SightDot");
+    UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, bBlade ? TEXT("/Engine/BasicShapes/Cube.Cube") : TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    if (!Shape || !On || !FPackageName::DoesPackageExist(Look)) return;
+    UStaticMeshComponent* One = NewObject<UStaticMeshComponent>(this);
+    One->SetStaticMesh(Shape);
+    One->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    One->SetCastShadow(false);
+    One->SetAffectDynamicIndirectLighting(false);
+    One->SetupAttachment(On);
+    One->SetRelativeLocation(At);
+    One->SetRelativeScale3D(SizeCm * 0.01f);
+    if (UMaterialInterface* Base = Cast<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Generated/PostProcess/M_AH_SightDot.M_AH_SightDot")).TryLoad()))
+    {
+        UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+        M->SetScalarParameterValue(TEXT("Glow"), Glow);
+        M->SetVectorParameterValue(TEXT("Paint"), bBlade ? FLinearColor(0.012f, 0.012f, 0.013f) : FLinearColor(0.55f, 0.60f, 0.50f));
+        One->SetMaterial(0, M);
+    }
+    One->RegisterComponent();
+    Dots.Add(One);
+}
+
+void AGun::SightDots()
+{
+    if (Kind == EAHGun::Pistol)
+    {
+        if (!SlideComp->GetStaticMesh() || TriggerRestLocation.X < 2.2f) return;    // only the one these were measured on
+        // its own front blade's two millimetres wide and vanishes at arm's length: a night sight's is nearer four
+        SightDot(SlideComp, FVector(11.40f, 0.f, 1.165f), FVector(0.80f, 0.36f, 0.31f), 0.f, true);
+        SightDot(SlideComp, FVector(10.99f, 0.f, 1.165f), FVector(0.04f, 0.20f, 0.20f), 1.f);
+        SightDot(SlideComp, FVector(-5.10f, -0.43f, 1.40f), FVector(0.04f, 0.17f, 0.17f), 0.35f);
+        SightDot(SlideComp, FVector(-5.10f, 0.43f, 1.40f), FVector(0.04f, 0.17f, 0.17f), 0.35f);
+    }
+    else if (GetSpec().FrontX > 0.f)
+    {
+        SightDot(MeshComp, FVector(GetSpec().FrontX - 0.19f, 0.f, GetSpec().SightZ - 0.14f), FVector(0.04f, 0.17f, 0.17f), 1.f);
+    }
+}
+
 AGun::FHandWork AGun::Under(const FVector& At, float HalfWide, float HalfHigh, const FQuat& Turn) const
 {
     FHandWork H;

@@ -29,6 +29,7 @@ namespace AHGunTestLocal
             Test->bFilm = !(Args.Num() && Args[0] == TEXT("0"));
             Test->bClose = Args.Num() && Args[0] == TEXT("2");
             Test->Which = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 0;
+            Test->bJustFilm = Args.Num() && Args[0] == TEXT("3");
             Test->FinishSpawning(FTransform::Identity);
         }));
 
@@ -85,8 +86,9 @@ void AAHGunTest::BeginPlay()
         Destroy();
         return;
     }
-    if (!You->HasGunOf(Which)) You->TakeGun(Which ? 30 : 14, Which);
-    for (int32 i = 0; i < 2; ++i) You->TakeAmmo(Which, Which ? 28 : 13);
+    if (bJustFilm) {}
+    else if (!You->HasGunOf(Which)) You->TakeGun(Which ? 30 : 14, Which);
+    for (int32 i = 0; i < 2 && !bJustFilm; ++i) You->TakeAmmo(Which, Which ? 28 : 13);
     You->AddTickPrerequisiteActor(this);
     // (Unreal goes silent behind another window: Editor Preferences > Allow Background Audio, or keep it in front)
     Folder = FPaths::ProjectSavedDir() / TEXT("dev/shots/gun");
@@ -137,7 +139,8 @@ void AAHGunTest::Tick(float DeltaTime)
     }
     Mouse += By;
     bool bFire = false;
-    if (bClose)
+    if (bJustFilm) {}
+    else if (bClose)
     {
         By = FVector2D::ZeroVector;
         for (const float At : CloseShots) bFire |= Now(At);
@@ -146,11 +149,12 @@ void AAHGunTest::Tick(float DeltaTime)
     else
     {
     for (const float At : Shots) bFire |= Now(At);
-    if (Now(WalkAt)) Move(1.f);
-    if (Now(RunAt)) Move(2.f);
-    if (Now(StopAt)) Move(0.f);
-    if (Now(BackAt)) Move(1.f);
-    if (Now(KnockAt)) You->TestKnock(9.f);       // the camera's been hit: he'll want to put it straight
+    const bool bWhole = !bClose && !bJustFilm;
+    if (bWhole && Now(WalkAt)) Move(1.f);
+    if (bWhole && Now(RunAt)) Move(2.f);
+    if (bWhole && Now(StopAt)) Move(0.f);
+    if (bWhole && Now(BackAt)) Move(1.f);
+    if (bWhole && Now(KnockAt)) You->TestKnock(9.f);       // the camera's been hit: he'll want to put it straight
     You->TestHands(By, Clock >= AimFrom && Clock < AimTo, bFire, Now(ReloadAt), Clock >= CheckFrom && Clock < CheckTo);
     }
 
@@ -188,5 +192,5 @@ void AAHGunTest::Tick(float DeltaTime)
     {
         FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("f_%04d.jpg"), Shot++), false, false);
     }
-    if (Clock > (bClose ? CloseEnd : End)) Destroy();
+    if (Clock > (bJustFilm ? static_cast<float>(FMath::Max(Which, 1)) : bClose ? CloseEnd : End)) Destroy();
 }
