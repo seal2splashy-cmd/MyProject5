@@ -67,6 +67,8 @@ public:
 
     /** 0..1 fear from the pawn: the view narrows a little (tunnel vision); the bodycam look also drains/grains. */
     void SetStress(float Stress01) { Stress = FMath::Clamp(Stress01, 0.f, 1.f); }
+    /** The flesh round the edge of the picture closes in as he's hurt, and swells with his heart. */
+    void SetHurt(float Hurt01) { HurtTo = FMath::Clamp(Hurt01, 0.f, 1.f); }
 
     /** A glitch burst right now (a hit, a grab, a scream). Strong ones can drop frames (bodycam look only). */
     void ForceGlitch(float Strength01, bool bAllowFrameDrop = true);
@@ -255,14 +257,14 @@ public:
 
     /** 1 = normal colour. Bodycams are a bit washed out. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
-    float Saturation = 0.82f;
+    float Saturation = 0.62f;
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "2"))
     float Contrast = 1.10f;
 
     /** Slight cold/green cast of a cheap sensor. White = none. */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens")
-    FLinearColor Tint = FLinearColor(0.97f, 1.0f, 1.0f);
+    FLinearColor Tint = FLinearColor(0.88f, 0.97f, 1.07f);
 
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0", ClampMax = "8"))
     float Bloom = 0.9f;
@@ -284,6 +286,10 @@ public:
     /** Exposure adaptation speed, dark -> bright. Lower = longer white-out. (UE default 3) */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0.02", ClampMax = "20"))
     float ExposureSpeedUp = 0.6f;
+
+    /** Everything's this many stops darker than the maps were lit for. */
+    UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "-3", ClampMax = "1"))
+    float NightEV = -0.45f;
 
     /** Exposure adaptation speed, bright -> dark. Lower = eyes take longer in the dark. (UE default 1) */
     UPROPERTY(EditAnywhere, Category = "Bodycam|Lens", meta = (ClampMin = "0.02", ClampMax = "20"))
@@ -355,6 +361,7 @@ private:
     float CurrentDistortion = 0.f;   // what the material is using this frame
     float TurnBlur = 0.f;            // 0..1, smoothed
     float Flash = 0.f;               // 1 at a gunshot, decays in ~0.15 s
+    float HurtTo = 0.f, HurtNow = 0.f, HeartTurn = 0.f;
     float Stress = 0.f;              // fear, set by the pawn
     float FlickerTime = 0.f;
     float LastFocus = 0.f, LastColour = 1.f;

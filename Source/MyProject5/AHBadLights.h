@@ -25,6 +25,13 @@ struct FAHLightSet
     void Set(float Level) const;
 };
 
+namespace AHLights
+{
+    /** The power's nearly gone. In a building (a level with an AAHBadLights in it) a third of the lamps are dead, a third are
+     *  down to a glow, and most of what's left burns cold; one in five is still the colour it was. Always the same ones. `ah.Chill 0` = as built. */
+    void Chill(UWorld* World);
+}
+
 UCLASS()
 class MYPROJECT5_API AAHBadLights : public AActor
 {

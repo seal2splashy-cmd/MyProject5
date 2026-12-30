@@ -53,6 +53,8 @@ public:
     void Nudge(float How) { TakeGripAgain(How); }
     /** What the last shots are doing further back: the arms (pitch, yaw, roll, deg), the buzz in them, and how far it's being shoved (cm). */
     FVector GetArmTip() const { return ArmTip; }
+    /** Degrees the muzzle's been thrown up, all of it. */
+    float GetTossed() const { return static_cast<float>(Flip.X + ArmTip.X + Buzz.X); }
     FVector GetBuzz() const { return Buzz; }
     float GetShove() const { return static_cast<float>(-RecoilOffset.X); }
     const FAHGunSpec& GetSpec() const { return Spec ? *Spec : AHGuns::Get(EAHGun::Pistol); }
@@ -281,6 +283,14 @@ private:
     UPROPERTY(VisibleAnywhere)
     UPointLightComponent* MuzzleLight;
 
+    /** Burning gas at the muzzle: two blades of it down the barrel's line and one facing you. A new shape every shot, one frame long, and not on every shot. */
+    UPROPERTY(VisibleAnywhere, Category = "Gun|FX")
+    TArray<TObjectPtr<UStaticMeshComponent>> Flames;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> FlameLooks[3];
+    float FlameLeft = 0.f;
+    void Flame();
+
     UPROPERTY(EditAnywhere, Category = "Gun|Stats")
     float Damage = 28.f;
 
@@ -403,10 +413,10 @@ private:
 
     /** Peak brightness of the muzzle flash (candelas) and how long it lasts. */
     UPROPERTY(EditAnywhere, Category = "Gun|FX")
-    float MuzzleFlashIntensity = 9000.f;
+    float MuzzleFlashIntensity = 3000.f;
 
     UPROPERTY(EditAnywhere, Category = "Gun|FX")
-    float MuzzleFlashDuration = 0.045f;
+    float MuzzleFlashDuration = 0.030f;
 
     // ---- Noise (how far enemies hear it, cm) ----
     UPROPERTY(EditAnywhere, Category = "Gun|Noise")
@@ -505,7 +515,7 @@ private:
     float LastShotRecoilPitch = 0.f;
     float LastShotRecoilYaw = 0.f;
     float LastShotScale = 1.f;
-    float MuzzleFlashTimeLeft = 0.f;
+    float MuzzleFlashTimeLeft = 0.f, MuzzleFlashPeak = 0.f;
 
     // What the pawn last told us (SetHandling)
     float AimAlpha = 0.f;
@@ -539,11 +549,11 @@ private:
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil", meta = (ClampMin = 0, ClampMax = 0.8))
     float ArmShare = 0.30f;
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    FVector2D ArmHzDamping = FVector2D(2.1f, 0.62f);
+    FVector2D ArmHzDamping = FVector2D(2.1f, 0.70f);
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    FVector2D BuzzHzDamping = FVector2D(13.f, 0.16f);
+    FVector2D BuzzHzDamping = FVector2D(17.f, 0.40f);
     UPROPERTY(EditAnywhere, Category = "Gun|Recoil")
-    float BuzzShare = 0.16f;
+    float BuzzShare = 0.05f;
     const FAHGunSpec* Spec = nullptr;
     bool bOneHanded = false;
 

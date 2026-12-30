@@ -33,9 +33,9 @@ struct FAHGunKick
     /** One cycle of the slide or bolt (s). 0 = nothing goes back and forward. */
     float Cycle = 0.062f;
     /** How much of the turn is left when a man's got hold of it. */
-    float Held = 0.38f;
+    float Held = 0.475f;
     /** How the hands catch it (Hz, damping). */
-    float Hz = 3.1f, Damping = 0.34f;
+    float Hz = 4.2f, Damping = 0.45f;
     /** The view goes up this much a shot (deg), and how much of that he brings back by himself. */
     float Climb = 1.15f, Recover = 0.55f;
     /** It wanders sideways this much (deg, either way), and this much always to the right. */

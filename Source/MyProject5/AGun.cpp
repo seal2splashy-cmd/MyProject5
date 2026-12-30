@@ -75,7 +75,7 @@ AGun::AGun()
     MeshComp->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
     MeshComp->SetRelativeScale3D(FVector(0.6f));
 
-    // Muzzle flash light: off until a shot. Warm, short range, no shadows (it only lasts 3 frames).
+    // Muzzle flash light: off until a shot. Warm, short range.
     MuzzleLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleLight"));
     MuzzleLight->SetupAttachment(MeshComp);
     MuzzleLight->SetIntensityUnits(ELightUnits::Candelas);
@@ -83,8 +83,21 @@ AGun::AGun()
     MuzzleLight->SetIntensity(0.f);
     MuzzleLight->SetLightColor(FLinearColor(1.f, 0.72f, 0.42f));
     MuzzleLight->SetAttenuationRadius(1100.f);
-    MuzzleLight->SetCastShadows(false);
+    MuzzleLight->SetCastShadows(true);     // the hands and the gun stand in its way
+    MuzzleLight->SetSourceRadius(2.5f);
     MuzzleLight->SetVisibility(false);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Sheet(TEXT("/Engine/BasicShapes/Plane.Plane"));
+    for (int32 i = 0; i < 3; ++i)
+    {
+        UStaticMeshComponent* One = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Flame%d"), i));
+        One->SetupAttachment(MeshComp);
+        if (Sheet.Succeeded()) One->SetStaticMesh(Sheet.Object);
+        One->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        One->SetCastShadow(false);
+        One->SetVisibility(false);
+        One->SetAffectDynamicIndirectLighting(false);
+        Flames.Add(One);
+    }
 
     BulletClass = ABullet::StaticClass();
 
@@ -253,8 +266,49 @@ void AGun::BeginPlay()
         }
         else
         {
-            MuzzleLight->SetRelativeLocation(MuzzleOffsetLocal + FVector(4.f, 0.f, 0.f));
+            MuzzleLight->SetRelativeLocation(MuzzleOffsetLocal + FVector(12.f, 0.f, 0.f));
         }
+    }
+    UMaterialInterface* Fire = FPackageName::DoesPackageExist(TEXT("/Game/Generated/PostProcess/M_AH_MuzzleFlame"))
+        ? Cast<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Generated/PostProcess/M_AH_MuzzleFlame.M_AH_MuzzleFlame")).TryLoad()) : nullptr;
+    for (int32 i = 0; i < Flames.Num() && i < 3; ++i)
+    {
+        FlameLooks[i] = Fire ? UMaterialInstanceDynamic::Create(Fire, this) : nullptr;
+        if (FlameLooks[i])
+        {
+            FlameLooks[i]->SetScalarParameterValue(TEXT("Facing"), i == 2 ? 1.f : 0.f);
+            Flames[i]->SetMaterial(0, FlameLooks[i]);
+        }
+    }
+}
+
+void AGun::Flame()
+{
+    // Most of it burns inside the barrel. What's left is a ball a hand's width across with a few tongues in it; some shots show nothing.
+    const float Size = FMath::FRand() < 0.22f ? 0.f : FMath::FRandRange(0.55f, 1.15f);
+    if (MuzzleLight)
+    {
+        MuzzleLight->SetVisibility(true);
+        MuzzleFlashPeak = MuzzleFlashIntensity * (0.35f + 0.75f * Size);
+        MuzzleLight->SetIntensity(MuzzleFlashPeak);
+    }
+    if (Size <= 0.f || !FlameLooks[0])
+    {
+        return;
+    }
+    FlameLeft = 0.018f;
+    const float Turn = FMath::FRandRange(0.f, 360.f);
+    for (int32 i = 0; i < Flames.Num() && i < 3; ++i)
+    {
+        const float Long = (i == 2 ? 11.f : 17.f) * Size * FMath::FRandRange(0.85f, 1.2f), Wide = (i == 2 ? 11.f : 9.f) * Size * FMath::FRandRange(0.85f, 1.2f);
+        const FQuat Q = i == 2 ? FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn)) * FRotator(-90.f, 0.f, 0.f).Quaternion()
+            : FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Turn + 90.f * i));
+        Flames[i]->SetRelativeLocationAndRotation(MuzzleOffsetLocal + FVector(i == 2 ? 1.5f : 0.5f * Long - 0.3f, 0.f, 0.f), Q);
+        const FVector Whole = MeshComp->GetComponentScale();
+        Flames[i]->SetWorldScale3D(FVector(Long * 0.01f, Wide * 0.01f, 0.01f) * FMath::Sign(Whole.X));
+        FlameLooks[i]->SetScalarParameterValue(TEXT("Seed"), FMath::FRandRange(0.f, 50.f));
+        FlameLooks[i]->SetScalarParameterValue(TEXT("Power"), FMath::FRandRange(0.7f, 1.2f));
+        Flames[i]->SetVisibility(true);
     }
 }
 
@@ -385,11 +439,7 @@ bool AGun::Fire(const FVector& EyeLocation, const FRotator& /*EyeRotation*/, ACo
     // Everything within ~45 m hears that (half that through walls).
     AEnemy::ReportNoise(this, MuzzleWorldLoc, GunshotNoiseRange, OwningPawn);
     MuzzleFlashTimeLeft = MuzzleFlashDuration;
-    if (MuzzleLight)
-    {
-        MuzzleLight->SetVisibility(true);
-        MuzzleLight->SetIntensity(MuzzleFlashIntensity * FMath::FRandRange(0.8f, 1.1f));
-    }
+    Flame();
 
     // Crosshair/bullet alignment fix: bullets travel towards the SAME point the
     // crosshair is projected from, so the two can never disagree. Then the accuracy cone.
@@ -712,6 +762,11 @@ void AGun::EquipToCamera(UCameraComponent* Camera, const FTransform& RelativeTra
 
 void AGun::UpdateMuzzleFlash(float DeltaTime)
 {
+    if (FlameLeft > 0.f)
+    {
+        FlameLeft -= DeltaTime;
+        if (FlameLeft <= 0.f) for (UStaticMeshComponent* One : Flames) One->SetVisibility(false);
+    }
     if (!MuzzleLight || MuzzleFlashTimeLeft <= 0.f)
     {
         return;
@@ -725,7 +780,7 @@ void AGun::UpdateMuzzleFlash(float DeltaTime)
     else
     {
         // fades over its short life
-        MuzzleLight->SetIntensity(MuzzleFlashIntensity * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
+        MuzzleLight->SetIntensity(MuzzleFlashPeak * (MuzzleFlashTimeLeft / FMath::Max(MuzzleFlashDuration, 0.001f)));
     }
 }
 
@@ -1089,6 +1144,8 @@ void AGun::SetGunHidden(bool bShouldHide)
     {
         // propagate so the attached arms hide with it
         MeshComp->SetVisibility(!bShouldHide, true);
+        for (UStaticMeshComponent* One : Flames) One->SetVisibility(false);
+        if (MuzzleLight) MuzzleLight->SetVisibility(false);
     }
     if (MuzzleLight && bShouldHide)
     {

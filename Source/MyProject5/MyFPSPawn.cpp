@@ -852,6 +852,7 @@ void AMyFPSPawn::UpdateFear(float DeltaTime)
     if (BodycamLens)
     {
         BodycamLens->SetStress(Fear);
+        BodycamLens->SetHurt(1.f - CurrentHealth / FMath::Max(MaxHealth, 1.f));
     }
     FearWobbleTime += DeltaTime * (5.f + 7.f * Fear);
 }

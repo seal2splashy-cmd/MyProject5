@@ -265,6 +265,8 @@ void UBodycamLensComponent::TickComponent(float DeltaTime, ELevelTick TickType,
     ReportedThisFrame = 0.f;
     Interference = FMath::FInterpTo(Interference, Target, DeltaTime, InterferenceResponse);
 
+    HurtNow = FMath::FInterpTo(HurtNow, HurtTo, DeltaTime, HurtTo > HurtNow ? 6.f : 0.9f);
+    HeartTurn = FMath::Fmod(HeartTurn + DeltaTime * 1.1f * (1.f + 0.6f * Stress + 0.35f * HurtNow), 1000.f);
     UpdateRollingShutter(DeltaTime);
 
     const bool bBodycam = IsBodycamLook();
@@ -412,7 +414,7 @@ void UBodycamLensComponent::ApplyExposure(FPostProcessSettings& S, bool bBodycam
     S.AutoExposureSpeedDown = bBodycam ? ExposureSpeedDown : AdaptSpeedDown;
 
     // Compensation: the map's bias + the Brightness setting (+ the Gaunt's flicker in the realistic look).
-    float Bias = LevelExposureBias + BrightnessEV;
+    float Bias = LevelExposureBias + BrightnessEV + NightEV;
     if (!bBodycam)
     {
         // Slow wavering plus sharp dips with each "glitch", like failing power - never a brightening.
@@ -543,6 +545,9 @@ void UBodycamLensComponent::ApplyBodycamLens(FPostProcessSettings& S)
         LensMID->SetScalarParameterValue(TEXT("Seed"), Seed);
         LensMID->SetScalarParameterValue(TEXT("Tear"), Tear * EffectsScale);
         LensMID->SetScalarParameterValue(TEXT("TearY"), TearY);
+        LensMID->SetScalarParameterValue(TEXT("Grow"), 0.075f * HurtNow + 0.022f * Stress);
+        const float Thump = FMath::Exp(-7.f * FMath::Frac(HeartTurn)) + 0.6f * FMath::Exp(-9.f * FMath::Frac(HeartTurn + 0.72f));
+        LensMID->SetScalarParameterValue(TEXT("Beat"), Thump * (0.35f + 0.9f * FMath::Max(Stress, HurtNow)));
     }
     else
     {

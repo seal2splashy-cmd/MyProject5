@@ -15,3 +15,10 @@ and rendered with Blender (bpy) from the eye and from the sides - so the grip ca
 * `slice.py` (bpy) exports the frame mesh; `pen.py` / `where.py` measure how deep the hand skin goes into it.
 
 Defaults in grip3.DEF == the UPROPERTY defaults under "Operator Arms|Pistol Grip".
+
+## Measured against the skin (30 Dec 2026)
+
+`solve2.py fire|sup|thumbl|thumbr|pic` finds the same numbers by search instead of by eye: it skins the real hand, measures how far every
+finger pad and the palm are from the gun (or from the other hand's skin) and closes the gaps. Two things came out of it:
+each finger bone has its own thickness (`perbone.py`; one number for all of them left the fingertips 6 mm short), and the left palm
+belongs flat on the left panel with its knuckles well forward. Results are the defaults in OperatorArmsComponent.h ("FingerThickness" on down).

@@ -1297,6 +1297,10 @@ void UOperatorArmsComponent::GatherTargets(FHandTarget OutTargets[2], int32 OutS
 					T.PalmRoll = bFire ? FirePalmRoll : SupportPalmRoll;
 					T.Knuckle = bFire ? FireKnuckle : SupportKnuckle;
 					T.FingerR = bFire ? ContactFingerRadius : SupportFingerRadius;
+					T.bThickness = true;
+					T.ThumbTip = bFire ? FireThumbTipDegrees : SupportThumbTipDegrees;
+					T.Slip = bFire ? ShotSlip : 0.7f * ShotSlip;
+					T.SlipAxis = ToCamDir(GunRot.RotateVector(FVector::RightVector));
 					T.bTrigger = bFire && G->HasTriggerFace();
 					T.TriggerPos = ToCam(TrigW);
 					T.TriggerPull = Pull;
@@ -2016,6 +2020,15 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		TriggerReady = FMath::FInterpConstantTo(TriggerReady, Want, Dt, 1.f / Travel);
 	}
 
+	// A shot goes into the hands before it goes into the arms: how far the gun's got ahead of whoever's holding it
+	{
+		const AGun* G = Gun.Get();
+		const float Now = G ? G->GetTossed() : 0.f;
+		if (!G || FMath::Abs(Now - TossedLate) > 25.f) TossedLate = Now;
+		TossedLate += (Now - TossedLate) * (1.f - FMath::Exp(-Dt / FMath::Max(SlipSeconds, 0.002f)));
+		ShotSlip = FMath::Clamp((Now - TossedLate) * SlipShare, -0.8f, 2.4f);
+	}
+
 	// Living hands: occasional re-grips while idle, and the support hand always re-seats after a reload
 	{
 		const AGun* G = Gun.Get();
@@ -2104,6 +2117,10 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Out[i].PalmRoll = Targets[i].PalmRoll;
 			Out[i].Knuckle = Targets[i].Knuckle;
 			Out[i].FingerR = Targets[i].FingerR;
+			Out[i].bThickness = Targets[i].bThickness;
+			Out[i].ThumbTip = Targets[i].ThumbTip;
+			Out[i].Slip = Targets[i].Slip;
+			Out[i].SlipAxis = Targets[i].SlipAxis;
 			Out[i].bTrigger = Targets[i].bTrigger;
 			Out[i].TriggerPull = Targets[i].TriggerPull;
 			Out[i].IndexOff = Targets[i].IndexOff;
@@ -2450,14 +2467,15 @@ namespace AHGrip
 
 	/** Close a 3-bone finger round the hull: each bone bends (from the previous bone's direction) as far as
 	 *  it can without its pad going inside, so it ends up touching. Bisection on the bend angle. */
-	static void March(const FHull& H, FVector2D P, FVector2D D, const float Len[3], float R, float Sign,
+	static void March(const FHull& H, FVector2D P, FVector2D D, const float Len[3], const FVector& Thick, float Sign,
 		const float MaxBend[3], float Compress, float Out[3])
 	{
 		const float Lo = -0.35f;
 		D = D.GetSafeNormal();
 		for (int32 j = 0; j < 3; ++j)
 		{
-			const float Rj = FMath::Max(FMath::Min(R, H.Sd(P) - 0.02f) - Compress, 0.f);   // a joint already close: its clearance
+			// each bone is as thick as it really is: a fingertip is half what a knuckle is (one number for all three left the tips hovering)
+			const float Rj = FMath::Max(FMath::Min(static_cast<float>(Thick[j]) - Compress, H.Sd(P) - 0.02f), 0.f);
 			float A = Lo, B = MaxBend[j], Th;
 			if (SegClear(H, P, Rot2(D, Sign * B), Len[j], Rj)) { Th = B; }
 			else if (!SegClear(H, P, Rot2(D, Sign * A), Len[j], Rj)) { Th = A; }
@@ -2637,6 +2655,13 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			const float SAlong = (T.Knuckle.X - QLine.X) / Tang.X;
 			ContactMcp = To3(QLine + Tang * SAlong, T.Knuckle.Y);
 			QHand = QC;
+			if (!FMath::IsNearlyZero(T.Slip) && !T.SlipAxis.IsNearlyZero())
+			{
+				// a shot: the gun turns in the hand before the hand's had time to follow it
+				const FQuat Behind(T.SlipAxis, FMath::DegreesToRadians(T.Slip));
+				ContactMcp = T.Grip + Behind.RotateVector(ContactMcp - T.Grip);
+				QHand = (Behind * QC).GetNormalized();
+			}
 		}
 		else
 		{
@@ -2840,8 +2865,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 		(Elbow - S).GetSafeNormal(), (Wrist - Elbow).GetSafeNormal())), -1.f, 1.f));
 	const float Flex01 = FMath::Clamp((ElbowBend - A.RestElbowBend) / FMath::DegreesToRadians(115.f), 0.f, 1.f);
 	// (flesh swells and slackens over a tenth of a second or so; it used to change size from one frame to the next)
-	const float TensionNow = FMath::Clamp(0.1f + 0.35f * FMath::SmoothStep(0.3f, 0.8f, T.Curl) + 0.4f * Squeeze + 0.3f * T.TriggerPull + (T.bFist ? 0.3f : 0.f), 0.f, 1.f);
-	MuscleTension[SideIdx] = bFingerInit[SideIdx] ? FMath::FInterpTo(MuscleTension[SideIdx], TensionNow, LastDt, MuscleSpeed) : TensionNow;
+	const float TensionNow = FMath::Clamp(0.1f + 0.35f * FMath::SmoothStep(0.3f, 0.8f, T.Curl) + 0.4f * Squeeze + 0.3f * T.TriggerPull + (T.bFist ? 0.3f : 0.f) + 0.5f * FMath::Clamp(FMath::Abs(T.Slip), 0.f, 1.4f), 0.f, 1.f);
+	MuscleTension[SideIdx] = bFingerInit[SideIdx] ? FMath::FInterpTo(MuscleTension[SideIdx], TensionNow, LastDt, MuscleSpeed * (FMath::Abs(T.Slip) > 0.1f ? 5.f : 1.f)) : TensionNow;
 	MuscleFlex[SideIdx] = bFingerInit[SideIdx] ? FMath::FInterpTo(MuscleFlex[SideIdx], Flex01, LastDt, 2.f * MuscleSpeed) : Flex01;
 	const float Tension = MuscleTension[SideIdx];
 	const float BicepsFlex = MuscleFlex[SideIdx] * (Skin ? 0.35f : 1.f);     // the body's own correctives do most of it
@@ -2923,7 +2948,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			const FVector Dir0 = (A.DigitPos[d][1] - A.DigitPos[d][0]).GetSafeNormal();
 			const FVector AxW = QThere.RotateVector(A.DigitAxis[d]);
 			const FVector TgtAx = FVector::DotProduct(AxW, Axis) > 0.f ? Axis : -Axis;
-			FQuat Qf = ClampQuatAngle(FQuat::FindBetweenNormals(AxW, TgtAx), FMath::DegreesToRadians(MaxKnuckleDeviation)) * QThere;
+			FQuat Qf = ClampQuatAngle(FQuat::FindBetweenNormals(AxW, TgtAx), FMath::DegreesToRadians(T.bThickness && !bRight ? SupportKnuckleDeviation : MaxKnuckleDeviation)) * QThere;
 			const bool bTrig = d == Index && T.bTrigger;
 			FVector2D Trig2 = FVector2D::ZeroVector;
 			if (bTrig)
@@ -2961,7 +2986,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 			}
 			else
 			{
-				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.FingerR, Sign, MaxBend, ContactPadCompress, Bend);
+				AHGrip::March(Hull, Q0, D0, A.DigitLen[d], T.bThickness && FingerThickness.IsValidIndex(d) ? FingerThickness[d] : FVector(T.FingerR), Sign, MaxBend, T.bThickness ? GunPadCompress : ContactPadCompress, Bend);
 			}
 			if (const float Lift = RegripLift(SideIdx, d); Lift > 0.f)
 			{
@@ -2970,6 +2995,15 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				for (int32 j = 0; j < 3; ++j)
 				{
 					Bend[j] = FMath::Max(0.f, Bend[j] - FMath::DegreesToRadians(RegripLiftDegrees) * JointShare[j] * Lift);
+				}
+			}
+			if (T.Slip > 0.f && !bTrig)
+			{
+				// the butt swings forward into the lower fingers and prises them open; they shut again as the hand catches up
+				static const float Prise[4] = { 0.5f, 1.3f, 2.2f, 3.1f };
+				for (int32 j = 0; j < 3; ++j)
+				{
+					Bend[j] = FMath::Max(FMath::Min(Bend[j], 0.f), Bend[j] - FMath::DegreesToRadians(Prise[FMath::Min(d, 3)] * T.Slip) * (j == 0 ? 1.f : 0.8f));
 				}
 			}
 			if (ReachOpen > 0.f)
@@ -3034,7 +3068,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				Q1 = ClampQuatAngle(FQuat::FindBetweenNormals(Q0.RotateVector(Seg1), T.ThumbAim.GetSafeNormal()),
 					FMath::DegreesToRadians(80.f)) * Q0;
 			}
-			const FQuat Q2 = Q1 * FQuat(A.DigitAxis[Thumb], FMath::DegreesToRadians(ThumbTipBendDegrees));
+			const FQuat Q2 = Q1 * FQuat(A.DigitAxis[Thumb], FMath::DegreesToRadians(T.bThickness ? T.ThumbTip : ThumbTipBendDegrees));
 			PoseFinger(A, SideIdx, Thumb, 0, QHandSafe, QBack * Q0);
 			PoseFinger(A, SideIdx, Thumb, 1, QHandSafe, QBack * Q1);
 			PoseFinger(A, SideIdx, Thumb, 2, QHandSafe, QBack * Q2);
