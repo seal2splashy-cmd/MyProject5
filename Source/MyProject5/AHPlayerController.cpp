@@ -170,6 +170,13 @@ void AAHPlayerController::ApplySettings()
             Lens->SetBrightness(Settings->Brightness);
         }
     }
+    // TSR takes a lamp that comes and goes for a pattern that shimmers and holds on to old pictures of it: the floor broke up into flakes of
+    // the last flash. Everything in here flickers and nothing shimmers, so it can leave that alone
+    static const TPair<const TCHAR*, float> Upscaler[] = { { TEXT("r.TSR.ShadingRejection.Flickering"), 0.f }, { TEXT("r.TSR.ShadingRejection.Flickering.Period"), 0.f } };
+    for (const TPair<const TCHAR*, float>& One : Upscaler)
+    {
+        if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(One.Key)) V->Set(One.Value, ECVF_SetByGameSetting);
+    }
     // Render resolution (TSR upscales to the window). Game-setting priority beats scalability; 0 = AUTO.
     if (IConsoleVariable* ScreenPct = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
     {
