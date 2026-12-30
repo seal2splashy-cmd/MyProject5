@@ -326,6 +326,16 @@ void UBodycamTorchComponent::MakeDust()
     Dust->SetVisibility(false);
 }
 
+float UBodycamTorchComponent::LuxAt(const FVector& Where) const
+{
+    if (!IsVisible() || Intensity < 1.f) return 0.f;
+    const FVector D = (Where - GetComponentLocation()) * 0.01;
+    const float M2 = FMath::Max(static_cast<float>(D.SizeSquared()), 0.06f);
+    const float A = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(static_cast<float>(FVector::DotProduct(D.GetSafeNormal(), GetForwardVector())), -1.f, 1.f)));
+    const float Beam = FMath::Exp(-A * A / 32.f) * 0.94f + 0.057f * (1.f - FMath::SmoothStep(12.f, 31.f, A)) + 0.0027f * (1.f - FMath::SmoothStep(38.f, 54.f, A));
+    return Intensity * Beam / M2;
+}
+
 void UBodycamTorchComponent::TickDust(float Candelas)
 {
     if (!Dust || !DustLook)

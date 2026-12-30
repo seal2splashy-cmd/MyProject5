@@ -59,7 +59,13 @@ UAHFxComponent* AHLimbs::Fx(const UObject* WorldContext)
     {
         return nullptr;
     }
-    UAHFxComponent* Found = Player->FindComponentByClass<UAHFxComponent>();
+    // by name: his breath's one of these as well, and it isn't blood
+    UAHFxComponent* Found = nullptr;
+    TInlineComponentArray<UAHFxComponent*> All(Player);
+    for (UAHFxComponent* One : All)
+    {
+        if (One && One->GetFName() != TEXT("BreathFx")) { Found = One; break; }
+    }
     if (!Found)
     {
         Found = NewObject<UAHFxComponent>(Player, TEXT("BloodFx"));       // the guns and the fists have their own; this one's for blood

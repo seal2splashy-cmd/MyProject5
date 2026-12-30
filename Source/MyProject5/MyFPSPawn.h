@@ -626,7 +626,9 @@ private:
     UPROPERTY(EditAnywhere, Category = "Audio", meta = (ClampMin = 0, ClampMax = 1))
     float MistOpacity = 0.62f;
     UPROPERTY(EditAnywhere, Category = "Audio", meta = (ClampMin = 0, ClampMax = 1))
-    float MistInTorch = 0.75f;
+    float MistInTorch = 0.35f;
+    UPROPERTY(Transient)
+    TObjectPtr<class UAHFxComponent> BreathFx;
 
     int32 LastStepIndex = 0;
     void MoveForward(float Value);

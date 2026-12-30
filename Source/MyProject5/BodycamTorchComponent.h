@@ -31,6 +31,8 @@ public:
     void SetTorchOn(bool bOn, bool bPlayClick = true);
 
     bool  IsTorchOn() const   { return bTorchOn; }
+    /** How much of the torch gets to there (lux), if there's nothing in the way. The same sum the dust does. */
+    float LuxAt(const FVector& Where) const;
     float GetBattery01() const { return Battery; }
     bool  IsBatteryLow() const { return Battery < LowBatteryLevel; }
     bool  CanAddBattery() const { return bUseBattery && Battery < 0.97f; }

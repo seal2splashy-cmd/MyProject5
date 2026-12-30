@@ -102,6 +102,16 @@ for (int i = 0; i < 2; i++) {
 float2 n = p / r * slope * .62; return float3(n, sqrt(saturate(1. - dot(n, n))));""", dict(UV=v["UV"], Radius=num("Radius", 40.), A=num("AgeA", 99.), B=num("AgeB", 99.))), "NORMAL")
 
 
+def breath(e, code, noise, out):
+    """a puff of it. How much light's on it is worked out by whoever breathed it (AMyFPSPawn): Tint's that, in nits"""
+    out((e("VectorParameter", parameter_name="Tint", default_value=u.LinearColor(1, 1, 1, 1)), "RGB"), "EMISSIVE_COLOR")
+    s, op = e("ScalarParameter", parameter_name="Seed", default_value=0.), e("ScalarParameter", parameter_name="Opacity", default_value=.3)
+    near = e("PixelDepth")
+    out(code("""float2 p = (UV - .5) * 2.; float r = length(p + (N.rg - .5) * .55);
+float body = pow(saturate(1. - r), 1.5), curl = smoothstep(.20, .85, N.a * .6 + M.r * .4);
+return saturate(body * lerp(.35, 1.35, curl) * Op * smoothstep(9., 26., Near));""", dict(UV=e("TextureCoordinate"), N=grime(e, .23, s), M=grime(e, .61, s), Op=op, Near=near), 1), "OPACITY")
+
+
 def drop(e, code, noise, out):
     """a bead of water: mostly what's behind it, upside down. At this size, a bright edge and a dark middle"""
     f = e("Fresnel", exponent=2.2, base_reflect_fraction=.05)
@@ -130,6 +140,7 @@ def run():
     tf.material("M_AH_Wet", wet, **decal)
     tf.material("M_AH_Rings", rings, **decal)
     tf.material("M_AH_Drop", drop)
+    tf.material("M_AH_Breath", breath, blend_mode=u.BlendMode.BLEND_TRANSLUCENT, shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True)
     tf.DST = keep
     a = eal.load_asset(DST + "/SM_AH_Motes")
     if not a:
