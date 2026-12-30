@@ -38,7 +38,7 @@ public:
     float CloseDist = 500.f;
     float MidDist   = 1500.f;
     float StillSpeed = 50.f;
-    float WalkSpeed  = 600.f;
+    float WalkSpeed  = 400.f;
     float ApproachDot = 0.4f;
     float LookingDot  = 0.7f;
     float BehaviorDelta = 150.f;

@@ -11,4 +11,5 @@ class MYPROJECT5_API AMyGameMode : public AGameModeBase
 
 public:
     AMyGameMode();
+    virtual void StartPlay() override;
 };

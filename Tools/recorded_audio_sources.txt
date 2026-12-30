@@ -1,0 +1,105 @@
+1	344 Audio - Epic Impacts Vol. 1/Impact 021.wav
+1	344 Audio - Epic Impacts Vol. 1/Impact 038.wav
+1	344 Audio - Epic Impacts Vol. 1/Impact 045.wav
+1	344 Audio - Epic Impacts Vol. 1/Impact 059.wav
+1	344 Audio - Flesh, Bones & Gore/Beheading 02.wav
+1	344 Audio - Flesh, Bones & Gore/Heavy Body Crunch 02.wav
+1	344 Audio - Flesh, Bones & Gore/Skin Peel 04.wav
+1	344 Audio - Flesh, Bones & Gore/Zombie Bite 04.wav
+1	344 Audio - Haunting Ambiences Vol. 2/Monster Ambience, Distant Destruction, Huge Groans.wav
+1	344 Audio - Haunting Ambiences Vol. 2/Super Low Rumbles, Apocalypse, Underwater, Groans.wav
+1	344 Audio - Jump Scares/Mangled Scream 12.wav
+1	344 Audio - Jump Scares/Slasher Hit  05.wav
+1	344 Audio - Screaming/VOXScrm_Female Scream in Pain, Agony, Wounded 2_344 Audio_Screaming.wav
+1	344 Audio - Screaming/VOXScrm_Male in Shock 4_344 Audio_Screaming.wav
+1	344 Audio - Screaming/VOXScrm_Male Serial Killer Attacking 1_344 Audio_Screaming.wav
+1	344 Audio - Screaming/VOXScrm_Weeping Widow, Crying, Heartbreak, Perspective_344 Audio_Screaming_02.wav
+1	344 Audio - The Burger Kitchen/Pressing Down Sizzling Burger.wav
+1	344 Audio - UK Big City Interiors/MACHElev_INT Manchester, Lift Ride, Voice_344 Audio_UK Big City Interiors.wav
+1	344 Audio - Zombie Specimens Vol. 2/CREAHmn_Test Subject 2  12_344 Audio_Zombie Specimens Vol 2.wav
+1	344 Audio - Zombie Specimens Vol. 2/CREAHmn_Test Subject 3 10_344 Audio_Zombie Specimens Vol 2.wav
+1	344 Audio - Zombie Specimens Vol. 2/CREAHmn_Test Subject 4 05_344 Audio_Zombie Specimens Vol 2.wav
+1	344 Audio - Zombie Specimens Vol. 2/CREAHmn_Test Subject 6 09_344 Audio_Zombie Specimens Vol 2.wav
+2	InspectorJ - Essentials 04 Chains/CHAINImpt_InsJ_Chains_Metal_Dropping_Close_01-03.wav
+2	InspectorJ - Essentials 04 Chains/CHAINMvmt_InsJ_Chains_Metal_Movement_Distant_Moderate_02-01.wav
+2	InspectorJ - Essentials 04 Chains/CHAINMvmt_InsJ_Chains_Metal_Movement_Distant_Short_01-02.wav
+2	InspectorJ - Essentials 04 Chains/CHAINMvmt_InsJ_Chains_Metal_Movement_Distant_Very-Short_03-01.wav
+2	Ivo Vicic - Industrial gas boiler room/20 Industrial Gas  Boiler room_boiler stops.wav
+2	Ivo Vicic - Industrial gas boiler room/23 Industrial Gas  Boiler room_room tone_boiler near_PAN C.wav
+2	Ivo Vicic - Industrial gas boiler room/29 Industrial Gas  Boiler room_pipes_instalations_room in front_near.wav
+2	Joshua Reinhardt - Ultimate Hand Body/Hand Skin_Fingers_Pat_Soft - Hand_Body_Foley.wav
+2	Joshua Reinhardt - Ultimate Hand Body/Stomach skin_Fingers_Pat_Soft - Hand_Body_Foley.wav
+2	Justsoundeffects - Doors/MACHElev-INT_Elevator Door Open Close Mechansim_JSE_DO_Near Stereo.wav
+2	BluezoneCorp - Biohazard - Organic Textures and Ambiences/Bluezone_BC0280_biohazard_atmos_background_cave_trickle_002.wav
+2	BluezoneCorp - Biohazard - Organic Textures and Ambiences/Bluezone_BC0280_biohazard_atmos_organic_insect_ambience_001.wav
+2	BluezoneCorp - Biohazard - Organic Textures and Ambiences/Bluezone_BC0280_biohazard_creature_organic_texture_041.wav
+2	BluezoneCorp - Biohazard - Organic Textures and Ambiences/Bluezone_BC0280_biohazard_creature_organic_texture_analog_002_02.wav
+2	BluezoneCorp - Broken Glass/Bluezone_BC0274_glass_impact_break_002.wav
+2	BluezoneCorp - Broken Glass/Bluezone_BC0274_glass_impact_break_falling_debris_004.wav
+2	BluezoneCorp - Broken Glass/Bluezone_BC0274_glass_impact_break_small_014.wav
+2	BluezoneCorp - Building Collapse/Bluezone_BC0275_building_collapse_debris_falling_rock_008.wav
+2	BluezoneCorp - Building Collapse/Bluezone_BC0275_building_collapse_debris_falling_rock_rubble_glass_010.wav
+2	BluezoneCorp - Building Collapse/Bluezone_BC0275_building_collapse_debris_impact_glass_short_009.wav
+2	CB Sound Design - Defect – Hum, Noise And Glitches/DEFECT_Electro_Magnetic_29.wav
+2	CB Sound Design - Defect – Hum, Noise And Glitches/DEFECT_Noise_Hum_Buzz_21.wav
+2	CB Sound Design - Defect – Hum, Noise And Glitches/DEFECT_Noise_Hum_Buzz_4.wav
+2	David Dumais Audio - Melee Weapons Sound Effects Pack 1/METLFric_Designed Metal Sword Sheath 04_DDUMAIS_NONE.wav
+2	David Dumais Audio - Melee Weapons Sound Effects Pack 1/SWSH_Swing 3 Large 03_DDUMAIS_NONE.wav
+2	David Dumais Audio - Melee Weapons Sound Effects Pack 1/SWSH_Sword Slash Impact V2 Assorted 18_DDUMAIS_NONE.wav
+2	David Dumais Audio - Melee Weapons Sound Effects Pack 1/WOODImpt_Impact Wood 23_DDUMAIS_NONE.wav
+2	David Dumais Audio - Monster Sound FX Pack 2/MonsterPack2_LargeMonster11_Roar03.wav
+2	David Dumais Audio - Monster Sound FX Pack 2/MonsterPack2_Monster06_Attack13.wav
+2	David Dumais Audio - Monster Sound FX Pack 2/MonsterPack2_Monster09_Death02.wav
+2	David Dumais Audio - Monster Sound FX Pack 2/MonsterPack2_Monster10_Call09.wav
+2	Eneas Mentzel - Debris & Rubble/DESTRCrsh_sand falling on scrapwood  exterior perspective_Eneas Mentzel_Debris & Rubble_06.wav
+2	Eneas Mentzel - Debris & Rubble/DESTRCrsh_scrap wood falling  interior perspective_Eneas Mentzel_Debris & Rubble_05.wav
+2	Eneas Mentzel - Debris & Rubble/DESTRCrsh_Smashing a ceramics tile on concrete  exterior_Eneas Mentzel_Debris & Rubble_04.wav
+2	Hzandbits - Microbes/CREASmall_ Feeding Scratching_HZBIT_Microbes.Wav
+2	Hzandbits - Microbes/CREASmall_ Small Species A Voices Skitter Squeak Phrase 02_HZBIT_Microbes.Wav
+2	Hzandbits - Microbes/LIQMvmt_Liquid Movement Plop Slosh Single 07_HZBIT_Microbes_MKH60.Wav
+3	MatiasMacSD - Seclusion/DSGNErie_Atmosphere Angst 006_MMSD.wav
+3	MatiasMacSD - Upright/Upright piano_Fx_Hit_Atmospheric_Tension-014.wav
+3	MatiasMacSD - Upright/Upright piano_Fx_Musical texture_Note_Creepy_B.wav
+3	Justsoundeffects - Horror Jumpscares/DSGNStngr_Horrifying Scream 04_JSE_HJS.wav
+3	Justsoundeffects - Horror Jumpscares/DSGNStngr_Pig Scream 02_JSE_HJS.wav
+3	Justsoundeffects - Metal Movements/DOORHdwr_Big Metal Gate Pushbar Squeak 02_JSE_MM_Stereo.wav
+3	Justsoundeffects - Metal Movements/DOORMetl_Big Metal Gate Open Close 03_JSE_MM_Mono.wav
+3	Justsoundeffects - Metal Movements/METLFric_Metal Squeal 02_JSE_MM_Stereo.wav
+3	Justsoundeffects - Metal Movements/METLMvmt_Metal Rattle 11_JSE_MM_Mono.wav
+3	Justsoundeffects - Stones and Debris/DIRTCrsh_Stone Sand Trickle Reverberant 01_JSE_SD.wav
+3	Justsoundeffects - Transition Whooshes Vol. 1/SWSH_Woodstick Swish 03_JSE_TW1.wav
+5	Pole Position Production - Glock 17/Glock 17 - FIRING - Take 1 - 20m In Front - AB - MKH8020.wav
+5	Pole Position Production - Glock 17/Glock 17 - FIRING - Take 3 - 100m In Front Off Axis - ORTF - MKH8040.wav
+7	Pole Position Production - The Grunts Library/Female 1 - Grunt - Getting Hit - Medium Intensity - Ehrlund M1.wav
+7	Pole Position Production - The Grunts Library/Male 1 - Breathing - Gasping - Ehrlund M1.wav
+7	Pole Position Production - The Grunts Library/Male 2 - Grunt - Battle Cry - Long - Ehrlund M1.wav
+8	Pole Position Production - The Stone & Sand Library/Roof Tile - DROP - Several - Mono - 100k.wav
+8	Rogue Waves - Druid Magic/SWSH_Dry Bamboo Leaf Swishes 1_RogueWaves_DruidMagic.wav
+8	RYK-Sounds - Footstep/grass 3 single step 3.wav
+8	RYK-Sounds - Footstep/mud 1 loop.wav
+8	RYK-Sounds - Footstep/snow 7 single step 2.wav
+8	RYK-Sounds - Footstep/wooden floor 1 loop.wav
+8	SanojSounds - Essentials Vol.1/AIRMisc_MetalCanisterPressureQuickAirReleaseSuckIn_SanojSounds_MKH416-2496-012.wav
+8	SanojSounds - Essentials Vol.1/ELECArc_ElectricPower_SanojSounds_2496-Designed-Stereo.wav
+8	SanojSounds - Essentials Vol.1/MECHSwtch_OscillatorSwitchContactMic_SanojSounds_DolphinEar-2496-082.wav
+8	SHhh! Listen SFX Libraries - Optometrist Equipment/Auto Refractor,Scanning,Pneumatic,Beeps - Auto Refactor scanning patient with pneumatic noises and beeps.wav
+8	SHhh! Listen SFX Libraries - Optometrist Equipment/Phoropter,Auxiliary lens dial,Top dial,Turning,Adjusting,Clicks,Fast,Short,Burst - Turning and adjusting auxiliary lens dial in fast short bursts.wav
+8	SHhh! Listen SFX Libraries - Optometrist Equipment/Terminal,Motor,Running,Vertical,Up,Down,Pneumatic - Terminal Machine adjusting height to match patient level.wav
+8	SmartSoundFX - Everyday Life 01/LADDER Metal Small Rattle.wav
+8	SmartSoundFX - Everyday Life 01/SHELVE Open Close Soft 01.wav
+12	Sonic Bat - Videogame Foley Essentials Vol. I/SBvfe1_Door Handle D 002.wav
+12	Sonic Bat - Videogame Foley Essentials Vol. I/SBvfe1_Dragging Metal Plate 012.wav
+12	Sonic Bat - Videogame Foley Essentials Vol. I/SBvfe1_Jiggling Belt Buckle 004.wav
+12	Sound Design Tiedemann - Metal Gears Cast Iron/inner_cogwheel_turning_long_upwards_screeching_Rode_NTG2_17.wav
+12	Sound Design Tiedemann - Metal Gears Cast Iron/inner_cogwheel_turning_medium_downwards_fast_NTG2 + C417_04.wav
+12	Sound Design Tiedemann - Metal Gears Cast Iron/outer_cogwheel_multiple_hammer_impacts_double-pull downs_AMK_ C417_07.wav
+12	Sound Design Tiedemann - Metal Gears Cast Iron/outer_cogwheel_single_hammer_impacts_NTG2 + C417_12.wav
+13	TheWorkRoom Audio Post - Animal Footsteps Foley - Insects/ANF036.wav
+13	TheWorkRoom Audio Post - Animal Footsteps Foley - Reptiles & Rodents/ANF045.wav
+13	TheWorkRoom Audio Post - Condiments & Spices/C&S021.wav
+13	TheWorkRoom Audio Post - Condiments & Spices/C&S035.wav
+13	Systematic Sound - Tonal Elements Obscurum – Dark Drones/Dark Drone Deep Waves Of Darkness.wav
+14	West Wolf - Quiet Hotels At Night Vol.2/AMBRoom_Hotel Corridor - Room Tone - HC16, Old Hotel, Corridor, Quiet, Empty, Distant Light Human Activity, Night_WWA_QHAN2_Usi Pro AB.wav
+14	West Wolf - Quiet Hotels At Night Vol.2/AMBRoom_Hotel Staircase - Room Tone - HS03, Hotel Staircase, Service Staircase,  Quiet, Evening, 09_00 pm, 2th floor_WWA_QHAN2_Neumann KM184st_ORTF.wav
+14	West Wolf - Quiet School Ambiences/DOORWood_School Classroom-Door-CD03, Old Wooden Door, Squeaky, Opening, Closing, Recorded From The Classroom_WWA_QSRT_Neumann KM184_XY_3.wav
+14	West Wolf - Quiet School Ambiences/MECHSwtch_School  Classroom - Lights - SCL02, Switching On, Middle Distance_WWA_QSRT_Schoeps MK4_ORTF.wav
