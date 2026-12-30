@@ -70,7 +70,7 @@ def grime(e, k, seed=None):
 
 
 BLOT = """float2 p = (UV - .5) * 2.; float r = length(p), a = N.r * .55 + N.a * .45, b = M.g * .5 + M.a * .5;
-float fill = 1. - r + (a - .5) * .95 + (b - .5) * .22;"""
+float fill = (1. - r + (a - .5) * .95 + (b - .5) * .22) * smoothstep(1., .72, r);"""
 
 
 def wet(e, code, noise, out):
@@ -87,8 +87,10 @@ def rings(e, code, noise, out):
     num = lambda n, d: e("ScalarParameter", parameter_name=n, default_value=d)
     s = num("Seed", 0.)
     v = dict(UV=e("TextureCoordinate"), N=grime(e, .33, s), M=grime(e, 1.7, s))
-    out(code(BLOT + " return smoothstep(.30, .36, fill) * .97;", v, 1), "OPACITY")
-    out(code("return .035;", dict(UV=v["UV"]), 1), "ROUGHNESS")
+    out(code(BLOT + " return smoothstep(.30, .345, fill) * .90;", v, 1), "OPACITY")
+    out(code("return lerp(float3(.020, .017, .013), float3(.011, .0105, .009), M.a);", v), "BASE_COLOR")                                # an inch of dirty water: what you see is what it reflects
+    out(code("return .02;", dict(UV=v["UV"]), 1), "ROUGHNESS")
+    out(code("return .5;", dict(UV=v["UV"]), 1), "SPECULAR")
     out(code("""float2 p = (UV - .5) * 2. * Radius; float r = max(length(p), .01), slope = 0.;
 float ages[2] = { A, B };
 for (int i = 0; i < 2; i++) {

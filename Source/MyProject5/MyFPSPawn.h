@@ -624,9 +624,9 @@ private:
 
     /** How thick your breath is at its thickest, in a freezer. */
     UPROPERTY(EditAnywhere, Category = "Audio", meta = (ClampMin = 0, ClampMax = 1))
-    float MistOpacity = 0.30f;
+    float MistOpacity = 0.62f;
     UPROPERTY(EditAnywhere, Category = "Audio", meta = (ClampMin = 0, ClampMax = 1))
-    float MistInTorch = 0.35f;
+    float MistInTorch = 0.75f;
 
     int32 LastStepIndex = 0;
     void MoveForward(float Value);

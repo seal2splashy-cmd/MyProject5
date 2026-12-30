@@ -441,11 +441,12 @@ void AMyFPSPawn::UpdateBreathing(float DeltaTime)
         {
             const FTransform Eye = CameraComponent->GetComponentTransform();
             const FVector Mouth = Eye.TransformPositionNoScale(FVector(13.f, FMath::FRandRange(-1.f, 1.f), -9.5f));
-            const FVector Blow = Eye.TransformVectorNoScale(FVector(1.f, FMath::FRandRange(-0.12f, 0.12f), -0.34f + FMath::FRandRange(-0.08f, 0.08f)));
+            const FVector Blow = Eye.TransformVectorNoScale(FVector(1.f, FMath::FRandRange(-0.14f, 0.10f), -0.20f + FMath::FRandRange(-0.08f, 0.08f)));
             // the torch is on his chest, right behind it: with that on, a little of it goes a long way
             const float Lit = Torch && Torch->IsTorchOn() ? MistInTorch : 1.f;
-            const float Size = FMath::Lerp(17.f, 27.f, BreathLevel) * FMath::FRandRange(0.8f, 1.2f);
-            Mist->Puff(Mouth, PlanarVelocity * 0.85f + Blow * FMath::Lerp(75.f, 150.f, BreathLevel) * (0.6f + 0.6f * BreathOut), 3.f, Size, FMath::Lerp(1.7f, 1.1f, BreathLevel) * FMath::FRandRange(0.85f, 1.2f),
+            const float Size = FMath::Lerp(27.f, 40.f, BreathLevel) * FMath::FRandRange(0.8f, 1.2f);
+            Mist->Puff(Mouth, PlanarVelocity * 0.85f + Blow * FMath::Lerp(190.f, 320.f, BreathLevel)      // it goes half a metre and more, out to where the torch gets it
+                * (0.6f + 0.6f * BreathOut), 3.f, Size, FMath::Lerp(2.1f, 1.3f, BreathLevel) * FMath::FRandRange(0.85f, 1.2f),
                 MistOpacity * ColdNow * BreathOut * Lit * (0.75f + 0.5f * BreathLevel), FLinearColor(0.80f, 0.84f, 0.88f));
         }
     }
