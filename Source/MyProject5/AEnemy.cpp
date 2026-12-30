@@ -58,7 +58,7 @@ AEnemy::AEnemy()
         Move->RotationRate = FRotator(0.f, 400.f, 0.f);
         Move->MaxAcceleration = 1150.f;
         Move->BrakingDecelerationWalking = 950.f;
-        Move->MaxWalkSpeed = MoveSpeed * Pace;
+        Move->MaxWalkSpeed = MoveSpeed * WorldPace;
     }
 
     // Make sure bullets and melee sweeps (Pawn / Visibility) register on the body
@@ -833,7 +833,7 @@ void AEnemy::MoveTowards(const FVector& Target, float DeltaTime, float StopDist,
     const float Limps = HumanBody ? HumanBody->GetPace() : 1.f;
     AddMovementInput(ToSteer.GetSafeNormal());
     if (Move)
-        Move->MaxWalkSpeed = FMath::Max(12.f, SpeedFor(SpeedScale) * Pace * Ease * Limps);
+        Move->MaxWalkSpeed = FMath::Max(12.f, SpeedFor(SpeedScale) * WorldPace * Ease * Limps);
 }
 
 bool AEnemy::PlanPath(const FVector& Target)

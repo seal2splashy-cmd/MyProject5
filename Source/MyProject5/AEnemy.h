@@ -361,7 +361,7 @@ protected:
     float SpeedFor(float SpeedScale) const;
 public:
     /** Everything that walks goes this much of its own speed: the same share he was slowed down by, so the chases are what they were. */
-    static constexpr float Pace = 0.78f;
+    static constexpr float WorldPace = 0.78f;
 protected:
     bool bSidling = false, bOriented = true, bSideStill = false;
     float SideWay = 1.f, SideUntil = -1.f;

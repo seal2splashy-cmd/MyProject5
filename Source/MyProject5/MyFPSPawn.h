@@ -658,7 +658,7 @@ private:
 
     FVector MovementInput;
 
-    // Movement (cm/s). People walk at 1.3 m/s and hurry at 1.7; he's in more of a hurry than that. If these change, so does AEnemy::Pace:
+    // Movement (cm/s). People walk at 1.3 m/s and hurry at 1.7; he's in more of a hurry than that. If these change, so does AEnemy::WorldPace:
     // who can catch whom is set by the difference
     UPROPERTY(EditAnywhere, Category = "Movement")
     float WalkSpeed = 230.f;

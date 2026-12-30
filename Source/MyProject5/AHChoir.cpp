@@ -312,7 +312,7 @@ void AAHChoir::GoTo(const FVector& Target, float Dt, float StopDist)
         if (!GetWorld()->SweepSingleByObjectType(Hit, Middle, Middle + Dir * Ahead, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeCapsule(46.f, 66.f), Params))
         {
             if (FMath::Abs(Aside) > 1.f) bGoLeft = Aside * (bGoLeft ? -1.f : 1.f) < 0.f;
-            Move->MaxWalkSpeed = MoveSpeed * AEnemy::Pace;
+            Move->MaxWalkSpeed = MoveSpeed * AEnemy::WorldPace;
             AddMovementInput(Dir, FMath::Clamp((Far - StopDist) / 60.f, 0.3f, 1.f));
             return;
         }
