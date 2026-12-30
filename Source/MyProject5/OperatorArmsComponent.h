@@ -813,6 +813,10 @@ private:
 	FArmRig Arms[2];                // 0 = right, 1 = left
 	float LongerWanted = 0.f, LongerNow = 0.f;
 	float ShotSlip = 0.f, TossedLate = 0.f;
+	/** The meat on his forearms is hung on the bone, not nailed to it: a shot sets it going (degrees about the bone, about 14 times a second). */
+	UPROPERTY(EditAnywhere, Category = "OperatorArms|Muscle", meta = (ClampMin = "0", ClampMax = "2"))
+	float FleshShake = 1.f;
+	float Shaken[2] = { 0.f, 0.f }, ShakenV[2] = { 0.f, 0.f }, TossedWas = 0.f, TossedV = 0.f;
 	bool bHandBusy = false, bJobChanged = false;
 	float WristMiss[2] = {}, PadGap[2][4] = {};
 	FArmRig ShortArm;               // the left one as it was measured

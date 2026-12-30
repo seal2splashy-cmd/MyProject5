@@ -2050,6 +2050,23 @@ void UOperatorArmsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (!G || FMath::Abs(Now - TossedLate) > 25.f) TossedLate = Now;
 		TossedLate += (Now - TossedLate) * (1.f - FMath::Exp(-Dt / FMath::Max(SlipSeconds, 0.002f)));
 		ShotSlip = FMath::Clamp((Now - TossedLate) * SlipShare, -0.8f, 2.4f);
+
+		const float V = Dt > 1.e-4f && FMath::Abs(Now - TossedWas) < 25.f ? (Now - TossedWas) / Dt : 0.f;
+		const float Jolt = FMath::Clamp(V - TossedV, -420.f, 420.f);
+		TossedWas = Now;
+		TossedV = V;
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt32(Dt / 0.003f), 1, 24);
+		const float H = FMath::Min(Dt, 0.07f) / static_cast<float>(Steps);
+		for (int32 s = 0; s < 2; ++s)
+		{
+			const float W = 2.f * UE_PI * (s == 0 ? 14.f : 12.5f);
+			ShakenV[s] += (FMath::Abs(Jolt) > 25.f ? Jolt : 0.f) * (s == 0 ? 0.62f : -0.42f);
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				ShakenV[s] += (-W * W * Shaken[s] - 2.f * 0.17f * W * ShakenV[s]) * H;
+				Shaken[s] = FMath::Clamp(Shaken[s] + ShakenV[s] * H, -4.f, 4.f);
+			}
+		}
 	}
 
 	// Living hands: occasional re-grips while idle, and the support hand always re-seats after a reload
@@ -2958,7 +2975,8 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 	{
 		for (int32 t = 0; t < A.NumTwists; ++t)
 		{
-			const FQuat QT = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, A.TwistShares[t])).GetNormalized();
+			const float Shake = FleshShake * Shaken[SideIdx] * (1.f - 0.7f * FMath::Clamp(A.TwistShares[t], 0.f, 1.f));
+			const FQuat QT = (QFore * FQuat::Slerp(FQuat::Identity, SafeTwist, A.TwistShares[t]) * FQuat(A.TwistAxis, FMath::DegreesToRadians(Shake))).GetNormalized();
 			SetBoneRotationCS(A.Twists[t], QT * A.RTwists[t]);
 			// Extra forearm girth: the twist bones carry the forearm's muscle volume and are leaves, so
 			// scaling their cross-section (local Y/Z; X runs down the bone) thickens it without changing length.
@@ -2969,7 +2987,7 @@ void UOperatorArmsComponent::SolveArm(const FArmRig& A, bool bRight, const FHand
 				const float Along = FMath::Clamp(A.TwistShares[t], 0.f, 1.f);
 				const float Girth = 1.f + (G - 1.f) * FMath::Lerp(1.f, FMath::Clamp(ForearmTaper, 0.f, 1.f), Along);
 				const float Flexor = 1.f + FlexorBulge * Tension * (1.f - 0.6f * Along);
-				SetFlesh(GetBoneIndex(A.Twists[t]), Girth * Flexor);
+				SetFlesh(GetBoneIndex(A.Twists[t]), Girth * Flexor * (1.f + 0.011f * Shake));
 			}
 		}
 	}
